@@ -268,6 +268,18 @@ export function parseReturnView(
   };
 }
 
+/**
+ * Where a snapshot leads, whoever's it is. For the shape of a placeholder and
+ * nothing else: what a snapshot puts on the screen goes through
+ * `parseReturnView`, which knows whose it has to be.
+ */
+export function parseReturnPlace(
+  value: unknown,
+): Pick<ReturnView, "target" | "tab"> | null {
+  const identity = returnViewIdentitySchema.safeParse(value);
+  return identity.success ? identity.data : null;
+}
+
 /** The word on the back link, per the entry matrix on T-407. */
 export function returnLabelOf(target: ReturnTarget): string {
   switch (target.kind) {

@@ -50,10 +50,10 @@ import {
 import {
   csvToIds,
   effectiveCategory,
-  effectiveGroup,
   effectiveSort,
   groupFilter,
   type IssueSearch,
+  isGroupedList,
   issueCountsQuery,
   issueGroupQuery,
   issuesQuery,
@@ -97,6 +97,7 @@ import { StatusHeading } from "@/components/issue/status-pill.tsx";
 import {
   IssueListBodySkeleton,
   IssueListRowSkeleton,
+  listSkeletonKind,
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
@@ -337,8 +338,7 @@ export function ProjectIssueListPage({
     ready,
   });
 
-  const grouped =
-    effectiveCategory(search) === "open" && effectiveGroup(search) === "status";
+  const grouped = isGroupedList(search);
 
   // The rows each list has on screen, by lane, for the selection to run
   // across: select-all and a shift-click range cross group boundaries.
@@ -411,7 +411,7 @@ export function ProjectIssueListPage({
   // the route's first paint and never again — `keepPreviousData` is what
   // keeps `data` from falling back to undefined once an answer has landed.
   if (counts.data === undefined) {
-    return countsFailure ?? <PageSkeleton kind="list" />;
+    return countsFailure ?? <PageSkeleton kind={listSkeletonKind(search)} />;
   }
 
   const filters: FilterBarProps = {
@@ -470,7 +470,7 @@ export function ProjectIssueListPage({
           the list body escapes to the shell's boundary, which is exactly the
           failure T-381 was — the whole page painted out, the focus in the
           search box going with it. */}
-      <Suspense fallback={<IssueListBodySkeleton />}>
+      <Suspense fallback={<IssueListBodySkeleton flat={!grouped} />}>
         <RowPlaceContext.Provider value={rowPlace}>
           <ReportShownContext.Provider value={canSelect ? reportShown : null}>
             <SelectionContext.Provider value={canSelect ? selection : null}>
@@ -752,7 +752,7 @@ export function FlatIssueList({
   // in flight. Query core drops that placeholder if the new request fails:
   // rows answered for the old filter are not content for the failed key and
   // must not survive underneath a refresh notice.
-  if (!hasContent) return <IssueListBodySkeleton />;
+  if (!hasContent) return <IssueListBodySkeleton flat />;
   return (
     <div className="space-y-3">
       {notice && (

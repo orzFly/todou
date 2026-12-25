@@ -9,13 +9,17 @@ import {
   useState,
 } from "react";
 import { type IssueSearch, issueSearchSchema } from "@/api/issues.ts";
-import { useInheritedOrigin } from "@/components/shared/return-context.tsx";
+import {
+  useInheritedOrigin,
+  useReturnViewer,
+} from "@/components/shared/return-context.tsx";
 import { type Collection, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
 import {
   INBOX_TABS,
   type InboxTab,
   type ReturnView,
 } from "@/lib/return-view.ts";
+import { readUnclaimedOrigin } from "@/lib/return-view-history.ts";
 
 /**
  * Which view of a collection stands beside a card (T-936): its filters, the
@@ -87,9 +91,9 @@ function useOwnSearch(collection: Collection): string | null {
 /** What the origin T-407 froze into this entry says about `collection`. */
 function fromOrigin(
   collection: Collection,
-  origin: ReturnView | undefined,
+  origin: Pick<ReturnView, "target" | "tab"> | null | undefined,
 ): string | null {
-  if (origin === undefined) return null;
+  if (origin == null) return null;
   const { target } = origin;
   if (collection.kind === "inbox") {
     return target.kind === "inbox"
@@ -113,6 +117,12 @@ function fromOrigin(
 export function useCollectionSearch(
   collection: Collection,
 ): InboxSearch | IssueSearch {
+  const spelled = useSpelledSearch(collection) ?? "{}";
+  return useMemo(() => JSON.parse(spelled), [spelled]);
+}
+
+/** That search as JSON; `null` where only the default is left. */
+function useSpelledSearch(collection: Collection): string | null {
   const memory = useContext(Memory);
   const key = keyOf(collection);
   const own = useOwnSearch(collection);
@@ -120,9 +130,7 @@ export function useCollectionSearch(
   useEffect(() => {
     if (own !== null) memory?.set(key, own);
   }, [memory, key, own]);
-  const spelled =
-    own ?? memory?.get(key) ?? fromOrigin(collection, origin) ?? "{}";
-  return useMemo(() => JSON.parse(spelled), [spelled]);
+  return own ?? memory?.get(key) ?? fromOrigin(collection, origin);
 }
 
 export function useInboxTab(): InboxTab {
@@ -132,4 +140,21 @@ export function useInboxTab(): InboxTab {
 
 export function useListSearch(slug: string): IssueSearch {
   return useCollectionSearch({ kind: "list", slug }) as IssueSearch;
+}
+
+/**
+ * The search the list is about to be drawn with, for its placeholder. After a
+ * reload beside a card only the entry's origin has it, and that is read for
+ * the account it belongs to, which the placeholder is there before.
+ */
+export function useWaitingListSearch(slug: string): IssueSearch {
+  const collection: Collection = { kind: "list", slug };
+  const viewer = useReturnViewer();
+  const unclaimed = useRouterState({
+    select: (state) =>
+      viewer === undefined
+        ? fromOrigin(collection, readUnclaimedOrigin(state.location.state))
+        : null,
+  });
+  return JSON.parse(useSpelledSearch(collection) ?? unclaimed ?? "{}");
 }

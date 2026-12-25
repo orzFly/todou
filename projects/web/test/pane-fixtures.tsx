@@ -162,7 +162,12 @@ function CardShim() {
   );
 }
 
-export function mountPane(initialEntries: string[], width: number) {
+export function mountPane(
+  initialEntries: string[],
+  width: number,
+  /** `undefined` is an account not answered for yet: the pane only waits. */
+  { account }: { account: Me | undefined } = { account: me },
+) {
   vi.stubGlobal("fetch", serve);
   (
     window as unknown as {
@@ -171,7 +176,7 @@ export function mountPane(initialEntries: string[], width: number) {
   ).happyDOM.setViewport({ width });
   const client = testQueryClient();
   client.setQueryData(["auth-mode"], { mode: "single" });
-  client.setQueryData(["me"], me);
+  if (account !== undefined) client.setQueryData(["me"], account);
   client.setQueryData(["project", "alpha"], project);
   client.setQueryData(["statuses", "alpha"], [todo]);
   client.setQueryData(["labels", "alpha"], []);
@@ -182,7 +187,7 @@ export function mountPane(initialEntries: string[], width: number) {
     getParentRoute: () => rootRoute,
     id: "authed",
     component: () => (
-      <AppShell me={me}>
+      <AppShell me={account}>
         <Outlet />
       </AppShell>
     ),

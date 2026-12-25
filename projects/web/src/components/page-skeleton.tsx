@@ -16,6 +16,7 @@ import {
   type ReactNode,
   useContext,
 } from "react";
+import { type IssueSearch, isGroupedList } from "@/api/issues.ts";
 import { ISSUE_ROWS_CARD } from "@/components/issue/issue-row.tsx";
 import {
   COMMENT_BODY,
@@ -29,6 +30,7 @@ import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
 export type PageSkeletonKind =
   | "list"
+  | "flat-list"
   | "detail"
   | "spec"
   | "board"
@@ -63,6 +65,19 @@ export type PageSkeletonParams = {
  * like.
  */
 const DEFAULT_KIND: PageSkeletonKind = "sections";
+
+/**
+ * The list route's shape, which its search decides: the trash has no toolbar
+ * (T-797), and a flat list no group header above its first row. Every
+ * placeholder of that route asks here, in `<main>` and in the shell's pane
+ * alike, so none of them draws another's (T-1087).
+ */
+export function listSkeletonKind(
+  search: IssueSearch,
+): "list" | "flat-list" | "trash" {
+  if (search.deleted) return "trash";
+  return isGroupedList(search) ? "list" : "flat-list";
+}
 
 /**
  * How high a button or a select of each size stands. Under a finger orz draws
@@ -108,6 +123,8 @@ export function PageSkeleton({
   switch (kind) {
     case "list":
       return <ListSkeleton />;
+    case "flat-list":
+      return <ListSkeleton flat />;
     case "detail":
       return <DetailSkeleton />;
     case "spec":
@@ -178,8 +195,7 @@ function AttachmentFrameSkeleton() {
  *
  * The deepest declaration wins: `/projects/$slug` says `sections` for its own
  * overview, and its children override that with the shape they actually wear.
- * The list route serves the trash too (T-145), which has no toolbar to stand
- * in for, so `?deleted` picks the trash's shape over the list's (T-797). The
+ * The list route's own shape is `listSkeletonKind`'s to say. The
  * search page has results under its box only once `?q` asks for some, and
  * the CLI's sign-in page has a code to be typed unless `?port` says which
  * process is waiting on this machine.
@@ -195,8 +211,8 @@ export function PagePending() {
         (deepest, match) => match.staticData.pageSkeleton ?? deepest,
         undefined,
       );
-      return declared === "list" && searchOf(matches).deleted
-        ? "trash"
+      return declared === "list"
+        ? listSkeletonKind(searchOf(matches))
         : declared;
     },
   });
@@ -255,6 +271,10 @@ const LIST_GROUPS: { id: string; rows: SkeletonLine[] }[] = [
   },
 ];
 
+const FLAT_LIST = [
+  { id: "flat", rows: LIST_GROUPS.flatMap((group) => group.rows) },
+];
+
 const TOOLBAR_CONTROLS: SkeletonLine[] = [
   { id: "t1", width: "w-16" },
   { id: "t2", width: "w-20" },
@@ -262,12 +282,16 @@ const TOOLBAR_CONTROLS: SkeletonLine[] = [
   { id: "t4", width: "w-16" },
 ];
 
-function ListSkeleton() {
+function ListSkeleton({ flat = false }: { flat?: boolean }) {
   return (
     <Waits>
-      <div className="space-y-4" data-testid="page-skeleton" data-kind="list">
+      <div
+        className="space-y-4"
+        data-testid="page-skeleton"
+        data-kind={flat ? "flat-list" : "list"}
+      >
         <ToolbarSkeleton />
-        <IssueListBodySkeleton />
+        <IssueListBodySkeleton flat={flat} />
       </div>
     </Waits>
   );
@@ -319,17 +343,24 @@ function ToolbarSkeleton({
  * header and a row are as tall as the real ones, so the first rows land where
  * these stood.
  */
-export function IssueListBodySkeleton() {
+export function IssueListBodySkeleton({
+  flat = false,
+}: {
+  /** One card of rows with no header, for a list that is not grouped. */
+  flat?: boolean;
+}) {
   return (
     <Waits>
       <div className="space-y-4" data-testid="issue-list-body-skeleton">
-        {LIST_GROUPS.map((group) => (
+        {(flat ? FLAT_LIST : LIST_GROUPS).map((group) => (
           <Card key={group.id} className={ISSUE_ROWS_CARD} data-loading="">
-            <GroupHeader className="todou-status-heading" data-loading="">
-              <Skeleton className="todou-status-heading-dot" />
-              <Skeleton className="h-5 w-24" />
-              <Skeleton className="h-4 w-6" />
-            </GroupHeader>
+            {flat ? null : (
+              <GroupHeader className="todou-status-heading" data-loading="">
+                <Skeleton className="todou-status-heading-dot" />
+                <Skeleton className="h-5 w-24" />
+                <Skeleton className="h-4 w-6" />
+              </GroupHeader>
+            )}
             <ul>
               {group.rows.map((row) => (
                 <IssueListRowSkeleton key={row.id} width={row.width} />

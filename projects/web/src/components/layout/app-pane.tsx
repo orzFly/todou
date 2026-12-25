@@ -23,9 +23,17 @@ import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
 import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
 import { placeAboveLines } from "@/components/issue/above-line.ts";
-import { InboxSkeleton, PageSkeleton } from "@/components/page-skeleton.tsx";
+import {
+  InboxSkeleton,
+  listSkeletonKind,
+  PageSkeleton,
+} from "@/components/page-skeleton.tsx";
 import { reportSettled } from "@/lib/card-transition.ts";
-import { useInboxTab, useListSearch } from "@/lib/collection-view.ts";
+import {
+  useInboxTab,
+  useListSearch,
+  useWaitingListSearch,
+} from "@/lib/collection-view.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { type Collection, type Layout, useOpenCard } from "@/lib/layout.ts";
 import { COLUMN_W, CONTENT_MAX_W, SIDEBAR_W } from "@/lib/layout-width.ts";
@@ -436,10 +444,14 @@ function CollectionSkeleton({ collection }: { collection: Collection }) {
     case "inbox":
       return <InboxSkeleton />;
     case "list":
-      return <PageSkeleton kind="list" />;
+      return <ListCollectionSkeleton slug={collection.slug} />;
     case "board":
       return <PageSkeleton kind="board" />;
   }
+}
+
+function ListCollectionSkeleton({ slug }: { slug: string }) {
+  return <PageSkeleton kind={listSkeletonKind(useWaitingListSearch(slug))} />;
 }
 
 const SIDEBAR_ROWS = ["a", "b", "c", "d", "e", "f"];

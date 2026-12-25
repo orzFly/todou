@@ -93,6 +93,13 @@ export function effectiveGroup(search: IssueSearch): "status" | "none" {
   return search.group ?? "status";
 }
 
+/** Whether the list is a section per status, rather than one flat list. */
+export function isGroupedList(search: IssueSearch): boolean {
+  return (
+    effectiveCategory(search) === "open" && effectiveGroup(search) === "status"
+  );
+}
+
 type ListParams = {
   q?: string;
   category?: "open" | "closed";

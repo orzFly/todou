@@ -34,6 +34,7 @@ import { NO_BORDER, type TodouLook, todouLook } from "./todou-look.ts";
 
 const KINDS: PageSkeletonKind[] = [
   "list",
+  "flat-list",
   "detail",
   "spec",
   "board",
@@ -206,6 +207,20 @@ describe("PageSkeleton", () => {
     }
   });
 
+  it("draws a flat list as one card of rows, with no group header above the first (T-1087)", () => {
+    const headers = "[data-slot=card-header], .todou-status-heading";
+    const grouped = render(<PageSkeleton kind="list" />);
+    expect(grouped.container.querySelectorAll(headers)).not.toHaveLength(0);
+    const rows = grouped.getAllByTestId("issue-list-row-skeleton").length;
+    grouped.unmount();
+
+    const flat = render(<PageSkeleton kind="flat-list" />);
+    expect(flat.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
+    expect(flat.container.querySelectorAll(headers)).toHaveLength(0);
+    expect(flat.container.querySelectorAll("ul")).toHaveLength(1);
+    expect(flat.getAllByTestId("issue-list-row-skeleton")).toHaveLength(rows);
+  });
+
   it("renders the body half on its own", () => {
     const view = render(<IssueListBodySkeleton />);
     expect(view.getByTestId("issue-list-body-skeleton")).toBeTruthy();
@@ -299,10 +314,14 @@ describe("home's and the muted page's routes (T-797, T-904)", () => {
   });
 });
 
-describe("the trash's pending shape (T-797)", () => {
+describe("the list route's pending shape (T-797, T-1087)", () => {
   it.each([
     ["/projects/x", "list"],
     ["/projects/x?deleted=true", "trash"],
+    ["/projects/x?group=none", "flat-list"],
+    ["/projects/x?category=closed", "flat-list"],
+    ["/projects/x?category=all", "flat-list"],
+    ["/projects/x?deleted=true&group=none", "trash"],
   ])("draws %s as %s", async (entry, kind) => {
     const rootRoute = createRootRoute();
     const listRoute = createRoute({

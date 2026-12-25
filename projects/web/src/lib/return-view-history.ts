@@ -2,6 +2,7 @@ import type { HistoryState, RouterHistory } from "@tanstack/react-router";
 import { type CardPlace, parseCardPlace } from "@/lib/card-place.ts";
 import {
   type PendingRestore,
+  parseReturnPlace,
   parseReturnView,
   type ReturnView,
 } from "@/lib/return-view.ts";
@@ -147,6 +148,17 @@ export function readReturnEntry(
     ...(openedFrom === undefined ? {} : { openedFrom }),
     ...(place === null ? {} : { place }),
   };
+}
+
+/**
+ * What the card on this entry was opened from, while nobody knows yet who is
+ * asking. The collection beside the card waits for the account in the shape
+ * it is about to have, and only the shape comes of this (T-1087).
+ */
+export function readUnclaimedOrigin(
+  state: unknown,
+): ReturnType<typeof parseReturnPlace> {
+  return parseReturnPlace(rawEntry(state)?.origin);
 }
 
 /** This entry's snapshot, read straight off the router's current location. */

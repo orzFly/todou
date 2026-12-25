@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mountPane } from "./pane-fixtures.tsx";
+import { RETURN_VIEW_VERSION } from "../src/lib/return-view.ts";
+import { me, mountPane } from "./pane-fixtures.tsx";
 
 /**
  * A project's list in the shell's pane (T-936): the same list, scrolled where
@@ -78,4 +79,76 @@ describe("the list in the pane (T-936)", () => {
       );
     },
   );
+});
+
+/**
+ * What the column holds until the account is known, which has to be the page
+ * that comes: `<main>` picks its own placeholder by the same address, and is
+ * not on screen here.
+ */
+describe("the column's placeholder (T-1087)", () => {
+  const waiting = () =>
+    column()
+      ?.querySelector('[data-testid="page-skeleton"]')
+      ?.getAttribute("data-kind");
+  const wait = { account: undefined };
+
+  it.each([
+    [LIST, "list"],
+    [`${LIST}?deleted=1`, "trash"],
+    [`${LIST}?group=none`, "flat-list"],
+    [`${LIST}?category=closed`, "flat-list"],
+  ])("draws %s as the %s", async (entry, kind) => {
+    mountPane([entry], 1800, wait);
+    await waitFor(() => expect(waiting()).toBe(kind));
+  });
+
+  it("stays the trash's beside a card opened from the trash", async () => {
+    const { router } = mountPane([`${LIST}?deleted=1`], 1800, wait);
+    await waitFor(() => expect(waiting()).toBe("trash"));
+    await router.navigate({ href: `${LIST}/issues/1?from=list` });
+    await screen.findByTestId("card");
+    expect(waiting()).toBe("trash");
+  });
+
+  /** A card's entry as a reload finds it, opened from the trash by `userId`. */
+  const reloaded = async (
+    { router }: ReturnType<typeof mountPane>,
+    userId: number,
+  ) => {
+    await router.navigate({
+      href: `${LIST}/issues/1?from=list`,
+      replace: true,
+      state: (previous) => ({
+        ...previous,
+        todouReturn: {
+          origin: {
+            v: RETURN_VIEW_VERSION,
+            userId,
+            snapshotId: "s1",
+            target: { kind: "list", slug: "alpha", search: { deleted: true } },
+          },
+        },
+      }),
+    });
+    await screen.findByTestId("card");
+  };
+  const CARD = `${LIST}/issues/1?from=list`;
+
+  it("is the trash's after a reload beside a card opened from the trash", async () => {
+    const view = mountPane([CARD], 1800, wait);
+    await waitFor(() => expect(waiting()).toBe("list"));
+    await reloaded(view, me.id);
+    await waitFor(() => expect(waiting()).toBe("trash"));
+  });
+
+  it("takes nothing from another account's entry once the account is known", async () => {
+    const view = mountPane([CARD], 1800);
+    // Its reads hang, so the column stays at the placeholder it suspends to.
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    view.client.removeQueries({ queryKey: ["statuses", "alpha"] });
+    await reloaded(view, me.id + 1);
+    await waitFor(() => expect(waiting()).toBe("list"));
+    expect(view.client.getQueryData(["statuses", "alpha"])).toBeUndefined();
+  });
 });

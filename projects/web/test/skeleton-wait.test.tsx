@@ -60,6 +60,7 @@ describe("waitsOver", () => {
 
 const KINDS: PageSkeletonKind[] = [
   "list",
+  "flat-list",
   "detail",
   "spec",
   "board",
