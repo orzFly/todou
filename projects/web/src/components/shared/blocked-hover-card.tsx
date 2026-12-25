@@ -42,21 +42,20 @@ export function BlockedHoverCard({
         onPointerDown={(event) => event.stopPropagation()}
       >
         <HoverDepth.Provider value={1}>
-          <p className="mb-2 text-xs font-medium text-muted-foreground">
+          <p className="todou-hover-card-head todou-hover-card-head--kind-blocks mb-2">
             {direction === "blocked_by" ? "Blocked by" : "Blocks"}
           </p>
           {/* Mount links only on open: their existing batcher/cache supplies
               titles without a request behind every badge on the page. */}
-          <ul className="max-h-64 space-y-1 overflow-y-auto overscroll-contain text-sm wrap-anywhere">
+          <ul className="todou-hover-card-list max-h-64 overflow-y-auto overscroll-contain wrap-anywhere">
             {refs.map((ref) => {
               // `blocker_deleted` is about the blocker, which on `blocks` is
               // this card: its own trash state is not news about the far end.
               const trashed = direction === "blocked_by" && ref.blocker_deleted;
               return (
-                // Hang wrapped titles past the status glyph, as the sidebar does.
-                <li key={ref.edge_id} className="pl-4 -indent-4">
+                <li key={ref.edge_id} className="todou-hover-card-item">
                   {ref.hidden || ref.project === null || ref.number === null ? (
-                    <span className="text-muted-foreground italic">
+                    <span className="todou-hover-card-unseen">
                       a card you cannot see
                     </span>
                   ) : trashed ? (
@@ -74,7 +73,7 @@ export function BlockedHoverCard({
                     />
                   )}
                   {trashed && (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="todou-hover-card-trashed">
                       {" "}
                       (in the trash)
                     </span>

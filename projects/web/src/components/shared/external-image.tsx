@@ -233,7 +233,7 @@ function ExternalImage({
             icon={ImageOffIcon}
             title={[labels.name, labels.host].filter(Boolean).join(" · ")}
             action={load}
-            className="p-4 [&_p]:m-0"
+            className="todou-external-image-empty [&_p]:m-0"
           >
             {failed && FAILURE}
           </EmptyState>
@@ -247,8 +247,11 @@ function ExternalImage({
         asChild
         boxed={!inLink}
         icon={ImageOffIcon}
-        // A link's underline does not reach into the chip, a box of its own.
-        className={clsx(inLink && "underline", props.className)}
+        className={clsx(
+          "todou-external-image-chip",
+          inLink && "todou-external-image-chip--place-link",
+          props.className,
+        )}
       >
         <span>{labels.name || labels.host}</span>
       </LinkChip>
@@ -270,9 +273,7 @@ function InlineLoad({
   return (
     <>
       {failed && (
-        <span className="ms-1.5 text-ui-sm text-muted-foreground">
-          {FAILURE}
-        </span>
+        <span className="todou-external-image-failure ms-1.5">{FAILURE}</span>
       )}
       {children}
     </>
@@ -427,7 +428,10 @@ function LeftOut({
   return (
     <span
       data-annotation-ui=""
-      className={clsx("flex-wrap items-center gap-x-1.5 gap-y-1", className)}
+      className={clsx(
+        "todou-external-image-left-out flex-wrap items-center",
+        className,
+      )}
     >
       {hrefs.map((href) => (
         <LeftOutImage key={href} text={text} href={href} />
@@ -457,7 +461,12 @@ function LeftOutImage({
   const { name, host } = labelsOf({}, [["href", href]]);
   return (
     <span>
-      <LinkChip asChild boxed icon={ImageOffIcon}>
+      <LinkChip
+        asChild
+        boxed
+        icon={ImageOffIcon}
+        className="todou-external-image-chip"
+      >
         <span>{name || host}</span>
       </LinkChip>
       <InlineLoad failed={state === "failed"}>{null}</InlineLoad>

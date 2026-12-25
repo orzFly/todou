@@ -34,6 +34,9 @@ import { IssueLink } from "../src/components/shared/issue-link.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import { splitIssueRefs } from "../src/lib/issue-refs.ts";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 vi.mock("@pierre/diffs/react", () => ({
   CodeView: ({ items }: { items: Array<{ file: { contents: string } }> }) => (
@@ -575,7 +578,19 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
 
   /** The ref's own monospace span (T-757): its text, with no space inside. */
   const monoRefs = (root: Element) =>
-    [...root.querySelectorAll(".font-mono")].map((el) => el.textContent);
+    [...root.querySelectorAll("*")]
+      .filter((el) => "font-family" in look.on(el))
+      .map((el) => {
+        expect(look.on(el)).toMatchObject(look.words("font-mono"));
+        return el.textContent;
+      });
+
+  /** The nearest of an element and what it is in to set a face of its own. */
+  const monoAround = (from: Element) => {
+    for (let el: Element | null = from; el?.closest("a"); el = el.parentElement)
+      if ("font-family" in look.on(el)) return el;
+    return null;
+  };
 
   it("leads with the ref by default, spelling it exactly once", async () => {
     const link = await renderLink("before");
@@ -587,8 +602,10 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
         "[data-comment-ref], [data-ref-part], [data-comment-title], [data-comment-author]",
       ),
     ).toBeNull();
-    expect(link.classList.contains("comment-link-body")).toBe(false);
-    expect(link.querySelector(".comment-reference-body")).toBeNull();
+    expect(link.classList.contains("todou-comment-reference-link")).toBe(false);
+    expect(
+      link.querySelector(".todou-comment-reference--place-body"),
+    ).toBeNull();
   });
 
   it("trails the ref when references are set to after", async () => {
@@ -601,8 +618,10 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
         "[data-comment-ref], [data-ref-part], [data-comment-title], [data-comment-author]",
       ),
     ).toBeNull();
-    expect(link.classList.contains("comment-link-body")).toBe(false);
-    expect(link.querySelector(".comment-reference-body")).toBeNull();
+    expect(link.classList.contains("todou-comment-reference-link")).toBe(false);
+    expect(
+      link.querySelector(".todou-comment-reference--place-body"),
+    ).toBeNull();
   });
 
   it("keeps one complete comment token and a separate author in either order", async () => {
@@ -622,7 +641,7 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
       );
       expect(monoRefs(link).join("")).toBe("T-7#comment-42");
       for (const part of parts) {
-        expect(part.closest(".font-mono")).not.toBeNull();
+        expect(monoAround(part)).not.toBeNull();
         expect(part.closest("[data-comment-ref]")).toBe(token);
         expect(
           part.closest(
@@ -635,8 +654,12 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
       );
       expect(author?.textContent).toBe(" by User");
       expect(token?.contains(author)).toBe(false);
-      expect(link.classList.contains("comment-link-body")).toBe(false);
-      expect(link.querySelector(".comment-reference-body")).toBeNull();
+      expect(link.classList.contains("todou-comment-reference-link")).toBe(
+        false,
+      );
+      expect(
+        link.querySelector(".todou-comment-reference--place-body"),
+      ).toBeNull();
       expect(token?.classList.contains("truncate")).toBe(false);
       expect(
         link
@@ -675,22 +698,25 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
         if (commentId === undefined) {
           const token = link.querySelector("[data-ref-token]");
           expect(token?.textContent).toBe("T-7");
-          expect(token?.classList).toContain("font-mono");
+          expect(look.on(token as Element)).toMatchObject(
+            look.words("font-mono"),
+          );
         } else {
           const identities = [
-            ...link.querySelectorAll(".comment-reference-identity"),
+            ...link.querySelectorAll(".todou-comment-reference-identity"),
           ];
           expect(identities.length).toBeGreaterThan(0);
           for (const identity of identities) {
-            expect(identity.classList).toContain("font-mono");
+            expect(look.on(identity)).toMatchObject(look.words("font-mono"));
           }
           expect(monoRefs(link).join("")).toBe("T-7#comment-42");
         }
         // Only the ref: the title and the author keep the text face.
-        expect(link.querySelector("[data-ref-title] .font-mono")).toBeNull();
-        expect(
-          link.querySelector("[data-comment-title]")?.closest(".font-mono"),
-        ).toBeFalsy();
+        const title = link.querySelector(
+          "[data-ref-title], [data-comment-title]",
+        ) as Element;
+        expect(monoRefs(title)).toEqual([]);
+        expect(monoAround(title)).toBeNull();
         view.unmount();
       }
     }
@@ -723,12 +749,12 @@ describe("IssueLink ref placement (T-153, T-157)", () => {
       return el as HTMLAnchorElement;
     });
     expect(system.textContent).toBe("#99");
-    expect(system.classList).toContain("font-mono");
+    expect(look.on(system)).toMatchObject(look.words("font-mono"));
     const body = view.container.querySelector(
       '[data-case="body"] a',
     ) as HTMLAnchorElement;
     expect(body.textContent).toBe("the login bug");
-    expect(body.classList).not.toContain("font-mono");
+    expect(look.on(body)).not.toHaveProperty("font-family");
   });
 });
 

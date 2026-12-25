@@ -74,7 +74,9 @@ function installWidthBench() {
   // since T-800, which pays its own edge from inside React (UI-277) and so
   // does nothing for a clone made here; UI-277 graded it in orz's own bed.
   const comment = [
-    ...document.querySelectorAll(".comment-link-body.border"),
+    ...document.querySelectorAll(
+      ".todou-comment-reference-link.todou-rich-chip",
+    ),
   ].find((link) => !link.querySelector("[data-comment-title]"));
   if (!comment) return false;
   const root = comment.closest(".orz-markdown");

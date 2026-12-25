@@ -7,6 +7,9 @@ import { issueRefQuery } from "../src/api/issue-refs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { IssueLink } from "../src/components/shared/issue-link.tsx";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const clients: QueryClient[] = [];
 
@@ -133,7 +136,9 @@ describe("IssueLink status category", () => {
       ).toBeNull();
       const icon = link.querySelector("svg.lucide-circle");
       expect(icon).not.toBeNull();
-      expect(icon?.classList.contains("text-muted-foreground")).toBe(true);
+      expect(look.on(icon as Element)).toMatchObject(
+        look.words("text-muted-foreground"),
+      );
       expect(icon?.getAttribute("aria-hidden")).toBe("true");
       expect(icon?.getAttribute("style")).toBeNull();
     },

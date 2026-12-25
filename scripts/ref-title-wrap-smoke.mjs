@@ -223,7 +223,9 @@ async function readChips(titles) {
   };
   const chips = [];
   for (const p of paragraphs) {
-    const anchor = p.querySelector("a[data-ref-chip], a.comment-link-body");
+    const anchor = p.querySelector(
+      "a[data-ref-chip], a.todou-comment-reference-link",
+    );
     if (!anchor) {
       chips.push({ missing: true, text: p.textContent.slice(0, 60) });
       continue;
@@ -233,7 +235,7 @@ async function readChips(titles) {
       "[data-ref-title], [data-comment-title]",
     );
     const token = anchor.querySelector(
-      "[data-ref-token], [data-comment-ref] > .comment-reference-identity",
+      "[data-ref-token], [data-comment-ref] > .todou-comment-reference-identity",
     );
     if (!title || !token) {
       chips.push({ missing: true, kind, text: p.textContent.slice(0, 60) });
@@ -497,7 +499,7 @@ async function runPass(browser, context, fixture, stack, pass) {
         page,
         (rows) =>
           document.querySelectorAll(
-            ".orz-markdown > p a[data-ref-chip], .orz-markdown > p a.comment-link-body",
+            ".orz-markdown > p a[data-ref-chip], .orz-markdown > p a.todou-comment-reference-link",
           ).length === rows,
         fixture.rows,
       ).catch(() => false);

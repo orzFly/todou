@@ -225,7 +225,9 @@ describe("comment reference renderer structure", () => {
     const { container } = render(
       <CommentReference {...props} inBody={false} />,
     );
-    expect(container.querySelector(".comment-reference-body")).toBeNull();
+    expect(
+      container.querySelector(".todou-comment-reference--place-body"),
+    ).toBeNull();
     expect(
       container.querySelector("[style], .truncate, [data-comment-wrap]"),
     ).toBeNull();
@@ -339,7 +341,7 @@ describe("parent container measurement and resize", () => {
         data-layout-container
         style={{ display: "block", padding: "0 10px", border: "3px solid" }}
       >
-        <a href="#comment-209" className="comment-link-body">
+        <a href="#comment-209" className="todou-comment-reference-link">
           <CommentReference {...longProps} />
         </a>
       </div>,
@@ -352,7 +354,7 @@ describe("parent container measurement and resize", () => {
     // fixed '/' + '-29' + '#comment-209' = 112px, remaining 128px -> 64px each.
     for (const segment of segments) {
       const head = segment.querySelector<HTMLElement>(
-        ".comment-reference-head",
+        ".todou-comment-reference-head",
       );
       expect(Number.parseFloat(head?.style.width ?? "")).toBeCloseTo(52);
       expect(segment.getAttribute("data-comment-clipped")).toBe("true");
@@ -382,7 +384,7 @@ describe("parent container measurement and resize", () => {
     expect(scope?.hasAttribute("data-comment-wrap")).toBe(false);
     expect(view.container.querySelector("[data-comment-clipped]")).toBeNull();
     for (const head of view.container.querySelectorAll<HTMLElement>(
-      ".comment-reference-head",
+      ".todou-comment-reference-head",
     )) {
       expect(head.style.width).toBe("");
     }
@@ -407,7 +409,7 @@ describe("parent container measurement and resize", () => {
         >
           <a
             href="#comment-209"
-            className="comment-link-body"
+            className="todou-comment-reference-link"
             style={{ padding: "0 8px 0 2px", border: "1px solid" }}
           >
             <CommentReference
@@ -425,7 +427,7 @@ describe("parent container measurement and resize", () => {
       // instead reads 225 and 44.5, so asymmetric padding distinguishes the
       // direction as well as detecting a missing reservation.
       for (const head of container.querySelectorAll<HTMLElement>(
-        ".comment-reference-head",
+        ".todou-comment-reference-head",
       )) {
         expect(Number.parseFloat(head.style.width)).toBeCloseTo(41.5);
       }
@@ -547,8 +549,8 @@ describe("parent container measurement and resize", () => {
     // 200 - fixed 112 - twelve i glyphs at 2px = 64px for the wide prefix.
     expect(
       Number.parseFloat(
-        prefix?.querySelector<HTMLElement>(".comment-reference-head")?.style
-          .width ?? "",
+        prefix?.querySelector<HTMLElement>(".todou-comment-reference-head")
+          ?.style.width ?? "",
       ),
     ).toBeCloseTo(52);
     expect(container.textContent).toBe(
@@ -566,7 +568,7 @@ describe("parent container measurement and resize", () => {
             data-layout-container
             style={{ display: "block", padding: "0 10px" }}
           >
-            <a href="#comment-209" className="comment-link-body">
+            <a href="#comment-209" className="todou-comment-reference-link">
               <CommentReference {...longProps} />
             </a>
           </p>
@@ -585,7 +587,7 @@ describe("parent container measurement and resize", () => {
     });
     geometry.resize(260);
     for (const head of view.container.querySelectorAll<HTMLElement>(
-      ".comment-reference-head",
+      ".todou-comment-reference-head",
     )) {
       expect(Number.parseFloat(head.style.width)).toBeCloseTo(52);
     }
@@ -604,7 +606,7 @@ describe("parent container measurement and resize", () => {
     expect(geometry.observers).toHaveLength(0);
     expect(
       container.querySelector(
-        "[data-comment-wrap], [data-comment-clipped], .comment-reference-head[style]",
+        "[data-comment-wrap], [data-comment-clipped], .todou-comment-reference-head[style]",
       ),
     ).toBeNull();
     expect(container.textContent).toBe(

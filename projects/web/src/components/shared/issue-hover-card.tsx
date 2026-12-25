@@ -65,9 +65,9 @@ export function IssueHoverCard({
             {/* On one baseline, not centred: the author's chip is taller than
               the text around it, and centring put the ref and the status a
               pixel above the rest of the line. */}
-            <div className="mb-2 flex items-baseline gap-2 text-xs text-muted-foreground">
+            <div className="todou-hover-card-head todou-hover-card-head--kind-issue mb-2 flex items-baseline">
               <StatusPill status={item.status} />
-              <span className="shrink-0 font-mono">{spelled}</span>
+              <span className="todou-hover-card-ref shrink-0">{spelled}</span>
               {/* Flex, not one truncating line of text: in a line the chip's
                 `max-w-full` is the whole line's width, so a long name pushed
                 the chip and the date out past the clip, and the clip also cut
@@ -75,24 +75,32 @@ export function IssueHoverCard({
                 the part that narrows, ellipsising the name itself. `gap`
                 draws the spaces; the ones in the text are for whatever reads
                 it without the layout. */}
-              <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+              <span className="todou-hover-card-byline flex min-w-0 items-baseline whitespace-nowrap">
                 opened by{" "}
-                <UserChip user={item.author} nameClassName="text-xs" /> ·{" "}
-                <Timestamp value={item.created_at} />
+                <UserChip
+                  user={item.author}
+                  nameClassName="todou-hover-card-name"
+                />{" "}
+                · <Timestamp value={item.created_at} />
               </span>
             </div>
             {/* In full: the link's own title may have been cut to the chip's
               width cap, or dropped as a repeat. */}
-            <p className={clsx("mb-2 text-sm font-medium", untitledLine(item))}>
+            <p
+              className={clsx(
+                "todou-hover-card-title mb-2",
+                untitledLine(item),
+              )}
+            >
               <IssueTitle item={item} />
             </p>
             {item.labels.length > 0 && (
-              <div className="mb-2 flex flex-wrap items-center gap-1">
+              <div className="todou-hover-card-labels mb-2 flex flex-wrap items-center">
                 <LabelChips labels={item.labels} />
               </div>
             )}
             {item.assignees.length > 0 && (
-              <div className="mb-2 flex flex-wrap items-center gap-2">
+              <div className="todou-hover-card-assignees mb-2 flex flex-wrap items-center">
                 {item.assignees.map((user) => (
                   <UserChip key={user.id} user={user} />
                 ))}
@@ -123,7 +131,7 @@ function IssueBody({ slug, number }: { slug: string; number: number }) {
   const images = useIssueImages(slug, issue.data);
   if (issue.isPending) {
     return (
-      <DelayedSkeleton className="space-y-1.5">
+      <DelayedSkeleton className="todou-hover-card-loading">
         <Skeleton className="h-3 w-full" />
         <Skeleton className="h-3 w-4/5" />
       </DelayedSkeleton>
@@ -135,7 +143,9 @@ function IssueBody({ slug, number }: { slug: string; number: number }) {
   if (issue.data === undefined) return null;
   if (issue.data.body.trim() === "") {
     return (
-      <p className="text-sm text-muted-foreground italic">No description.</p>
+      <p className="todou-hover-card-note todou-hover-card-note--kind-empty">
+        No description.
+      </p>
     );
   }
   return (

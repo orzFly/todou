@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { QueryClient } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import type {
@@ -16,17 +14,14 @@ import { prefsQuery } from "../src/api/prefs.ts";
 import { membersQuery, projectsQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import {
-  RICH_CHIP_SKIN,
-  RICH_CHIP_STRUCTURE,
-} from "../src/components/shared/rich-chip.ts";
+import { RICH_CHIP_SKIN } from "../src/components/shared/rich-chip.ts";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import { partOf } from "./orz-part.ts";
+import { expectPlainRef } from "./plain-ref.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-// A module-graph edge to the sheets the second half of this file reads, so
-// `vitest related src/components/shared/rich-chip.css` names this file.
-import "../src/components/shared/comment-reference.css";
-import "../src/components/shared/rich-chip.css";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * What a reader's own selection copies out of a rich reference (T-427).
@@ -94,6 +89,19 @@ const members: Member[] = [
       login: "alicia",
       display_name: "Alicia Recent",
       kind: "human",
+      avatar_url: null,
+      owner: null,
+    },
+    role: "writer",
+    created_at: "2026-01-01T00:00:00Z",
+    owner_role: null,
+  },
+  {
+    user: {
+      id: 8,
+      login: "bot-one",
+      display_name: "Bot One",
+      kind: "machine",
       avatar_url: null,
       owner: null,
     },
@@ -283,7 +291,7 @@ describe("a mention copies its current login (T-427)", () => {
     );
     const link = await linkTo(view.container, "a[data-mention-link='7']");
     expect(copyable(link, "data-mention-token")).toBe("@alicia");
-    expect(link.classList.contains("mention-chip-body")).toBe(true);
+    expect(link.classList.contains("todou-mention-link")).toBe(true);
     const decoration = link.querySelector("[data-mention-decoration]");
     expect(decoration?.querySelector("[data-mention-token]")).toBeNull();
     // The avatar's fallback is the reader's initials as real text; it has to
@@ -310,7 +318,7 @@ describe("the slots stop at the markdown body (T-427)", () => {
       seeded(),
     );
     const link = await linkTo(view.container);
-    expect(link.className).toBe("font-medium hover:underline");
+    expectPlainRef(link, look);
     expect(
       link.querySelector(
         "[data-ref-token], [data-ref-decoration], [data-ref-note]",
@@ -321,62 +329,55 @@ describe("the slots stop at the markdown body (T-427)", () => {
 });
 
 /**
- * The sheet is what actually hands the browser these slots, and no test that
- * runs under happy-dom can watch it do so. Read as text it still answers one
- * question a class name cannot: whether the rule is still written down.
+ * The sheet is what actually hands the browser these slots, and happy-dom
+ * cannot be watched doing so. Its compiled rules still answer the question.
  */
-describe("the sheet says which parts are selectable (T-427)", () => {
-  // Anchored on the package directory vitest runs from: under this setup
-  // `import.meta.url` is not a `file:` URL, so the path helpers reject it.
-  const css = readFileSync(
-    resolve(process.cwd(), "src/components/shared/rich-chip.css"),
-    "utf8",
-  );
-  // Comments go first, whole-file: a comma inside one otherwise splits into
-  // selectors of its own and the rule after it is filed under prose.
-  const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const blocks = new Map<string, string>();
-  for (const [, selector, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    for (const one of (selector ?? "").split(",")) {
-      const key = one.trim();
-      if (key !== "") blocks.set(key, (blocks.get(key) ?? "") + (body ?? ""));
-    }
-  }
-  const declares = (selector: string, property: string, value: string) => {
-    const body = blocks.get(selector);
-    expect(body, `no rule for ${selector}`).toBeDefined();
-    expect(body).toMatch(
-      new RegExp(`(^|[;{\\s])${property}:\\s*${value}\\s*;`),
+describe("a mention says which parts are selectable (T-427)", () => {
+  const mention = async () => {
+    const view = renderWithProviders(
+      <MarkdownView source={null} slug="todou">
+        {"see [@alice](/users/7) and [@bot-one](/users/8)"}
+      </MarkdownView>,
+      seeded(),
     );
+    return [
+      await linkTo(view.container, "a[data-mention-link='7']"),
+      await linkTo(view.container, "a[data-mention-link='8']"),
+    ] as const;
   };
 
-  it.each([".mention-chip-body [data-mention-token]"])(
-    "makes %s an atom the browser selects whole",
-    (selector) => {
-      declares(selector, "user-select", "all");
-      declares(selector, "-webkit-user-select", "all");
-    },
-  );
+  it("makes the login an atom the browser selects whole", async () => {
+    for (const link of await mention()) {
+      const token = link.querySelector("[data-mention-token]") as Element;
+      expect(look.on(token)).toMatchObject(look.words("select-all"));
+    }
+  });
 
-  it.each([".mention-chip-body [data-mention-decoration]"])(
-    "keeps %s out of a selection on its own terms",
-    (selector) => {
-      // Written on the node, not inherited from a root `none`: engines differ
-      // on whether `user-select` reaches a child of an `all` ancestor.
-      declares(selector, "user-select", "none");
-      declares(selector, "-webkit-user-select", "none");
-    },
-  );
+  it("keeps the avatar out of a selection on its own terms", async () => {
+    // Written on the node, not inherited from a root `none`: engines differ
+    // on whether `user-select` reaches a child of an `all` ancestor.
+    for (const link of await mention()) {
+      const avatar = link.querySelector("[data-mention-decoration]") as Element;
+      for (const el of [link, avatar]) {
+        expect(look.on(el)).toMatchObject(look.words("select-none"));
+      }
+    }
+  });
 
-  it("puts no flex anywhere in the sheet", () => {
-    expect(rules).not.toMatch(/display:\s*(inline-)?flex/);
+  it("draws no flex box, whatever the avatar asks for elsewhere", async () => {
+    for (const link of await mention()) {
+      const avatar = link.querySelector("[data-mention-decoration]") as Element;
+      for (const el of [avatar, ...avatar.querySelectorAll("span, img")]) {
+        expect(look.on(el).display).toBe("inline-block");
+      }
+    }
   });
 });
 
 /**
  * An issue reference's copy rules ride on its own nodes since T-800, as
- * Tailwind classes on the parts of orz's wrapping LinkChip, where they used
- * to be selectors in rich-chip.css. The same rules, read off the DOM.
+ * Tailwind classes on the parts of orz's wrapping LinkChip. The same rules,
+ * read off the DOM.
  */
 describe("an issue chip says which parts are selectable (T-800)", () => {
   async function chip(placement: "before" | "after") {
@@ -423,53 +424,26 @@ describe("an issue chip says which parts are selectable (T-800)", () => {
     );
   });
 
-  // The same debt on the other axis, and the same two files. `border` plus
-  // `py-px` is 2px per side, and the structure's negative margin is what
-  // keeps the line box from paying it — without this, moving the skin's
-  // padding reopens T-498's 2.59–3.13px taller heading instead of failing.
-  it("gives the line back what the skin's own box costs it", () => {
-    expect(RICH_CHIP_SKIN.split(" ")).toContain("border");
-    expect(RICH_CHIP_SKIN.split(" ")).toContain("py-px");
-    expect(RICH_CHIP_STRUCTURE.split(" ")).toContain("-my-[2px]");
-  });
-
   // A leading of the chip's own drops the title below the prose, because
   // `overflow: hidden` makes its bottom edge the baseline and
   // `vertical-align: bottom` only lands that edge on the line's baseline
   // when the box is as tall as the line box (T-460 measured 2.59px at 320,
-  // 390 and 1280px). Both chips carry the rule, and a sheet that quietly
-  // gets its own leading back is the shape the browser smoke grades.
-  it.each([[".comment-link-body", "comment-reference.css"]])(
-    "gives %s the body's own leading",
-    (selector, file) => {
-      const sheet = readFileSync(
-        resolve(process.cwd(), `src/components/shared/${file}`),
-        "utf8",
-      ).replace(/\/\*[\s\S]*?\*\//g, "");
-      let body: string | undefined;
-      for (const [, one, rule] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if ((one ?? "").trim() === selector) body = (body ?? "") + (rule ?? "");
-      }
-      expect(body, `no rule for ${selector} in ${file}`).toBeDefined();
-      expect(body).toMatch(/(^|[;{\s])line-height:\s*inherit\s*;/);
-    },
-  );
+  // 390 and 1280px). A sheet that quietly gets its own leading back is the
+  // shape the browser smoke grades.
+  it("gives a comment's link the body's own leading", () => {
+    const link = "a.todou-issue-link.todou-comment-reference-link";
+    for (const worn of [link, `${link}.${RICH_CHIP_SKIN}`]) {
+      expect(look.of(worn)["line-height"]).toBe("inherit");
+    }
+  });
 
   // A CJK name otherwise breaks between any two of its characters, and the
   // chip's end split one across two lines (T-720).
   it("keeps a comment author's name whole unless it cannot fit a line", () => {
-    const sheet = readFileSync(
-      resolve(process.cwd(), "src/components/shared/comment-reference.css"),
-      "utf8",
-    ).replace(/\/\*[\s\S]*?\*\//g, "");
-    let body = "";
-    for (const [, one, rule] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (
-        (one ?? "").trim() === ".comment-reference-body [data-comment-author]"
-      )
-        body += rule ?? "";
-    }
-    expect(body).toMatch(/(^|[;{\s])word-break:\s*keep-all\s*;/);
-    expect(body).toMatch(/(^|[;{\s])overflow-wrap:\s*anywhere\s*;/);
+    expect(
+      look.of(
+        ".todou-comment-reference--place-body .todou-comment-reference-author",
+      ),
+    ).toMatchObject({ "word-break": "keep-all", "overflow-wrap": "anywhere" });
   });
 });

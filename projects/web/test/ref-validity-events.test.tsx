@@ -43,7 +43,11 @@ import {
 import { IssueLink } from "../src/components/shared/issue-link.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
+import { expectPlainRef } from "./plain-ref.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const SOURCE = "historical";
 const DESTINATION = "destination";
@@ -943,14 +947,7 @@ describe("referenced EventRow comment identity", () => {
           ? "destination/T-55 Final source title · #comment-8 by Bob"
           : "Final source title · destination/T-55#comment-8 by Bob",
       );
-      expect(anchor.className).toBe("font-medium hover:underline");
-      expect(
-        anchor.querySelector(".inline-flex, .border, .truncate, .flex-none"),
-      ).toBeNull();
-      expect(anchor.querySelector(".comment-reference-body")).toBeNull();
-      expect(anchor.querySelector("svg")?.getAttribute("class")).toContain(
-        "mr-0.5 inline size-3.5 align-middle",
-      );
+      expectPlainRef(anchor, look);
       const card = await hover(anchor);
       expect(card.textContent).toContain("Fresh located body");
       expect(card.textContent).toContain("Bob");

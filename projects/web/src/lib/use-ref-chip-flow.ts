@@ -6,7 +6,7 @@ const ROOT = sel("orz-markdown");
  * Boxed comment references only. An issue reference is orz's wrapping
  * LinkChip since T-800, which pays its own cloned edge (UI-277).
  */
-const CHIPS = "a.comment-link-body.border";
+const CHIPS = "a.todou-comment-reference-link.todou-rich-chip";
 const GUTTER = "--ref-chip-gutter";
 /**
  * Every property a pass may write, captured and put back as one group: a flow

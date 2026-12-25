@@ -1,0 +1,35 @@
+@layer components {
+  @layer default {
+    .todou-issue-link {
+      @apply font-medium;
+    }
+    /* An issue's reference in a text is orz's chip, which has a line of its
+       own to draw, and none where it has a box. */
+    .todou-issue-link:not([data-ref-chip]) {
+      @apply hover:underline;
+    }
+    .todou-issue-link-icon {
+      @apply size-3.5;
+    }
+    /* A status of a category this client does not know. */
+    .todou-issue-link-icon-unknown {
+      @apply text-muted-foreground;
+    }
+    .todou-issue-link-ref {
+      @apply font-mono font-normal text-muted-foreground;
+    }
+    /* The code face's ascent and descent are not the UI face's: at the
+       prose's leading the box stood 1px past the line's and grew it (T-922).
+       The baseline does not move with it. */
+    .todou-issue-link-ref--place-body {
+      @apply leading-none;
+    }
+    .todou-issue-link-title {
+      /* In the chip's own type. */
+    }
+    /* Beside the first reference to the card being read. */
+    .todou-issue-link-note {
+      @apply font-normal text-muted-foreground;
+    }
+  }
+}

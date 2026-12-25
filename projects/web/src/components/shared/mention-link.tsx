@@ -44,13 +44,48 @@ export function MentionLink({
       to="/users/$ref"
       params={{ ref: user.login }}
       data-mention-link={user.id}
-      className={clsx("font-medium hover:underline", MENTION_CHIP_STRUCTURE)}
+      className={MENTION_CHIP_STRUCTURE}
       title={displayNameOf(user)}
     >
       {/* The avatar's fallback is the reader's initials as real text, and the
-          badge is a second box beside it — both are picture, not identity. */}
-      <span data-mention-decoration>
-        <UserAvatar user={user} badge className="size-5 mr-0.5" aria-hidden />
+          badge is a second box beside it — both are picture, not identity.
+
+          Nothing on the copy path may be a flex box, the avatar included. A
+          flex item is blockified, and Chromium ends a block box with a newline
+          in `text/plain` whatever `user-select` says: measured on Chromium
+          153, a real drag across `« @user »` pasted `« \n@user »` while the
+          avatar was a flex container. Its fallback initials therefore centre
+          on their line box. */}
+      <span
+        data-mention-decoration
+        className={clsx(
+          "todou-mention-link-avatar inline-block align-middle [&_img]:inline-block [&_span]:inline-block",
+          // Where UserAvatar hangs the badge past its 20px, as shares of it.
+          "[&_svg]:-right-[0.3em] [&_svg]:-bottom-[0.2em]",
+        )}
+      >
+        {/* The avatar's size, as a share of the text it is drawn beside rather
+            than a length of its own. A mention inside an `# h1` is set at 28px
+            and the avatar stayed at the `size-5` UserAvatar gives every caller,
+            so the same picture was 0.71 of the text in a heading and 1.43 of it
+            in a paragraph (T-499).
+
+            `1em` is the same ratio T-495 gave the other three chips' glyphs,
+            and it is the only one a heading's line can hold. The avatar is an
+            atomic inline, so a box taller than the strut pushes the line apart
+            — which is what T-460 bought and this must not spend. Measured
+            against a chipless row of the same tag: at 1.43em, the ratio that
+            would have kept a paragraph's 20px exactly as it was, h1 grew
+            5.00px, h2 3.75px and h3 3.13px; at 1.25em, 2.05/1.28/1.41; at
+            1.15em, 0.64/0.22/0.53, still over T-460's 0.05. At 1em every tier
+            is 0.00. A paragraph's avatar is 14px rather than 20px as a result,
+            which is the visible half of this trade and the deliberate one. */}
+        <UserAvatar
+          user={user}
+          badge
+          className="size-[1em] mr-0.5"
+          aria-hidden
+        />
       </span>
       <span data-mention-token>{`@${user.login}`}</span>
     </Link>

@@ -88,7 +88,7 @@ export function report({ results, environments, coverage, minutes, title }) {
       .map((r) => `  ${where(r)}: ${r.real.notes.join("; ")}`),
   );
   section(
-    "Timing: the old build differs from itself here too:",
+    "Timing: the old build differs from itself here too, or both are the same when opened again:",
     results.flatMap((r) =>
       r.timing
         ? [

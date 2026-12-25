@@ -297,7 +297,9 @@ describe("a reference to the card being read (T-408, T-427)", () => {
       expect(
         link.querySelector("[data-comment-ref], [data-comment-author]"),
       ).toBeNull();
-      expect(link.querySelector(".comment-reference-body")).toBeNull();
+      expect(
+        link.querySelector(".todou-comment-reference--place-body"),
+      ).toBeNull();
       // Dropping the title must not cost the tooltip its full spelling.
       expect(link.getAttribute("title")).toBe("T-7 Target (Todo)");
     },

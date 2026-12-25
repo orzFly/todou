@@ -203,7 +203,7 @@ export function IssueLink({
         commentId === undefined ? "" : `#comment-${commentId}`
       }`;
     return (
-      <a href={href} className="font-mono">
+      <a href={href} className="todou-code">
         {text}
       </a>
     );
@@ -225,12 +225,14 @@ export function IssueLink({
   const currentNote = !isComment && onPageCard && !repeat;
   /** The non-body tail: in a body the ref is one of the `pieces` below. */
   const trailing = isComment || refLeads || inBody ? "" : spelled;
-  // A body glyph is sized in `em` so it follows a heading's font (T-495); an
-  // event row has one font size and T-359 measured its geometry against this
-  // literal, so that one stays in `rem`. An issue chip's glyph is LinkChip's.
-  const iconClass = inBody
-    ? "comment-reference-icon inline size-[1em]"
-    : "mr-0.5 inline size-3.5 align-middle";
+  // A body glyph is sized and placed in `em` by the link it stands in, so that
+  // it follows a heading's font (T-495); an event row has one font size and
+  // T-359 measured its geometry against `rem`, so that one stays in it. An
+  // issue chip's glyph is LinkChip's.
+  const iconClass = clsx(
+    "todou-issue-link-icon inline",
+    !inBody && "mr-0.5 align-middle",
+  );
   // In a body an issue reference is orz's wrapping chip (UI-277): its title
   // breaks with the prose, and copying a sentence that holds one pastes
   // only the ref, with no line breaks the DOM does not spell.
@@ -241,14 +243,11 @@ export function IssueLink({
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
     // The one part a drag copies. It breaks like any word: a long
-    // cross-project spelling is wider than a phone's column. `leading-none`
-    // because the code face's ascent and descent are not the UI face's: at
-    // the prose's leading its box stood 1px past the line's and grew it
-    // (T-922). The baseline does not move with it.
+    // cross-project spelling is wider than a phone's column.
     const refToken = (
       <span
         data-ref-token
-        className="font-mono font-normal leading-none text-muted-foreground select-all"
+        className="todou-issue-link-ref todou-issue-link-ref--place-body select-all"
       >
         {spelled}
       </span>
@@ -262,7 +261,7 @@ export function IssueLink({
             title={shownTitle}
             untitled={untitled}
             cap={capTitle}
-            className="select-none"
+            className="todou-issue-link-title select-none"
             data-ref-title
           />
         ),
@@ -273,10 +272,7 @@ export function IssueLink({
       pieces.push({
         key: "note",
         node: (
-          <span
-            data-ref-note
-            className="font-normal text-muted-foreground select-none"
-          >
+          <span data-ref-note className="todou-issue-link-note select-none">
             {CURRENT_NOTE}
           </span>
         ),
@@ -313,16 +309,11 @@ export function IssueLink({
       data-ref-chip={chip ? "" : undefined}
       data-issue-project={crossProject ? shownSlug : undefined}
       data-comment-link={comment.data?.at.commentId}
-      className={
-        chip
-          ? "font-medium"
-          : inBody
-            ? clsx(
-                "font-medium comment-link-body",
-                boxed ? RICH_CHIP_SKIN : "hover:underline",
-              )
-            : "font-medium hover:underline"
-      }
+      className={clsx(
+        "todou-issue-link",
+        inBody && isComment && "todou-comment-reference-link",
+        inBody && isComment && boxed && RICH_CHIP_SKIN,
+      )}
       title={
         item
           ? refLeads
@@ -367,9 +358,7 @@ export function IssueLink({
               title's width rather than a monospace one. */}
           {!inBody && refLeads && !isComment && (
             <>
-              <span className="font-mono font-normal text-muted-foreground">
-                {spelled}
-              </span>{" "}
+              <span className="todou-issue-link-ref">{spelled}</span>{" "}
             </>
           )}
           {isComment || hideTitle || inBody ? null : <IssueTitle item={item} />}
@@ -378,9 +367,7 @@ export function IssueLink({
       {trailing !== "" && (
         <>
           {item ? " " : ""}
-          <span className="font-mono font-normal text-muted-foreground">
-            {trailing}
-          </span>
+          <span className="todou-issue-link-ref">{trailing}</span>
         </>
       )}
     </CardLink>
@@ -464,7 +451,7 @@ export function IssueStatusIcon({
     () => (
       <CircleIcon
         aria-hidden
-        className={clsx(className, "text-muted-foreground")}
+        className={clsx(className, "todou-issue-link-icon-unknown")}
       />
     ),
     "issue status category",

@@ -43,7 +43,7 @@ export function CommentHoverCard({
         <HoverDepth.Provider value={1}>
           <div
             className={clsx(
-              "mb-2 flex flex-wrap items-baseline gap-2",
+              "todou-hover-card-head todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline",
               COMMENT_HEADER_ROW,
             )}
           >
@@ -65,9 +65,7 @@ export function CommentHoverCard({
             </CommentHeaderLine>
           </div>
           {isHidden(comment) ? (
-            <p className="text-sm text-muted-foreground">
-              This comment is hidden.
-            </p>
+            <p className="todou-hover-card-note">This comment is hidden.</p>
           ) : (
             // No `issueNumber`: rich attachment references would fetch the
             // issue's attachment list, and a preview that costs a request is

@@ -19,14 +19,14 @@ import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { AttachmentEventLink } from "../src/components/issue/attachment-list.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import {
-  RICH_CHIP_LABEL,
-  RICH_CHIP_SKIN,
-  RICH_CHIP_STRUCTURE,
-} from "../src/components/shared/rich-chip.ts";
+import { RICH_CHIP_SKIN } from "../src/components/shared/rich-chip.ts";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import { partOf } from "./orz-part.ts";
+import { expectPlainRef } from "./plain-ref.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 const author = {
   id: 1,
@@ -229,21 +229,15 @@ describe("the chip stops at the body (T-371)", () => {
     created_at: "2026-08-12T00:00:00Z",
   };
 
-  // Every class our own chip is built from, whichever preference put it
-  // there, so replacing the structure cannot quietly reopen this row; the
-  // reference chip is orz's LinkChip (T-800), looked for by its part below.
-  // Only the chip-specific parts: an event row's own glyph and text share
-  // `inline` and `whitespace-nowrap` with them.
+  // What a reference of ours wears in a body, whichever preference put it
+  // there; an issue's is orz's LinkChip (T-800), looked for by its part below.
   const CHIP_CLASSES = [
-    ...RICH_CHIP_STRUCTURE.split(" "),
-    ...RICH_CHIP_SKIN.split(" "),
-    ...RICH_CHIP_LABEL.split(" "),
-  ].filter(
-    (name) =>
-      !["inline", "whitespace-nowrap", "align-baseline", "max-w-full"].includes(
-        name,
-      ),
-  );
+    RICH_CHIP_SKIN,
+    "todou-comment-reference-link",
+    "todou-comment-reference--place-body",
+    "todou-issue-link-title",
+    "todou-issue-link-ref--place-body",
+  ];
 
   for (const prefs of [
     {},
@@ -259,12 +253,11 @@ describe("the chip stops at the body (T-371)", () => {
       );
       const link = await linkIn(view.container);
 
-      expect(link.className).toBe("font-medium hover:underline");
+      expectPlainRef(link, look);
       expect(view.container.querySelector(sel("orz-link-chip"))).toBeNull();
       for (const el of [link, ...link.querySelectorAll("*")]) {
-        const classes = (el.getAttribute("class") ?? "").split(" ");
         for (const chip of CHIP_CLASSES) {
-          expect(classes).not.toContain(chip);
+          expect(el.classList.contains(chip)).toBe(false);
         }
         expect(el.hasAttribute("data-ref-title-cap")).toBe(false);
       }

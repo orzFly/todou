@@ -128,13 +128,11 @@ describe("RefTitle untitled (T-785)", () => {
     const { rerender } = render(
       <RefTitle title="(first line)" untitled cap={false} data-testid="t" />,
     );
-    expect(screen.getByTestId("t").className).toContain(
-      "text-muted-foreground",
+    expect(look.on(screen.getByTestId("t"))).toMatchObject(
+      look.words("text-muted-foreground"),
     );
     rerender(<RefTitle title="Crash" cap={false} data-testid="t" />);
-    expect(screen.getByTestId("t").className).not.toContain(
-      "text-muted-foreground",
-    );
+    expect(look.on(screen.getByTestId("t"))).not.toHaveProperty("color");
   });
 });
 

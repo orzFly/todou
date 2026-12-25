@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefTitle } from "@/components/shared/ref-title.tsx";
 import {
@@ -5,7 +6,6 @@ import {
   splitCommentIssueRef,
 } from "@/lib/comment-ref-layout.ts";
 import { pixels, segmentMetrics, textWidth } from "@/lib/ref-text-metrics.ts";
-import "./comment-reference.css";
 
 export type CommentReferenceProps = {
   spelled: string;
@@ -108,7 +108,7 @@ export function CommentReference({
         // edge and the cloned closing box is drawn past it — 1.63px at 390px.
         available -=
           pixels(style.paddingRight) + pixels(style.borderRightWidth);
-        const icon = anchor.querySelector(".comment-reference-icon");
+        const icon = anchor.querySelector(".todou-issue-link-icon");
         if (icon) {
           const iconStyle = getComputedStyle(icon);
           available -=
@@ -192,11 +192,11 @@ export function CommentReference({
         key={`${part.kind}-${part.text}`}
         data-comment-segment={part.kind}
         data-comment-clipped={allocation?.clipped || undefined}
-        className="comment-reference-segment"
+        className="todou-comment-reference-segment"
       >
         <span
           data-ref-part={part.kind}
-          className="comment-reference-head"
+          className="todou-comment-reference-head"
           style={
             allocation?.clipped
               ? { width: Math.max(0, allocation.width - allocation.tailWidth) }
@@ -217,22 +217,28 @@ export function CommentReference({
       <RefTitle
         title={shownTitle}
         cap={capTitle}
-        className="comment-reference-title"
+        className="todou-comment-reference-title"
         data-comment-title
       />
     ) : (
-      <span data-comment-title className="font-medium">
+      <span data-comment-title className="todou-comment-reference-title">
         {shownTitle}
       </span>
     );
   const decoration = <span data-comment-decoration>{" · "}</span>;
   return (
-    <span ref={root} className={inBody ? "comment-reference-body" : undefined}>
+    <span
+      ref={root}
+      className={clsx(
+        "todou-comment-reference",
+        inBody && "todou-comment-reference--place-body",
+      )}
+    >
       <span
         data-comment-ref
         data-comment-wrap={active?.wrap || undefined}
         data-comment-has-title={shownTitle !== null || undefined}
-        className="font-normal text-muted-foreground"
+        className="todou-comment-reference-ref"
       >
         {titleNode && !refLeads ? (
           <>
@@ -240,7 +246,7 @@ export function CommentReference({
             {decoration}
           </>
         ) : null}
-        <span className="comment-reference-identity font-mono">
+        <span className="todou-comment-reference-identity">
           {issue}
           {titleNode && refLeads ? null : comment}
         </span>
@@ -249,13 +255,11 @@ export function CommentReference({
             <span data-comment-decoration> </span>
             {titleNode}
             {decoration}
-            <span className="comment-reference-identity font-mono">
-              {comment}
-            </span>
+            <span className="todou-comment-reference-identity">{comment}</span>
           </>
         ) : null}
       </span>
-      <span data-comment-author className="font-normal text-muted-foreground">
+      <span data-comment-author className="todou-comment-reference-author">
         {` by ${author}`}
       </span>
       {/* `keep-all` on the author also removes the break between the name's

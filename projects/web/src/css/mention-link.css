@@ -1,0 +1,38 @@
+@layer components {
+  @layer default {
+    /* What is copied of a mention is the current `@login` and nothing else; the
+       avatar carries the reader's initials as real text. */
+    .todou-mention-link {
+      @apply font-medium hover:underline;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .todou-mention-link [data-mention-token] {
+      user-select: all;
+      -webkit-user-select: all;
+    }
+    .todou-mention-link-avatar {
+      user-select: none;
+      -webkit-user-select: none;
+      /* No strut of its own: an inline-block box otherwise reserves a whole
+         line box around the avatar and grows the paragraph's line by 1.08px. */
+      line-height: 0;
+    }
+  }
+
+  @layer context {
+    /* The avatar is 1em, and these are the initials' and the badge's shares of
+       it, 10 and 12 against the 20 it is everywhere else, so that the picture
+       scales as one thing. The initials take a unitless line-height because
+       `em` in `line-height` resolves against the element's own font size, and
+       theirs is half the avatar's: 2 of those is the avatar. */
+    .todou-mention-link-avatar .orz-avatar-fallback {
+      font-size: 0.5em;
+      line-height: 2;
+      text-align: center;
+    }
+    .todou-mention-link-avatar .todou-user-chip-machine {
+      @apply size-[0.6em];
+    }
+  }
+}

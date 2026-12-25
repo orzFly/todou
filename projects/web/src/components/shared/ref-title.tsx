@@ -62,7 +62,7 @@ export function RefTitle({
       ref={root}
       data-ref-title-cap={cap || undefined}
       data-untitled={untitled || undefined}
-      className={clsx(className, untitled && "text-muted-foreground")}
+      className={clsx(className, untitled && "todou-issue-title-untitled")}
       {...props}
     >
       {cut ? (

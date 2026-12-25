@@ -1,0 +1,36 @@
+@layer components {
+  @layer default {
+    /* The file itself, on white as a browser shows a page of its own. */
+    .todou-attachment-frame {
+      @apply border-0 bg-white;
+    }
+    .todou-attachment-frame-bar {
+      @apply min-h-9 gap-x-3 gap-y-0.5 border-b bg-card px-4 py-1.5 text-ui;
+    }
+    .todou-attachment-frame-path {
+      @apply gap-2;
+    }
+    .todou-attachment-frame-crumb {
+      @apply hover:underline;
+    }
+    .todou-attachment-frame-brand {
+      @apply gap-1.5 font-semibold;
+    }
+    .todou-attachment-frame-separator {
+      @apply text-muted-foreground/50;
+    }
+    .todou-attachment-frame-name {
+      @apply text-muted-foreground;
+    }
+    /* Only the icon has the colour of a warning, as orz paints one (T-910). */
+    .todou-attachment-frame-warning {
+      @apply gap-2 font-medium;
+    }
+    .todou-attachment-frame-warning-icon {
+      @apply size-4 text-warning;
+    }
+    .todou-attachment-frame-actions {
+      @apply gap-1;
+    }
+  }
+}

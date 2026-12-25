@@ -1,0 +1,24 @@
+@layer components {
+  @layer default {
+    .todou-external-image-failure {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    /* What a drawing was made without, listed under it. */
+    .todou-external-image-left-out {
+      @apply gap-x-1.5 gap-y-1;
+    }
+  }
+
+  @layer context {
+    .todou-external-image-empty {
+      @apply p-4;
+    }
+    .todou-external-image-chip {
+      /* Drawn by orz's chip. */
+    }
+    /* A link's underline does not reach into the chip, a box of its own. */
+    .todou-external-image-chip--place-link {
+      @apply underline;
+    }
+  }
+}

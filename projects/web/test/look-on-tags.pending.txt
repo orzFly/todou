@@ -25,15 +25,6 @@ components/settings/token-created-dialog.tsx
 components/shared/agent-projects.tsx
 components/shared/auth-target-picker.tsx
 components/shared/avatar-editor.tsx
-components/shared/blocked-hover-card.tsx
-components/shared/comment-hover-card.tsx
-components/shared/comment-reference.tsx
-components/shared/external-image.tsx
-components/shared/issue-hover-card.tsx
-components/shared/issue-link.tsx
-components/shared/mention-link.tsx
-components/shared/ref-title.tsx
-components/shared/rich-chip.ts
 components/shared/spec-annotation-hover-card.tsx
 components/shared/token-table.tsx
 components/shared/user-picker.tsx
@@ -47,7 +38,6 @@ pages/admin-user.tsx
 pages/admin-users.tsx
 pages/agent-settings.tsx
 pages/agents-settings.tsx
-pages/attachment-frame.tsx
 pages/board.tsx
 pages/cli-auth.tsx
 pages/grant-access.tsx

@@ -217,7 +217,9 @@ function expectTitle(link: HTMLAnchorElement, shown: boolean, capped: boolean) {
   }
   expect(title?.textContent).toBe(TITLE);
   if (comment) {
-    expect(title?.classList.contains("comment-reference-title")).toBe(true);
+    expect(title?.classList.contains("todou-comment-reference-title")).toBe(
+      true,
+    );
   } else {
     // Out of a copy: the ref is the issue chip's one copyable part.
     expect(title?.classList.contains("select-none")).toBe(true);
@@ -253,8 +255,8 @@ function expectComment(
   );
   expect(link.querySelectorAll("[data-comment-ref]")).toHaveLength(1);
   const identity = link.querySelector("[data-comment-ref]");
-  const body = link.querySelector(".comment-reference-body");
-  expect(link.classList.contains("comment-link-body")).toBe(true);
+  const body = link.querySelector(".todou-comment-reference--place-body");
+  expect(link.classList.contains("todou-comment-reference-link")).toBe(true);
   expect(link.classList.contains("inline-flex")).toBe(false);
   expect(body).not.toBeNull();
   expect(identity?.parentElement).toBe(body);
@@ -479,8 +481,12 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
               "[data-comment-ref], [data-ref-part], [data-comment-title], [data-comment-decoration], [data-comment-author]",
             ),
           ).toBeNull();
-          expect(link.classList.contains("comment-link-body")).toBe(false);
-          expect(link.querySelector(".comment-reference-body")).toBeNull();
+          expect(link.classList.contains("todou-comment-reference-link")).toBe(
+            false,
+          );
+          expect(
+            link.querySelector(".todou-comment-reference--place-body"),
+          ).toBeNull();
           expect(link.hasAttribute("data-ref-chip")).toBe(true);
           expect(link.classList.contains("inline-flex")).toBe(false);
           // One slot, holding the canonical ref and nothing a reader reads

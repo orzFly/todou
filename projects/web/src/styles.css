@@ -87,10 +87,10 @@ diffs-container > [slot^="annotation-"] {
      Decoration must reach each nested inline node: links and inline code
      otherwise paint over a strike set only on their block ancestor.
      `!important` because a link can bring a line of its own from a later layer:
-     the `hover:underline` utility on a mention or a comment reference
-     (T-1034). In the layer of orz's Markdown typography, which it outweighs,
-     so that the colour stays under the looks of orz's parts: the file card in
-     a removed embed keeps the ones it has everywhere else (T-1038). */
+     a mention or a comment reference that is pointed at (T-1034). In the layer
+     of orz's Markdown typography, which it outweighs, so that the colour stays
+     under the looks of orz's parts: the file card in a removed embed keeps the
+     ones it has everywhere else (T-1038). */
   .orz-markdown
     :is(
       .spec-del-structure,

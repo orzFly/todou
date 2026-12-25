@@ -37,6 +37,7 @@ import { specCommentsQuery } from "../src/api/spec.ts";
 import { EventGroup } from "../src/components/timeline/event-group.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
 import type { GroupFold } from "../src/components/timeline/group-events.ts";
+import { expectPlainRef } from "./plain-ref.ts";
 import { renderWithProviders } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
@@ -252,14 +253,7 @@ function expectCommentSource(link: HTMLAnchorElement, spelling: string) {
     spelling.match(/#comment-\d+$/)?.[0],
   ]);
   expect(link.textContent).not.toContain("comment by");
-  expect(link.className).toBe("font-medium hover:underline");
-  expect(
-    link.querySelector(".inline-flex, .border, .truncate, .flex-none"),
-  ).toBeNull();
-  expect(link.querySelector(".comment-reference-body")).toBeNull();
-  expect(link.querySelector("svg")?.getAttribute("class")).toContain(
-    "mr-0.5 inline size-3.5 align-middle",
-  );
+  expectPlainRef(link, look);
 }
 
 const SINCE = "2026-08-01T00:00:00.000Z";
@@ -1795,9 +1789,9 @@ describe("block groups (T-598)", () => {
     // The fold takes the block row's own link's place, not a second one.
     expect(inFold.closest("li")?.querySelectorAll("a")).toHaveLength(1);
     // A comment's title carries the row's colour, as a bare card's does.
-    expect(inFold.querySelector("[data-comment-title]")?.className).toBe(
-      "font-medium",
-    );
+    const title = inFold.querySelector("[data-comment-title]") as Element;
+    expect(look.on(title)).toMatchObject(look.words("font-medium"));
+    expect(look.on(title)).not.toHaveProperty("color");
     const faceInFold = inFold.outerHTML;
     folded.unmount();
 

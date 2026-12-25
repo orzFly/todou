@@ -72,11 +72,11 @@ const COVERAGE_FAILURES = new Set([
  * exact state the fix replaced.
  */
 const GLYPHS =
-  "a[data-ref-chip] > svg, .comment-link-body .comment-reference-icon, " +
+  "a[data-ref-chip] > svg, .todou-comment-reference-link .todou-issue-link-icon, " +
   'a[href*="/attachments/"] svg, ' +
   // A mention's glyph is a picture of a person rather than an svg, and it is
   // the one that was still in `rem` after T-495 (T-499).
-  '.mention-chip-body [data-slot="avatar"]';
+  '.todou-mention-link [data-slot="avatar"]';
 const FAULTS = {
   // The bug as reported, in the length the fix replaced: `size-3.5` was
   // `0.875rem`, which is the body's own font size and no heading's.
@@ -103,7 +103,7 @@ const FAULTS = {
   // Aimed at the avatar alone, so what it reddens names the mention rather
   // than every glyph on the page.
   "avatar-in-rem": {
-    css: '.mention-chip-body [data-slot="avatar"] { width: 1.25rem !important; height: 1.25rem !important; }',
+    css: '.todou-mention-link [data-slot="avatar"] { width: 1.25rem !important; height: 1.25rem !important; }',
     detects: "icon-does-not-follow-font",
   },
   "chip-keeps-its-box": {
@@ -287,14 +287,14 @@ async function readScale(kinds) {
   const classify = (row) => {
     const anchor = row.querySelector("a");
     if (!anchor) return { kind: "chipless", anchor: null, icon: null };
-    const mention = anchor.classList.contains("mention-chip-body");
+    const mention = anchor.classList.contains("todou-mention-link");
     // The mention's glyph is its avatar; every other chip's is an svg.
     const icon = mention
       ? anchor.querySelector('[data-slot="avatar"]')
       : anchor.querySelector("svg");
     const kind = anchor.hasAttribute("data-ref-chip")
       ? "ref"
-      : anchor.classList.contains("comment-link-body")
+      : anchor.classList.contains("todou-comment-reference-link")
         ? "comment"
         : mention
           ? "mention"

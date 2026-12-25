@@ -121,7 +121,7 @@ const FAULTS = {
   // included: with any one of them standing the leak never happens, and the
   // check would read as green for a reason it had nothing to do with.
   "avatar-selectable": {
-    css: '.mention-chip-body, .mention-chip-body [data-mention-decoration], .mention-chip-body [data-slot="avatar"], .mention-chip-body [data-slot="avatar-fallback"] { user-select: text !important; -webkit-user-select: text !important; }',
+    css: '.todou-mention-link, .todou-mention-link [data-mention-decoration], .todou-mention-link [data-slot="avatar"], .todou-mention-link [data-slot="avatar-fallback"] { user-select: text !important; -webkit-user-select: text !important; }',
     detects: ["decoration-in-clipboard", "decoration-in-html"],
   },
   // T-434's own contract, kept under this card's eye. With the ref leading,

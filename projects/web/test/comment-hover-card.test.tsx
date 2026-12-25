@@ -37,7 +37,11 @@ import { specCommentsQuery } from "../src/api/spec.ts";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { EventGroup } from "../src/components/timeline/event-group.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
+import { expectPlainRef } from "./plain-ref.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 // A `.txt` document card renders through CodeBlock, whose real pierre CodeView
 // is lazy and paints into a shadow root.
@@ -442,10 +446,7 @@ describe("comment hover card (T-371)", () => {
       return el as HTMLElement;
     });
     expectCommentIdentity(trigger);
-    expect(trigger.className).toBe("font-medium hover:underline");
-    expect(
-      trigger.querySelector(".inline-flex, .border, .truncate, .flex-none"),
-    ).toBeNull();
+    expectPlainRef(trigger, look);
     hover(trigger);
     const card = await opened();
     expect(card.textContent).toContain(BODY);

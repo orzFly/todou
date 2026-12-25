@@ -37,8 +37,10 @@
  * In a part that holds more than 400 elements a state is read on its children
  * and on the parts in it alone.
  *
- * A page that differs is opened twice more with the old build on both sides.
- * What differs there too is timing; anything else fails the run.
+ * A page that differs is opened twice more with the old build on both sides,
+ * and what is left then twice more with both builds. What differs in the
+ * first two, or in neither of the last two, is timing and is listed as such;
+ * anything else fails the run.
  *
  * Exit: 0 nothing differs and every rule was hit; 1 something differs, a page
  * could not be compared, an act found nothing to act on, or a rule was missed;
@@ -414,7 +416,9 @@ async function compareAll(run) {
       ms: Date.now() - at,
     });
     if (result.shown) known[`${spec.name} ${environment.name}`] = result.shown;
-    if (differs(result)) await explain(result, sides, spec, environment);
+    if (differs(result)) {
+      await explain(result, sides, spec, environment, { insert: extra });
+    }
     delete result.shots;
     delete result.forced;
     results.push(result);
@@ -491,23 +495,48 @@ const notesOf = (r) => [
   ...(r.pixels > 0 ? ["the picture"] : []),
 ];
 
-/** Splits what a page differs in into timing and the rest. */
-async function explain(result, sides, spec, environment) {
+/**
+ * Splits what a page differs in into timing and the rest: what the old build
+ * also differs from itself in, and what is gone when both are opened again.
+ * The second is for what only the first opening of a page in a tab does, such
+ * as measuring a line before its font has come: the control never shows it,
+ * having one tab that has been there before.
+ */
+async function explain(result, sides, spec, environment, options) {
   const place = (d) => [d.state, d.path, d.property].join("\n");
-  const ownDoing = new Set();
-  const notes = new Set();
-  for (let i = 0; i < 2; i++) {
-    const control = await comparePage([sides.before, sides.control], spec, {
+  const kind = (note) => note.replace(/, .*/, "").replace(/\d+/g, "");
+  const again = (pair, more) =>
+    comparePage(pair, spec, {
       environment,
       seen: new Set(),
       given: result.forced,
+      ...more,
     });
+  const ownDoing = new Set();
+  const notes = new Set();
+  for (let i = 0; i < 2; i++) {
+    const control = await again([sides.before, sides.control]);
     if (control.failed) continue;
     for (const d of control.found) ownDoing.add(place(d));
     for (const note of notesOf(control)) notes.add(note);
   }
-  const mine = result.found.filter((d) => !ownDoing.has(place(d)));
-  const left = notesOf(result).filter((note) => !notes.has(note));
+  let mine = result.found.filter((d) => !ownDoing.has(place(d)));
+  let left = notesOf(result).filter((note) => !notes.has(note));
+  if (mine.length + left.length > 0) {
+    const stays = new Set();
+    let opened = 0;
+    for (let i = 0; i < 2; i++) {
+      const next = await again([sides.before, sides.after], options);
+      if (next.failed) continue;
+      opened++;
+      for (const d of next.found) stays.add(place(d));
+      for (const note of notesOf(next)) stays.add(kind(note));
+    }
+    if (opened === 2) {
+      mine = mine.filter((d) => stays.has(place(d)));
+      left = left.filter((note) => stays.has(kind(note)));
+    }
+  }
   const base = join(SCRATCH, `${spec.name}-${environment.name}`);
   if (mine.length > 0 || left.length > 0) {
     result.real = { found: mine, notes: left };

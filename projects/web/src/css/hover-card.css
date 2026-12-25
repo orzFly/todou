@@ -1,0 +1,64 @@
+/* The previews behind a reference: a card's, a comment's, and the list of what
+   blocks a card. */
+@layer components {
+  @layer default {
+    .todou-hover-card-head {
+      /* A comment's is drawn by the parts of a comment's header in it. */
+    }
+    .todou-hover-card-head--kind-issue {
+      @apply gap-2 text-xs text-muted-foreground;
+    }
+    .todou-hover-card-head--kind-comment {
+      @apply gap-2;
+    }
+    .todou-hover-card-head--kind-blocks {
+      @apply text-xs font-medium text-muted-foreground;
+    }
+    .todou-hover-card-ref {
+      @apply font-mono;
+    }
+    .todou-hover-card-byline {
+      @apply gap-1;
+    }
+    .todou-hover-card-title {
+      @apply text-sm font-medium;
+    }
+    .todou-hover-card-labels {
+      @apply gap-1;
+    }
+    .todou-hover-card-assignees {
+      @apply gap-2;
+    }
+    /* In place of the text. */
+    .todou-hover-card-note {
+      @apply text-sm text-muted-foreground;
+    }
+    .todou-hover-card-note--kind-empty {
+      @apply italic;
+    }
+
+    .todou-hover-card-list {
+      @apply space-y-1 text-sm;
+    }
+    /* Hangs a wrapped title past the status glyph, as the sidebar does. */
+    .todou-hover-card-item {
+      @apply pl-4 -indent-4;
+    }
+    /* Stands for a card the reader may not be told of. */
+    .todou-hover-card-unseen {
+      @apply text-muted-foreground italic;
+    }
+    .todou-hover-card-trashed {
+      @apply text-xs text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-hover-card-name {
+      @apply text-xs;
+    }
+    .todou-hover-card-loading {
+      @apply space-y-1.5;
+    }
+  }
+}

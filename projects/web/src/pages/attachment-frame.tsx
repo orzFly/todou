@@ -203,11 +203,12 @@ function movedTo(
   return { slug: ref.project.slug, id: ref.id };
 }
 
-const CRUMB = "relative whitespace-nowrap hover:underline touch:hit-area";
+const CRUMB =
+  "todou-attachment-frame-crumb relative whitespace-nowrap touch:hit-area";
 
 function Separator() {
   return (
-    <span aria-hidden className="shrink-0 text-muted-foreground/50">
+    <span aria-hidden className="todou-attachment-frame-separator shrink-0">
       /
     </span>
   );
@@ -237,17 +238,17 @@ function FramedFile({
       {/* Below `sm` the path takes the first line whole and the sentence
       and then the commands wrap under it; nothing is hidden at any width, and only
       the card's title and the file name give up room. */}
-      <header className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-card px-4 py-1.5 text-ui">
+      <header className="todou-attachment-frame-bar flex flex-wrap items-center">
         <nav
           aria-label="Breadcrumb"
-          className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full"
+          className="todou-attachment-frame-path flex min-w-0 flex-1 items-center max-sm:basis-full"
         >
           <Link
             to="/"
             activeOptions={NOT_CURRENT}
             className={clsx(
               CRUMB,
-              "flex shrink-0 items-center gap-1.5 font-semibold",
+              "todou-attachment-frame-brand flex shrink-0 items-center",
             )}
           >
             <span aria-hidden>🥔</span>todou
@@ -283,21 +284,20 @@ function FramedFile({
           <Separator />
           <span
             aria-current="page"
-            className="min-w-0 truncate whitespace-nowrap text-muted-foreground"
+            className="todou-attachment-frame-name min-w-0 truncate whitespace-nowrap"
           >
             {attachment.filename}
           </span>
         </nav>
-        {/* The bar is todou's own, which the page cannot cover; the status
-        colour goes on the icon alone, as orz paints it (T-910). */}
-        <p className="flex items-center gap-2 whitespace-nowrap font-medium">
+        {/* The bar is todou's own, which the page cannot cover. */}
+        <p className="todou-attachment-frame-warning flex items-center whitespace-nowrap">
           <TriangleAlertIcon
             aria-hidden
-            className="size-4 shrink-0 text-warning"
+            className="todou-attachment-frame-warning-icon shrink-0"
           />
           The page below isn't part of todou.
         </p>
-        <div className="flex items-center gap-1">
+        <div className="todou-attachment-frame-actions flex items-center">
           {network !== null && (
             <NetworkToggle on={open} onToggle={network.toggle} />
           )}
@@ -328,7 +328,7 @@ function FramedFile({
                 : undefined
             }
             title={attachment.filename}
-            className="block min-h-0 w-full flex-1 border-0 bg-white"
+            className="todou-attachment-frame block min-h-0 w-full flex-1"
           />
         )}
       </main>

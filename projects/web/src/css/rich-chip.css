@@ -1,0 +1,11 @@
+@layer components {
+  @layer context {
+    /* The box round a comment's reference in a text. orz's Markdown underlines
+       every link, and an edge that says "clickable" on top of an underline
+       says it twice; under the pointer the edge takes over what the underline
+       was for. */
+    .todou-rich-chip {
+      @apply rounded-sm border bg-muted/40 px-[0.3em] py-px no-underline hover:border-ring hover:bg-muted focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-ring;
+    }
+  }
+}

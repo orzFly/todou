@@ -257,7 +257,9 @@ describe("issue hover preview (T-408)", () => {
     expect(card.textContent).toContain("Target");
     expect(fetches.reads()).toHaveLength(1);
     // The header's ref, monospace (T-757).
-    expect(card.querySelector(".font-mono")?.textContent).toBe("T-7");
+    const ref = card.querySelector(".todou-hover-card-ref") as Element;
+    expect(ref.textContent).toBe("T-7");
+    expect(look.on(ref)).toMatchObject(look.words("font-mono"));
     // Opened when the card's own description header says, to the minute
     // rather than the day alone (T-756).
     expect(card.querySelector("time")?.textContent).toBe(
