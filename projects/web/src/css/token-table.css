@@ -1,0 +1,55 @@
+@layer components {
+  @layer default {
+    .todou-token-table-scope-list {
+      @apply gap-1;
+    }
+    .todou-token-table-buttons {
+      @apply gap-1;
+    }
+  }
+
+  @layer context {
+    /* Below @xl the table cannot fit its columns (a 390px phone showed Name
+       and Prefix, then cut Created in half and hid revoke), so each row
+       restacks into an entry: the cells run down the left, revoke stays top
+       right, and the header row is hidden, so the date cells name themselves.
+       The words for that are on their tags. */
+    .todou-token-table,
+    .todou-token-table-body {
+      @apply @max-xl:block;
+    }
+    .todou-token-table-head {
+      @apply @max-xl:hidden;
+    }
+    .todou-token-table-row {
+      @apply @max-xl:grid @max-xl:grid-cols-[1fr_auto] @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2.5;
+    }
+    .todou-token-table-cell {
+      @apply @max-xl:col-start-1 @max-xl:p-0 @max-xl:whitespace-normal;
+    }
+    .todou-token-table-actions {
+      @apply @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0;
+    }
+
+    .todou-token-table-name {
+      @apply @max-xl:font-medium;
+    }
+    /* A token without a scope leaves no line. */
+    .todou-token-table-scopes {
+      @apply @max-xl:empty:hidden;
+    }
+    .todou-token-table-scope {
+      @apply font-mono font-normal;
+    }
+    .todou-token-table-prefix {
+      @apply font-mono text-xs;
+    }
+    .todou-token-table-date {
+      @apply text-xs text-muted-foreground @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70;
+    }
+
+    .todou-token-table-empty {
+      @apply py-6;
+    }
+  }
+}

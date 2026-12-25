@@ -1,0 +1,13 @@
+@layer components {
+  @layer default {
+    .todou-token-created-dialog-body {
+      @apply space-y-3;
+    }
+  }
+
+  @layer context {
+    .todou-token-created-dialog-token {
+      @apply p-3 font-mono text-ui-sm;
+    }
+  }
+}

@@ -1,0 +1,24 @@
+@layer components {
+  @layer default {
+    .todou-scope-checklist {
+      @apply space-y-2;
+    }
+    .todou-scope-checklist-legend {
+      @apply text-ui font-medium;
+    }
+
+    /* All of the line ticks its box. */
+    .todou-scope-option {
+      @apply cursor-pointer gap-3 px-3 py-2.5;
+    }
+    .todou-scope-option-text {
+      @apply space-y-0.5;
+    }
+    .todou-scope-option-name {
+      @apply font-mono text-ui-sm;
+    }
+    .todou-scope-option-note {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+}

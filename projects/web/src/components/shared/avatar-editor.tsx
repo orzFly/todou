@@ -111,14 +111,14 @@ export function AvatarEditor({
         onFile={(file) => void handleFile(file)}
         onReject={() => toastFailure("Couldn't use that file", NOT_AN_IMAGE)}
         disabled={busy}
-        className="flex items-center gap-4"
+        className="todou-avatar-editor flex items-center"
       >
         <Avatar size="lg" shape={shape}>
           {subject.imageUrl && <AvatarImage src={subject.imageUrl} alt="" />}
           {fallback ?? userAvatarFallback(subject.name)}
         </Avatar>
-        <div className="flex flex-col gap-1">
-          <div className="flex gap-2">
+        <div className="todou-avatar-editor-side flex flex-col">
+          <div className="todou-avatar-editor-buttons flex">
             <FileDropTrigger ref={uploadTrigger} size="sm">
               <UploadIcon /> Upload…
             </FileDropTrigger>
@@ -136,7 +136,7 @@ export function AvatarEditor({
           </div>
           {/* Drop and paste have no affordance of their own, and a phone has
               neither. */}
-          <p className="text-ui-sm text-muted-foreground touch:hidden">
+          <p className="todou-avatar-editor-hint touch:hidden">
             Drop or paste an image here.
           </p>
         </div>

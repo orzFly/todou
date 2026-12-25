@@ -6,7 +6,8 @@
     }
     .todou-settings-group--list-status,
     .todou-settings-group--list-label,
-    .todou-settings-group--list-macro {
+    .todou-settings-group--list-macro,
+    .todou-settings-group--area-account {
       @apply space-y-4;
     }
     /* As high as the button beside some headings, so that all start alike. */

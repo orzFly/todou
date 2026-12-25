@@ -1,0 +1,66 @@
+@layer components {
+  @layer default {
+    /* One line of a list in the administration and in an account's settings:
+       an account, a project, a way to sign in. */
+    .todou-account-row {
+      @apply min-h-12 gap-3 px-3 py-2;
+    }
+    /* Where the row leads somewhere, all of it is the link. */
+    a.todou-account-row {
+      @apply outline-none focus-visible:focus-ring-inset;
+    }
+    /* What stands at the end drops under the name in a narrow list. */
+    .todou-account-row--list-account,
+    .todou-account-row--list-project {
+      @apply gap-y-1;
+    }
+    .todou-account-row--list-membership {
+      @apply gap-2.5 pr-2;
+    }
+    /* An agent under its owner. */
+    .todou-account-row--indented {
+      @apply pl-8;
+    }
+
+    /* The name with what is said of it. */
+    .todou-account-row-body {
+      @apply gap-2;
+    }
+    /* This one wraps, and its lines stand as close as lines of text. */
+    .todou-account-row--list-identity .todou-account-row-body {
+      row-gap: normal;
+    }
+    .todou-account-row--list-membership .todou-account-row-name {
+      @apply text-sm font-medium;
+    }
+    /* What the provider calls somebody. */
+    .todou-account-row-subject {
+      @apply font-mono text-ui-sm;
+    }
+
+    .todou-account-row-note {
+      @apply text-muted-foreground;
+    }
+    .todou-account-row--list-account .todou-account-row-note,
+    .todou-account-row--list-project .todou-account-row-note {
+      @apply text-ui-sm;
+    }
+    .todou-account-row--list-membership .todou-account-row-note {
+      @apply gap-2 text-sm;
+    }
+    /* At the end of the row, or, dropped, where the name above it starts. */
+    .todou-account-row-note--place-end {
+      @apply pl-7 @md:pl-0;
+    }
+    .todou-account-row--list-project .todou-account-row-note--place-end {
+      @apply gap-3;
+    }
+    .todou-account-row-count {
+      @apply tabular-nums;
+    }
+
+    .todou-account-row-arrow {
+      @apply size-4 text-muted-foreground;
+    }
+  }
+}

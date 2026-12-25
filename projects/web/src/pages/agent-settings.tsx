@@ -79,8 +79,8 @@ export function AgentSettings({ login }: { login: string }) {
     <div className="max-w-2xl space-y-8">
       <div className="space-y-4">
         <BackToAgents deactivated={disabled} />
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2">
-          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+        <div className="todou-account-header flex min-w-0 flex-wrap items-center">
+          <div className="todou-account-header-who flex min-w-0 flex-1 items-center">
             <UserAvatar
               user={agent}
               badge
@@ -88,12 +88,12 @@ export function AgentSettings({ login }: { login: string }) {
               aria-hidden
             />
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <h1 className="truncate font-heading text-title font-semibold">
+              <div className="todou-account-header-line flex min-w-0 items-center">
+                <h1 className="todou-account-header-name truncate">
                   <Link
                     to="/users/$ref"
                     params={{ ref: agent.login }}
-                    className="hover:underline"
+                    className="todou-plain-link"
                   >
                     {agent.display_name}
                   </Link>
@@ -104,12 +104,12 @@ export function AgentSettings({ login }: { login: string }) {
                   </Badge>
                 )}
               </div>
-              <div className="truncate text-muted-foreground text-ui-sm">
+              <div className="todou-account-header-login truncate">
                 @{agent.login}
               </div>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="todou-account-header-actions flex shrink-0 items-center">
             {disabled && <EnableAgentButton agent={agent} />}
             <EditAgentDialog
               agent={agent}
@@ -283,7 +283,7 @@ function EditAgentDialog({
       </DialogTrigger>
       <DialogContent className="grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader className="min-w-0">
-          <DialogTitle className="min-w-0 leading-normal [overflow-wrap:anywhere]">
+          <DialogTitle className="todou-account-dialog-title min-w-0 [overflow-wrap:anywhere]">
             Edit {agent.login}
           </DialogTitle>
           <DialogDescription>
@@ -397,7 +397,10 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
   });
 
   return (
-    <section aria-label={`Tokens for ${agent.login}`} className="space-y-4">
+    <section
+      aria-label={`Tokens for ${agent.login}`}
+      className="todou-settings-group todou-settings-group--area-account"
+    >
       <GroupHeading asChild>
         <h2>Tokens</h2>
       </GroupHeading>

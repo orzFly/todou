@@ -61,7 +61,7 @@ function settingsOf(who: Who, limit: number): ProjectCreationSettings {
 export function AdminProjectsPage() {
   return (
     <div className="max-w-3xl space-y-6">
-      <h1 className="font-heading text-title font-semibold">Projects</h1>
+      <h1 className="todou-page-title">Projects</h1>
       <ProjectCreationForm />
       <AllProjectsSection />
     </div>
@@ -106,7 +106,10 @@ function ProjectCreationForm() {
         if (dirty && !save.isPending) save.mutate(draft);
       }}
     >
-      <section aria-labelledby="who-can-create" className="space-y-4">
+      <section
+        aria-labelledby="who-can-create"
+        className="todou-settings-group todou-settings-group--area-account"
+      >
         <GroupHeading asChild>
           <h2 id="who-can-create">Who can create projects</h2>
         </GroupHeading>
@@ -161,7 +164,10 @@ function AllProjectsSection() {
     (a, b) => a.name.localeCompare(b.name) || a.id - b.id,
   );
   return (
-    <section aria-labelledby="all-projects" className="space-y-4">
+    <section
+      aria-labelledby="all-projects"
+      className="todou-settings-group todou-settings-group--area-account"
+    >
       <GroupHeading asChild>
         <h2 id="all-projects">All projects</h2>
       </GroupHeading>
@@ -191,22 +197,24 @@ function AdminProjectRow({ project }: { project: AdminProject }) {
         <Link
           to="/projects/$slug"
           params={{ slug: project.slug }}
-          className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 outline-none focus-visible:focus-ring-inset"
+          className="todou-account-row todou-account-row--list-project flex flex-wrap items-center"
         >
-          <span className="flex min-w-0 flex-1 basis-full items-center gap-2 @md:basis-0">
+          <span className="todou-account-row-body flex min-w-0 flex-1 basis-full items-center @md:basis-0">
             <ProjectIcon project={project} className="size-5 shrink-0" />
-            <span className="truncate">{project.name}</span>
-            <span className="shrink-0 text-muted-foreground text-ui-sm">
+            <span className="todou-account-row-name truncate">
+              {project.name}
+            </span>
+            <span className="todou-account-row-note shrink-0">
               {project.slug}
             </span>
           </span>
-          <span className="flex min-w-0 items-center gap-3 pl-7 text-muted-foreground text-ui-sm @md:pl-0">
+          <span className="todou-account-row-note todou-account-row-note--place-end flex min-w-0 items-center">
             {project.created_by === null ? (
               <span>—</span>
             ) : (
               <UserChip user={project.created_by} link={false} />
             )}
-            <span className="shrink-0 tabular-nums">
+            <span className="todou-account-row-count shrink-0">
               {project.member_count === 1
                 ? "1 member"
                 : `${project.member_count} members`}
@@ -219,7 +227,7 @@ function AdminProjectRow({ project }: { project: AdminProject }) {
           </span>
           <ChevronRightIcon
             aria-hidden
-            className="ml-auto size-4 shrink-0 text-muted-foreground"
+            className="todou-account-row-arrow ml-auto shrink-0"
           />
         </Link>
       </li>

@@ -41,8 +41,8 @@ export function AccountHeader({
   return (
     <div className="space-y-4">
       <BackToUsers />
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2">
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+      <div className="todou-account-header flex min-w-0 flex-wrap items-center">
+        <div className="todou-account-header-who flex min-w-0 flex-1 items-center">
           <UserAvatar
             user={account}
             badge
@@ -50,12 +50,12 @@ export function AccountHeader({
             aria-hidden
           />
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate font-heading text-title font-semibold">
+            <div className="todou-account-header-line flex min-w-0 items-center">
+              <h1 className="todou-account-header-name truncate">
                 <Link
                   to="/users/$ref"
                   params={{ ref: account.login }}
-                  className="hover:underline"
+                  className="todou-plain-link"
                 >
                   {account.display_name}
                 </Link>
@@ -71,13 +71,13 @@ export function AccountHeader({
                 </Badge>
               )}
             </div>
-            <div className="truncate text-muted-foreground text-ui-sm">
+            <div className="todou-account-header-login truncate">
               @{account.login}
               {account.email !== null && ` · ${account.email}`}
             </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="todou-account-header-actions flex shrink-0 items-center">
           {disabled && !self && <EnableAccountButton account={account} />}
           <AccountEditDialog account={account} onRenamed={onRenamed} />
         </div>

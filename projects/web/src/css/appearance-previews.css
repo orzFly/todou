@@ -1,0 +1,15 @@
+@layer components {
+  @layer default {
+    /* A reference in a line of text, at the size a list has. */
+    .todou-appearance-previews-reference {
+      @apply text-sm;
+    }
+  }
+
+  @layer context {
+    /* The frame around the sample has the room that a board leaves. */
+    .todou-appearance-previews-board {
+      @apply p-0;
+    }
+  }
+}

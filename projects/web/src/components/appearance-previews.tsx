@@ -236,7 +236,7 @@ export function BoardPreview() {
         columns={PREVIEW_COLUMNS}
         onMove={stayPut}
         disabled
-        className="p-0"
+        className="todou-appearance-previews-board"
       >
         <BoardColumn id="preview" className="w-72 flex-none">
           <BoardCards>
@@ -266,7 +266,7 @@ function ColumnTintSample({ width }: { width: BoardWidth }) {
       onMove={stayPut}
       disabled
       tint={tint}
-      className="p-0"
+      className="todou-appearance-previews-board"
     >
       <BoardColumn
         id="preview"
@@ -277,7 +277,7 @@ function ColumnTintSample({ width }: { width: BoardWidth }) {
         // than Wide.
         className={`${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full flex-none`}
       >
-        <BoardColumnHeader>
+        <BoardColumnHeader className="todou-status-heading">
           <StatusHeading status={TINT_STATUS} />
         </BoardColumnHeader>
         <BoardCards>
@@ -310,7 +310,7 @@ export function DetailPreview() {
 
 export function ReferencePreview() {
   return (
-    <PreviewSandbox className="text-sm">
+    <PreviewSandbox className="todou-appearance-previews-reference">
       <IssueLink slug={SLUG} number={SIGN_IN.number} pageSlug={SLUG} />
     </PreviewSandbox>
   );

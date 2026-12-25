@@ -21,7 +21,12 @@ import { todouLook } from "./todou-look.ts";
 const SRC = resolve(process.cwd(), "src");
 
 const TIER = ["font-heading", "text-title", "font-semibold"];
-const PARTS = ["todou-page-title", "todou-auth-page-title"];
+const PARTS = [
+  "todou-page-title",
+  "todou-auth-page-title",
+  // An account's page is titled with whose it is, in the header it opens with.
+  "todou-account-header-name",
+];
 
 // With a breakpoint or state prefix too: `lg:text-2xl` beside the tier wins
 // at that width and undoes it there.
@@ -45,7 +50,7 @@ const DECLARED: Array<{ file: string; className: string; reason: string }> = [
   },
   {
     file: "pages/user-profile.tsx",
-    className: "truncate text-xl font-semibold",
+    className: "todou-user-profile-name truncate",
     reason:
       "a person's name beside their avatar, not the page's name; the user " +
       "chose 20px at every width (T-802, question 4)",
@@ -70,7 +75,7 @@ function pageTitles(source: string): PageTitle[] {
 
 function inTier(className: string): boolean {
   const tokens = className.split(/\s+/).filter(Boolean);
-  const part = PARTS.some((p) => tokens.includes(p));
+  const part = PARTS.some((name) => tokens.includes(name));
   return (
     (part || TIER.every((t) => tokens.includes(t))) &&
     !tokens.some(
@@ -124,6 +129,7 @@ describe("page titles (T-760)", () => {
       '<h1 className={clsx("font-heading text-title", bold)}>',
       '<h1 className="todou-page-title lg:text-2xl">',
       '<h1 className="todou-auth-page-title text-lg">',
+      '<h1 className="todou-account-header-name font-medium">',
     ].join("\n");
     expect(strays("pages/sample.tsx", stale)).toEqual([
       "pages/sample.tsx:1 text-2xl font-semibold",
@@ -134,6 +140,7 @@ describe("page titles (T-760)", () => {
       "pages/sample.tsx:6 (no literal className)",
       "pages/sample.tsx:7 todou-page-title lg:text-2xl",
       "pages/sample.tsx:8 todou-auth-page-title text-lg",
+      "pages/sample.tsx:9 todou-account-header-name font-medium",
     ]);
     // And leaves alone what is in the tier, however it is laid out, along
     // with a declared title in its own file only.
@@ -144,12 +151,13 @@ describe("page titles (T-760)", () => {
       ">",
       '<h1 className="todou-page-title truncate">Tokens</h1>',
       '<h1 className="todou-auth-page-title">Access request</h1>',
+      '<h1 className="todou-account-header-name truncate">Alice</h1>',
       '<h2 className="text-lg font-semibold">Their cards</h2>',
       '<h1 className="todou-issue-title wrap-anywhere">A card</h1>',
     ].join("\n");
     expect(strays("pages/issue-detail.tsx", fine)).toEqual([]);
     expect(strays("pages/search.tsx", fine)).toEqual([
-      "pages/search.tsx:8 todou-issue-title wrap-anywhere",
+      "pages/search.tsx:9 todou-issue-title wrap-anywhere",
     ]);
   });
 
@@ -170,12 +178,15 @@ describe("page titles (T-760)", () => {
     expect(look.of(`h1.${part}`)).toMatchObject(look.words(TIER.join(" ")));
   });
 
-  it("draws an issue's title at the size chosen for it", async () => {
-    const look = await todouLook();
-    expect(look.of("h1.todou-issue-title")).toMatchObject(
-      look.words("text-xl font-semibold"),
-    );
-  });
+  it.each(["todou-issue-title", "todou-user-profile-name"])(
+    "draws %s at the size chosen for it",
+    async (part) => {
+      const look = await todouLook();
+      expect(look.of(`h1.${part}`)).toMatchObject(
+        look.words("text-xl font-semibold"),
+      );
+    },
+  );
 
   it("matches each declaration to exactly one h1 in its file", () => {
     const byFile = new Map(sources().map(({ file, text }) => [file, text]));

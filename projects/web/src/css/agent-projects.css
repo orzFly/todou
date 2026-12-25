@@ -1,0 +1,19 @@
+@layer components {
+  @layer default {
+    /* In an agent's row, the projects it is in: icons, then the name of the
+       one or the number of the many. */
+    .todou-agent-projects-summary {
+      @apply gap-2.5;
+    }
+    .todou-agent-projects-summary-icons {
+      @apply gap-1;
+    }
+    .todou-agent-projects-summary-text {
+      @apply text-sm;
+    }
+    /* In its place, where there is none or they could not be read. */
+    .todou-agent-projects-summary-note {
+      @apply text-sm text-muted-foreground;
+    }
+  }
+}

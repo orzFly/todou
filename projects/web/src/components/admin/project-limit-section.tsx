@@ -88,7 +88,10 @@ export function ProjectLimitSection({ account }: { account: AdminUser }) {
 
   const id = (part: string) => `admin-user-${account.id}-limit-${part}`;
   return (
-    <section aria-labelledby={id("heading")} className="space-y-4">
+    <section
+      aria-labelledby={id("heading")}
+      className="todou-settings-group todou-settings-group--area-account"
+    >
       <GroupHeading asChild>
         <h2 id={id("heading")}>Project limit</h2>
       </GroupHeading>

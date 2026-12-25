@@ -101,7 +101,7 @@ export function UserProjectsSection({ login }: { login: string }) {
                   <Link
                     to="/projects/$slug"
                     params={{ slug: item.project.slug }}
-                    className="flex items-center gap-2.5 px-3 py-2 transition-colors hover:bg-accent/50"
+                    className="todou-user-project flex items-center"
                   >
                     <ProjectIcon
                       aria-hidden="true"
@@ -113,12 +113,12 @@ export function UserProjectsSection({ login }: { login: string }) {
                       }}
                       className="size-7 shrink-0"
                     />
-                    <span className="min-w-0 flex-1 truncate font-medium">
+                    <span className="todou-user-project-name min-w-0 flex-1 truncate">
                       {item.project.name}
                     </span>
                     <span
                       data-slot="role"
-                      className="shrink-0 text-ui-sm text-muted-foreground"
+                      className="todou-user-project-role shrink-0"
                     >
                       {item.role}
                     </span>

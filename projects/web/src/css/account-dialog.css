@@ -1,0 +1,9 @@
+@layer components {
+  @layer context {
+    /* The title of a dialog that names an account or a provider: a long name
+       breaks onto more lines, which need more room than orz's one. */
+    .todou-account-dialog-title {
+      @apply leading-normal;
+    }
+  }
+}

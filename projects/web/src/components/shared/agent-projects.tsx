@@ -36,7 +36,8 @@ const MAX_ICONS = 4;
  * way: 48px, the project's 28px icon, its name, its role (measured
  * 2026-11-30).
  */
-const MEMBERSHIP_ROW = "flex min-h-12 items-center gap-2.5 py-2 pr-2 pl-3";
+const MEMBERSHIP_ROW =
+  "todou-account-row todou-account-row--list-membership flex items-center";
 
 const SKELETON_ROWS = ["m1", "m2"];
 
@@ -72,7 +73,7 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
   if (replace !== null) {
     return (
       <span
-        className="text-sm text-muted-foreground"
+        className="todou-agent-projects-summary-note"
         title={`Couldn't load projects: ${replace}`}
       >
         —
@@ -88,14 +89,14 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
   }
   if (mine.length === 0) {
     return (
-      <span className="truncate text-sm text-muted-foreground">
+      <span className="todou-agent-projects-summary-note truncate">
         Not in any project
       </span>
     );
   }
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <span className="flex shrink-0 items-center gap-1">
+    <span className="todou-agent-projects-summary flex min-w-0 items-center">
+      <span className="todou-agent-projects-summary-icons flex shrink-0 items-center">
         {mine.slice(0, MAX_ICONS).map((m, i) => (
           <ProjectIcon
             key={m.project.id}
@@ -113,9 +114,13 @@ export function AgentProjectsSummary({ agent }: { agent: Agent }) {
         ))}
       </span>
       {mine.length === 1 ? (
-        <span className="truncate text-sm">{mine[0].project.name}</span>
+        <span className="todou-agent-projects-summary-text truncate">
+          {mine[0].project.name}
+        </span>
       ) : (
-        <span className="shrink-0 text-sm">{mine.length} projects</span>
+        <span className="todou-agent-projects-summary-text shrink-0">
+          {mine.length} projects
+        </span>
       )}
     </span>
   );
@@ -144,7 +149,10 @@ export function AgentProjectsNotice() {
 /** The agent page's Projects section: every membership, editable in place. */
 export function AgentProjectsSection({ agent }: { agent: Agent }) {
   return (
-    <section aria-label={`Projects for ${agent.login}`} className="space-y-3">
+    <section
+      aria-label={`Projects for ${agent.login}`}
+      className="todou-settings-group"
+    >
       <GroupHeading asChild>
         <h2>Projects</h2>
       </GroupHeading>
@@ -226,7 +234,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
           <ul>
             {SKELETON_ROWS.map((row) => (
               <ListItem key={row} asChild>
-                <li className={MEMBERSHIP_ROW}>
+                <li className={MEMBERSHIP_ROW} data-loading="">
                   <Skeleton className="size-7 shrink-0" />
                   <Skeleton className="h-4 w-32 min-w-0" />
                   <Skeleton className="ms-auto h-7 w-24 shrink-0" />
@@ -296,7 +304,7 @@ function AgentProjectsBody({ agent }: { agent: Agent }) {
       {manageable.length > 0 &&
         agent.disabled_at === null &&
         (candidates.length === 0 ? (
-          <p className="text-ui text-muted-foreground">
+          <p className="todou-note todou-note--size-ui">
             No more projects to add.
           </p>
         ) : (
@@ -452,7 +460,7 @@ function MembershipRow({
           }}
           className="size-7 shrink-0"
         />
-        <div className="min-w-0 flex-1 truncate text-sm font-medium">
+        <div className="todou-account-row-name min-w-0 flex-1 truncate">
           {project.name}
         </div>
         {manageable ? (
@@ -475,7 +483,7 @@ function MembershipRow({
             </Button>
           </>
         ) : (
-          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span className="todou-account-row-note flex items-center">
             {role}
             <Badge variant="outline">read-only</Badge>
           </span>

@@ -114,7 +114,10 @@ export function SignInSection({
   );
 
   return (
-    <section aria-labelledby="admin-user-sign-in" className="space-y-4">
+    <section
+      aria-labelledby="admin-user-sign-in"
+      className="todou-settings-group todou-settings-group--area-account"
+    >
       <GroupHeading asChild>
         <h2 id="admin-user-sign-in">Sign-in</h2>
       </GroupHeading>
@@ -162,16 +165,18 @@ function SignInRow({
 }) {
   return (
     <ListItem asChild>
-      <li className="flex min-h-12 items-center gap-3 px-3 py-2">
-        <span className="w-28 shrink-0 truncate">{label}</span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+      <li className="todou-account-row todou-account-row--list-identity flex items-center">
+        <span className="todou-account-row-name w-28 shrink-0 truncate">
+          {label}
+        </span>
+        <span className="todou-account-row-body flex min-w-0 flex-1 flex-wrap items-baseline">
           {identity !== undefined && (
             <>
-              <code className="min-w-0 font-mono text-ui-sm break-all">
+              <code className="todou-account-row-subject min-w-0 break-all">
                 {identity.subject}
               </code>
               {identity.upstream_name !== null && (
-                <span className="min-w-0 truncate text-muted-foreground">
+                <span className="todou-account-row-note min-w-0 truncate">
                   {identity.upstream_name}
                 </span>
               )}
@@ -224,7 +229,7 @@ function AddSignInDialog({
       </DialogTrigger>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader className="min-w-0">
-          <DialogTitle className="min-w-0 leading-normal [overflow-wrap:anywhere]">
+          <DialogTitle className="todou-account-dialog-title min-w-0 [overflow-wrap:anywhere]">
             Add a {provider.label} sign-in
           </DialogTitle>
         </DialogHeader>
@@ -243,7 +248,7 @@ function AddSignInDialog({
               onChange={(e) => setSubject(e.target.value)}
               maxLength={255}
               required
-              className="font-mono"
+              className="todou-code"
             />
           </div>
           {bind.isError && (

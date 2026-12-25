@@ -58,7 +58,7 @@ export function AgentsSettingsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-heading text-title font-semibold">Agents</h1>
+        <h1 className="todou-page-title">Agents</h1>
         <CreateAgentDialog />
       </div>
       {agents.data.length === 0 ? (
@@ -131,7 +131,7 @@ function AgentRow({ agent }: { agent: Agent }) {
         <Link
           to="/settings/agents/$login"
           params={{ login: agent.login }}
-          className="flex min-h-12 items-center gap-3 px-3 py-2 outline-none focus-visible:focus-ring-inset"
+          className="todou-account-row flex items-center"
         >
           <span className="min-w-0 flex-1 basis-0">
             <UserChip user={agent} showLogin link={false} />
@@ -141,7 +141,7 @@ function AgentRow({ agent }: { agent: Agent }) {
           </span>
           <ChevronRightIcon
             aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
+            className="todou-account-row-arrow shrink-0"
           />
         </Link>
       </li>

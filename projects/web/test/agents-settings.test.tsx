@@ -278,8 +278,7 @@ describe("agents settings page (T-205)", () => {
       level: 1,
       name: "Agents",
     });
-    expect(heading.className).toContain("font-heading");
-    expect(heading.className).toContain("text-title");
+    expect(heading.className).toBe("todou-page-title");
   });
 });
 

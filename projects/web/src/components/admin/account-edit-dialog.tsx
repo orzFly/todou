@@ -92,7 +92,7 @@ export function AccountEditDialog({
       </DialogTrigger>
       <DialogContent className="grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader className="min-w-0">
-          <DialogTitle className="min-w-0 leading-normal [overflow-wrap:anywhere]">
+          <DialogTitle className="todou-account-dialog-title min-w-0 [overflow-wrap:anywhere]">
             Edit {account.login}
           </DialogTitle>
           <DialogDescription>

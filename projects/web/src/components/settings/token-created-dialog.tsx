@@ -51,10 +51,10 @@ export function TokenCreatedDialog({
                   : "Token created"}
               </DialogTitle>
             </DialogHeader>
-            <div className="min-w-0 space-y-3">
+            <div className="todou-token-created-dialog-body min-w-0">
               <Frame
                 inset
-                className="p-3 font-mono text-ui-sm break-all"
+                className="todou-token-created-dialog-token break-all"
                 data-testid="token-plaintext"
               >
                 {created.token.token}

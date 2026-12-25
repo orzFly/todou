@@ -250,8 +250,7 @@ describe("personal tokens by holder (T-560)", () => {
     mountAt("/settings/tokens?holder=all");
     const view = await page();
     const heading = view.getByRole("heading", { level: 1 });
-    expect(heading.className).toContain("font-heading");
-    expect(heading.className).toContain("text-title");
+    expect(heading.className).toBe("todou-page-title");
     await waitFor(() => expect(rowNames(view)).toHaveLength(3));
     expect(view.queryByText(SUBTITLES)).toBeNull();
   });

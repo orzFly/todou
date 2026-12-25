@@ -21,6 +21,9 @@ import { userActivityCalendarQuery } from "../src/api/activity-calendar.ts";
 import { api, meQuery, queryClient } from "../src/api/queries.ts";
 import { userQuery, userSearchSchema } from "../src/api/users.ts";
 import { router as appRouter } from "../src/router.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 /**
  * The server states each cell's instants; fixtures spell out plain UTC ones so
@@ -202,8 +205,13 @@ describe("UserProfilePage (T-373)", () => {
     // The name is content, not the page's name: 20px at every width.
     expect(
       view.getByRole("heading", { level: 1, name: "Alice Potato" }).className,
-    ).toBe("truncate text-xl font-semibold");
-    expect(view.getByText("@alice").className).toContain("text-ui");
+    ).toBe("todou-user-profile-name truncate");
+    expect(look.of("h1.todou-user-profile-name")).toMatchObject(
+      look.words("text-xl font-semibold"),
+    );
+    expect(look.on(view.getByText("@alice"))).toMatchObject(
+      look.words("text-ui"),
+    );
     // Their cards' choices sit in its header's toolbar, beside its name.
     const cards = view.getByRole("region", { name: "Their cards" });
     const bar = within(cards).getByRole("toolbar", { name: "Their cards" });

@@ -1,0 +1,20 @@
+@layer components {
+  @layer default {
+    .todou-avatar-editor-side {
+      @apply gap-1;
+    }
+    .todou-avatar-editor-buttons {
+      @apply gap-2;
+    }
+    .todou-avatar-editor-hint {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+
+  @layer context {
+    /* The whole of it takes a dropped file, the picture and what is beside. */
+    .todou-avatar-editor {
+      @apply gap-4;
+    }
+  }
+}

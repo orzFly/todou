@@ -123,8 +123,7 @@ describe("Administration → Users (T-909)", () => {
     });
 
     const providerText = (link: HTMLAnchorElement | undefined) =>
-      link?.querySelector(".text-muted-foreground.truncate")?.textContent ??
-      null;
+      link?.querySelector(".todou-account-row-note")?.textContent ?? null;
 
     it("lists them in configuration order under oidc with two providers", async () => {
       const links = await openList([ME, both, homeOnly], {

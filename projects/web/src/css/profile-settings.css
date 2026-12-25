@@ -1,0 +1,35 @@
+@layer components {
+  @layer default {
+    /* Settings that apply as they are picked, on Appearance and Inbox: the
+       controls, and what they draw beside or under them. */
+    .todou-profile-settings-columns {
+      @apply gap-x-8 gap-y-2;
+    }
+    /* A label with its switch or its menu across from it. */
+    .todou-profile-settings-row {
+      @apply min-h-8 gap-4;
+    }
+    /* A label with its ⓘ. */
+    .todou-profile-settings-label-line {
+      @apply gap-1;
+    }
+    .todou-profile-settings-choice {
+      @apply space-y-2;
+    }
+    .todou-profile-settings-choice-option {
+      @apply gap-2;
+    }
+    .todou-profile-settings-sample-avatars {
+      @apply gap-2;
+    }
+  }
+
+  @layer context {
+    .todou-profile-settings-choice-options {
+      @apply gap-x-4;
+    }
+    .todou-profile-settings-sample {
+      @apply p-4;
+    }
+  }
+}

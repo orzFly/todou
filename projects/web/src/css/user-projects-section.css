@@ -1,0 +1,15 @@
+@layer components {
+  @layer default {
+    /* A project that the reader and the person are both in: all of the row is
+       the link to it. */
+    .todou-user-project {
+      @apply gap-2.5 px-3 py-2 transition-colors hover:bg-accent/50;
+    }
+    .todou-user-project-name {
+      @apply font-medium;
+    }
+    .todou-user-project-role {
+      @apply text-ui-sm text-muted-foreground;
+    }
+  }
+}

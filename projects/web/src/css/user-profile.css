@@ -1,0 +1,35 @@
+@layer components {
+  @layer default {
+    .todou-user-profile-identity {
+      @apply gap-4 lg:space-y-4;
+    }
+    .todou-user-profile-name {
+      @apply text-xl font-semibold;
+    }
+    .todou-user-profile-login {
+      @apply text-ui text-muted-foreground;
+    }
+
+    /* Whose agent it is, and since when there is the account. */
+    .todou-user-profile-facts {
+      @apply space-y-2 text-ui text-muted-foreground;
+    }
+    .todou-user-profile-joined {
+      @apply gap-1.5;
+    }
+    .todou-user-profile-joined-icon {
+      @apply size-4;
+    }
+  }
+
+  @layer context {
+    .todou-user-profile-avatar {
+      @apply size-20 text-2xl lg:size-64 lg:text-7xl;
+    }
+    /* orz sizes the letters by themselves, so a size said of the box never
+       reaches them, and at 256px they would stay 13px tall. */
+    .todou-user-profile-avatar .orz-avatar-fallback {
+      @apply text-[length:inherit];
+    }
+  }
+}

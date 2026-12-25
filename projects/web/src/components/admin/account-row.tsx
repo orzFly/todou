@@ -30,17 +30,17 @@ export function AccountRow({
           to="/admin/users/$login"
           params={{ login: account.login }}
           className={clsx(
-            "flex min-h-12 items-center gap-x-3 gap-y-1 px-3 py-2 outline-none focus-visible:focus-ring-inset",
+            "todou-account-row todou-account-row--list-account flex items-center",
             // Narrower than @md the sign-ins go under the name, as All
             // projects does with its columns: beside it they squeezed the
             // name down to a few letters.
             labels !== null && "flex-wrap",
-            indented && "pl-8",
+            indented && "todou-account-row--indented",
           )}
         >
           <span
             className={clsx(
-              "flex min-w-0 flex-1 items-center gap-2",
+              "todou-account-row-body flex min-w-0 flex-1 items-center",
               labels !== null && "basis-full @md:basis-0",
             )}
           >
@@ -58,13 +58,13 @@ export function AccountRow({
             )}
           </span>
           {labels !== null && (
-            <span className="min-w-0 truncate pl-7 text-muted-foreground text-ui-sm @md:max-w-[40%] @md:pl-0">
+            <span className="todou-account-row-note todou-account-row-note--place-end min-w-0 truncate @md:max-w-[40%]">
               {labels.join(" · ")}
             </span>
           )}
           <ChevronRightIcon
             aria-hidden
-            className="ml-auto size-4 shrink-0 text-muted-foreground"
+            className="todou-account-row-arrow ml-auto shrink-0"
           />
         </Link>
       </li>

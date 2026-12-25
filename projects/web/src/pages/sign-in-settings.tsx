@@ -100,10 +100,10 @@ export function SignInSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-heading text-title font-semibold">Sign-in</h1>
+      <h1 className="todou-page-title">Sign-in</h1>
       <div className="space-y-4">
         {errorCode !== null && (
-          <p className="text-ui text-destructive">
+          <p className="todou-sign-in-settings-error">
             {linkErrorText(errorCode, errorLabel)}
           </p>
         )}
@@ -168,11 +168,13 @@ function ProviderRow({
 }) {
   return (
     <ListItem asChild>
-      <li className="flex min-h-12 items-center gap-3 px-3 py-2">
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="truncate">{provider.label}</span>
+      <li className="todou-account-row flex items-center">
+        <span className="todou-account-row-body flex min-w-0 flex-1 items-baseline">
+          <span className="todou-account-row-name truncate">
+            {provider.label}
+          </span>
           {identity?.upstream_name ? (
-            <span className="truncate text-muted-foreground">
+            <span className="todou-account-row-note truncate">
               {identity.upstream_name}
             </span>
           ) : null}

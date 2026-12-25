@@ -112,7 +112,7 @@ export function ProfileSettingsPage() {
 
   return (
     <div className="max-w-lg space-y-6">
-      <h1 className="font-heading text-title font-semibold">Profile</h1>
+      <h1 className="todou-page-title">Profile</h1>
 
       <AvatarEditor
         subject={{
@@ -143,7 +143,7 @@ export function ProfileSettingsPage() {
           />
         </div>
         <div className="space-y-2">
-          <div className="flex items-center gap-1">
+          <div className="todou-profile-settings-label-line flex items-center">
             <Label htmlFor="profile-login">Login</Label>
             <InfoPopover label="About login">
               Your old login stops working at once, and someone else can take
@@ -175,7 +175,7 @@ export function ProfileSettingsPage() {
 export function AppearanceSettingsPage() {
   return (
     <div className="@container max-w-4xl space-y-8">
-      <h1 className="font-heading text-title font-semibold">Appearance</h1>
+      <h1 className="todou-page-title">Appearance</h1>
       <ThemeRow />
       <DisplaySection />
       <BoardSection />
@@ -190,7 +190,7 @@ export function AppearanceSettingsPage() {
 export function InboxSettingsPage() {
   return (
     <div className="max-w-lg space-y-8">
-      <h1 className="font-heading text-title font-semibold">Inbox</h1>
+      <h1 className="todou-page-title">Inbox</h1>
       <UnreadIndicatorsSection />
     </div>
   );
@@ -203,7 +203,7 @@ export function InboxSettingsPage() {
 function ThemeRow() {
   return (
     <div className={PREVIEW_GRID}>
-      <div className="flex min-h-8 items-center justify-between gap-4">
+      <div className="todou-profile-settings-row flex items-center justify-between">
         <Label>Theme</Label>
         <ThemeMenu />
       </div>
@@ -221,7 +221,10 @@ function SettingsGroup({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="space-y-4">
+    <section
+      aria-labelledby={id}
+      className="todou-settings-group todou-settings-group--area-account"
+    >
       <GroupHeading asChild>
         <h2 id={id}>{title}</h2>
       </GroupHeading>
@@ -534,7 +537,11 @@ const PREVIEW_PEOPLE = [
  */
 function FallbackPreview({ children }: { children: ReactNode }) {
   return (
-    <div aria-hidden="true" data-fallback-preview="" className="flex gap-2">
+    <div
+      aria-hidden="true"
+      data-fallback-preview=""
+      className="todou-profile-settings-sample-avatars flex"
+    >
       {children}
     </div>
   );
@@ -653,7 +660,7 @@ function TextEditorSection() {
  * narrow container, where the sample drops under its control (T-729).
  */
 const PREVIEW_GRID =
-  "grid items-start gap-x-8 gap-y-2 @2xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]";
+  "todou-profile-settings-columns grid items-start @2xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]";
 
 /**
  * The one frame every sample on this page sits in (T-729): orz's frame for a
@@ -661,7 +668,7 @@ const PREVIEW_GRID =
  */
 function PreviewFrame({ children }: { children: ReactNode }) {
   return (
-    <Frame inset className="min-w-0 p-4">
+    <Frame inset className="todou-profile-settings-sample min-w-0">
       {children}
     </Frame>
   );
@@ -699,8 +706,8 @@ function ToggleRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex min-h-8 items-center justify-between gap-4">
-      <div className="flex items-center gap-1">
+    <div className="todou-profile-settings-row flex items-center justify-between">
+      <div className="todou-profile-settings-label-line flex items-center">
         <Label htmlFor={id}>{label}</Label>
         {info && (
           <InfoPopover label={`About ${label.toLowerCase()}`}>
@@ -735,7 +742,7 @@ function ChoiceRow<V extends string>({
   onChange: (value: V) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="todou-profile-settings-choice">
       <Label id={`${id}-label`}>{label}</Label>
       <RadioGroup
         aria-labelledby={`${id}-label`}
@@ -744,10 +751,13 @@ function ChoiceRow<V extends string>({
         // Radix hands back a bare string; the options are the only values it
         // can hand back.
         onValueChange={(next) => onChange(next as V)}
-        className="flex flex-wrap gap-x-4"
+        className="todou-profile-settings-choice-options flex flex-wrap"
       >
         {options.map((option) => (
-          <div key={option.value} className="flex items-center gap-2">
+          <div
+            key={option.value}
+            className="todou-profile-settings-choice-option flex items-center"
+          >
             <RadioGroupItem id={`${id}-${option.value}`} value={option.value} />
             <Label htmlFor={`${id}-${option.value}`}>
               {option.sample}

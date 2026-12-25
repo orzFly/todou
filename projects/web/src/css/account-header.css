@@ -1,0 +1,30 @@
+@layer components {
+  @layer default {
+    /* Whom an account's page is about, on an agent's own and on the one the
+       administration has of every account. */
+    .todou-account-header {
+      @apply gap-x-3.5 gap-y-2;
+    }
+    /* The avatar and the names beside it. */
+    .todou-account-header-who {
+      @apply gap-3.5;
+    }
+    /* The name with the badges after it. */
+    .todou-account-header-line {
+      @apply gap-2;
+    }
+    .todou-account-header-name {
+      @apply font-heading text-title font-semibold;
+    }
+    .todou-account-header-login {
+      @apply text-ui-sm text-muted-foreground;
+    }
+    .todou-account-header-actions {
+      @apply gap-2;
+    }
+    /* Below the header, whose agent it is. */
+    .todou-account-header-owner {
+      @apply gap-3 text-ui;
+    }
+  }
+}

@@ -196,37 +196,32 @@ export function UserProfilePage({
             which is the order it is written in — identity, then where they
             work, then what they have been doing. */}
         <aside className="min-w-0 space-y-6">
-          <div className="flex items-center gap-4 lg:block lg:space-y-4">
+          <div className="todou-user-profile-identity flex items-center lg:block">
             {/* No bot badge on this one: the line below already says "agent",
                 and at this size the badge's fixed corner offsets sit well
-                outside the circle rather than on its edge.
-
-                The fallback initials need the inherit rule to follow the two
-                `text-*` sizes beside it: `UserAvatar` sets `text-[10px]` on
-                the fallback itself, so a size passed to the box never reaches
-                the letters — and at 256px they stay 10px tall with nothing in
-                this call to explain why. */}
+                outside the circle rather than on its edge. */}
             <UserAvatar
               user={me}
-              className="size-20 shrink-0 text-2xl lg:size-64 lg:text-7xl [&_.orz-avatar-fallback]:text-[length:inherit]"
+              className="todou-user-profile-avatar shrink-0"
               aria-hidden
             />
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold">
+              <h1 className="todou-user-profile-name truncate">
                 {displayNameOf(me)}
               </h1>
-              <p className="truncate text-ui text-muted-foreground">
-                @{me.login}
-              </p>
+              <p className="todou-user-profile-login truncate">@{me.login}</p>
             </div>
           </div>
 
-          <div className="space-y-2 text-ui text-muted-foreground">
+          <div className="todou-user-profile-facts">
             {me.kind === "machine" && (
               <p>Agent{me.owner ? ` · belongs to @${me.owner.login}` : ""}</p>
             )}
-            <p className="flex items-center gap-1.5">
-              <CalendarIcon aria-hidden className="size-4" />
+            <p className="todou-user-profile-joined flex items-center">
+              <CalendarIcon
+                aria-hidden
+                className="todou-user-profile-joined-icon"
+              />
               Joined <Timestamp value={me.created_at} format="date" />
             </p>
           </div>

@@ -287,7 +287,7 @@ export function UserIssuesSection({
                 status={
                   <IssueRowStatus
                     status={item.status}
-                    className="text-muted-foreground"
+                    className="todou-issue-row-status--tone-muted"
                   />
                 }
                 trailing={

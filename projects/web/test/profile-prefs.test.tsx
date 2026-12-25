@@ -22,10 +22,13 @@ import {
 } from "../src/pages/profile-settings.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
+
+const look = await todouLook();
 
 afterEach(() => vi.restoreAllMocks());
 
-const H1 = ["font-heading", "text-title", "font-semibold"];
+const H1 = "todou-page-title";
 
 /** One setting's radio group, by the name its label gives it. */
 const group = async (view: ReturnType<typeof renderSettings>, name: string) =>
@@ -116,7 +119,7 @@ describe("profile after moving Muted (T-380)", () => {
       level: 1,
       name: "Profile",
     });
-    expect([...heading.classList]).toEqual(expect.arrayContaining(H1));
+    expect(heading.className).toBe(H1);
     const page = heading.parentElement;
     expect(page?.classList.contains("max-w-lg")).toBe(true);
     expect(
@@ -217,7 +220,7 @@ describe("preferences split into categories (T-557)", () => {
     title: string,
   ) {
     const h1 = await view.findByRole("heading", { level: 1, name: title });
-    expect([...h1.classList]).toEqual(expect.arrayContaining(H1));
+    expect(h1.className).toBe(H1);
     return view.getAllByRole("heading", { level: 2 }).map((node) => {
       const section = node.closest("section");
       expect(section?.parentElement, `${node.textContent}`).toBe(
@@ -926,9 +929,9 @@ describe("previews under issue number placement and references (T-710)", () => {
     expect(frames.size).toBe(1);
     for (const sample of samples) partOf(sample.parentElement, "frame");
     // The frame is the only box: the body sample used to draw its own.
-    expect(
-      document.querySelector("[data-appearance-preview].border"),
-    ).toBeNull();
+    for (const sample of samples) {
+      expect(look.on(sample)).toMatchObject(NO_BORDER);
+    }
   });
 });
 

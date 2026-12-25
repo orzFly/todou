@@ -114,9 +114,7 @@ export function TokensSettingsPage() {
   return (
     <div className="space-y-10">
       <section className="space-y-4">
-        <h1 className="font-heading text-title font-semibold">
-          Personal access tokens
-        </h1>
+        <h1 className="todou-page-title">Personal access tokens</h1>
 
         {hasAgents && (
           <SegmentedControl
@@ -159,7 +157,10 @@ export function TokensSettingsPage() {
         </Frame>
       </section>
 
-      <section className="space-y-4" aria-labelledby="new-token-heading">
+      <section
+        className="todou-settings-group todou-settings-group--area-account"
+        aria-labelledby="new-token-heading"
+      >
         <GroupHeading asChild>
           <h2 id="new-token-heading">New token</h2>
         </GroupHeading>

@@ -22,7 +22,10 @@ import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { expectVisible } from "./visibility.ts";
+
+const look = await todouLook();
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -906,7 +909,9 @@ describe("the agent's projects while they load (T-762)", () => {
     expect(skeleton.parentElement?.dataset.slot).toBe("delayed-skeleton");
     const rows = skeleton.querySelectorAll("li");
     expect(rows).toHaveLength(2);
-    for (const row of rows) expect(row.className).toContain("min-h-12");
+    for (const row of rows) {
+      expect(look.on(row)).toMatchObject(look.words("min-h-12"));
+    }
   });
 });
 

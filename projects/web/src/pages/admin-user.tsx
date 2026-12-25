@@ -84,12 +84,12 @@ export function AdminUserPanel({ login }: { login: string }) {
 /** Why an agent whose own row is fine cannot sign in: its owner's row. */
 function OwnerRow({ owner }: { owner: AdminUser }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 text-ui">
-      <span className="shrink-0 text-muted-foreground">Owner</span>
+    <div className="todou-account-header-owner flex min-w-0 items-center">
+      <span className="todou-note shrink-0">Owner</span>
       <Link
         to="/admin/users/$login"
         params={{ login: owner.login }}
-        className="min-w-0 hover:underline"
+        className="todou-plain-link min-w-0"
       >
         <UserChip user={owner} showLogin link={false} />
       </Link>

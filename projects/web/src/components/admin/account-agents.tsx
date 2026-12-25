@@ -6,7 +6,10 @@ import { AccountRow } from "@/components/admin/account-row.tsx";
 /** The person's agents, each a link to its own admin page (T-909). */
 export function AccountAgents({ agents }: { agents: readonly AdminUser[] }) {
   return (
-    <section aria-labelledby="admin-user-agents" className="space-y-4">
+    <section
+      aria-labelledby="admin-user-agents"
+      className="todou-settings-group todou-settings-group--area-account"
+    >
       <GroupHeading asChild>
         <h2 id="admin-user-agents">Agents</h2>
       </GroupHeading>

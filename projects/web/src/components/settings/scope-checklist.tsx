@@ -54,8 +54,8 @@ export function ScopeChecklist({
 }) {
   const id = useId();
   return (
-    <fieldset className="space-y-2">
-      <legend className="mb-2 font-medium text-ui">Scopes</legend>
+    <fieldset className="todou-scope-checklist">
+      <legend className="todou-scope-checklist-legend mb-2">Scopes</legend>
       <List variant="collection" framed>
         <ul>
           {TOKEN_SCOPES.map((scope) => (
@@ -63,7 +63,7 @@ export function ScopeChecklist({
               <li>
                 <label
                   htmlFor={`${id}-${scope}-box`}
-                  className="flex cursor-pointer items-start gap-3 px-3 py-2.5"
+                  className="todou-scope-option flex items-start"
                 >
                   {/* The margin sits outside the box: on the input
                       itself it would push the box off its own tick. */}
@@ -78,16 +78,16 @@ export function ScopeChecklist({
                       }
                     />
                   </span>
-                  <span className="min-w-0 space-y-0.5">
+                  <span className="todou-scope-option-text min-w-0">
                     <span
                       id={`${id}-${scope}`}
-                      className="block font-mono text-ui-sm"
+                      className="todou-scope-option-name block"
                     >
                       {scope}
                     </span>
                     <span
                       id={`${id}-${scope}-grants`}
-                      className="block text-muted-foreground text-ui-sm"
+                      className="todou-scope-option-note block"
                     >
                       {scopeDescription(scope)}
                     </span>

@@ -13,7 +13,7 @@ export function AdminUsersPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-heading text-title font-semibold">Users</h1>
+      <h1 className="todou-page-title">Users</h1>
       <List variant="collection" framed className="@container">
         <ul>
           {groups.map(({ account, agents }) => (
