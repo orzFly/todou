@@ -667,12 +667,12 @@ person's browser reaches.
 ## User content domain
 
 By default an HTML, XML or SVG attachment runs in a sandbox on an opaque
-origin: its scripts run, but it has no cookies or storage and cannot load the
-other files on its card. With a user content domain, todou frames these files
-from a separate site instead, on one subdomain per card. There a page keeps
-its own cookies and storage and loads the files on its card by relative
-address, by name, or by their todou attachment URLs. Files on other cards
-stay out of its reach.
+origin: its scripts, forms and downloads work, but it has no cookies or
+storage and cannot load the other files on its card. With a user content
+domain, todou frames these files from a separate site instead, on one
+subdomain per card. There a page keeps its own cookies and storage and loads
+the files on its card by relative address, by name, or by their todou
+attachment URLs. Files on other cards stay out of its reach.
 
 ```toml
 [http]
@@ -736,8 +736,8 @@ What the site does not protect against:
   remain after the attachment is deleted, until the browser clears them.
 - **Dialogs block the whole todou tab.** A page can use `prompt` to ask the
   reader for a password, and the dialog names only the card's subdomain.
-- **A page can start a download after a click**, of content it generated
-  itself.
+- **A page can start a download without a click**, of content it generated
+  itself, as it can without this setting.
 - **Some browsers let a page out all the same**, by the channels listed under
   [External content](#external-content), as they do without this setting.
 

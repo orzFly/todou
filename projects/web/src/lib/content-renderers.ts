@@ -121,10 +121,10 @@ function componentOf(
 /**
  * HTML files in the viewer and in a body's card, under the sandbox this
  * deployment allows them (T-873): the user content site's where it has one,
- * `allow-scripts` alone otherwise. One `htmlContent` per combination, so its
+ * the opaque one otherwise. One `htmlContent` per combination, so its
  * options read no state of the app's, and this picks one by `/api/version`
  * and by whether the reader opened the file's network (T-1021). Nothing is
- * framed before those answers: framed under `allow-scripts` and then sent to
+ * framed before those answers: framed under the opaque one and then sent to
  * the site, the page would run there on an opaque origin and be refused every
  * file it loads.
  */

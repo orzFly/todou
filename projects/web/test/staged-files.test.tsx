@@ -19,6 +19,7 @@ import {
   useStagedFiles,
 } from "../src/components/issue/staged-files.tsx";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
+import { stagedUrls } from "../src/lib/usercontent.ts";
 import { cmGetValue, cmView } from "./cm.ts";
 import { renderWithClient, testQueryClient } from "./render.tsx";
 import {
@@ -457,7 +458,9 @@ describe("the tray opens what the viewer can show", () => {
       return found as HTMLIFrameElement;
     });
     expect(frame.getAttribute("src")).toMatch(/^blob:/);
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
   });
 
   it("opens an image thumbnail on its own object URL", async () => {
@@ -709,9 +712,11 @@ describe("the tray's object URLs", () => {
     act(() => {
       mounted.hook().stage([image("shot.png"), html()]);
     });
+    expect(stagedUrls.size).toBe(2);
     mounted.unmount();
     expect(book.made).toHaveLength(5);
     expect(sorted(book.revoked)).toEqual(sorted(book.made));
+    expect(stagedUrls.size).toBe(0);
   });
 
   it("draws an image as its thumbnail from the first frame", () => {

@@ -279,7 +279,7 @@ describe("the user content site (T-873)", () => {
       expect(drafted.status).toBe(200);
       expect(await drafted.text()).toBe("<p>draft</p>");
       expect(drafted.headers.get("content-security-policy")).toBe(
-        "sandbox allow-scripts; default-src data: blob:; " +
+        "sandbox allow-scripts allow-forms allow-downloads; default-src data: blob:; " +
           "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
           "style-src 'unsafe-inline' data: blob:; " +
           "form-action 'none'; base-uri 'none'; object-src 'none'; " +

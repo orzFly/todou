@@ -137,7 +137,7 @@ describe("security headers (T-633)", () => {
     });
     expect(view.status).toBe(200);
     expect(view.headers.get("content-security-policy")).toBe(
-      "sandbox allow-scripts; default-src data: blob:; " +
+      "sandbox allow-scripts allow-forms allow-downloads; default-src data: blob:; " +
         "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
         "style-src 'unsafe-inline' data: blob:; " +
         "form-action 'none'; base-uri 'none'; object-src 'none'; " +

@@ -297,8 +297,8 @@ Integrity and attribution:
 
 The browser:
 
-- A sandboxed page drawing a sign-in form, opening `prompt` dialogs, or starting a download after a
-  click. What it collects cannot leave until the reader allows network access.
+- A sandboxed page drawing a sign-in form, opening `prompt` dialogs, or starting a download, with or
+  without a click. What it collects cannot leave until the reader allows network access.
 - What remote content and a sandboxed page do once the reader has allowed them, including sending
   requests anywhere and learning the reader's address.
 - An embedded HTML, XML or SVG page reaching its author with network access off, by one of the

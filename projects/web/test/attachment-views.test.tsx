@@ -76,6 +76,25 @@ const MAIL = [
   "mail body",
   "",
 ].join("\r\n");
+const MAIL_WITH_PAGE = [
+  "From: alice@example.com",
+  "To: user@example.com",
+  "Subject: Hello part",
+  "MIME-Version: 1.0",
+  'Content-Type: multipart/mixed; boundary="b"',
+  "",
+  "--b",
+  "Content-Type: text/plain; charset=utf-8",
+  "",
+  "mail body",
+  "--b",
+  'Content-Type: text/html; name="part.html"',
+  'Content-Disposition: attachment; filename="part.html"',
+  "",
+  "<p>part body</p>",
+  "--b--",
+  "",
+].join("\r\n");
 const JSON_TEXT = '{"answer": 42}';
 const NOTES = "# Notes heading";
 
@@ -107,6 +126,7 @@ const FILES = [
   file(4, "old.html", "application/octet-stream", OLD_HTML),
   file(5, "mail.eml", "message/rfc822", MAIL),
   file(6, "data.json", "application/json", JSON_TEXT),
+  file(7, "part.eml", "message/rfc822", MAIL_WITH_PAGE),
   file(8, "notes.md", "text/markdown", NOTES),
   SIZED,
   UNSIZED,
@@ -244,12 +264,14 @@ const titleBar = (dialog: HTMLElement) => {
   return bar as HTMLElement;
 };
 
-/** The attributes T-652 §4 allows an attachment frame, under `allow-scripts`. */
+/** The attributes T-652 §4 allows an attachment frame, under the opaque sandbox. */
 function expectOpaquePageFrame(frame: HTMLIFrameElement, id: number) {
   expect(frame.getAttribute("src")).toBe(
     `/api/projects/a/attachments/${id}/view/page.html`,
   );
-  expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+  expect(frame.getAttribute("sandbox")).toBe(
+    "allow-scripts allow-forms allow-downloads",
+  );
   expect(frame.hasAttribute("allow")).toBe(false);
   expect(frame.hasAttribute("allowfullscreen")).toBe(false);
 }
@@ -393,6 +415,28 @@ describe("an .eml file embedded in a body (T-843)", () => {
     fireEvent.click(sourceToggle(box));
     await waitFor(() => expect(pageText()).toContain("Subject: Hello mail"));
   });
+
+  // The sender wrote it, as they wrote the message, which gets none either.
+  it.each([undefined, "https://uc.test"])(
+    "frames an HTML part with no permission at all, the site being %s (T-1078)",
+    async (usercontent_origin) => {
+      mount({
+        markdown: embed("part.eml"),
+        version: { version: "test", usercontent_origin },
+      });
+      const box = await card();
+      await waitFor(() => expect(box.textContent).toContain("part.html"));
+      const part = [...box.querySelectorAll("a, button")].find((el) =>
+        `${el.textContent} ${el.getAttribute("aria-label")}`.includes(
+          "part.html",
+        ),
+      );
+      fireEvent.click(part as Element);
+      const frame = await frameIn(await screen.findByRole("dialog"));
+      expect(frame.getAttribute("src")).toMatch(/^blob:/);
+      expect(frame.getAttribute("sandbox")).toBe("");
+    },
+  );
 });
 
 describe("a .json file embedded in a body (T-843)", () => {

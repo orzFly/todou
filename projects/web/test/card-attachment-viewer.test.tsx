@@ -160,14 +160,16 @@ describe("CardAttachmentViewer's HTML frame (T-873)", () => {
     );
   });
 
-  it("keeps allow-scripts where it has none", async () => {
+  it("keeps the opaque sandbox where it has none", async () => {
     const dialog = await openPage({ version: "test" });
     const frame = await waitFor(() => {
       const found = dialog.querySelector("iframe");
       expect(found).not.toBeNull();
       return found as HTMLIFrameElement;
     });
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
   });
 
   it("frames nothing while the deployment has not said", async () => {

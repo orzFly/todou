@@ -13,13 +13,14 @@ const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
 /** What keeps an HTML, XML or SVG page off the network (T-1021), word for word. */
 const FENCED =
-  "sandbox allow-scripts; default-src data: blob:; " +
+  "sandbox allow-scripts allow-forms allow-downloads; default-src data: blob:; " +
   "script-src 'unsafe-inline' 'unsafe-eval' data: blob:; " +
   "style-src 'unsafe-inline' data: blob:; " +
   "form-action 'none'; base-uri 'none'; object-src 'none'; " +
   "frame-ancestors 'self'";
 /** The same page once the reader opened its network. */
-const OPENED = "sandbox allow-scripts; frame-ancestors 'self'";
+const OPENED =
+  "sandbox allow-scripts allow-forms allow-downloads; frame-ancestors 'self'";
 
 /**
  * Runs `body` 1000 s into the 8-hour window holding the real now, so a
@@ -362,7 +363,9 @@ describe("attachments (fs backend)", () => {
     expect(view.headers.get("content-disposition")).toBe(
       `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`,
     );
-    expect(view.headers.get("content-security-policy")).toBe(OPENED);
+    expect(view.headers.get("content-security-policy")).toBe(
+      "sandbox allow-scripts; frame-ancestors 'self'",
+    );
   });
 
   it("requires membership on the view route like download", async () => {
@@ -2679,7 +2682,8 @@ describe("a page's network, by deployment (T-1021)", () => {
       const res = await view();
       const trusted = "https://fonts.example https://*.cdn.example";
       expect(res.headers.get("content-security-policy")).toBe(
-        `sandbox allow-scripts; default-src data: blob: ${trusted}; ` +
+        `sandbox allow-scripts allow-forms allow-downloads; ` +
+          `default-src data: blob: ${trusted}; ` +
           `script-src 'unsafe-inline' 'unsafe-eval' data: blob: ${trusted}; ` +
           `style-src 'unsafe-inline' data: blob: ${trusted}; ` +
           "form-action 'none'; base-uri 'none'; object-src 'none'; " +

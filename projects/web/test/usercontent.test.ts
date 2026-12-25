@@ -1,6 +1,6 @@
 import { USERCONTENT_SANDBOX } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { frameSandbox } from "../src/lib/usercontent.ts";
+import { frameSandbox, stagedUrls } from "../src/lib/usercontent.ts";
 
 const WIDE = USERCONTENT_SANDBOX.join(" ");
 
@@ -19,15 +19,13 @@ describe("frameSandbox", () => {
     }
   });
 
-  it("keeps scripts opaque without the site", () => {
+  it("keeps the origin opaque without the site, forms and downloads allowed", () => {
     expect(
       frameSandbox("/api/projects/demo/attachments/7/view/a.html", false),
-    ).toBe("allow-scripts");
+    ).toBe("allow-scripts allow-forms allow-downloads");
   });
 
   it.each([
-    // A staged file's object URL is on todou's own origin.
-    "blob:http://localhost/0b6b1f0e-5b1e-4f7a-9a51-2a3c9e0d2f11",
     "/api/projects/demo/attachments/7/download/a.html",
     "https://evil.test/api/projects/demo/attachments/7/view",
     "//evil.test/api/projects/demo/attachments/7/view",
@@ -35,6 +33,22 @@ describe("frameSandbox", () => {
     "data:text/html,<p>hi</p>",
     "",
   ])("keeps %j opaque even with the site", (src) => {
-    expect(frameSandbox(src, true)).toBe("allow-scripts");
+    expect(frameSandbox(src, true)).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
+  });
+
+  // Both are on todou's own origin; whose content it is differs.
+  it("tells a staged file's object URL from a mail part's", () => {
+    const url = "blob:http://localhost/0b6b1f0e-5b1e-4f7a-9a51-2a3c9e0d2f11";
+    for (const site of [true, false]) {
+      expect(frameSandbox(url, site)).toBe("");
+      stagedUrls.add(url);
+      expect(frameSandbox(url, site)).toBe(
+        "allow-scripts allow-forms allow-downloads",
+      );
+      stagedUrls.delete(url);
+      expect(frameSandbox(url, site)).toBe("");
+    }
   });
 });

@@ -1,4 +1,21 @@
 /**
+ * The `sandbox` tokens a page runs under on todou's own address: its origin
+ * is opaque, so its scripts have no cookies, no storage and nothing of
+ * todou's. One list for the server's CSP and the web's frame attribute, as
+ * below.
+ *
+ * Without `allow-forms` the browser drops a submission before the page's own
+ * `submit` handler runs, and the button does nothing at all.
+ * `allow-same-origin` would run the page as todou, and is never added here.
+ * Popups and top navigation stay closed.
+ */
+export const OPAQUE_SANDBOX = [
+  "allow-scripts",
+  "allow-forms",
+  "allow-downloads",
+] as const;
+
+/**
  * The `sandbox` tokens a file served from the user content site runs under
  * (T-873), one list for the server's CSP and the web's frame attribute: the
  * browser keeps only what both allow, so the two drifting apart would take

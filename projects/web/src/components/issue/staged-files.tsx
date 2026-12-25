@@ -33,6 +33,7 @@ import { useCallback, useEffect, useId, useReducer, useRef } from "react";
 import { api } from "@/api/queries.ts";
 import { opensInBrowserTab } from "@/lib/attachment-refs.ts";
 import { useViewerHistory } from "@/lib/use-viewer-history.ts";
+import { stagedUrls } from "@/lib/usercontent.ts";
 
 /**
  * A staged file once a send got it up: a draft (T-568) on the card the send
@@ -239,6 +240,7 @@ type Preview = {
 function previewOf(file: File): Preview | null {
   if (!opensInViewer({ name: file.name, mime: file.type })) return null;
   const previewUrl = URL.createObjectURL(file);
+  stagedUrls.add(previewUrl);
   return {
     previewUrl,
     tabUrl: opensInBrowserTab({ content_type: file.type })
@@ -250,6 +252,7 @@ function previewOf(file: File): Preview | null {
 function revoke(preview: Preview | null): void {
   if (preview === null) return;
   URL.revokeObjectURL(preview.previewUrl);
+  stagedUrls.delete(preview.previewUrl);
   if (preview.tabUrl !== null) URL.revokeObjectURL(preview.tabUrl);
 }
 

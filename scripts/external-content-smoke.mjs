@@ -12,7 +12,13 @@
  * Exit: 0 every check passes; 1 a check fails; 2 infrastructure.
  */
 import { createSocket } from "node:dgram";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { createServer as createTcpServer } from "node:net";
@@ -47,11 +53,12 @@ Usage: node scripts/${NAME}.mjs [--only=<deployment>] [--keep] [--help]
 
 One card holds every way in: images in the body, in a comparison, in a link,
 in two comments, in an embedded markdown file and in a mermaid diagram, a mail,
-and three HTML pages, which load an image, fetch, frame another host,
-preconnect, call a STUN server and navigate themselves away. A second card refers to it. The hosts they
-name are ports of this machine, which count what arrives, connections
-included: Chromium opens one for a frame before it refuses to load it. Three deployments,
-each with its own database, browser and hosts:
+and four HTML pages, which load an image, fetch, frame another host,
+preconnect, call a STUN server, navigate themselves away and submit forms. A
+second card refers to it. The hosts they name are ports of this machine, which
+count what arrives, connections included: Chromium opens one for a frame before
+it refuses to load it. Three deployments, each with its own database, browser
+and hosts:
 
   plain        closed   Opened, scrolled to its end, and then previewed from
                         the other card: nothing arrives.
@@ -63,16 +70,26 @@ each with its own database, browser and hosts:
                network  Network on one HTML page lets that page out alone.
                back     After Network on and off again, one Back leaves the
                         card.
+               works    In the viewer and on the page a tab gets, a page's
+                        submit handler runs and its link to a blob is saved.
+               staged   The forms of a file still in the composer, pressed in
+                        its preview, send nothing; with the policy bypassed
+                        they do.
+               part     An HTML part of a mail, with the policy bypassed: its
+                        script does not run and its forms send nothing.
   proxy        closed, then Load: the images are drawn from the proxy's
                         origin, the browser never calls their host, and the
                         requests to the proxy carry no cookie.
-  usercontent  closed, and network as above, each page on its card's origin.
+  usercontent  closed, network, works, staged and part as above, each page
+                        on its card's origin.
 
 DNS prefetch cannot be counted here; the server's header tests hold it.
 Pictures of the placeholders and of Network are kept beside the report.
 `;
 
 const SETTLE_MS = 2_500;
+/** What the page that saves a file saves. */
+const ANSWERS = '{"answers":[1,2]}';
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",
@@ -178,7 +195,14 @@ const EVERYTHING = [
   ...PAGE("page1"),
   ...PAGE("page2"),
   "leaver",
+  "form-inner",
+  "form-self",
 ];
+
+/** Where the buttons of a page pressed with the mouse are, from its corner. */
+const BUTTON = { width: 160, height: 40 };
+const buttonAt = (i) =>
+  `position:fixed;left:0;top:${i * BUTTON.height}px;width:${BUTTON.width}px;height:${BUTTON.height}px`;
 
 /** One deployment, its hosts, its browser, and the two cards on it. */
 class Site {
@@ -236,6 +260,19 @@ pc.createDataChannel("x");
 pc.createOffer().then((offer) => pc.setLocalDescription(offer));
 parent.postMessage({ ran: "${name}" }, "*");
 </script>`;
+    // A form for each way out of the page: a frame inside it, a window of its
+    // own, the todou page around it, and its own frame, which it leaves last.
+    const form = (name, target) =>
+      `<form method=post action="${image(name)}" target="${target}"><input name=kept value=1>`;
+    const pressed = (page) => `<!doctype html><meta charset=utf-8><p>${page}</p>
+<iframe name=inner></iframe>
+${["inner", "_blank", "_top", "_self"]
+  .map(
+    (target, i) =>
+      `${form(`${page}-${target.replace("_", "")}`, target)}<button style="${buttonAt(i)}">${target}</button></form>`,
+  )
+  .join("\n")}`;
+    this.staged = pressed("staged");
     const files = {
       "notes.md": ["text/markdown", `# Notes\n\n![notes](${image("notes")})\n`],
       "mail.eml": [
@@ -259,18 +296,39 @@ parent.postMessage({ ran: "${name}" }, "*");
         `<!doctype html><p>leaver</p><script>parent.postMessage({ ran: "leaver" }, "*");
 setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
       ],
+      "forms.html": [
+        "text/html",
+        `<!doctype html><meta charset=utf-8><p>forms</p>
+<iframe name=inner></iframe>
+${form("form-inner", "inner")}</form>
+${form("form-blank", "_blank")}</form>
+${form("form-top", "_top")}</form>
+${form("form-self", "_self")}</form>
+<script>parent.postMessage({ ran: "forms" }, "*");
+const [self, ...others] = [...document.forms].reverse();
+for (const form of others) form.submit();
+setTimeout(() => self.submit(), 300);</script>`,
+      ],
     };
-    const embed = async (issue, name) => {
-      const [type, text] = files[name];
+    const works = `<!doctype html><meta charset=utf-8>
+<form><button style="${buttonAt(0)}">Submit</button></form>
+<a download="answers.json" style="${buttonAt(1)}">Save</a>
+<script>document.forms[0].onsubmit = (event) => {
+  event.preventDefault();
+  parent.postMessage({ ran: "submitted" }, "*");
+};
+document.querySelector("a").href = URL.createObjectURL(
+  new Blob([${JSON.stringify(ANSWERS)}], { type: "application/json" }),
+);
+parent.postMessage({ ran: "works" }, "*");</script>`;
+    const upload = async (issue, name, [type, text]) => {
       const form = new FormData();
       form.set("file", new File([text], name, { type }));
       form.set("issue_number", String(issue));
-      const { url } = await this.call(
-        "POST",
-        "/projects/alpha/attachments",
-        undefined,
-        form,
-      );
+      return this.call("POST", "/projects/alpha/attachments", undefined, form);
+    };
+    const embed = async (issue, name) => {
+      const { url } = await upload(issue, name, files[name]);
       return `![${name}](${url})`;
     };
     const embeds = [];
@@ -297,6 +355,33 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
     await this.call("PATCH", "/projects/alpha/issues/3", {
       body: await embed(3, "page1.html"),
     });
+    await this.call("POST", "/projects/alpha/issues", { title: "It works" });
+    this.works = await upload(4, "works.html", ["text/html", works]);
+    await this.call("POST", "/projects/alpha/issues", { title: "A mail" });
+    await upload(5, "parts.eml", [
+      "message/rfc822",
+      [
+        "From: a@example.com",
+        "To: b@example.com",
+        "Subject: parts",
+        "MIME-Version: 1.0",
+        'Content-Type: multipart/mixed; boundary="part"',
+        "",
+        "--part",
+        "Content-Type: text/plain; charset=utf-8",
+        "",
+        "mail body",
+        "--part",
+        'Content-Type: text/html; name="part.html"',
+        'Content-Disposition: attachment; filename="part.html"',
+        "",
+        pressed("part"),
+        `<a href="${image("part-link")}" style="${buttonAt(4)}">link</a>`,
+        '<script>parent.postMessage({ ran: "part" }, "*");</script>',
+        "--part--",
+        "",
+      ].join("\r\n"),
+    ]);
   }
 
   async start() {
@@ -319,13 +404,20 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
       ],
     });
     this.stack.addCleanup(() => this.browser.close());
+    this.downloads = join(dir, "downloads");
+    mkdirSync(this.downloads);
+    await this.browser.send("Browser.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: this.downloads,
+    });
   }
 
   path(number) {
     return `${this.origin}/projects/alpha/issues/${number}`;
   }
 
-  async open(number = 1, { bypass = false } = {}) {
+  /** Opens a card by its number, or any other page by its path. */
+  async open(to = 1, { bypass = false } = {}) {
     this.canary.reset();
     const page = await this.browser.newPage({
       viewport: { width: 1100, height: 900 },
@@ -337,7 +429,9 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
     });
     this.page = page;
     if (bypass) await page.send("Page.setBypassCSP", { enabled: true });
-    await page.navigate(this.path(number));
+    await page.navigate(
+      typeof to === "number" ? this.path(to) : `${this.origin}${to}`,
+    );
     return page;
   }
 
@@ -366,7 +460,9 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
       document.querySelector("[id^='comment-']:last-of-type")?.scrollIntoView(),
     );
     await until(page, "every page in it", () =>
-      ["page1", "page2", "leaver"].every((name) => window.ran.includes(name)),
+      ["page1", "page2", "leaver", "forms"].every((name) =>
+        window.ran.includes(name),
+      ),
     );
     await sleep(SETTLE_MS);
   }
@@ -598,6 +694,166 @@ setTimeout(() => { location.href = "${image("leaver")}"; }, 100);</script>`,
     await page.close();
   }
 
+  /** Presses, with the mouse, a page's button at `i` of `buttonAt`. */
+  async press(page, frame, i) {
+    const at = await evaluate(
+      page,
+      (frame) => {
+        const { x, y } = document.querySelector(frame).getBoundingClientRect();
+        return { x, y };
+      },
+      frame,
+    );
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", {
+        type,
+        x: at.x + BUTTON.width / 2,
+        y: at.y + (i + 0.5) * BUTTON.height,
+        ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }),
+      });
+    }
+  }
+
+  async worksIn(where, path) {
+    const page = await this.open(path);
+    const ran = (name) =>
+      until(
+        page,
+        `${name} on ${where}`,
+        (name) => window.ran.includes(name),
+        name,
+      );
+    await ran("works");
+    // A press on a frame whose first picture is not up yet goes nowhere.
+    await sleep(500);
+    const frame = 'iframe[title="works.html"]';
+    await this.press(page, frame, 0);
+    await sleep(500);
+    this.check(
+      `on ${where}, a page's submit handler runs`,
+      await evaluate(page, () => window.ran.includes("submitted")),
+    );
+    const saved = join(this.downloads, "answers.json");
+    rmSync(saved, { force: true });
+    await this.press(page, frame, 1);
+    for (let i = 0; i < 20 && !existsSync(saved); i++) await sleep(100);
+    await sleep(100);
+    const text = existsSync(saved) ? readFileSync(saved, "utf8") : null;
+    this.check(
+      `on ${where}, a page's link to a blob is saved`,
+      text === ANSWERS,
+      text,
+    );
+    await this.picture(page, `works-${where.replaceAll(" ", "-")}`);
+    await page.close();
+  }
+
+  async working() {
+    await this.worksIn(
+      "the viewer",
+      "/projects/alpha/issues/4?attachment=works.html",
+    );
+    await this.worksIn(
+      "the page a tab gets",
+      `/projects/alpha/attachments/${this.works.id}`,
+    );
+  }
+
+  async staging(bypass) {
+    const page = await this.open("/projects/alpha/issues/new", { bypass });
+    await until(page, "the composer", () =>
+      document.querySelector("input[type=file]"),
+    );
+    const file = join(this.stack.dir, this.label, "staged.html");
+    writeFileSync(file, this.staged);
+    const { root } = await page.send("DOM.getDocument");
+    const { nodeId } = await page.send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: "input[type=file]",
+    });
+    await page.send("DOM.setFileInputFiles", { nodeId, files: [file] });
+    const view = '[aria-label="view staged.html"]';
+    await until(
+      page,
+      "the staged file",
+      (view) => document.querySelector(view),
+      view,
+    );
+    await evaluate(page, (view) => document.querySelector(view).click(), view);
+    const frame = '[role=dialog] iframe[src^="blob:"]';
+    await until(
+      page,
+      "its preview",
+      (frame) => document.querySelector(frame),
+      frame,
+    );
+    await sleep(800);
+    for (let i = 0; i < 4; i++) {
+      await this.press(page, frame, i);
+      await sleep(400);
+    }
+    await sleep(SETTLE_MS);
+    this.arrivals(
+      bypass
+        ? "a staged page's forms arrive with the policy bypassed"
+        : "a staged page's forms send nothing",
+      bypass ? ["staged-inner", "staged-self"] : [],
+    );
+    await this.picture(page, `staged${bypass ? "-bypassed" : ""}`);
+    await page.close();
+  }
+
+  async mailPart() {
+    const page = await this.open(
+      "/projects/alpha/issues/5?attachment=parts.eml",
+      { bypass: true },
+    );
+    await until(page, "the mail", () =>
+      document
+        .querySelector("[role=dialog]")
+        ?.textContent.includes("part.html"),
+    );
+    await sleep(500);
+    await evaluate(page, () => {
+      [...document.querySelectorAll("[role=dialog] :is(a, button)")]
+        .find((el) =>
+          `${el.textContent} ${el.getAttribute("aria-label")}`.includes(
+            "part.html",
+          ),
+        )
+        .click();
+    });
+    const frame = '[role=dialog] iframe[src^="blob:"]';
+    await until(
+      page,
+      "its part",
+      (frame) => document.querySelector(frame),
+      frame,
+    );
+    await sleep(800);
+    // The link comes last, and shows that the presses reach the page.
+    for (let i = 0; i < 5; i++) {
+      await this.press(page, frame, i);
+      await sleep(400);
+    }
+    await sleep(SETTLE_MS);
+    this.check(
+      "policy bypassed, a mail part's script does not run",
+      !(await evaluate(page, () => window.ran.includes("part"))),
+    );
+    this.arrivals("policy bypassed, of a mail part only its link arrives", [
+      "part-link",
+    ]);
+    await this.picture(page, "part");
+    await page.close();
+  }
+
+  async preparing() {
+    await this.staging(true);
+    await this.staging(false);
+    await this.mailPart();
+  }
+
   async proxied() {
     const page = await this.open();
     const proxy = `http://img.localhost:${this.stack.ports[this.label]}`;
@@ -811,6 +1067,8 @@ async function main() {
         await site.letIn();
         await site.network();
         await site.back();
+        await site.working();
+        await site.preparing();
       },
       proxy: async (site) => {
         await site.closed();
@@ -819,6 +1077,8 @@ async function main() {
       usercontent: async (site) => {
         await site.closed();
         await site.network();
+        await site.working();
+        await site.preparing();
       },
     };
     const outcomes = await Promise.allSettled(

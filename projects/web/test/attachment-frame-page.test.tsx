@@ -234,7 +234,9 @@ describe("the attachment shell page (T-652)", () => {
     // The frame waits for `/api/version` too (T-873).
     await waitFor(() => expect(frame()).not.toBeNull());
     const iframe = frame();
-    expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(iframe?.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
     expect(iframe?.getAttribute("src")).toBe(
       "/api/projects/website/attachments/5/view/login.html",
     );
@@ -388,11 +390,13 @@ describe("the shell page's frame and the user content site (T-873)", () => {
     );
   });
 
-  it("keeps it at allow-scripts where the deployment has none", async () => {
+  it("keeps the opaque sandbox where the deployment has none", async () => {
     open("website", 21, file(21));
     await screen.findByText(SENTENCE);
     await waitFor(() => expect(frame()).not.toBeNull());
-    expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame()?.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
   });
 
   it("frames nothing before the deployment says", async () => {
@@ -411,11 +415,13 @@ describe("the shell page's frame and the user content site (T-873)", () => {
     expect(frame()).toBeNull();
   });
 
-  it("frames at allow-scripts when the deployment cannot be asked", async () => {
+  it("frames in the opaque sandbox when the deployment cannot be asked", async () => {
     open("website", 23, { ...file(23), "/version": 500 });
     await screen.findByText(SENTENCE);
     await waitFor(() => expect(frame()).not.toBeNull());
-    expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame()?.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
   });
 });
 
@@ -798,6 +804,8 @@ describe("PDF on the shell page (T-950)", () => {
     });
     await screen.findByText(SENTENCE);
     await waitFor(() => expect(frame()).not.toBeNull());
-    expect(frame()?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame()?.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-forms allow-downloads",
+    );
   });
 });

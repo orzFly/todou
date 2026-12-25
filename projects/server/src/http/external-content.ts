@@ -1,4 +1,4 @@
-import { USERCONTENT_SANDBOX } from "@todou/shared";
+import { OPAQUE_SANDBOX, USERCONTENT_SANDBOX } from "@todou/shared";
 
 /**
  * Where an attachment that is a document of its own runs (T-652, T-873):
@@ -14,7 +14,7 @@ export function framePolicy(site: FrameSite): string {
   return site.kind === "todou"
     ? // `frame-ancestors` is added by the security-headers middleware, as for
       // every route of todou's that sets a policy of its own.
-      "sandbox allow-scripts"
+      `sandbox ${OPAQUE_SANDBOX.join(" ")}`
     : `sandbox ${USERCONTENT_SANDBOX.join(" ")}; frame-ancestors 'self' ${site.parent}`;
 }
 
