@@ -47,6 +47,11 @@ import {
   useHtmlNetwork,
   withNetwork,
 } from "@/lib/external-content.ts";
+import {
+  previewFrameSrc,
+  stagedFiles,
+  usePreviewFrame,
+} from "@/lib/staged-preview.ts";
 import { frameSandbox } from "@/lib/usercontent.ts";
 
 /** `renderer`, taking only what it takes and `also` agrees to. */
@@ -107,8 +112,10 @@ export function filesOnly(renderer: ContentRenderer): ContentRenderer {
 type HtmlFile = Parameters<NonNullable<HtmlContentOptions["src"]>>[0];
 
 // Without `src` a file uploaded under a generic type would frame its
-// `/download` address, which the browser saves instead of showing.
-const htmlSrc = (file: HtmlFile) => variantHref(file.url ?? "", "view");
+// `/download` address, which the browser saves instead of showing, and one
+// not sent yet its object URL.
+const htmlSrc = ({ url = "" }: HtmlFile) =>
+  stagedFiles.has(url) ? previewFrameSrc(url) : variantHref(url, "view");
 
 function componentOf(
   renderer: ContentRenderer,
@@ -154,9 +161,9 @@ export function deploymentHtmlContent(): ContentRenderer {
         const version = useQuery(versionQuery);
         const { source } = props;
         const titleBar = useContentTitleBar(source);
-        const network = useHtmlNetwork(
-          source.kind === "file" ? source.url : undefined,
-        );
+        const url = source.kind === "file" ? source.url : undefined;
+        const network = useHtmlNetwork(url);
+        usePreviewFrame(url, stagedFiles.get(url ?? ""));
         if (version.isPending || network?.settled === false) {
           return createElement(ContentLoading, { className: props.className });
         }

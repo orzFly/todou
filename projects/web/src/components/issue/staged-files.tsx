@@ -24,7 +24,6 @@ import {
 import {
   AttachmentViewerProvider,
   type FileSource,
-  sandboxedPage,
 } from "@orz/ui-content/attachment";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Attachment } from "@todou/shared";
@@ -32,8 +31,8 @@ import { FileIcon, Maximize2Icon, PaperclipIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useReducer, useRef } from "react";
 import { api } from "@/api/queries.ts";
 import { opensInBrowserTab } from "@/lib/attachment-refs.ts";
+import { stagedFiles, stagedTabHref } from "@/lib/staged-preview.ts";
 import { useViewerHistory } from "@/lib/use-viewer-history.ts";
-import { stagedUrls } from "@/lib/usercontent.ts";
 
 /**
  * A staged file once a send got it up: a draft (T-568) on the card the send
@@ -230,42 +229,30 @@ function opensInViewer(file: FileLike): boolean {
   );
 }
 
-type Preview = {
-  /** Object URL for what the viewer can show (image, HTML, text). */
-  previewUrl: string;
-  /** The sandboxed page "Open in new tab" shows `previewUrl` in. */
-  tabUrl: string | null;
-};
-
-function previewOf(file: File): Preview | null {
+/** An object URL for what the viewer can show (image, HTML, text). */
+function previewOf(file: File): string | null {
   if (!opensInViewer({ name: file.name, mime: file.type })) return null;
-  const previewUrl = URL.createObjectURL(file);
-  stagedUrls.add(previewUrl);
-  return {
-    previewUrl,
-    tabUrl: opensInBrowserTab({ content_type: file.type })
-      ? URL.createObjectURL(sandboxedPage(file.name, previewUrl))
-      : null,
-  };
+  const url = URL.createObjectURL(file);
+  stagedFiles.set(url, file);
+  return url;
 }
 
-function revoke(preview: Preview | null): void {
-  if (preview === null) return;
-  URL.revokeObjectURL(preview.previewUrl);
-  stagedUrls.delete(preview.previewUrl);
-  if (preview.tabUrl !== null) URL.revokeObjectURL(preview.tabUrl);
+function revoke(url: string | null): void {
+  if (url === null) return;
+  URL.revokeObjectURL(url);
+  stagedFiles.delete(url);
 }
 
 /**
- * The object URLs the tray shows its files by, one set per staged file.
+ * The object URLs the tray shows its files by, one per staged file.
  * Made while rendering, so an image is a thumbnail from its first frame
  * rather than a file card that turns into one; reclaimed once the file
  * leaves the tray, and all of them when the tray goes.
  */
 function useStagedPreviews(
   staged: StagedFile[],
-): ReadonlyMap<string, Preview | null> {
-  const previews = useRef(new Map<string, Preview | null>());
+): ReadonlyMap<string, string | null> {
+  const previews = useRef(new Map<string, string | null>());
   const torn = useRef(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   for (const item of staged) {
@@ -276,9 +263,9 @@ function useStagedPreviews(
 
   useEffect(() => {
     const kept = new Set(staged.map((item) => item.key));
-    for (const [key, preview] of previews.current) {
+    for (const [key, url] of previews.current) {
       if (kept.has(key)) continue;
-      revoke(preview);
+      revoke(url);
       previews.current.delete(key);
     }
   }, [staged]);
@@ -292,7 +279,7 @@ function useStagedPreviews(
       redraw();
     }
     return () => {
-      for (const preview of map.values()) revoke(preview);
+      for (const url of map.values()) revoke(url);
       map.clear();
       torn.current = true;
     };
@@ -323,38 +310,38 @@ export function StagedFileTray({
   const previews = useStagedPreviews(staged);
   if (staged.length === 0) return null;
 
-  const previewOfItem = (item: StagedFile) => previews.get(item.key) ?? null;
+  const urlOf = (item: StagedFile) => previews.get(item.key) ?? null;
   // Once the server has answered, its name is the authoritative one — it
   // may have appended an id to settle a clash (T-269), and what the tray
   // shows has to be what the body will say.
   const nameOf = (item: StagedFile) =>
     item.uploaded?.filename ?? item.file.name;
-  const viewable = staged.filter((item) => previewOfItem(item) !== null);
+  const viewable = staged.filter((item) => urlOf(item) !== null);
   const items: FileSource[] = viewable.map((item) => ({
     kind: "file",
     key: item.key,
     name: nameOf(item),
-    url: previewOfItem(item)?.previewUrl ?? "",
+    url: urlOf(item) ?? "",
     mime: item.file.type,
     size: item.file.size,
   }));
   const index = viewable.findIndex((item) => item.key === viewing);
-  // A staged file is only an object URL so far: a new tab shows it in the
-  // sandboxed page made for it, or not at all.
-  const tabOf = (file: FileSource) => {
-    const item = viewable.find((candidate) => candidate.key === file.key);
-    return (item && previewOfItem(item)?.tabUrl) ?? undefined;
-  };
+  // A staged file is only an object URL so far, which opened bare would run
+  // as todou's own page: a new tab frames it, or does not show it at all.
+  const tabOf = ({ name, url, mime }: FileSource) =>
+    url !== undefined && opensInBrowserTab({ content_type: mime ?? "" })
+      ? stagedTabHref(name, url)
+      : undefined;
 
   return (
     <div className="todou-staged-files flex flex-wrap items-end">
       {staged.map((item) => {
         const name = nameOf(item);
-        const preview = previewOfItem(item);
+        const url = urlOf(item);
         const face =
-          preview !== null && isImage(item.file) ? (
+          url !== null && isImage(item.file) ? (
             <img
-              src={preview.previewUrl}
+              src={url}
               alt={name}
               title={name}
               draggable={false}
@@ -376,7 +363,7 @@ export function StagedFileTray({
           );
         return (
           <div key={item.key} className="todou-staged-file relative">
-            {preview !== null ? (
+            {url !== null ? (
               <button
                 type="button"
                 aria-label={`view ${name}`}

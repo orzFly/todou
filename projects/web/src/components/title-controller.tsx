@@ -10,6 +10,7 @@ import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
 import { userQuery } from "@/api/users.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
+import { readStagedTab } from "@/lib/staged-preview.ts";
 
 export const FALLBACK = "todou 🥔";
 
@@ -31,6 +32,8 @@ export type TitleParts = {
   filename?: string | null;
   /** The file name an address names a card's file by (T-873). */
   attachmentName?: string;
+  /** The name of a file not sent yet, open in a tab of its own (T-1080). */
+  stagedName?: string;
 };
 
 /**
@@ -112,6 +115,8 @@ export function titleFor(
     // The shell page's title, which this address gives way to.
     case "/authed/projects/$slug/issues/$number/attachments/$name":
       return whole`${ctx.attachmentName} · ${ctx.projectName}`;
+    case "/authed/staged-file":
+      return ctx.stagedName || FALLBACK;
     case "/authed/inbox/muted":
       return "Muted · todou";
     case "/authed/settings/profile":
@@ -189,6 +194,7 @@ export function TitleController() {
     name?: string;
   };
   const issueNumber = numberParam ? Number(numberParam) : undefined;
+  const hash = useRouterState({ select: (s) => s.location.hash });
 
   const project = useQuery({
     ...projectQuery(slug ?? ""),
@@ -242,6 +248,7 @@ export function TitleController() {
       ? undefined
       : (attachment.data?.filename ?? null),
     attachmentName: name,
+    stagedName: readStagedTab(hash)?.name,
   });
 
   useEffect(() => {

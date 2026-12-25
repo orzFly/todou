@@ -177,6 +177,10 @@ that text came from:
   instance; an author or a project admin cannot allow it for the reader. Where a browser offers no
   way to close a channel, that channel is listed by name under [Non-goals](#non-goals); any channel
   not listed there is a vulnerability.
+- **Previewing a file that has not been sent yet keeps the same promise, on the same terms.** The
+  file a reader picks in a composer may have been written by somebody else, and it is held to this in
+  the viewer and in a new tab. An HTML, XML or SVG file runs there without network access, and the
+  preview has no control that allows it.
 - **The server sends no request to an address a user supplied**, with one exception that is off by
   default: the image proxy. Its other outbound requests go to the identity providers and the storage
   backend named in the configuration.
@@ -301,8 +305,9 @@ The browser:
   without a click. What it collects cannot leave until the reader allows network access.
 - What remote content and a sandboxed page do once the reader has allowed them, including sending
   requests anywhere and learning the reader's address.
-- An embedded HTML, XML or SVG page reaching its author with network access off, by one of the
-  channels the reader's browser has no way to close. Each tells the author when the card was opened:
+- An HTML, XML or SVG page, embedded or previewed before it is sent, reaching its author with network
+  access off, by one of the channels the reader's browser has no way to close. Each tells the author
+  when the page was opened:
   - `preconnect`, and with it the reader's address: Firefox, and Chromium before 152;
   - WebRTC, and with it the reader's address: Firefox, and Chromium before 152;
   - DNS prefetch, and with it the reader's DNS server: Chromium before 152;
@@ -374,6 +379,8 @@ Adjustments:
   configuration secret or a credential in plaintext, and is Medium.
 - What is left over from an instance admin role since revoked is rated in the "Needs an account"
   column, whoever arranged it and when.
+- A finding against the preview of a file that has not been sent yet is rated in the "Needs an
+  account" column, whoever wrote the file.
 - A finding that only matters where anyone can register is rated in the "Needs an account" column.
 - For a finding against the CLI, the host in the first row is the machine the CLI runs on. A finding
   that only the server's operator, or whoever has compromised the server, can carry out is rated in

@@ -43,6 +43,7 @@ import { meRoutes } from "./routes/me.ts";
 import { metadataRoutes } from "./routes/metadata.ts";
 import { muteRoutes } from "./routes/mutes.ts";
 import { serveOpenAPIDocument } from "./routes/openapi-doc.ts";
+import { previewFrameRoutes } from "./routes/preview-frame.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { referenceRoutes } from "./routes/references.ts";
 import { searchRoutes } from "./routes/search.ts";
@@ -233,6 +234,7 @@ export function createApp(ctx: AppContext) {
   api.route("/", muteRoutes());
   api.route("/", myMacroRoutes());
   api.route("/", userRoutes());
+  api.route("/", previewFrameRoutes());
   api.route("/agents", agentRoutes());
   api.route("/admin", adminRoutes());
   api.route("/projects", projectRoutes());

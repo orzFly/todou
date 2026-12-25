@@ -94,6 +94,7 @@ import {
 import { AllProjectsPage } from "@/pages/projects.tsx";
 import { SearchPage } from "@/pages/search.tsx";
 import { SignInSettingsPage } from "@/pages/sign-in-settings.tsx";
+import { StagedFilePage } from "@/pages/staged-file.tsx";
 import { TokensSettingsPage } from "@/pages/tokens-settings.tsx";
 import { UserProfilePage } from "@/pages/user-profile.tsx";
 import { UserSettingsLayout } from "@/pages/user-settings-layout.tsx";
@@ -756,6 +757,14 @@ const grantAccessRoute = createRoute({
   staticData: { pageSkeleton: "grant-access" },
 });
 
+// Where a new tab shows a file still in the composer of another (T-1080).
+const stagedFileRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: "/staged-file",
+  component: StagedFilePage,
+  staticData: { chromeless: true, pageSkeleton: "attachment-frame" },
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   authedRoute.addChildren([
@@ -802,6 +811,7 @@ const routeTree = rootRoute.addChildren([
     ]),
     cliAuthRoute,
     grantAccessRoute,
+    stagedFileRoute,
     userRoute,
   ]),
 ]);

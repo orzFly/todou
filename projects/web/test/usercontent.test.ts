@@ -1,6 +1,6 @@
-import { USERCONTENT_SANDBOX } from "@todou/shared";
+import { PREVIEW_FRAME_PATH, USERCONTENT_SANDBOX } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { frameSandbox, stagedUrls } from "../src/lib/usercontent.ts";
+import { frameSandbox } from "../src/lib/usercontent.ts";
 
 const WIDE = USERCONTENT_SANDBOX.join(" ");
 
@@ -39,16 +39,13 @@ describe("frameSandbox", () => {
   });
 
   // Both are on todou's own origin; whose content it is differs.
-  it("tells a staged file's object URL from a mail part's", () => {
+  it("tells a file not sent yet from an HTML part of a mail", () => {
     const url = "blob:http://localhost/0b6b1f0e-5b1e-4f7a-9a51-2a3c9e0d2f11";
     for (const site of [true, false]) {
       expect(frameSandbox(url, site)).toBe("");
-      stagedUrls.add(url);
-      expect(frameSandbox(url, site)).toBe(
+      expect(frameSandbox(`${PREVIEW_FRAME_PATH}#${url}`, site)).toBe(
         "allow-scripts allow-forms allow-downloads",
       );
-      stagedUrls.delete(url);
-      expect(frameSandbox(url, site)).toBe("");
     }
   });
 });

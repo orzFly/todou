@@ -72,9 +72,9 @@ and hosts:
                         card.
                works    In the viewer and on the page a tab gets, a page's
                         submit handler runs and its link to a blob is saved.
-               staged   The forms of a file still in the composer, pressed in
-                        its preview, send nothing; with the policy bypassed
-                        they do.
+               staged   A page still in the composer runs in its preview and
+                        in a new tab, and nothing it tries arrives, its forms
+                        pressed; with every policy off, all of it does.
                part     An HTML part of a mail, with the policy bypassed: its
                         script does not run and its forms send nothing.
   proxy        closed, then Load: the images are drawn from the proxy's
@@ -272,7 +272,7 @@ ${["inner", "_blank", "_top", "_self"]
       `${form(`${page}-${target.replace("_", "")}`, target)}<button style="${buttonAt(i)}">${target}</button></form>`,
   )
   .join("\n")}`;
-    this.staged = pressed("staged");
+    this.staged = page("staged") + pressed("staged");
     const files = {
       "notes.md": ["text/markdown", `# Notes\n\n![notes](${image("notes")})\n`],
       "mail.eml": [
@@ -397,7 +397,7 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
         "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
         `--host-resolver-rules=${[
           map(this.host, this.ports.browser),
-          ...["page1", "page2", "mail"].map((name) =>
+          ...["page1", "page2", "staged", "mail"].map((name) =>
             map(`${name}.${this.host}`, this.ports[`${name}-preconnect`]),
           ),
         ].join(",")}`,
@@ -417,7 +417,7 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
   }
 
   /** Opens a card by its number, or any other page by its path. */
-  async open(to = 1, { bypass = false } = {}) {
+  async open(to = 1, { bypass = false, before } = {}) {
     this.canary.reset();
     const page = await this.browser.newPage({
       viewport: { width: 1100, height: 900 },
@@ -429,6 +429,7 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
     });
     this.page = page;
     if (bypass) await page.send("Page.setBypassCSP", { enabled: true });
+    await before?.(page);
     await page.navigate(
       typeof to === "number" ? this.path(to) : `${this.origin}${to}`,
     );
@@ -759,8 +760,9 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
     );
   }
 
-  async staging(bypass) {
-    const page = await this.open("/projects/alpha/issues/new", { bypass });
+  /** The composer with the page in its tray, open in the viewer. */
+  async composing(options) {
+    const page = await this.open("/projects/alpha/issues/new", options);
     await until(page, "the composer", () =>
       document.querySelector("input[type=file]"),
     );
@@ -780,26 +782,88 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
       view,
     );
     await evaluate(page, (view) => document.querySelector(view).click(), view);
-    const frame = '[role=dialog] iframe[src^="blob:"]';
-    await until(
-      page,
-      "its preview",
-      (frame) => document.querySelector(frame),
-      frame,
+    return page;
+  }
+
+  /** Waits for the staged page to run, and presses its forms. */
+  async pressStaged(page) {
+    await until(page, "the staged page to run", () =>
+      window.ran.includes("staged"),
     );
-    await sleep(800);
+    await sleep(500);
     for (let i = 0; i < 4; i++) {
-      await this.press(page, frame, i);
+      await this.press(page, 'iframe[title="staged.html"]', i);
       await sleep(400);
     }
     await sleep(SETTLE_MS);
-    this.arrivals(
-      bypass
-        ? "a staged page's forms arrive with the policy bypassed"
-        : "a staged page's forms send nothing",
-      bypass ? ["staged-inner", "staged-self"] : [],
+  }
+
+  /**
+   * Has the page a staged file is framed in come without its policy, from a
+   * server of its own: a response is paused only after its policy took
+   * effect, and one made up here would come from no address, which the
+   * browser lets reach no port of this machine.
+   */
+  async unguarded(page) {
+    const path = "/api/preview-frame";
+    const response = await fetch(
+      `http://127.0.0.1:${this.stack.ports[this.label]}${path}`,
+      { headers: { cookie: this.cookie } },
     );
-    await this.picture(page, `staged${bypass ? "-bypassed" : ""}`);
+    const body = await response.text();
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(body);
+    });
+    this.canary.servers.push(server);
+    const url = `http://127.0.0.1:${await listen(server)}/`;
+    await page.send("Fetch.enable", { patterns: [{ urlPattern: `*${path}` }] });
+    page.on("Fetch.requestPaused", ({ requestId }) => {
+      void page
+        .send("Fetch.continueRequest", { requestId, url })
+        .catch(() => {});
+    });
+  }
+
+  async staging() {
+    const open = await this.composing({
+      bypass: true,
+      before: (page) => this.unguarded(page),
+    });
+    await this.pressStaged(open);
+    this.arrivals("policies off, all a staged page tries arrives", [
+      ...PAGE("staged"),
+      "staged-inner",
+      "staged-self",
+    ]);
+    await this.picture(open, "staged-open");
+    await open.close();
+
+    const nothing = () =>
+      this.canary.arrived.size === 0 && this.canary.connections === 0;
+    const seen = () => ({
+      arrived: [...this.canary.arrived.keys()],
+      connections: this.canary.connections,
+    });
+    const page = await this.composing();
+    await this.pressStaged(page);
+    this.check("a staged page runs, and nothing arrives", nothing(), seen());
+    await this.picture(page, "staged");
+    const href = await evaluate(page, () =>
+      document
+        .querySelector('[role=dialog] a[href^="/staged-file"]')
+        .getAttribute("href"),
+    );
+    // The composer stays open: the file is only in it.
+    const tab = await this.open(href);
+    await this.pressStaged(tab);
+    this.check(
+      "a staged page runs in a new tab, and nothing arrives",
+      nothing(),
+      seen(),
+    );
+    await this.picture(tab, "staged-tab");
+    await tab.close();
     await page.close();
   }
 
@@ -849,8 +913,7 @@ parent.postMessage({ ran: "works" }, "*");</script>`;
   }
 
   async preparing() {
-    await this.staging(true);
-    await this.staging(false);
+    await this.staging();
     await this.mailPart();
   }
 
@@ -1007,7 +1070,7 @@ async function main() {
             upstream: await upstream.http(),
             "mail-preconnect": await canary.tcp("mail"),
           };
-          for (const page of ["page1", "page2"]) {
+          for (const page of ["page1", "page2", "staged"]) {
             ports[`${page}-preconnect`] = await canary.tcp(
               `${page}-preconnect`,
             );

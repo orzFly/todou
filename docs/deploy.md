@@ -672,7 +672,8 @@ storage and cannot load the other files on its card. With a user content
 domain, todou frames these files from a separate site instead, on one
 subdomain per card. There a page keeps its own cookies and storage and loads
 the files on its card by relative address, by name, or by their todou
-attachment URLs. Files on other cards stay out of its reach.
+attachment URLs. Files on other cards stay out of its reach. A file previewed
+before it is sent is on no card yet, and runs in the default sandbox.
 
 ```toml
 [http]
@@ -833,8 +834,8 @@ from such a host to another private one is refused.
 
 Four channels are closed only by the `Connection-Allowlist` header, which
 Chromium alone implements. In other browsers an HTML page written to do so
-reaches its author by them, even with network access off. Images and markdown
-cannot use them.
+reaches its author by them, even with network access off, whether it is on a
+card or previewed before it is sent. Images and markdown cannot use them.
 
 | Channel | What the author learns | Chromium 152 and later | Earlier Chromium | Firefox | Safari |
 |---|---|---|---|---|---|

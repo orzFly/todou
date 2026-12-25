@@ -32,3 +32,17 @@ export const USERCONTENT_SANDBOX = [
   "allow-modals",
   "allow-downloads",
 ] as const;
+
+/**
+ * The page a file is previewed in before it is sent (T-1080). The page is
+ * empty and the same for everybody; the web client posts it the file, which
+ * never leaves the browser. One address for the server that answers it and
+ * the client that frames it.
+ */
+export const PREVIEW_FRAME_PATH = "/api/preview-frame";
+
+/** What that page posts to the page around it once it can take the file. */
+export const PREVIEW_FRAME_READY = "todou:preview-frame";
+
+/** What the client posts that page: an HTML file's text, or any other file. */
+export type PreviewedFile = { html: string } | { file: Blob };

@@ -13,6 +13,7 @@ const ctx = {
   userRef: "alice",
   filename: "login.html",
   attachmentName: "login.html",
+  stagedName: "login.html",
 };
 
 /** Routes that can be the last match: they draw a page and nest none. */
@@ -99,6 +100,8 @@ describe("document title", () => {
       user: undefined,
       userRef: "alice",
       filename: undefined,
+      // In the address, as the login is.
+      stagedName: "login.html",
     };
     const early = pageRouteIds
       .map((id) => [id, titleFor(id, loading), titleFor(id, ctx)] as const)

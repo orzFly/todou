@@ -9,7 +9,11 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { Attachment } from "@todou/shared";
+import {
+  type Attachment,
+  PREVIEW_FRAME_PATH,
+  PREVIEW_FRAME_READY,
+} from "@todou/shared";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, versionQuery } from "../src/api/queries.ts";
@@ -19,7 +23,7 @@ import {
   useStagedFiles,
 } from "../src/components/issue/staged-files.tsx";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
-import { stagedUrls } from "../src/lib/usercontent.ts";
+import { readStagedTab, stagedFiles } from "../src/lib/staged-preview.ts";
 import { cmGetValue, cmView } from "./cm.ts";
 import { renderWithClient, testQueryClient } from "./render.tsx";
 import {
@@ -436,6 +440,20 @@ function mountStagingInApp(client = testQueryClient()): MountedStaging {
 }
 
 describe("the tray opens what the viewer can show", () => {
+  const html = (name: string) =>
+    new File([`<p>${name}</p>`], name, { type: "text/html" });
+
+  /** The frame the viewer shows staged `name` in, opened from the tray. */
+  async function framed(name: string): Promise<HTMLIFrameElement> {
+    fireEvent.click(screen.getByRole("button", { name: `view ${name}` }));
+    const dialog = await screen.findByRole("dialog");
+    return waitFor(() => {
+      const found = dialog.querySelector("iframe");
+      expect(found).not.toBeNull();
+      return found as HTMLIFrameElement;
+    });
+  }
+
   it("frames a staged HTML file opaque even with a user content site (T-873)", async () => {
     // A staged file's object URL is on todou's own origin: with the site's
     // tokens it would run as todou.
@@ -446,21 +464,66 @@ describe("the tray opens what the viewer can show", () => {
     });
     const mounted = mountStagingInApp(client);
     act(() => {
-      mounted
-        .hook()
-        .stage([new File(["<p>hi</p>"], "page.html", { type: "text/html" })]);
+      mounted.hook().stage([html("page.html")]);
     });
-    fireEvent.click(screen.getByRole("button", { name: "view page.html" }));
-    const dialog = await screen.findByRole("dialog");
-    const frame = await waitFor(() => {
-      const found = dialog.querySelector("iframe");
-      expect(found).not.toBeNull();
-      return found as HTMLIFrameElement;
-    });
-    expect(frame.getAttribute("src")).toMatch(/^blob:/);
+    const frame = await framed("page.html");
+    expect(frame.getAttribute("src")).toMatch(
+      new RegExp(`^${PREVIEW_FRAME_PATH}#blob:`),
+    );
     expect(frame.getAttribute("sandbox")).toBe(
       "allow-scripts allow-forms allow-downloads",
     );
+  });
+
+  it("hands a staged HTML file to its own frame, whenever that asks (T-1080)", async () => {
+    const mounted = mountStagingInApp();
+    act(() => {
+      mounted.hook().stage([html("page.html"), html("other.html")]);
+    });
+    const frame = await framed("page.html");
+    const page = { postMessage: vi.fn() };
+    const other = { postMessage: vi.fn() };
+    Object.defineProperty(frame, "contentWindow", { value: page });
+    const say = (source: unknown, data: unknown) =>
+      act(() => {
+        const event = new MessageEvent("message", { data });
+        Object.defineProperty(event, "source", { value: source });
+        window.dispatchEvent(event);
+      });
+
+    say(other, PREVIEW_FRAME_READY);
+    say(page, { ran: true });
+    expect(page.postMessage).not.toHaveBeenCalled();
+
+    // Twice: a page that reloads itself starts from the empty frame again.
+    say(page, PREVIEW_FRAME_READY);
+    say(page, PREVIEW_FRAME_READY);
+    const handed = [{ html: "<p>page.html</p>" }, "*"];
+    await waitFor(() =>
+      expect(page.postMessage.mock.calls).toEqual([handed, handed]),
+    );
+    expect(other.postMessage).not.toHaveBeenCalled();
+
+    mounted.unmount();
+    say(page, PREVIEW_FRAME_READY);
+    await act(async () => {});
+    expect(page.postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("frames each staged page anew as the viewer turns to it", async () => {
+    // One frame whose address changed after the `#` alone would not load
+    // again, and would go on waiting for a file already handed over.
+    const mounted = mountStagingInApp();
+    act(() => {
+      mounted.hook().stage([html("page.html"), html("other.html")]);
+    });
+    const first = await framed("page.html");
+    fireEvent.click(screen.getByRole("button", { name: "Next attachment" }));
+    await waitFor(() => {
+      const second = screen.getByRole("dialog").querySelector("iframe");
+      expect(second?.title).toBe("other.html");
+      expect(second).not.toBe(first);
+    });
   });
 
   it("opens an image thumbnail on its own object URL", async () => {
@@ -505,55 +568,31 @@ describe("the tray opens what the viewer can show", () => {
     expect(within(dialog).getByRole("heading").textContent).toBe("shot.png");
   });
 
-  it("opens a staged file in a new tab only inside a sandboxed page", async () => {
-    // Every object URL made, with what it was made from.
-    const made = new Map<string, Blob>();
-    const create = URL.createObjectURL.bind(URL);
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
-      const url = create(blob);
-      made.set(url, blob as Blob);
-      return url;
-    });
-    // The tray's, not the thumbnail the editor's chip makes of an image
-    // (orzui UI-362).
-    const urlOf = (name: string) => {
-      const chips = new Set(
-        [...document.querySelectorAll(".cm-editor img")].map((img) =>
-          img.getAttribute("src"),
-        ),
-      );
-      return [...made].find(
-        ([url, blob]) =>
-          blob instanceof File && blob.name === name && !chips.has(url),
-      )?.[0];
-    };
-
+  it("opens a staged file in a new tab on the page that frames it (T-1080)", async () => {
     const mounted = mountStagingInApp();
     act(() => {
       mounted
         .hook()
         .stage([
-          new File(["<p>hi</p>"], "page.html", { type: "text/html" }),
+          html("a & b.html"),
           image("shot.png"),
           new File(["<x/>"], "transform.xsl", { type: "text/xsl" }),
         ]);
     });
-    fireEvent.click(screen.getByRole("button", { name: "view page.html" }));
+    fireEvent.click(screen.getByRole("button", { name: "view a & b.html" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("link", { name: "Download" })).toBeTruthy();
 
-    for (const name of ["page.html", "shot.png", "transform.xsl"]) {
+    const urlOf = (name: string) =>
+      [...stagedFiles].find(([, file]) => file.name === name)?.[0];
+    for (const name of ["a & b.html", "shot.png", "transform.xsl"]) {
       expect(within(dialog).getByRole("heading").textContent).toBe(name);
-      const href = (
-        within(dialog).getByRole("link", {
-          name: "Open in new tab",
-        }) as HTMLAnchorElement
-      ).href;
-      const file = urlOf(name);
-      expect(href).not.toBe(file);
-      const page = await made.get(href)?.text();
-      expect(page).toContain(`<iframe sandbox="allow-scripts"`);
-      expect(page).toContain(`src="${file}"`);
+      const { pathname, hash } = within(dialog).getByRole("link", {
+        name: "Open in new tab",
+      }) as HTMLAnchorElement;
+      // The object URL bare would run the file as todou's own page.
+      expect(pathname).toBe("/staged-file");
+      expect(readStagedTab(hash)).toEqual({ name, url: urlOf(name) });
       fireEvent.click(
         within(dialog).getByRole("button", { name: "Next attachment" }),
       );
@@ -681,11 +720,11 @@ describe("the tray's object URLs", () => {
     act(() => {
       mounted.hook().stage([image("shot.png"), html()]);
     });
-    // Each file's preview and the sandboxed page a new tab shows it in, and
-    // the thumbnail the editor's chip makes of the image (orzui UI-362).
-    expect(book.made).toHaveLength(5);
+    // Each file's preview, and the thumbnail the editor's chip makes of the
+    // image (orzui UI-362).
+    expect(book.made).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "remove page.html" }));
-    expect(book.revoked).toHaveLength(2);
+    expect(book.revoked).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "remove shot.png" }));
     expect(sorted(book.revoked)).toEqual(sorted(book.made));
   });
@@ -702,7 +741,7 @@ describe("the tray's object URLs", () => {
         .dispatch({ changes: { from: 0, to: mounted.text().length } });
       mounted.hook().clear();
     });
-    expect(book.made).toHaveLength(5);
+    expect(book.made).toHaveLength(3);
     expect(sorted(book.revoked)).toEqual(sorted(book.made));
   });
 
@@ -712,11 +751,11 @@ describe("the tray's object URLs", () => {
     act(() => {
       mounted.hook().stage([image("shot.png"), html()]);
     });
-    expect(stagedUrls.size).toBe(2);
+    expect(stagedFiles.size).toBe(2);
     mounted.unmount();
-    expect(book.made).toHaveLength(5);
+    expect(book.made).toHaveLength(3);
     expect(sorted(book.revoked)).toEqual(sorted(book.made));
-    expect(stagedUrls.size).toBe(0);
+    expect(stagedFiles.size).toBe(0);
   });
 
   it("draws an image as its thumbnail from the first frame", () => {

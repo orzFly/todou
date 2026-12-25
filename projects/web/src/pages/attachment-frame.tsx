@@ -173,7 +173,7 @@ export function AttachmentByNamePage() {
   return <PagePending />;
 }
 
-function FileLoadFailure({
+export function FileLoadFailure({
   query,
 }: {
   query: { error: Error | null; isFetching: boolean; refetch: () => unknown };
