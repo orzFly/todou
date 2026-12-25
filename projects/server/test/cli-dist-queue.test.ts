@@ -21,8 +21,11 @@ import { testTmpDir } from "./setup.ts";
 
 /** More than a loopback connection's kernel buffers swallow. */
 const BIG = 32 << 20;
-/** Under one 4 MiB chunk of the decompressor, over what the kernel takes. */
-const TAIL = 3_900_000;
+/**
+ * Just under one 4 MiB chunk of the decompressor. A reader that stops after its
+ * first bytes and the kernel take 3.91 MB between them (measured 2026-12-25).
+ */
+const TAIL = 4_190_000;
 
 const BODIES = {
   // Random, so the stored bytes are as many as the served ones.
