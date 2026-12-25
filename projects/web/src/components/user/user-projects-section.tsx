@@ -7,18 +7,15 @@ import {
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FolderIcon } from "lucide-react";
 import { useId, useMemo } from "react";
 import { userProjectsQuery } from "@/api/users.ts";
+import { UserProjectRowsSkeleton } from "@/components/page-skeleton.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
-
-/** Rows to occupy the list while the seats load, at the height one holds. */
-const SKELETONS = [0, 1, 2];
 
 /**
  * Where this person holds a seat, and at what role (T-374) — narrowed to the
@@ -30,7 +27,14 @@ const SKELETONS = [0, 1, 2];
  * say *where* this person works, and the reader is one click from the project
  * itself for everything else.
  */
-export function UserProjectsSection({ login }: { login: string }) {
+export function UserProjectsSection({
+  login,
+  count,
+}: {
+  login: string;
+  /** How many there are, by the read of the person: the room kept for them. */
+  count?: number;
+}) {
   const query = userProjectsQuery(login);
   const projects = useQuery(query);
   const data = projects.data;
@@ -76,15 +80,7 @@ export function UserProjectsSection({ login }: { login: string }) {
             retrying={projects.isFetching}
           />
         </CardContent>
-      ) : !hasContent ? (
-        <CardContent>
-          <DelayedSkeleton className="space-y-2">
-            {SKELETONS.map((i) => (
-              <Skeleton key={i} className="h-11" />
-            ))}
-          </DelayedSkeleton>
-        </CardContent>
-      ) : data.items.length === 0 ? (
+      ) : (data?.items.length ?? count) === 0 ? (
         <CardContent>
           <EmptyState
             orientation="horizontal"
@@ -92,6 +88,8 @@ export function UserProjectsSection({ login }: { login: string }) {
             title="No projects you are both in"
           />
         </CardContent>
+      ) : !hasContent ? (
+        <UserProjectRowsSkeleton count={count} />
       ) : (
         <List variant="collection">
           <ul>

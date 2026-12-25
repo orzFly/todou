@@ -116,6 +116,13 @@ describe.each(["shared", "dedicated"] as const)(
       who: Record<string, string> = viewer.headers,
       ref: string = subject.user.login,
     ) => t.app.request(`/api/users/${ref}/projects`, { headers: who });
+    /** What the account's own answer says there are of them (T-1093). */
+    const countProjects = async (
+      who: Record<string, string> = viewer.headers,
+      ref: string | number = subject.user.login,
+    ): Promise<number> =>
+      (await json(await t.app.request(`/api/users/${ref}`, { headers: who })))
+        .project_count;
 
     type Row = { number: number; project: { slug: string } };
     /** Compact view for membership/order assertions. */
@@ -178,6 +185,8 @@ describe.each(["shared", "dedicated"] as const)(
         expect(
           body.items.map((i: { project: { slug: string } }) => i.project.slug),
         ).toEqual([pa]);
+        // The subject is in B too, and the account must not say so (T-1093).
+        expect(await countProjects()).toBe(1);
       });
 
       // Asserting absence alone would pass against an endpoint that returns
@@ -193,6 +202,7 @@ describe.each(["shared", "dedicated"] as const)(
               .map((i: { project: { slug: string } }) => i.project.slug)
               .sort(),
           ).toEqual([pa, pb]);
+          expect(await countProjects()).toBe(2);
         } finally {
           await removeMember(pb, viewer.user.id);
         }
@@ -504,6 +514,16 @@ describe.each(["shared", "dedicated"] as const)(
           await listProjects(boss.headers, boss.user.login),
         );
         expect(body.items).toEqual([]);
+        expect(await countProjects(boss.headers, boss.user.login)).toBe(0);
+      });
+
+      it("is empty, and counted so, for a reader who is in no project", async () => {
+        const loner = await addUserWithToken(t.ctx, `loner-${suffix}`);
+        const body = await json(
+          await listProjects(loner.headers, loner.user.login),
+        );
+        expect(body.items).toEqual([]);
+        expect(await countProjects(loner.headers, loner.user.login)).toBe(0);
       });
     });
 

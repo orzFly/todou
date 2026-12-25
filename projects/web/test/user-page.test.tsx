@@ -247,6 +247,46 @@ describe("UserProfilePage (T-373)", () => {
     expect(
       right.getByTestId("issue-rows-skeleton").querySelectorAll(":scope > div"),
     ).toHaveLength(5);
+    // In one column these stand under the projects, and how many of those
+    // there are is not known yet: whatever was drawn here would move (T-1093).
+    // They keep their room all the same, or the footer would stand in for them.
+    expect(skeleton.children[1].className).toContain("max-lg:invisible");
+  });
+
+  /** The page with the list of projects still on its way. */
+  async function projectsLoading(count: number | undefined) {
+    vi.spyOn(api, "listUserProjects").mockReturnValue(new Promise(() => {}));
+    const view = renderAt(
+      "/users/alice",
+      clientWith({ ...alice, project_count: count }),
+    );
+    return view.findByRole("region", { name: "Their projects" });
+  }
+
+  it.each([
+    [1, 1],
+    [7, 7],
+    // An older server says nothing of it.
+    [undefined, 3],
+  ])(
+    "keeps the room of %s projects while they load (T-1093)",
+    async (count, rows) => {
+      const projects = await projectsLoading(count);
+      const places = projects.querySelectorAll(
+        ".todou-user-project[data-loading]",
+      );
+      expect(places).toHaveLength(rows);
+      // Rows of the card itself, as the real ones: not a block in its padding.
+      expect(places[0].closest("[data-slot=card-content]")).toBeNull();
+    },
+  );
+
+  it("says there are no projects without waiting for the list (T-1093)", async () => {
+    const projects = await projectsLoading(0);
+    expect(
+      within(projects).getByText("No projects you are both in"),
+    ).toBeTruthy();
+    expect(projects.querySelector("[data-loading]")).toBeNull();
   });
 
   it("shows five rows of cards while Their cards loads", async () => {

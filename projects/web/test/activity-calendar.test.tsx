@@ -5,6 +5,7 @@ import {
   ActivityCalendar,
   type ActivityCalendarProps,
 } from "../src/components/activity-calendar/activity-calendar.tsx";
+import { ActivityCalendarSkeleton } from "../src/components/page-skeleton.tsx";
 import { activityDateLabel } from "../src/lib/activity-calendar-search.ts";
 import type { InsightsLink } from "../src/lib/insights-selection.ts";
 import { hasEmptyStateIcon } from "./empty-state.ts";
@@ -1337,6 +1338,33 @@ describe("ActivityCalendar as an orz card", () => {
     expect(readout.textContent).toBe("Sep 18: 2 active cards");
     act(() => screen.getByRole("button", { name: "elsewhere" }).focus());
     expect(readout.textContent).toBe("");
+  });
+});
+
+/**
+ * Before the counts are in the legend has one level and after them up to five,
+ * so a readout that went under the legend where it no longer fitted beside it
+ * pushed down whatever stands under the calendar (T-1093).
+ */
+describe("ActivityCalendar's foot", () => {
+  it("gives the readout a line of its own by the card's width, not the legend's", () => {
+    render(<ActivityCalendar {...props({ days: [], loading: true })} />);
+    const foot = screen.getByRole("tooltip").parentElement as HTMLElement;
+    const classes = foot.className.split(" ");
+    expect(classes).toContain("flex-col");
+    expect(classes).toContain("@lg:flex-row");
+    expect(classes).not.toContain("flex-wrap");
+    expect(foot.closest('[class~="@container"]')).not.toBeNull();
+  });
+
+  it("has a placeholder with the same line under the legend, at the same width", () => {
+    render(<ActivityCalendarSkeleton />);
+    const legend = screen
+      .getByTestId("activity-calendar-skeleton")
+      .querySelector('[class~="@lg:h-4.5"]') as HTMLElement;
+    // Two lines of 18px and the 4px between them.
+    expect(legend.className.split(" ")).toContain("h-10");
+    expect(legend.closest('[class~="@container"]')).not.toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import type { Me, PublicUser, UserProjects, UserRef } from "@todou/shared";
 import { cardScoped, ROLE_RANK } from "@todou/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, type SQL } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
@@ -165,7 +165,42 @@ export async function getPublicUser(
   return {
     ...toUserRef(row, owner),
     created_at: row.createdAt.toISOString(),
+    project_count: await countUserProjects(ctx, actor, row),
   };
+}
+
+/**
+ * The subject's seats in projects the viewer can read. The list and its count
+ * both ask through here: the count goes out with the account itself, where a
+ * wider answer would tell of projects the list keeps from the viewer.
+ */
+async function readableSeats(
+  ctx: AppContext,
+  viewer: UserRow,
+  subject: UserRow,
+): Promise<SQL | undefined> {
+  const readable = await accessibleProjectRows(ctx, viewer);
+  return and(
+    eq(projectMembers.userId, subject.id),
+    inArray(
+      projectMembers.projectId,
+      readable.map((p) => p.id),
+    ),
+  );
+}
+
+/** How many items `listUserProjects` returns. */
+async function countUserProjects(
+  ctx: AppContext,
+  viewer: UserRow,
+  subject: UserRow,
+): Promise<number> {
+  const [row] = await ctx.router
+    .system()
+    .select({ n: count() })
+    .from(projectMembers)
+    .where(await readableSeats(ctx, viewer, subject));
+  return row?.n ?? 0;
 }
 
 /**
@@ -185,8 +220,6 @@ export async function listUserProjects(
   viewer: UserRow,
   subject: UserRow,
 ): Promise<UserProjects> {
-  const readable = await accessibleProjectRows(ctx, viewer);
-  if (readable.length === 0) return { items: [] };
   const rows = await ctx.router
     .system()
     .select({
@@ -196,15 +229,7 @@ export async function listUserProjects(
     })
     .from(projectMembers)
     .innerJoin(projects, eq(projects.id, projectMembers.projectId))
-    .where(
-      and(
-        eq(projectMembers.userId, subject.id),
-        inArray(
-          projectMembers.projectId,
-          readable.map((p) => p.id),
-        ),
-      ),
-    );
+    .where(await readableSeats(ctx, viewer, subject));
   return {
     items: rows
       .map((r) => ({

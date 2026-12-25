@@ -555,7 +555,7 @@ export function ActivityCalendar({
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="todou-activity-calendar-body">
+      <CardContent className="todou-activity-calendar-body @container">
         {/* A refresh keeps the mounted calendar at its size: only the cold load
           may take layout, so an update never moves what the reader is aiming at. */}
         {loading && (
@@ -774,10 +774,13 @@ export function ActivityCalendar({
                 title="No available dates in this range"
               />
             )}
-            <div className="todou-activity-calendar-foot flex flex-wrap items-center justify-between">
+            {/* The legend has as many levels as the counts give it. Whether
+                the readout has a line of its own is up to the card's width
+                alone, or the card would grow once the counts are in. */}
+            <div className="todou-activity-calendar-foot flex flex-col @lg:flex-row @lg:items-center">
               <ul
                 aria-label="Active cards per day"
-                className="todou-activity-calendar-legend flex flex-wrap"
+                className="todou-activity-calendar-legend flex flex-wrap @lg:shrink-0"
               >
                 {levels.map((entry) => (
                   <li
@@ -797,14 +800,13 @@ export function ActivityCalendar({
               </ul>
               {/* The cell under the pointer or the keyboard, by the name a screen
             reader gives it, and the description its `aria-describedby`
-            points at. Always in place and a line tall even when empty, and
-            wide enough that a longer name never pushes it onto a line of its
-            own: pointing at the grid moves nothing below it. */}
+            points at. Always in place and a line tall even when empty:
+            pointing at the grid moves nothing below it. */}
               <p
                 id={`${id}-readout`}
                 role="tooltip"
                 aria-live="polite"
-                className="todou-activity-calendar-summary min-h-[1lh] min-w-[28ch] flex-1 truncate text-end"
+                className="todou-activity-calendar-summary min-h-[1lh] truncate text-end @lg:min-w-0 @lg:flex-1"
               >
                 {readoutDate
                   ? dayLabel(readoutDate, byDate.get(readoutDate), today)

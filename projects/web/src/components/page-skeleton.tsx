@@ -905,14 +905,21 @@ export function ActivityCalendarSkeleton({
               <Skeleton className={clsx(CONTROL_SM, "w-28")} />
             </CardAction>
           </CardHeader>
-          <CardContent className="todou-activity-calendar-body" data-loading="">
+          <CardContent
+            className="todou-activity-calendar-body @container"
+            data-loading=""
+          >
             <Skeleton
               className={clsx("w-full touch:h-48", column ? "h-34" : "h-41")}
             />
-            <div className="flex h-4.5 items-center gap-3">
-              {ACTIVITY_LEGEND.map((id) => (
-                <Skeleton key={id} className="h-3 w-8" />
-              ))}
+            {/* In a narrow card there is a line under the legend for the name
+                of the day that is pointed at. */}
+            <div className="h-10 @lg:h-4.5">
+              <div className="flex h-4.5 items-center gap-3">
+                {ACTIVITY_LEGEND.map((id) => (
+                  <Skeleton key={id} className="h-3 w-8" />
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -948,12 +955,37 @@ export function IssueRowsSkeleton() {
   );
 }
 
-const USER_PROJECT_ROWS = ["p1", "p2", "p3"];
+/**
+ * A person's projects while the list is on the way, each as tall as a real
+ * row. `count` is how many are coming, once the person is known.
+ */
+export function UserProjectRowsSkeleton({ count = 3 }: { count?: number }) {
+  return (
+    <Waits>
+      <div aria-hidden data-testid="user-project-rows-skeleton">
+        {Array.from({ length: count }, (_, row) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: the rows are all alike, and stay in their places.
+            key={row}
+            className="todou-user-project flex items-center"
+            data-loading=""
+          >
+            <Skeleton className="size-7 shrink-0" />
+            <Skeleton className="h-4 w-24" />
+          </div>
+        ))}
+      </div>
+    </Waits>
+  );
+}
 
 /**
  * The user page before the person is known, in the page's own two columns:
  * who they are and their projects on the left, their activity and cards on
- * the right, so nothing jumps when the page fills in.
+ * the right, so nothing jumps when the page fills in. In one column the
+ * second half comes under the projects, as far down as there are projects,
+ * which nobody knows yet: it is not drawn until the page is, and only keeps
+ * the footer off the screen.
  */
 export function UserProfileSkeleton() {
   return (
@@ -983,21 +1015,10 @@ export function UserProfileSkeleton() {
             <CardHeader>
               <Skeleton className="h-4 w-24" />
             </CardHeader>
-            <div>
-              {USER_PROJECT_ROWS.map((id) => (
-                <div
-                  key={id}
-                  className="todou-user-project flex items-center"
-                  data-loading=""
-                >
-                  <Skeleton className="size-7 shrink-0" />
-                  <Skeleton className="h-4 w-24" />
-                </div>
-              ))}
-            </div>
+            <UserProjectRowsSkeleton />
           </Card>
         </div>
-        <ModuleGrid className="p-0!">
+        <ModuleGrid className="p-0! max-lg:invisible">
           <ActivityCalendarSkeleton column />
           <Card aria-hidden data-testid="user-issues-skeleton">
             <CardHeader className="touch:min-h-touch">

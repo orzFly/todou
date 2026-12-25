@@ -8,9 +8,10 @@
     .todou-user-project:not([data-loading]) {
       @apply transition-colors hover:bg-accent/50;
     }
-    /* No list of orz's is around a placeholder to draw the lines. */
+    /* No list of orz's is around a placeholder to draw the lines, which are not
+       of a row's height but on top of it. */
     .todou-user-project[data-loading] {
-      @apply h-11 py-0 not-first:border-t;
+      @apply box-content h-11 py-0 not-first:border-t;
     }
     .todou-user-project-name {
       @apply font-medium;

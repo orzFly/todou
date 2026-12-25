@@ -226,7 +226,7 @@ export function UserProfilePage({
             </p>
           </div>
 
-          <UserProjectsSection login={me.login} />
+          <UserProjectsSection login={me.login} count={me.project_count} />
         </aside>
 
         <ModuleGrid className="p-0!">

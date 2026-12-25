@@ -79,7 +79,22 @@ export type Me = z.infer<typeof Me>;
  * and `is_instance_admin` belong to `/api/me` and the admin surfaces only.
  */
 export const PublicUser = lazySchema(() =>
-  UserRef.extend({ created_at: Timestamp }),
+  UserRef.extend({
+    created_at: Timestamp,
+    /**
+     * How many projects `GET /users/{ref}/projects` lists for this caller, so
+     * that a page keeps the room they take before it has read them (T-1093).
+     * Optional so an older server's response still parses.
+     */
+    project_count: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe(
+        "Projects this account is a member of, among those the caller can read",
+      ),
+  }),
 );
 export type PublicUser = z.infer<typeof PublicUser>;
 
