@@ -14,6 +14,7 @@ import {
   UnfoldHorizontalIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { useCanIfLoaded } from "@/api/queries.ts";
 import {
   specCommentsQuery,
   specQuery,
@@ -114,6 +115,7 @@ function SpecVersionCardBody({
     info?.current_version === version &&
     info.review_status === "unreviewed" &&
     !isPusher;
+  const canReview = useCanIfLoaded(slug, "spec.review");
 
   // A rename exists only once both snapshots are in hand, and the payload is
   // added/removed all the way down — so the two rows merge into one when the
@@ -133,9 +135,10 @@ function SpecVersionCardBody({
     // are what mark it as its push's attachment rather than another comment
     // (T-887). The indent is where the event's actor starts: the row's pl-1
     // and 14px icon, then gap-2 from sm up, and below sm a 13px space. A
-    // version waiting on the reader's review is orz's warning card (T-910).
+    // version waiting on the reader's review is orz's warning card (T-910);
+    // one waiting on somebody else's is not (T-1092).
     <Card
-      intent={awaitingReview ? "warning" : undefined}
+      intent={awaitingReview && canReview ? "warning" : undefined}
       className="todou-spec-version-card mt-1 mb-2 ml-6.5 max-w-xl max-sm:ml-5.5"
     >
       <CardHeader
@@ -336,7 +339,11 @@ function SpecVersionCardBody({
       )}
 
       {awaitingReview && (
-        <ReviewCallToAction params={params} version={version} />
+        <ReviewCallToAction
+          params={params}
+          version={version}
+          canReview={canReview}
+        />
       )}
     </Card>
   );
@@ -347,14 +354,17 @@ function SpecVersionCardBody({
  * modelled on GitHub's merge box: a footer that outlives the file list's
  * collapse, because the ask is the point of the card. The card's warning
  * intent tints it (T-910). Older versions and settled verdicts never grow
- * one.
+ * one. A reader who may not review is told what the version waits for and
+ * offered it to read (T-1092).
  */
 function ReviewCallToAction({
   params,
   version,
+  canReview,
 }: {
   params: { slug: string; number: string };
   version: number;
+  canReview: boolean;
 }) {
   const returnState = useReturnLinkState();
   return (
@@ -363,17 +373,17 @@ function ReviewCallToAction({
       data-testid="spec-review-cta"
     >
       <p className="todou-spec-version-card-review-title min-w-0 flex-1">
-        Awaiting your review
+        {canReview ? "Awaiting your review" : "Awaiting review"}
       </p>
-      <Button asChild>
+      <Button asChild variant={canReview ? "default" : "outline"}>
         <SpecLink
           slug={params.slug}
           number={params.number}
           search={{ v: version }}
           state={returnState}
         >
-          <FileCheck2Icon />
-          Read &amp; review →
+          {canReview ? <FileCheck2Icon /> : <BookOpenTextIcon />}
+          {canReview ? "Read & review →" : "Read spec →"}
         </SpecLink>
       </Button>
     </CardFooter>

@@ -19,6 +19,7 @@ import { api } from "../src/api/queries.ts";
 import { RevisionHistory } from "../src/components/shared/revision-history.tsx";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
+import { mockProjectRole } from "./project-role.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 // The real diff renders in a shadow root happy-dom cannot lay out; the stub
@@ -98,6 +99,7 @@ function mockSpec() {
       },
     ],
   };
+  mockProjectRole();
   vi.spyOn(api, "getSpec").mockResolvedValue(info);
   vi.spyOn(api, "getSpecFiles").mockImplementation(
     (_slug, _number, version): Promise<SpecFiles> =>

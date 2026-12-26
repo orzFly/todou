@@ -379,6 +379,12 @@ function quoteOf(
   return lines.join("\n");
 }
 
+/** One array for the page's life: the document is memoised against it. */
+const NO_DRAFTS: SpecReviewDraft[] = [];
+
+/** Starts a comment on an anchor; absent where the reader may not review. */
+type StageAnchor = (staging: ComposerStaging) => void;
+
 function SpecViewBody({
   slug,
   issueNumber,
@@ -437,7 +443,12 @@ function SpecViewBody({
   // Not another read to wait for: the shell asked for the project before this
   // page asked for its spec, and the comments come two reads after that.
   const canResolve = useCanIfLoaded(slug, "spec.resolve");
+  // A reader who may not review reads the document and what others said of
+  // it, and is given nothing to write with (T-1092).
+  const canReview = useCanIfLoaded(slug, "spec.review");
   const drafts = useSpecReviewDrafts(slug, issueNumber);
+  // Kept in this browser from when they could, for when they can again.
+  const stagedDrafts = canReview ? drafts.drafts : NO_DRAFTS;
   // Field by field, and never the composer body or the review summary: this
   // component renders the whole document, and those two change per keystroke
   // (T-599). The composer and the dialog read them through the wrappers below.
@@ -445,8 +456,13 @@ function SpecViewBody({
     slug,
     issueNumber,
   );
-  const staging = useSpecReviewSessionValue(session, (s) => s.staging);
-  const finishOpen = useSpecReviewSessionValue(session, (s) => s.finishOpen);
+  const staging = useSpecReviewSessionValue(session, (s) =>
+    canReview ? s.staging : null,
+  );
+  const finishOpen = useSpecReviewSessionValue(
+    session,
+    (s) => canReview && s.finishOpen,
+  );
   const newerDismissedAt = useSpecReviewSessionValue(
     session,
     (s) => s.newerDismissedAt,
@@ -504,12 +520,14 @@ function SpecViewBody({
   const cardSearch = useCardSearch();
 
   /** Every anchor gesture — selection, line drag, "Comment file". */
-  const stage = (next: ComposerStaging) => session.retarget(next);
+  const stage = canReview
+    ? (next: ComposerStaging) => session.retarget(next)
+    : undefined;
   const editDraft = useCallback(
     (draft: SpecReviewDraft) => session.editDraft(draft),
     [session],
   );
-  const editingDraft = drafts.drafts.find((d) => d.id === staging?.draftId);
+  const editingDraft = stagedDrafts.find((d) => d.id === staging?.draftId);
 
   // The source diff stacks every differing file at once, so the rail marks a
   // file only once the reader has actually asked for one.
@@ -1025,7 +1043,7 @@ function SpecViewBody({
   const draftVersions = isCurrent
     ? [
         ...new Set(
-          drafts.drafts
+          stagedDrafts
             .map((draft) => draft.anchor.version)
             .filter((v) => v !== version),
         ),
@@ -1056,7 +1074,7 @@ function SpecViewBody({
       }
     });
     const placements = new Map<string, DraftPlacement>();
-    for (const draft of drafts.drafts) {
+    for (const draft of stagedDrafts) {
       if (!isCurrent && draft.anchor.version !== version) continue;
       placements.set(
         draft.id,
@@ -1069,7 +1087,7 @@ function SpecViewBody({
       );
     }
     return placements;
-  }, [files.data, drafts.drafts, version, isCurrent, draftFilesKey]);
+  }, [files.data, stagedDrafts, version, isCurrent, draftFilesKey]);
   const outdatedDraftIds = useMemo(
     () =>
       new Set(
@@ -1124,7 +1142,7 @@ function SpecViewBody({
         unplaced.push(item);
       }
     }
-    for (const draft of drafts.drafts) {
+    for (const draft of stagedDrafts) {
       if (draft.anchor.path !== selectedPath) continue;
       const placement = placements.get(draft.id);
       // File-level drafts render in the file-level strip below.
@@ -1142,10 +1160,10 @@ function SpecViewBody({
       });
     }
     return { displayed, unplaced, fileLevel };
-  }, [comments.data, drafts.drafts, placements, selectedPath, version]);
+  }, [comments.data, stagedDrafts, placements, selectedPath, version]);
 
   const draftsPlacedAs = (kind: DraftPlacement["kind"]) =>
-    drafts.drafts.filter(
+    stagedDrafts.filter(
       (d) =>
         d.anchor.path === selectedPath && placements.get(d.id)?.kind === kind,
     );
@@ -1347,26 +1365,32 @@ function SpecViewBody({
                 stepped,
               }
         }
-        commentFile={{
-          disabled: sourceDiff || selected === undefined,
-          onClick: () => {
-            if (selected === undefined) return;
-            stage({
-              path: selected.path,
-              version,
-              lineStart: null,
-              lineEnd: null,
-              colStart: null,
-              colEnd: null,
-              quote: "",
-            });
-          },
-        }}
-        finish={{
-          disabled: !isCurrent,
-          staged: drafts.drafts.length,
-          onClick: () => session.setFinishOpen(true),
-        }}
+        commentFile={
+          stage && {
+            disabled: sourceDiff || selected === undefined,
+            onClick: () => {
+              if (selected === undefined) return;
+              stage({
+                path: selected.path,
+                version,
+                lineStart: null,
+                lineEnd: null,
+                colStart: null,
+                colEnd: null,
+                quote: "",
+              });
+            },
+          }
+        }
+        finish={
+          canReview
+            ? {
+                disabled: !isCurrent,
+                staged: stagedDrafts.length,
+                onClick: () => session.setFinishOpen(true),
+              }
+            : undefined
+        }
       />
 
       {/* One skeleton behind both presentations: the rail stays put across a
@@ -1525,7 +1549,7 @@ function SpecViewBody({
                       annotations={displayed}
                       changedRanges={changedRanges}
                       foldUnchanged={foldUnchanged}
-                      onStage={stageRange}
+                      onStage={canReview ? stageRange : undefined}
                       onEditDraft={editDraft}
                       onRemoveDraft={drafts.remove}
                       onResolve={canResolve ? resolveComment : undefined}
@@ -1600,26 +1624,28 @@ function SpecViewBody({
         />
       )}
 
-      <SessionReviewSubmitDialog
-        session={session}
-        slug={slug}
-        issueNumber={issueNumber}
-        currentVersion={version}
-        drafts={drafts.drafts}
-        outdatedDraftIds={outdatedDraftIds}
-        newerVersionLink={newerVersionLink}
-        open={finishOpen}
-        pendingVerdict={pendingVerdict}
-        onSummaryChange={session.setSummary}
-        onClose={() => session.setFinishOpen(false)}
-        onSubmit={(verdict) =>
-          submitReview({
-            version,
-            verdict,
-            drafts: drafts.drafts,
-          })
-        }
-      />
+      {canReview && (
+        <SessionReviewSubmitDialog
+          session={session}
+          slug={slug}
+          issueNumber={issueNumber}
+          currentVersion={version}
+          drafts={stagedDrafts}
+          outdatedDraftIds={outdatedDraftIds}
+          newerVersionLink={newerVersionLink}
+          open={finishOpen}
+          pendingVerdict={pendingVerdict}
+          onSummaryChange={session.setSummary}
+          onClose={() => session.setFinishOpen(false)}
+          onSubmit={(verdict) =>
+            submitReview({
+              version,
+              verdict,
+              drafts: stagedDrafts,
+            })
+          }
+        />
+      )}
     </div>
   );
 }
@@ -1830,7 +1856,7 @@ function SpecDiff({
   toFiles: SpecFile[];
   toVersion: number;
   comments: SpecCommentItem[];
-  onStage: (staging: ComposerStaging) => void;
+  onStage?: StageAnchor;
   /** Scroll this file's diff into view — the version card's per-file link (T-59). */
   focusPath?: string;
   wrap: boolean;
@@ -1888,10 +1914,12 @@ function SpecDiff({
           title={`v${fromVersion} and v${toVersion} are identical`}
         />
       ) : (
-        <p className="todou-note todou-note--size-xs">
-          Drag across line numbers to comment on a range (old side anchors to v
-          {fromVersion}, new side to v{toVersion}).
-        </p>
+        onStage !== undefined && (
+          <p className="todou-note todou-note--size-xs">
+            Drag across line numbers to comment on a range (old side anchors to
+            v{fromVersion}, new side to v{toVersion}).
+          </p>
+        )
       )}
       {entries.map((entry) => (
         <div
@@ -1944,7 +1972,7 @@ function SpecStackEntry({
   fromVersion: number;
   toVersion: number;
   comments: SpecCommentItem[];
-  onStage: (staging: ComposerStaging) => void;
+  onStage?: StageAnchor;
   /** The rail or a link pointed here: open a collapsed file on arrival. */
   focused: boolean;
   wrap: boolean;
@@ -2075,7 +2103,7 @@ function SpecUnfoldableFile({
   fromVersion: number;
   toVersion: number;
   comments: SpecCommentItem[];
-  onStage: (staging: ComposerStaging) => void;
+  onStage?: StageAnchor;
   openOnMount: boolean;
   wrap: boolean;
   stickyTop: number;
@@ -2168,7 +2196,7 @@ function AnnotatedFileDiff({
   fromVersion: number;
   toVersion: number;
   comments: SpecCommentItem[];
-  onStage: (staging: ComposerStaging) => void;
+  onStage?: StageAnchor;
   wrap: boolean;
   stickyTop: number;
 }) {
@@ -2199,28 +2227,30 @@ function AnnotatedFileDiff({
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       preferredHighlighter: PIERRE_HIGHLIGHTER,
       onPostRender: redrawOnRemount,
-      enableLineSelection: true,
-      onLineSelectionEnd: (range: SelectedLineRange | null) => {
-        if (!range) return;
-        const deletion = range.side === "deletions";
-        const version = deletion ? fromVersion : toVersion;
-        const body = deletion ? oldBody : newBody;
-        const lineStart = Math.min(range.start, range.end);
-        const lineEnd = Math.max(range.start, range.end);
-        onStage({
-          // Each side anchors to the version it belongs to, and across a
-          // rename that is a different path as well as a different version.
-          path: deletion ? oldPath : newPath,
-          version,
-          lineStart,
-          lineEnd,
-          // pierre selects by line number; an in-line anchor comes from the
-          // rendered view (T-142 §9).
-          colStart: null,
-          colEnd: null,
-          quote: quoteOf(body, lineStart, lineEnd),
-        });
-      },
+      enableLineSelection: onStage !== undefined,
+      onLineSelectionEnd:
+        onStage &&
+        ((range: SelectedLineRange | null) => {
+          if (!range) return;
+          const deletion = range.side === "deletions";
+          const version = deletion ? fromVersion : toVersion;
+          const body = deletion ? oldBody : newBody;
+          const lineStart = Math.min(range.start, range.end);
+          const lineEnd = Math.max(range.start, range.end);
+          onStage({
+            // Each side anchors to the version it belongs to, and across a
+            // rename that is a different path as well as a different version.
+            path: deletion ? oldPath : newPath,
+            version,
+            lineStart,
+            lineEnd,
+            // pierre selects by line number; an in-line anchor comes from the
+            // rendered view (T-142 §9).
+            colStart: null,
+            colEnd: null,
+            quote: quoteOf(body, lineStart, lineEnd),
+          });
+        }),
     }),
     [
       oldPath,
@@ -2319,7 +2349,7 @@ function SpecFileSource({
   /** What a line selection here anchors to. */
   version: number;
   lineAnnotations: Array<{ lineNumber: number; metadata: SpecCommentItem }>;
-  onStage: (staging: ComposerStaging) => void;
+  onStage?: StageAnchor;
   wrap: boolean;
 }) {
   const file = useMemo(() => ({ name: path, contents: body }), [path, body]);
@@ -2353,23 +2383,25 @@ function SpecFileSource({
         if (pre == null || pre.childElementCount > 0) return;
         instance.rerender();
       },
-      enableLineSelection: true,
-      onLineSelectionEnd: (range: SelectedLineRange | null) => {
-        if (!range) return;
-        const lineStart = Math.min(range.start, range.end);
-        const lineEnd = Math.max(range.start, range.end);
-        onStage({
-          path,
-          version,
-          lineStart,
-          lineEnd,
-          // pierre selects by line number; an in-line anchor comes from the
-          // rendered view (T-142 §9).
-          colStart: null,
-          colEnd: null,
-          quote: quoteOf(body, lineStart, lineEnd),
-        });
-      },
+      enableLineSelection: onStage !== undefined,
+      onLineSelectionEnd:
+        onStage &&
+        ((range: SelectedLineRange | null) => {
+          if (!range) return;
+          const lineStart = Math.min(range.start, range.end);
+          const lineEnd = Math.max(range.start, range.end);
+          onStage({
+            path,
+            version,
+            lineStart,
+            lineEnd,
+            // pierre selects by line number; an in-line anchor comes from the
+            // rendered view (T-142 §9).
+            colStart: null,
+            colEnd: null,
+            quote: quoteOf(body, lineStart, lineEnd),
+          });
+        }),
     }),
     [path, body, version, onStage, syntaxTheme, wrap],
   );
@@ -2412,7 +2444,7 @@ function SpecSourceFile({
   version: number;
   /** As remapped for the rendered view — the same comments, same lines. */
   annotations: DisplayedAnnotation[];
-  onStage: (staging: ComposerStaging) => void;
+  onStage?: StageAnchor;
   wrap: boolean;
   /** Height of the shell header plus the page toolbar (T-178). */
   stickyTop: number;
@@ -2429,9 +2461,12 @@ function SpecSourceFile({
 
   return (
     <div className="space-y-4">
-      <p className="todou-note todou-note--size-xs">
-        Drag across line numbers to comment on a range (anchors to v{version}).
-      </p>
+      {onStage !== undefined && (
+        <p className="todou-note todou-note--size-xs">
+          Drag across line numbers to comment on a range (anchors to v{version}
+          ).
+        </p>
+      )}
       <SpecStackFrame header={path} stickyTop={stickyTop}>
         <SpecFileSource
           slug={slug}

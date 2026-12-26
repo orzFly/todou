@@ -595,8 +595,12 @@ type AnnotatedMarkdownProps = {
    * spec-view owns that judgement, and the reader's preference.
    */
   foldUnchanged?: boolean;
-  /** Stage a draft for the selected source range of the viewed version. */
-  onStage: (range: AnchorRange) => void;
+  /**
+   * Stage a draft for the selected source range of the viewed version. Absent
+   * for a reader who may not review (T-1092): selecting text then only
+   * selects it.
+   */
+  onStage?: (range: AnchorRange) => void;
   /** Load a staged draft back into the composer for rewriting (T-159). */
   onEditDraft: (draft: SpecReviewDraft) => void;
   onRemoveDraft: (id: string) => void;
@@ -961,30 +965,32 @@ function AnnotatedDocument({
         />
       ))}
 
-      <SelectionAction<null>>
-        {(selection) => {
-          const anchor = anchorOf(selection);
-          if (anchor === null) return null;
-          return (
-            <Button
-              size={pointerFine ? "sm" : "lg"}
-              onClick={() => {
-                onStage(anchor);
-                selection.dismiss();
-              }}
-            >
-              <MessageSquarePlusIcon />
-              Comment{" "}
-              {formatAnchorRange({
-                line_start: anchor.lineStart,
-                line_end: anchor.lineEnd,
-                col_start: anchor.colStart,
-                col_end: anchor.colEnd,
-              })}
-            </Button>
-          );
-        }}
-      </SelectionAction>
+      {onStage !== undefined && (
+        <SelectionAction<null>>
+          {(selection) => {
+            const anchor = anchorOf(selection);
+            if (anchor === null) return null;
+            return (
+              <Button
+                size={pointerFine ? "sm" : "lg"}
+                onClick={() => {
+                  onStage(anchor);
+                  selection.dismiss();
+                }}
+              >
+                <MessageSquarePlusIcon />
+                Comment{" "}
+                {formatAnchorRange({
+                  line_start: anchor.lineStart,
+                  line_end: anchor.lineEnd,
+                  col_start: anchor.colStart,
+                  col_end: anchor.colEnd,
+                })}
+              </Button>
+            );
+          }}
+        </SelectionAction>
+      )}
     </div>
   );
 }

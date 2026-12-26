@@ -1,6 +1,11 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { fireEvent, waitFor } from "@testing-library/react";
-import type { SpecVersionInfo } from "@todou/shared";
+import {
+  can,
+  MEMBER_ROLES,
+  type MemberRole,
+  type SpecVersionInfo,
+} from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpecVersionCard } from "../src/components/timeline/spec-version-card.tsx";
 import {
@@ -149,8 +154,15 @@ describe("SpecVersionCard", () => {
     ],
   };
 
-  /** `info` overrides the spec overview; `viewer` is the logged-in user id. */
-  function stubFetch(info: object = SPEC_INFO, viewer = 1) {
+  /**
+   * `info` overrides the spec overview; `viewer` is the logged-in user id,
+   * and `role` what they are in the project.
+   */
+  function stubFetch(
+    info: object = SPEC_INFO,
+    viewer = 1,
+    role: MemberRole = "writer",
+  ) {
     vi.stubGlobal("fetch", async (input: unknown) => {
       const url = new URL(String(input), "http://test");
       if (url.pathname.endsWith("/me")) {
@@ -184,6 +196,14 @@ describe("SpecVersionCard", () => {
         });
       }
       if (url.pathname.endsWith("/spec")) return Response.json(info);
+      if (url.pathname.endsWith("/projects/p")) {
+        return Response.json({
+          id: 1,
+          slug: "p",
+          name: "p",
+          viewer_role: role,
+        });
+      }
       throw new Error(`unexpected fetch: ${url.pathname}`);
     });
   }
@@ -354,8 +374,8 @@ describe("SpecVersionCard", () => {
     const view = renderWithProviders(
       <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
     );
-    const cta = await view.findByTestId("spec-review-cta");
-    expect(cta.textContent).toContain("Awaiting your review");
+    await view.findByText("Awaiting your review");
+    const cta = view.getByTestId("spec-review-cta");
     // orz's warning card tints the footer; nothing is painted by hand (T-910).
     expect(cta.getAttribute("data-slot")).toBe("card-footer");
     expect(partOf(cta.closest("[data-slot=card]"), "card").intent).toBe(
@@ -369,6 +389,42 @@ describe("SpecVersionCard", () => {
     // Survives the collapse — the ask is not part of the file list.
     fireEvent.click(view.getByLabelText("collapse file list"));
     expect(view.getByTestId("spec-review-cta")).toBeTruthy();
+  });
+
+  it.each(MEMBER_ROLES)(
+    "asks a %s for the review only where the server takes one (T-1092)",
+    async (role) => {
+      stubFetch(SPEC_INFO, 1, role);
+      const view = renderWithProviders(
+        <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
+      );
+      const review = can(role, "spec.review");
+      const said = await view.findByText(
+        review ? "Awaiting your review" : "Awaiting review",
+      );
+      const card = partOf(said.closest("[data-slot=card]"), "card");
+      expect(card.intent === "warning").toBe(review);
+      const link = view.getByRole("link", {
+        name: review ? "Read & review →" : "Read spec →",
+      });
+      expect(link.getAttribute("href")).toBe("/projects/p/issues/1/spec?v=2");
+      expect(partOf(link, "button").variant).toBe(
+        review ? "default" : "outline",
+      );
+      expect(link.querySelector("svg.lucide-book-open-text") !== null).toBe(
+        !review,
+      );
+    },
+  );
+
+  it("says nothing more to a pusher since made a reader (T-1092)", async () => {
+    stubFetch(SPEC_INFO, 2, "reader");
+    const view = renderWithProviders(
+      <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
+    );
+    await waitFor(() => expect(view.getByText("+2")).toBeTruthy());
+    expect(view.queryByTestId("spec-review-cta")).toBeNull();
+    expect(view.queryByText("Awaiting review")).toBeNull();
   });
 
   it("shows current withdrawal and literal history while preserving file links", async () => {

@@ -363,7 +363,7 @@ async function mountPage(options: FixtureOptions = {}) {
   if (options.absent) {
     await screen.findByText("This issue has no spec yet");
   } else {
-    await screen.findByRole("button", { name: /finish review/i });
+    await screen.findByRole("button", { name: "Rendered" });
   }
   await waitFor(() =>
     expect(client.getQueryState(["project", "demo"])?.status).toBe("success"),

@@ -19,6 +19,7 @@ import type { Layout } from "../src/lib/layout.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { happyDom, renderIssuePage } from "./issue-page.tsx";
+import { mockProjectRole } from "./project-role.ts";
 import { testQueryClient } from "./render.tsx";
 
 /**
@@ -184,6 +185,7 @@ function mockSpec() {
       },
     ],
   };
+  mockProjectRole();
   vi.spyOn(api, "getSpec").mockResolvedValue(info);
   vi.spyOn(api, "getSpecFiles").mockResolvedValue({
     version: 1,

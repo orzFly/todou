@@ -217,8 +217,9 @@ export function SpecToolbar({
   display: DisplayToggle | null;
   /** Absent at v1. */
   nav: ChangeNav | null;
-  commentFile: { disabled: boolean; onClick: () => void };
-  finish: { disabled: boolean; staged: number; onClick: () => void };
+  /** This and the next are absent for a reader who may not review (T-1092). */
+  commentFile?: { disabled: boolean; onClick: () => void };
+  finish?: { disabled: boolean; staged: number; onClick: () => void };
 }) {
   const [filesOpen, setFilesOpen] = useState(false);
   // Crossing lg puts the rail back beside the document; a sheet left open
@@ -324,10 +325,9 @@ export function SpecToolbar({
       </ToolbarButton>
     </ToolbarGroup>
   );
+  const staged = finish?.staged ?? 0;
   const finishLabel =
-    finish.staged > 0
-      ? `Finish review (${finish.staged} staged)`
-      : "Finish review";
+    staged > 0 ? `Finish review (${staged} staged)` : "Finish review";
   const finishContent = (
     <>
       Finish review
@@ -335,12 +335,12 @@ export function SpecToolbar({
           the button — at the cost of 24px of hollow beside `Finish review` on
           every page with no drafts, which is every page most of the time.
           T-200 takes the one-off shift. */}
-      {finish.staged > 0 && (
+      {staged > 0 && (
         <span
           aria-hidden
           className="todou-spec-toolbar-staged inline-flex min-w-6 justify-center"
         >
-          {finish.staged}
+          {staged}
         </span>
       )}
     </>
@@ -380,24 +380,28 @@ export function SpecToolbar({
             {identity}
             {reviewStatus}
             <span className="ml-auto" />
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0"
-              disabled={commentFile.disabled}
-              onClick={commentFile.onClick}
-            >
-              Comment file
-            </Button>
-            <Button
-              size="sm"
-              className="shrink-0"
-              disabled={finish.disabled}
-              aria-label={finishLabel}
-              onClick={finish.onClick}
-            >
-              {finishContent}
-            </Button>
+            {commentFile !== undefined && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                disabled={commentFile.disabled}
+                onClick={commentFile.onClick}
+              >
+                Comment file
+              </Button>
+            )}
+            {finish !== undefined && (
+              <Button
+                size="sm"
+                className="shrink-0"
+                disabled={finish.disabled}
+                aria-label={finishLabel}
+                onClick={finish.onClick}
+              >
+                {finishContent}
+              </Button>
+            )}
             {close}
           </div>
           <Toolbar aria-label="Spec" size="sm" pane={false} className="-mx-1">
@@ -451,26 +455,30 @@ export function SpecToolbar({
         {versionMenu}
         {comparison}
         {displayToggle}
-        <ToolbarButton
-          priority={1}
-          disabled={commentFile.disabled}
-          onClick={commentFile.onClick}
-        >
-          Comment file
-        </ToolbarButton>
+        {commentFile !== undefined && (
+          <ToolbarButton
+            priority={1}
+            disabled={commentFile.disabled}
+            onClick={commentFile.onClick}
+          >
+            Comment file
+          </ToolbarButton>
+        )}
         {/* No spacer: the title takes the room the commands leave, and a
             spacer beside it would split that room with it. */}
         {changeNavigation}
         <ToolbarOverflow />
-        <ToolbarButton
-          variant="default"
-          priority="pin"
-          disabled={finish.disabled}
-          aria-label={finishLabel}
-          onClick={finish.onClick}
-        >
-          {finishContent}
-        </ToolbarButton>
+        {finish !== undefined && (
+          <ToolbarButton
+            variant="default"
+            priority="pin"
+            disabled={finish.disabled}
+            aria-label={finishLabel}
+            onClick={finish.onClick}
+          >
+            {finishContent}
+          </ToolbarButton>
+        )}
         {close !== undefined && (
           <ToolbarItem priority="pin">
             <ToolbarFocusable>{close}</ToolbarFocusable>

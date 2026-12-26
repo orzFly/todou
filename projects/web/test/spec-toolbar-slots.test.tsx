@@ -30,6 +30,7 @@ import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { partOf } from "./orz-part.ts";
+import { mockProjectRole } from "./project-role.ts";
 import { DOCUMENT_HEADER, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
@@ -185,6 +186,7 @@ function mockSpec({
       created_at: `2026-01-0${number}T00:00:00Z`,
     })),
   };
+  mockProjectRole();
   vi.spyOn(api, "getSpec").mockResolvedValue(info);
   vi.spyOn(api, "getSpecFiles").mockImplementation(
     (_slug, _number, version): Promise<SpecFiles> => {

@@ -1,5 +1,10 @@
 import { waitFor } from "@testing-library/react";
-import type { SpecReviewStatus } from "@todou/shared";
+import {
+  can,
+  MEMBER_ROLES,
+  type MemberRole,
+  type SpecReviewStatus,
+} from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { specVersionStatsQuery } from "../src/api/spec.ts";
 import {
@@ -40,6 +45,7 @@ const PUSH_EVENT = {
 function stubFetch(
   specVersion: number | null = 3,
   reviewStatus: SpecReviewStatus = "unreviewed",
+  role: MemberRole = "writer",
 ): string[] {
   const requested: string[] = [];
   vi.stubGlobal("fetch", async (input: unknown) => {
@@ -74,6 +80,9 @@ function stubFetch(
     }
     if (url.pathname.endsWith("/spec")) {
       return Response.json({ ...INFO, review_status: reviewStatus });
+    }
+    if (url.pathname.endsWith("/projects/p")) {
+      return Response.json({ id: 1, slug: "p", name: "p", viewer_role: role });
     }
     throw new Error(`unexpected fetch: ${url.pathname}`);
   });
@@ -149,7 +158,7 @@ describe("SpecSidebarSection (T-63)", () => {
     expect(await view.findByText(/Latest spec/)).toBeTruthy();
     expect(view.getByText("design.md")).toBeTruthy();
     expect(view.getByText("phases.md")).toBeTruthy();
-    expect(view.getByText(/Read & review/)).toBeTruthy();
+    expect(await view.findByText("Read & review →")).toBeTruthy();
     expect(view.queryByText("Approve")).toBeNull();
     expect(view.queryByText("Request changes")).toBeNull();
     await view.findByText("+1");
@@ -162,13 +171,40 @@ describe("SpecSidebarSection (T-63)", () => {
     );
     expect(await view.findByText("withdrawn · reworking")).toBeTruthy();
     expect(
-      view.getByRole("link", { name: "Read spec →" }).getAttribute("href"),
+      view.getByRole("link", { name: "Read →" }).getAttribute("href"),
     ).toBe("/projects/p/issues/1/spec");
     expect(
       view.getByRole("link", { name: /design.md/ }).getAttribute("href"),
     ).toBe("/projects/p/issues/1/spec?file=design.md");
     expect(view.queryByText(/Read & review/)).toBeNull();
   });
+});
+
+describe("the sidebar's way to the spec, by role (T-1092)", () => {
+  it.each(
+    MEMBER_ROLES.flatMap((role) =>
+      (["unreviewed", "approved", "withdrawn"] as const).map(
+        (status) => [role, status] as const,
+      ),
+    ),
+  )(
+    "asks a %s to review one that is %s where they may",
+    async (role, status) => {
+      stubFetch(3, status, role);
+      const view = renderWithProviders(
+        <SpecSidebarSection slug="p" issueNumber={1} />,
+      );
+      const review = can(role, "spec.review") && status !== "withdrawn";
+      const link = await view.findByRole("link", {
+        name: review ? "Read & review →" : "Read →",
+      });
+      expect(link.getAttribute("href")).toBe("/projects/p/issues/1/spec");
+      // Once the role is in, which a review waits for.
+      await view.findByText("+1");
+      expect(view.queryByText("Read & review →") !== null).toBe(review);
+      expect(view.queryByText("Read spec →")).toBeNull();
+    },
+  );
 });
 
 describe("SpecStatusBadge", () => {

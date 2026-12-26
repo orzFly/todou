@@ -4,6 +4,7 @@ import { List, ListItem } from "@orz/ui/components/list";
 import { useQuery } from "@tanstack/react-query";
 import { enumLookup, type SpecReviewStatus } from "@todou/shared";
 import { ArrowDownIcon, BookOpenTextIcon, FileTextIcon } from "lucide-react";
+import { useCanIfLoaded } from "@/api/queries.ts";
 import { specVersionStatsQuery, useIssueSpec } from "@/api/spec.ts";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
 import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
@@ -177,6 +178,7 @@ export function SpecSidebarSection({
     enabled: latest.data != null,
   });
   const returnState = useReturnLinkState();
+  const canReview = useCanIfLoaded(slug, "spec.review");
   if (!spec.data) return null;
   const byPath = new Map(stats.data?.map((s) => [s.path, s]) ?? []);
   const params = { slug, number: String(issueNumber) };
@@ -263,9 +265,9 @@ export function SpecSidebarSection({
         state={returnState}
         className="todou-note todou-note--size-ui-sm todou-plain-link"
       >
-        {spec.data.review_status === "withdrawn"
-          ? "Read spec →"
-          : "Read & review →"}
+        {canReview && spec.data.review_status !== "withdrawn"
+          ? "Read & review →"
+          : "Read →"}
       </SpecLink>
     </SidebarSection>
   );

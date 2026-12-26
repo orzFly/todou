@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
+import { mockProjectRole } from "./project-role.ts";
 import { testQueryClient } from "./render.tsx";
 
 // The real diff renders in a shadow root happy-dom cannot lay out; focus
@@ -82,6 +83,7 @@ function mockSpec() {
       created_at: `2026-01-0${number}T00:00:00Z`,
     })),
   };
+  mockProjectRole();
   vi.spyOn(api, "getSpec").mockResolvedValue(info);
   vi.spyOn(api, "getSpecFiles").mockImplementation(
     (_slug, _number, version): Promise<SpecFiles> =>
