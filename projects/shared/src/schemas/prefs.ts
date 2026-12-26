@@ -75,7 +75,7 @@ export const MePrefs = lazySchema(() =>
      * (T-935), by the same mechanism.
      */
     ref_placement_list: RefPlacement.default("after"),
-    ref_placement_board: BoardRefPlacement.default("own_line"),
+    ref_placement_board: BoardRefPlacement.default("after"),
     ref_placement_detail: RefPlacement.default("before"),
     ref_placement_reference: RefPlacement.default("before"),
     /*
@@ -106,7 +106,7 @@ export const MePrefs = lazySchema(() =>
      * Board column colouring (T-915). Display-only; as with every default here,
      * an account that stored a value keeps it.
      */
-    board_column_tint: BoardColumnTint.default("column"),
+    board_column_tint: BoardColumnTint.default("header"),
     /*
      * What a card loads from other hosts without asking (T-1021). Off, since
      * the request itself tells the host's owner who opened the card and when.

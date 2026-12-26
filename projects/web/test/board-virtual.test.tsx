@@ -228,8 +228,8 @@ function mountBoard(
   };
 }
 
-/** A card's slot: 72px tall and the 8px gap under it. */
-const ROW = 80;
+/** A card's slot: 67px tall and the 7px gap under it. */
+const ROW = 74;
 
 async function scrollTo(viewport: HTMLElement, top: number) {
   await act(async () => {
@@ -258,7 +258,7 @@ async function putBack() {
 
 let undoLayout: () => void = () => undefined;
 beforeEach(() => {
-  undoLayout = layOutCards({ cardHeight: 72 });
+  undoLayout = layOutCards({ cardHeight: 67 });
 });
 afterEach(() => {
   undoLayout();
@@ -270,7 +270,7 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
     const board = mountBoard(300);
     await screen.findByRole("link", { name: "card 1" });
 
-    // 600px of 80px rows is 8 cards, and five more past each edge.
+    // 600px of 74px rows is 8 cards, and five more past each edge.
     expect(board.drawn().length).toBeGreaterThan(0);
     expect(board.drawn().length).toBeLessThan(30);
     expect(board.drawn()).toContain(1);
@@ -405,7 +405,7 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
 
     expect(board.viewport().scrollTop).toBe(0);
     expect(board.drawn()[0]).toBe(301);
-    expect(board.offsetOf(301)).toBe(8);
+    expect(board.offsetOf(301)).toBe(6);
   });
 
   it("starts a column's cards at its top when the board has them before the column has been told (T-914)", async () => {
@@ -464,7 +464,7 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
 
     expect(board.column().querySelector("[data-slot=skeleton]")).toBeNull();
     expect(board.viewport().scrollTop).toBe(0);
-    expect(board.offsetOf(1)).toBe(8);
+    expect(board.offsetOf(1)).toBe(6);
   });
 });
 
@@ -552,7 +552,7 @@ describe("a dragged card leaves its column's rows (T-888)", () => {
     await scrollTo(board.viewport(), 200 * ROW);
     await waitFor(() => expect(board.drawn()).toContain(203));
     const drawnAt = board.cardOf(203)?.getBoundingClientRect() as DOMRect;
-    expect(drawnAt.top).toBe(100 + 8 + 2 * ROW);
+    expect(drawnAt.top).toBe(100 + 6 + 2 * ROW);
 
     const press = {
       ...mouse,

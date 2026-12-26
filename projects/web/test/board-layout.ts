@@ -76,10 +76,10 @@ export const columnMiddle = (index: number, y = 400) => ({
   clientY: y,
 });
 
-/** The list's `p-2`, which sits between the viewport's edge and its rows. */
-const PADDING = 8;
-/** The list's `gap-2`, between the rows it lays out in flow. */
-const GAP = 8;
+/** The list's top padding, which sits between the viewport's edge and its rows. */
+const PADDING = 6;
+/** The gap of orz's `BoardCards`, between the rows it lays out in flow. */
+const GAP = 7;
 
 function translateOf(element: Element): number {
   const match = /translateY\((-?[\d.]+)px\)/.exec(

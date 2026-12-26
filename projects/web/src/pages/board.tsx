@@ -1017,8 +1017,8 @@ function useColumnMore(slug: string, statusId: number, dataUpdatedAt: number) {
   };
 }
 
-/** Room a card gets before it is measured: its ref, a title line and a meta row. */
-const CARD_ESTIMATE = 89;
+/** Room a card gets before it is measured: a title line and a meta row. */
+const CARD_ESTIMATE = 67;
 /** What separates the cards in orz's `BoardCards`. */
 const CARD_GAP = 7;
 
