@@ -319,5 +319,8 @@ export const tested = [
     ".orz-markdown table.orz-markdown-frontmatter tr.spec-del-row th",
     ".orz-markdown pre.spec-del-structure",
     ".orz-markdown .spec-ins-block:not(.spec-annotated):has(> .spec-img-compare)",
+    ".orz-markdown table:not(.orz-markdown-frontmatter):is(.spec-ins-block, .spec-del-structure)",
+    ".orz-markdown table:not(.orz-markdown-frontmatter) tr.spec-ins-block",
+    ".orz-markdown table:not(.orz-markdown-frontmatter) tr.spec-annotated:is(.spec-changed, .spec-ins-block)",
   ].map((rule) => ({ rule, test: "spec-document-look.test.ts" })),
 ];
