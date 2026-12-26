@@ -470,6 +470,7 @@ function IssueDetail() {
                         slug={slug}
                         issueNumber={issueNumber}
                         issueId={issue.data.id}
+                        viewerRole={role}
                         onSend={composer.send}
                         onSendWithCommands={composer.sendWithCommands}
                         failed={composer.pending.filter((p) => p.failed)}

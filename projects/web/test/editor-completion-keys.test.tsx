@@ -334,6 +334,7 @@ const commandRegistry = buildCommandRegistry({
   members: [] as Member[],
   me: undefined,
   surface: "comment",
+  role: "writer",
 });
 
 const commandExtensions = editorCompletion([

@@ -209,6 +209,7 @@ function Page() {
       <Composer
         key={issueNumber}
         slug={SLUG}
+        viewerRole="writer"
         issueNumber={issueNumber}
         onSend={composer.send}
         onSendWithCommands={composer.sendWithCommands}

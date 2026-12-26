@@ -63,6 +63,7 @@ const set = buildCommandRegistry({
   members: [ALICE],
   me: { id: 100, login: "alice" },
   surface: "comment",
+  role: "writer",
 });
 
 /**

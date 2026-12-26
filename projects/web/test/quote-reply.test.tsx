@@ -31,6 +31,7 @@ function mount(withComposer: boolean) {
         {withComposer && (
           <Composer
             slug="p"
+            viewerRole="writer"
             issueNumber={1}
             onSend={() => {}}
             onSendWithCommands={async () => undefined}

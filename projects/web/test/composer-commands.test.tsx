@@ -295,6 +295,7 @@ function mount(
           // router's reused route subtree still gets a fresh composer.
           key={issueNumber}
           slug="todou"
+          viewerRole="writer"
           issueNumber={issueNumber}
           onSend={onSend}
           onSendWithCommands={onSendWithCommands}

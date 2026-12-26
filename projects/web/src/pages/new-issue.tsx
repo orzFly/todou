@@ -21,6 +21,7 @@ import type {
   IssueUpdateInput,
   Status,
 } from "@todou/shared";
+import { can } from "@todou/shared";
 import { clsx } from "clsx";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { issueQuery } from "@/api/issues.ts";
@@ -32,7 +33,7 @@ import {
   membersQuery,
   projectQuery,
   statusesQuery,
-  useCan,
+  useViewerRole,
 } from "@/api/queries.ts";
 import { useRefSpelling } from "@/api/references.ts";
 import { searchCommentRefQuery as commentRefQuery } from "@/api/search-refs.ts";
@@ -211,8 +212,9 @@ function NewIssueForm({
   // Status, Labels and Assignees are `issue.triage`, which a reporter does
   // not hold: the server refuses them outright, so offering them would only
   // produce a 403 after the issue was already written.
-  const canTriage = useCan(slug, "issue.triage");
-  const canBlock = useCan(slug, "issue.block");
+  const role = useViewerRole(slug);
+  const canTriage = can(role, "issue.triage");
+  const canBlock = can(role, "issue.block");
   const requireTitle =
     useSuspenseQuery(projectQuery(slug)).data.require_title === true;
   // Notifications needs no capability at all, but it does not bring the
@@ -227,7 +229,7 @@ function NewIssueForm({
   // The page's box, not the window: beside the sidebar it is the window less
   // the sidebar's column (T-973).
   const wide = useWidthQuery(LG_UP);
-  const registry = useCommandRegistry(slug, "new-issue");
+  const registry = useCommandRegistry(slug, "new-issue", role);
   const spelling = useRefSpelling(slug);
   // Read when the page mounts, as the editor reads it: the keys this button
   // lists are CodeMirror's, which the plain textarea has none of.

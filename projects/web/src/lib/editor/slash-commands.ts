@@ -90,6 +90,7 @@ export function commandCompletion(
       ...result,
       options: result.options
         .filter((row) => set.spec !== null || !SPEC_ROWS.has(row.label))
+        .filter((row) => !set.refused.has(row.label.slice(1)))
         .map((row) => commandOption(row, set)),
     };
   };

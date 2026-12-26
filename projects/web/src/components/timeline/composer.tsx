@@ -26,6 +26,7 @@ import type {
   CommentKind,
   Macro,
   Me,
+  MemberRole,
   TimelineComment,
   TimelineItem,
   Watcher,
@@ -332,11 +333,13 @@ export function commandSummary(summaries: string[]): string | null {
 /**
  * The registry behind the `/` panel, from the three lists it names and, on
  * a card with a spec, what `/approve` and `/request-changes` judge it by
- * (T-1002).
+ * (T-1002). `role` is the reader's, handed in by the page that has it: a read
+ * of it here would suspend a box that draws without one.
  */
 export function useCommandRegistry(
   slug: string,
   surface: "comment" | "new-issue",
+  role: MemberRole | null,
   issueNumber?: number,
 ): CommandSet | null {
   const statuses = useQuery(statusesQuery(slug));
@@ -380,9 +383,10 @@ export function useCommandRegistry(
       members: members.data ?? [],
       me: me.data,
       surface,
+      role,
       spec,
     });
-  }, [statuses.data, labels.data, members.data, me.data, surface, spec]);
+  }, [statuses.data, labels.data, members.data, me.data, surface, role, spec]);
 }
 
 /**
@@ -668,6 +672,7 @@ export function Composer({
   slug,
   issueNumber,
   issueId,
+  viewerRole,
   onSend,
   onSendWithCommands,
   failed,
@@ -679,6 +684,8 @@ export function Composer({
   issueNumber: number;
   /** The card's id, which its draft is kept under; no id, no draft. */
   issueId?: number;
+  /** The reader's here, which decides the commands the box runs (T-1092). */
+  viewerRole: MemberRole | null;
   onSend: (body: string, target: Target, kind?: CommentKind) => void;
   onSendWithCommands: (
     body: string,
@@ -714,7 +721,7 @@ export function Composer({
   const engaged = useEngaged(root);
   const staging = useStagedFiles();
   const queryClient = useQueryClient();
-  const registry = useCommandRegistry(slug, "comment", issueNumber);
+  const registry = useCommandRegistry(slug, "comment", viewerRole, issueNumber);
   const spelling = useRefSpelling(slug);
   // Read when the box mounts, as the editor reads it: the keys this button
   // lists are CodeMirror's, which the plain textarea has none of.

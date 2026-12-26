@@ -11,16 +11,19 @@ import {
   type ValueProviders,
 } from "@orz/query";
 import type {
+  CapabilityId,
   CommandInput,
   CrossedReason,
   HideSelection,
   Label,
   Member,
+  MemberRole,
   Status,
   TimelineItem,
 } from "@todou/shared";
 import {
   actionTextProblem,
+  can,
   canonicalizeLabelName,
   SKIP_REASON_LABEL,
   selectHidable,
@@ -71,6 +74,12 @@ export type CommandSet = {
   targets: ReadonlyMap<string, Status>;
   /** The card's spec as `/approve` and `/request-changes` judge it; null is none. */
   spec: SpecCommandState | null;
+  /**
+   * The commands this page has that the reader's role does not run, by name
+   * (T-1092). They stay in the registry, or `/close` from a reporter would go
+   * out as prose; the panel leaves them out.
+   */
+  refused: ReadonlySet<string>;
 };
 
 /**
@@ -118,6 +127,29 @@ const RESERVED = new Set([
 
 /** Which page the registry is for; not every command exists on both. */
 export type CommandSurface = "comment" | "new-issue";
+
+/**
+ * `command` for a reader who may not run it: read from the same lines, and
+ * broken whatever it is given. The argument is free text taken as typed, so
+ * that `/status nowhere` and an unclosed quote are answered with the reason
+ * that matters and not with one the author would fix in vain.
+ */
+function refusedCommand(
+  command: CommandDef<SlashCommand>,
+): CommandDef<SlashCommand> {
+  return {
+    ...command,
+    args: command.args.map((arg) => ({
+      ...arg,
+      value: { kind: "free" },
+      verbatim: true,
+    })),
+    foundByValue: false,
+    compile: () => null,
+    invalidReason: () =>
+      `/${command.name}: you can't run this command in this project`,
+  };
+}
 
 /** `--status` aside, the same rule the CLI's `resolveClosedStatus` follows. */
 function firstClosedStatus(statuses: Status[]): Status | undefined {
@@ -169,6 +201,7 @@ export function buildCommandRegistry({
   members,
   me,
   surface,
+  role,
   spec = null,
 }: {
   statuses: Status[];
@@ -176,10 +209,27 @@ export function buildCommandRegistry({
   members: Member[];
   me: { id: number; login: string } | undefined;
   surface: CommandSurface;
+  /** The reader's here; null is nobody, who runs nothing. */
+  role: MemberRole | null;
   spec?: SpecCommandState | null;
 }): CommandSet {
   const commands: CommandDef<SlashCommand>[] = [];
   const targets = new Map<string, Status>();
+  const refused = new Set<string>();
+  /** `needs` is all the server asks of whoever sends it. */
+  const offer = (
+    needs: readonly CapabilityId[],
+    command: CommandDef<SlashCommand>,
+  ) => {
+    if (needs.every((cap) => can(role, cap))) {
+      commands.push(command);
+      return;
+    }
+    refused.add(command.name);
+    commands.push(refusedCommand(command));
+  };
+  // What the server asks before any command of the page's submission.
+  const gate = surface === "comment" ? "comment.commands" : "issue.triage";
 
   const statusByName = (name: string): Status | undefined =>
     statuses.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
@@ -200,14 +250,14 @@ export function buildCommandRegistry({
 
   const closed = firstClosedStatus(statuses);
   if (closed !== undefined) {
-    commands.push(statusCommand("close", closed, "close"));
+    offer([gate], statusCommand("close", closed, "close"));
   }
   const reopened = defaultOpenStatus(statuses);
   if (reopened !== undefined) {
-    commands.push(statusCommand("reopen", reopened, "reopen"));
+    offer([gate], statusCommand("reopen", reopened, "reopen"));
   }
 
-  commands.push({
+  offer([gate], {
     name: "status",
     detail: "move to a status by name",
     args: [
@@ -238,7 +288,7 @@ export function buildCommandRegistry({
     ["label", "label_add"],
     ["unlabel", "label_remove"],
   ] as const) {
-    commands.push({
+    offer([gate], {
       name,
       detail: name === "label" ? "add a label" : "remove a label",
       args: [
@@ -274,7 +324,7 @@ export function buildCommandRegistry({
     ["assign", "assign"],
     ["unassign", "unassign"],
   ] as const) {
-    commands.push({
+    offer([gate], {
       name,
       detail: name === "assign" ? "assign someone" : "remove an assignee",
       args: [
@@ -297,7 +347,7 @@ export function buildCommandRegistry({
   // Only on a card: a page whose issue does not exist yet has no comments,
   // so offering these there would be offering nothing (T-307).
   if (surface === "comment") {
-    commands.push({
+    offer([gate, "comment.hide"], {
       name: "hide-all",
       detail: "hide every comment before this one",
       args: [
@@ -315,14 +365,14 @@ export function buildCommandRegistry({
           ? { type: "hide_all", hidden: true, force: args.length > 0 }
           : null,
     });
-    commands.push({
+    offer([gate, "comment.hide"], {
       name: "unhide-all",
       detail: "put every hidden comment back",
       args: [],
       summarize: () => "unhide every comment",
       compile: () => ({ type: "hide_all", hidden: false, force: false }),
     });
-    commands.push({
+    offer([], {
       name: "me",
       detail: "say what you are doing, after your name",
       // Verbatim, so text that opens with a quote keeps it: `/me "LGTM"`.
@@ -339,8 +389,8 @@ export function buildCommandRegistry({
         return problem === null ? "" : `/me: ${problem}`;
       },
     });
-    commands.push(specReviewCommand("approve", spec));
-    commands.push(specReviewCommand("request-changes", spec));
+    offer([gate, "spec.review"], specReviewCommand("approve", spec));
+    offer([gate, "spec.review"], specReviewCommand("request-changes", spec));
   }
 
   // `createCommandRegistry` throws on a name given twice, so a status whose
@@ -349,7 +399,7 @@ export function buildCommandRegistry({
     const name = slugifyCommandName(status.name);
     if (name === "" || RESERVED.has(name)) continue;
     if (commands.some((c) => c.name === name)) continue;
-    commands.push(statusCommand(name, status, `move to ${status.name}`));
+    offer([gate], statusCommand(name, status, `move to ${status.name}`));
   }
 
   // The reader first, since assigning oneself is the common case. A reader
@@ -379,6 +429,7 @@ export function buildCommandRegistry({
     },
     targets,
     spec,
+    refused,
   };
 }
 
@@ -561,6 +612,12 @@ export function unknownCommandLines(
     });
   }
   return unknown;
+}
+
+/** Whether `text` has a line that is a command the reader may not run. */
+export function carriesRefused(text: string, set: CommandSet): boolean {
+  const lines = commandLinesOf(text, set.registry, set.providers);
+  return [...lines.values()].some((line) => set.refused.has(line.command.name));
 }
 
 /** The three fields the new-issue sidebar holds, as commands see them. */

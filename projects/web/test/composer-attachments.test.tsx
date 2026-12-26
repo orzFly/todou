@@ -49,6 +49,7 @@ function Page() {
   return (
     <Composer
       slug="todou"
+      viewerRole="writer"
       issueNumber={7}
       onSend={composer.send}
       onSendWithCommands={composer.sendWithCommands}

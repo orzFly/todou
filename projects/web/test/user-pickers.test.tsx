@@ -276,6 +276,7 @@ describe("person rows in text completion (T-677)", () => {
       members: MEMBERS,
       me: { id: 1, login: "user" },
       surface: "comment",
+      role: "writer",
     });
     const doc = "/assign ";
     const result = commandCompletion(() => registry)(

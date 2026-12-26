@@ -7,7 +7,15 @@ import {
   slugifyCommandName,
   summarizeCommands,
 } from "@orz/query";
-import type { Label, Member, Status } from "@todou/shared";
+import {
+  type CapabilityId,
+  can,
+  type Label,
+  MEMBER_ROLES,
+  type Member,
+  type MemberRole,
+  type Status,
+} from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import {
   faceOptionClass,
@@ -18,6 +26,8 @@ import { userOf } from "../src/lib/editor/user-completion.tsx";
 import {
   buildCommandRegistry,
   type CommandSet,
+  type CommandSurface,
+  carriesRefused,
   commandLinesSetting,
   lineDeletions,
   type MemberOption,
@@ -78,6 +88,7 @@ const set = buildCommandRegistry({
   members: MEMBERS,
   me: ME,
   surface: "comment",
+  role: "writer",
 });
 
 const recognize = (line: string, commands: CommandSet = set) =>
@@ -128,6 +139,7 @@ describe("buildCommandRegistry", () => {
       members: MEMBERS,
       me: ME,
       surface: "new-issue",
+      role: "writer",
     });
     expect(page.registry.byName.has("hide-all")).toBe(false);
     expect(page.registry.byName.has("unhide-all")).toBe(false);
@@ -182,6 +194,7 @@ describe("buildCommandRegistry", () => {
       members: [],
       me: ME,
       surface: "comment",
+      role: "writer",
     });
     // /close is still the closed-category shorthand — which here happens to
     // be the same status — and the colliding name is reachable explicitly.
@@ -206,6 +219,7 @@ describe("buildCommandRegistry", () => {
       members: [],
       me: ME,
       surface: "comment",
+      role: "writer",
     });
     expect(
       twins.registry.commands.filter((c) => c.name === "in-review"),
@@ -223,6 +237,7 @@ describe("buildCommandRegistry", () => {
       members: [],
       me: ME,
       surface: "comment",
+      role: "writer",
     });
     expect(openOnly.registry.byName.has("close")).toBe(false);
   });
@@ -269,6 +284,7 @@ describe("the names a command's argument is checked against", () => {
       members: MEMBERS,
       me: { id: 101, login: "Bob" },
       surface: "comment",
+      role: "writer",
     });
     expect(options(bob, "member").map((o) => o.value)).toEqual([
       "Bob",
@@ -287,6 +303,7 @@ describe("the names a command's argument is checked against", () => {
       members: MEMBERS,
       me: undefined,
       surface: "comment",
+      role: "writer",
     });
     expect(options(anonymous, "member").map((o) => o.value)).toEqual([
       "alice",
@@ -303,6 +320,7 @@ describe("the names a command's argument is checked against", () => {
       members: MEMBERS,
       me: { id: 999, login: "visitor" },
       surface: "comment",
+      role: "writer",
     });
     expect(options(outsider, "member").map((o) => o.value)).toEqual([
       "alice",
@@ -333,6 +351,7 @@ describe("a command line", () => {
       members: [],
       me: ME,
       surface: "comment",
+      role: "writer",
     });
     expect(recognize(`/label "Won't fix"`, wontFix)?.compiled).toEqual({
       type: "label_add",
@@ -591,6 +610,7 @@ describe("the / panel", () => {
       members: MEMBERS,
       me: ME,
       surface: "comment",
+      role: "writer",
     });
     const result = commandCompletion(() => sly)(
       new CompletionContext(
@@ -724,6 +744,7 @@ describe("whole lines in the / panel (T-1000)", () => {
       members: [member(100, "alice")],
       me: ME,
       surface,
+      role: "writer",
     });
   const lines = registryOn("comment");
   const optionsAt = (doc: string, commands: CommandSet = lines) => {
@@ -886,6 +907,7 @@ describe("the lines a new-issue sidebar pick replaces (T-865)", () => {
     members: MEMBERS,
     me: ME,
     surface: "new-issue",
+    role: "writer",
   });
   const DRAFT = [
     "/status Done", // 0
@@ -999,6 +1021,7 @@ const onSpec = (over: Partial<SpecCommandState> | null = {}) =>
     members: MEMBERS,
     me: ME,
     surface: "comment",
+    role: "writer",
     spec: over === null ? null : { ...SPEC, ...over },
   });
 
@@ -1105,6 +1128,7 @@ describe("/approve and /request-changes (T-1002)", () => {
       members: MEMBERS,
       me: ME,
       surface: "comment",
+      role: "writer",
       spec: SPEC,
     });
     expect(parse("/approve", commands).commands).toEqual([
@@ -1122,6 +1146,7 @@ describe("/approve and /request-changes (T-1002)", () => {
       members: MEMBERS,
       me: ME,
       surface: "new-issue",
+      role: "writer",
       spec: SPEC,
     });
     expect(page.registry.byName.has("approve")).toBe(false);
@@ -1191,5 +1216,130 @@ describe("what a broken line says (T-1013)", () => {
       );
     });
     expect(misread).toEqual([]);
+  });
+});
+
+describe("commands the reader's role does not run (T-1092)", () => {
+  const as = (role: MemberRole | null, surface: CommandSurface = "comment") =>
+    buildCommandRegistry({
+      statuses: STATUSES,
+      labels: LABELS,
+      members: MEMBERS,
+      me: ME,
+      surface,
+      role,
+      spec: SPEC,
+    });
+  const reporter = as("reporter");
+  const writer = as("writer");
+  const refusal = (line: string) => {
+    const name = /^\/[a-z-]+/.exec(line)?.[0];
+    return {
+      line,
+      reason: `${name}: you can't run this command in this project`,
+    };
+  };
+  const panel = (doc: string, commands: CommandSet) => {
+    const result = commandCompletion(() => commands)(
+      new CompletionContext(EditorState.create({ doc }), doc.length, false),
+    );
+    if (result instanceof Promise) throw new Error("a synchronous panel");
+    return (result?.options ?? []).map((o) => o.label);
+  };
+
+  /** What the server asks of a command, beside the page's own gate. */
+  const ALSO: Record<string, CapabilityId> = {
+    "hide-all": "comment.hide",
+    "unhide-all": "comment.hide",
+    approve: "spec.review",
+    "request-changes": "spec.review",
+  };
+  const GATE = {
+    comment: "comment.commands",
+    "new-issue": "issue.triage",
+  } as const satisfies Record<CommandSurface, CapabilityId>;
+
+  it.each(
+    (["comment", "new-issue"] as const).flatMap((surface) =>
+      [...MEMBER_ROLES, null].map((role) => ({ surface, role })),
+    ),
+  )("refuses $role what the catalog does on $surface", ({ surface, role }) => {
+    const commands = as(role, surface);
+    const names = commands.registry.commands.map((c) => c.name);
+    // The same commands for every role: a refused one is still read.
+    expect(names).toEqual(
+      as("admin", surface).registry.commands.map((c) => c.name),
+    );
+    expect([...commands.refused].sort()).toEqual(
+      names
+        .filter((name) => name !== "me")
+        .filter((name) => {
+          const also = ALSO[name];
+          return !(
+            can(role, GATE[surface]) &&
+            (also === undefined || can(role, also))
+          );
+        })
+        .sort(),
+    );
+  });
+
+  it.each([
+    "/close",
+    "/reopen",
+    "/in-progress",
+    "/status Done",
+    "/status nowhere",
+    '/status "Done',
+    "/label bug",
+    '/label "an open quote',
+    "/unlabel nothing like it",
+    "/assign nobody",
+    "/hide-all",
+    "/hide-all everything",
+    "/unhide-all",
+    "/approve",
+    "/request-changes the names",
+  ])("says why %s is not run, and runs nothing", (line) => {
+    const draft = parse(`words\n${line}`, reporter);
+    expect(draft.invalid).toEqual([refusal(line)]);
+    expect(draft.commands).toEqual([]);
+    expect(draft.summaries).toEqual([]);
+    expect(draft.body).toBe("words");
+  });
+
+  it.each([
+    "/me is looking",
+    "/clsoe",
+    "Please /close this",
+    "/close the door",
+    "/label",
+    "`/close`",
+    "```\n/close\n```",
+  ])("reads %j as it does for a writer", (text) => {
+    expect(parse(text, reporter)).toEqual(parse(text, writer));
+    expect(parse(text, reporter).invalid).toEqual([]);
+  });
+
+  it("offers only /me in the panel, and no label's whole line", () => {
+    expect(panel("/", reporter)).toEqual(["/me"]);
+    expect(panel("/bug", reporter)).toEqual(["/me"]);
+    expect(panel("/bug", writer)).toContain("/label bug");
+  });
+
+  it("offers no values for the argument of one it refuses", () => {
+    for (const line of ["/status ", "/label ", "/assign ", "/hide-all "]) {
+      expect(panel(line, writer)).not.toEqual([]);
+      expect(panel(line, reporter)).toEqual([]);
+    }
+  });
+
+  it("knows a text that carries one", () => {
+    expect(carriesRefused("Thanks!\n/close", reporter)).toBe(true);
+    expect(carriesRefused("Thanks!\n/close", writer)).toBe(false);
+    expect(carriesRefused("Thanks!\n/me waves", reporter)).toBe(false);
+    expect(carriesRefused("```\n/close\n```", reporter)).toBe(false);
+    // Not a command here for anyone, so nothing about the reader.
+    expect(carriesRefused("/next", reporter)).toBe(false);
   });
 });

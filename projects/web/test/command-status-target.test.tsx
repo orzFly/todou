@@ -51,6 +51,7 @@ const set = buildCommandRegistry({
   members: [],
   me: undefined,
   surface: "comment",
+  role: "writer",
 });
 
 /** The rows that move the card, each with the status it lands in. */

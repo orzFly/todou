@@ -201,6 +201,7 @@ function mount(
       <QueryClientProvider client={client}>
         <Composer
           slug="todou"
+          viewerRole="writer"
           issueNumber={7}
           issueId={70}
           onSend={onSend}
