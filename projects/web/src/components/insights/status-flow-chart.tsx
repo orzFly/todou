@@ -17,9 +17,20 @@ function isOpen(status: RoleEntry): boolean {
   return enumValue(status.category, "status category") === "open";
 }
 
-function statusFlowLegend(open: readonly RoleEntry[]): ChartLegendEntry[] {
+// Actual status category defines this chart independently of configured burn roles.
+function openStatuses(statuses: readonly RoleEntry[]): RoleEntry[] {
+  return statuses
+    .filter(isOpen)
+    .sort((a, b) => a.position - b.position || a.status_id - b.status_id);
+}
+
+function openLegend(open: readonly RoleEntry[]): ChartLegendEntry[] {
   return open.map((status) => ({ label: status.name, color: status.color }));
 }
+
+/** What the chart will name, out of the statuses its answer comes with. */
+export const statusFlowLegend = (statuses: readonly RoleEntry[]) =>
+  openLegend(openStatuses(statuses));
 
 // An unknown card could sit in any status, so one of them leaves every count,
 // and the total, unknown.
@@ -39,7 +50,7 @@ function statusFlowReadout(
         ?.count ?? 0,
   );
   return {
-    entries: statusFlowLegend(open).map((entry, index) => ({
+    entries: openLegend(open).map((entry, index) => ({
       ...entry,
       value: stock ? String(counts[index]) : "—",
     })),
@@ -61,10 +72,7 @@ export function statusFlowBucketRead(
 
 export function StatusFlowChart(props: InsightsBucketProps) {
   const { buckets, statuses } = props.data;
-  // Actual status category defines this chart independently of configured burn roles.
-  const open = statuses
-    .filter(isOpen)
-    .sort((a, b) => a.position - b.position || a.status_id - b.status_id);
+  const open = openStatuses(statuses);
   const counts = buckets.map((bucket) => {
     if (
       !bucket.stock ||
@@ -95,7 +103,7 @@ export function StatusFlowChart(props: InsightsBucketProps) {
     <ChartFrame
       {...props}
       title="Status flow chart"
-      legend={statusFlowLegend(open)}
+      legend={openLegend(open)}
       readout={(bucket) => statusFlowReadout(bucket, open)}
     >
       <ChartYAxis scale={scale} label="Open" top={PLOT_TOP} />

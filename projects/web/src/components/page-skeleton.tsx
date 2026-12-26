@@ -96,8 +96,8 @@ const Waiting = createContext(false);
  * second shows none of it (T-877). The shapes nest — a comment's inside the
  * timeline's, the timeline's inside the issue page's — and only the outermost
  * waits: a second fade inside the first would multiply into it. The child is
- * the box, so it is a plain element: given an orz component, the box's
- * `data-slot` would replace the component's own.
+ * the box, and its `data-slot` gives way to the box's: a plain element, unless
+ * the component has to be the outermost element itself.
  */
 function Waits({ children }: { children: ReactElement }) {
   if (useContext(Waiting)) return children;
@@ -1061,8 +1061,10 @@ function InsightsSkeleton() {
         </div>
         <ModuleGrid className="p-0! xl:grid-cols-2">
           <InsightsResultsSkeleton />
+          {/* How far down it will stand depends on the statuses the second
+              chart names, which nobody knows yet: only its room is kept. */}
           <div
-            className="col-span-full"
+            className="invisible col-span-full"
             data-testid="insights-skeleton-activity"
           >
             <ActivityCalendarSkeleton />
@@ -1075,35 +1077,59 @@ function InsightsSkeleton() {
 
 /**
  * The two chart cards while their answer is on the way, as cells of the
- * page's module grid: `contents`, so each card is a cell of its own. A box
- * drawn as `contents` has no opacity of its own to fade, so each cell waits.
+ * page's module grid. Each is the cell itself, with no box around it: a card
+ * that is not one draws an edge of its own, which made it 1px higher than the
+ * chart. `legends` are the names that will stand over each chart, once they
+ * are known: they decide how many lines the legend takes.
  */
-export function InsightsResultsSkeleton() {
-  return (
-    <div className="contents" data-testid="insights-results-skeleton">
-      {INSIGHTS_CHARTS.map((chart) => (
-        <Waits key={chart}>
-          <div>
-            <Card aria-hidden data-testid="insights-skeleton-chart">
-              <CardHeader>
-                <Skeleton className="h-4 w-24" />
-              </CardHeader>
-              <CardContent>
-                <div
-                  className="todou-chart-legend mb-4 flex flex-wrap items-center"
-                  data-loading=""
-                >
+export function InsightsResultsSkeleton({
+  legends = [],
+}: {
+  legends?: readonly (readonly { label: string; line?: boolean }[])[];
+}) {
+  return INSIGHTS_CHARTS.map((chart, at) => {
+    const legend = legends[at];
+    return (
+      <Waits key={chart}>
+        <Card aria-hidden data-testid="insights-skeleton-chart">
+          <CardHeader>
+            <Skeleton className="h-4 w-24" />
+          </CardHeader>
+          <CardContent>
+            <div
+              className={clsx(
+                "todou-chart-legend mb-4 flex flex-wrap",
+                legend === undefined && "items-center",
+              )}
+              data-loading=""
+            >
+              {legend === undefined ? (
+                <>
                   <Skeleton className="h-4 w-16" />
                   <Skeleton className="h-4 w-16" />
-                </div>
-                <Skeleton className="aspect-[560/340] w-full" />
-              </CardContent>
-            </Card>
-          </div>
-        </Waits>
-      ))}
-    </div>
-  );
+                </>
+              ) : (
+                legend.map(({ label, line }) => (
+                  <Skeleton key={label}>
+                    <span className="todou-chart-legend-item invisible flex items-center">
+                      <span
+                        className={clsx(
+                          "todou-chart-swatch shrink-0",
+                          line && "todou-chart-swatch--kind-line",
+                        )}
+                      />
+                      {label}
+                    </span>
+                  </Skeleton>
+                ))
+              )}
+            </div>
+            <Skeleton className="aspect-[560/340] w-full" />
+          </CardContent>
+        </Card>
+      </Waits>
+    );
+  });
 }
 
 const SECTIONS: SkeletonLine[] = [

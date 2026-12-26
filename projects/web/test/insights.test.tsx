@@ -1272,7 +1272,7 @@ describe("Insights page", () => {
     const view = renderPage();
     const chart = await screen.findByRole("heading", { name: "Burn chart" });
     expect(
-      document.querySelector('[data-testid="insights-results-skeleton"]'),
+      document.querySelector('[data-testid="insights-skeleton-chart"]'),
     ).toBeNull();
 
     // Every range and grain is its own query key. Without carried-over data the
@@ -1282,7 +1282,7 @@ describe("Insights page", () => {
     for (const button of ["90d", "7d", "12h", "1d"]) {
       fireEvent.click(screen.getByRole("button", { name: button }));
       expect(
-        document.querySelector('[data-testid="insights-results-skeleton"]'),
+        document.querySelector('[data-testid="insights-skeleton-chart"]'),
       ).toBeNull();
       await waitFor(() =>
         expect(
@@ -1292,7 +1292,7 @@ describe("Insights page", () => {
         ).toBe("true"),
       );
       expect(
-        document.querySelector('[data-testid="insights-results-skeleton"]'),
+        document.querySelector('[data-testid="insights-skeleton-chart"]'),
       ).toBeNull();
       expect(screen.getByRole("heading", { name: "Burn chart" })).toBe(chart);
     }
@@ -1471,7 +1471,9 @@ describe("Insights page", () => {
       .spyOn(api, "getInsightsBurn")
       .mockReturnValue(new Promise<BurnResponse>(() => undefined));
     const loading = renderPage();
-    expect(await screen.findByTestId("insights-results-skeleton")).toBeTruthy();
+    expect(
+      await screen.findAllByTestId("insights-skeleton-chart"),
+    ).toHaveLength(2);
     expect(screen.queryByTestId("page-skeleton")).toBeNull();
     expect(screen.queryByTestId("insights-skeleton-controls")).toBeNull();
     expect(screen.getByRole("heading", { name: "Insights" })).toBeTruthy();
@@ -1487,6 +1489,51 @@ describe("Insights page", () => {
     await screen.findByRole("heading", { name: "Burn chart" });
     failed.unmount();
     failed.client.clear();
+  });
+
+  it("knows where the calendar stands before it is drawn (T-1095)", async () => {
+    let answer: (value: typeof settings) => void = () => {};
+    vi.spyOn(api, "getInsightsSettings").mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    vi.spyOn(api, "getInsightsBurn").mockReturnValue(
+      new Promise<BurnResponse>(() => undefined),
+    );
+    const view = renderPage();
+    const legends = () =>
+      screen
+        .getAllByTestId("insights-skeleton-chart")
+        .map((card) =>
+          [...card.querySelectorAll(".todou-chart-legend-item")].map(
+            (item) => item.textContent,
+          ),
+        );
+    const cell = async () =>
+      (await waitFor(() => {
+        const found = view.container.querySelector(".col-span-full");
+        expect(found).not.toBeNull();
+        return found;
+      })) as HTMLElement;
+
+    await screen.findAllByTestId("insights-skeleton-chart");
+    expect(legends()).toEqual([[], []]);
+    expect((await cell()).className).toContain("invisible");
+
+    await act(async () => answer(settings));
+    // The names the charts will have over them, so their lines break alike.
+    await waitFor(() =>
+      expect(legends()).toEqual([
+        ["Scope", "Completed", "Remaining"],
+        settings.roles
+          .filter(({ category }) => category === "open")
+          .map(({ name }) => name),
+      ]),
+    );
+    expect((await cell()).className).not.toContain("invisible");
+    view.unmount();
+    view.client.clear();
   });
 
   it("shares selection between both charts and resets it on replacement", () => {

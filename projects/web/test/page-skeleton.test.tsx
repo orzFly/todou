@@ -154,13 +154,15 @@ describe("PageSkeleton", () => {
     expect(grid.className).toContain("xl:grid-cols-2");
     const charts = view.getAllByTestId("insights-skeleton-chart");
     expect(charts).toHaveLength(2);
-    for (const chart of charts) expect(chart.dataset.slot).toBe("card");
-    const results = view.getByTestId("insights-results-skeleton");
-    expect(results.parentElement).toBe(grid);
-    expect(results.className).toBe("contents");
+    for (const chart of charts) {
+      expect(chart.dataset.slot).toBe("card");
+      expect(chart.parentElement).toBe(grid);
+    }
     const activity = view.getByTestId("insights-skeleton-activity");
     expect(activity.parentElement).toBe(grid);
     expect(activity.className).toContain("col-span-full");
+    // Nobody knows yet how far down it stands (T-1095).
+    expect(activity.className).toContain("invisible");
     expect(
       within(activity).getByTestId("activity-calendar-skeleton").dataset.slot,
     ).toBe("card");

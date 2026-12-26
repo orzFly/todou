@@ -26,7 +26,7 @@ const REMAINING_ENTRY = {
   color: REMAINING,
   opacity: REMAINING_OPACITY,
 };
-const legend = [SCOPE_ENTRY, COMPLETED_ENTRY, REMAINING_ENTRY];
+export const BURN_LEGEND = [SCOPE_ENTRY, COMPLETED_ENTRY, REMAINING_ENTRY];
 
 // The three are one snapshot: completed is what scope holds beyond remaining,
 // so without both there is nothing to place on the axis at all.
@@ -74,7 +74,7 @@ export function BurnChart(props: InsightsBucketProps) {
     <ChartFrame
       {...props}
       title="Burn chart"
-      legend={legend}
+      legend={BURN_LEGEND}
       readout={burnReadout}
     >
       <ChartYAxis scale={scale} top={PLOT_TOP} />

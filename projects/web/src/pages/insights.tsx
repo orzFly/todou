@@ -21,14 +21,18 @@ import {
   Grain,
   type Grain as GrainValue,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { ChartLineIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { insightsBurnQuery, insightsSettingsQuery } from "@/api/insights.ts";
 import { meQuery, projectQuery } from "@/api/queries.ts";
 import { ActivityCalendarSection } from "@/components/activity-calendar/activity-calendar-section.tsx";
-import { BurnChart } from "@/components/insights/burn-chart.tsx";
-import { StatusFlowChart } from "@/components/insights/status-flow-chart.tsx";
+import { BURN_LEGEND, BurnChart } from "@/components/insights/burn-chart.tsx";
+import {
+  StatusFlowChart,
+  statusFlowLegend,
+} from "@/components/insights/status-flow-chart.tsx";
 import { InsightsResultsSkeleton } from "@/components/page-skeleton.tsx";
 import {
   activityDateSearchParams,
@@ -135,6 +139,16 @@ export function InsightsPage() {
         ? result
         : null;
 
+  // The settings hold the statuses the burn answer will come with, and are
+  // read before it. Until they are in, nobody can say how many lines the
+  // legends take, nor therefore how far down the calendar stands.
+  const statuses = settings.data?.roles;
+  const placeUnknown =
+    request !== null &&
+    coldFailure === null &&
+    result.data === undefined &&
+    statuses === undefined;
+
   const applyFilters = (next: InsightsSearch) => {
     void navigate({
       to: "/projects/$slug/insights",
@@ -208,7 +222,9 @@ export function InsightsPage() {
             className="col-span-full py-16"
           />
         ) : result.data === undefined ? (
-          <InsightsResultsSkeleton />
+          <InsightsResultsSkeleton
+            legends={statuses && [BURN_LEGEND, statusFlowLegend(statuses)]}
+          />
         ) : (
           <InsightsResults
             data={result.data}
@@ -217,7 +233,7 @@ export function InsightsPage() {
           />
         )}
         {viewer.data && project.data && (
-          <div className="col-span-full">
+          <div className={clsx("col-span-full", placeUnknown && "invisible")}>
             <ActivityCalendarSection
               viewerId={viewer.data.id}
               scope={{
