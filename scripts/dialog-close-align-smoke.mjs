@@ -3,8 +3,8 @@
  * Real-browser geometry for the X that closes a title-bar dialog (T-562): in
  * the attachment viewer, on an image or an embedded document, and in the edit
  * history, the close button has to sit in the title bar's row — same vertical
- * centre and height as the controls beside it, and its right edge on the
- * content edge.
+ * centre and height as the controls beside it, and its right edge where orz
+ * hangs it, `CLOSE_HANG` past the content edge.
  * Usage: node scripts/dialog-close-align-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -26,10 +26,11 @@ Usage: node scripts/dialog-close-align-smoke.mjs [--keep] [--help]
 Opens the attachment viewer on an image (fit and maximized) and on an
 embedded document, and the edit history, at desktop and phone widths, and
 compares the close button's box with the title bar's other control: vertical
-centre and height within 0.5px, right edge on the dialog's content edge within
-0.5px.
+centre and height within 0.5px, right edge 4px past the dialog's content edge
+within 0.5px.
 
-Then a fault run nudges the close button by 1px and must turn every centre
+Then two fault runs, one that nudges the close button down by 1px and one that
+puts it back on the content edge, must turn every centre and every right-edge
 case red, so a pass is evidence the tolerance can fail.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
@@ -37,6 +38,14 @@ Exit codes: 0 pass, 1 assertion, 2 infrastructure error.
 `;
 
 const TOLERANCE = 0.5;
+/**
+ * How far the X stands past the content edge. For a fine pointer, which both
+ * widths here have, orz's dialogs pin every X 16px from the dialog's side, in a
+ * title bar and in the corner alike, while the content starts 20px in: the
+ * button has no ground until it is pointed at, so what is seen is its icon,
+ * whose box ends 1px inside the content edge (T-1085).
+ */
+const CLOSE_HANG = 4;
 const DESKTOP = { width: 1440, height: 1000, deviceScaleFactor: 1 };
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const FAULTS = {
@@ -44,6 +53,7 @@ const FAULTS = {
   // own classes, so whatever the layout puts there moves 1px down. It aims at
   // the mark `measure` leaves, so it moves exactly the button measured.
   "close-nudged": `[data-smoke-close] { translate: 0 1px; }`,
+  "close-on-the-edge": `[data-smoke-close] { translate: -${CLOSE_HANG}px 0; }`,
 };
 
 function png(width, height, pixel) {
@@ -220,6 +230,7 @@ function measure(neighbourSelector) {
   const frame = dialog.getBoundingClientRect();
   return {
     close: box(close),
+    icon: box(close.querySelector("svg")),
     neighbour: box(neighbour),
     contentRight:
       frame.right -
@@ -282,7 +293,7 @@ function cases(name, box) {
   const centre = (b) => b.top + b.height / 2;
   const dy = centre(box.close) - centre(box.neighbour);
   const dh = box.close.height - box.neighbour.height;
-  const dr = box.close.right - box.contentRight;
+  const dr = box.close.right - box.contentRight - CLOSE_HANG;
   return [
     {
       name: `${name}:centre`,
@@ -297,7 +308,7 @@ function cases(name, box) {
     {
       name: `${name}:right-edge`,
       ok: Math.abs(dr) <= TOLERANCE,
-      detail: { dr },
+      detail: { dr, icon: box.icon.right - box.contentRight },
     },
   ];
 }
@@ -376,12 +387,17 @@ async function main() {
       return results;
     };
     record("layout", await sweep(null));
-    const nudged = await sweep("close-nudged");
-    record(
-      "fault-close-nudged",
-      nudged,
-      nudged.filter((c) => c.name.endsWith(":centre")).map((c) => c.name),
-    );
+    for (const [fault, kind] of [
+      ["close-nudged", ":centre"],
+      ["close-on-the-edge", ":right-edge"],
+    ]) {
+      const results = await sweep(fault);
+      record(
+        `fault-${fault}`,
+        results,
+        results.filter((c) => c.name.endsWith(kind)).map((c) => c.name),
+      );
+    }
   } catch (error) {
     exitCode = 2;
     runs.push({
