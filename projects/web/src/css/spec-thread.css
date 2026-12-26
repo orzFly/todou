@@ -24,12 +24,12 @@
     }
 
     /* The lines it was about, kept once they have no place of their own: as
-       source in a comment, as a plain quote in a draft. */
+       source in a comment, as words in a draft. */
     .todou-spec-thread-quote {
-      @apply border-l-2 pl-2 text-ui-sm text-muted-foreground;
+      @apply rounded-chip bg-tone-1 px-2 py-1 text-ui-sm text-muted-foreground;
     }
     .todou-spec-thread:not([data-draft]) .todou-spec-thread-quote {
-      @apply rounded-chip border-l-0 bg-tone-1 px-2 py-1 font-mono;
+      @apply font-mono;
     }
     .todou-spec-thread-body {
       /* As large as the comment around it. */

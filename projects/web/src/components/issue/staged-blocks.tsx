@@ -201,7 +201,7 @@ export function StagedBlockSection({
             aria-label={`Add a ${title.toLowerCase()} entry`}
             className="todou-quiet-button"
           >
-            <PlusIcon />
+            <PlusIcon className="-mx-0.75" />
             Add
           </FieldValue>
         }

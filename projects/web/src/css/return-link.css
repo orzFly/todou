@@ -34,4 +34,13 @@
       @apply text-[0.9375rem] font-semibold;
     }
   }
+
+  @layer context {
+    /* As wide as the faces below it whatever size of button it is, so that
+       the arrow stands on their axis, and at one place beside the title and
+       in the bar that stands in for it. */
+    .todou-return-link--in-gutter {
+      @apply w-7;
+    }
+  }
 }

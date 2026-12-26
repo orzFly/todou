@@ -8,10 +8,10 @@
       @apply gap-2;
     }
     .todou-composer-error {
-      @apply text-ui-sm text-destructive-ink;
+      @apply px-1.5 text-ui-sm text-destructive-ink;
     }
     .todou-composer-summary {
-      @apply text-ui-sm text-muted-foreground;
+      @apply px-1.5 text-ui-sm text-muted-foreground;
     }
 
     .todou-composer-opener-layer {
@@ -35,12 +35,16 @@
       @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove [--orz-background:var(--orz-color-groove)];
     }
 
-    /* What the box reports about the draft, over the editor. */
+    /* What the box reports about the draft, over the editor: blocks in the
+       groove, and words on its floor. */
     .todou-composer-notices {
       @apply space-y-1.5 pb-lip;
     }
+    .todou-composer-notices > [role="alert"] {
+      @apply px-1.5;
+    }
     .todou-composer-notice {
-      @apply px-3 py-1.5 text-ui;
+      @apply rounded-control bg-card px-2.5 py-1.5 text-ui shadow-raised;
     }
     .todou-composer-notice--kind-failed {
       @apply gap-2;

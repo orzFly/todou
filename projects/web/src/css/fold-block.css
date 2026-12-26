@@ -1,13 +1,10 @@
 @layer components {
   @layer default {
     .todou-timeline-fold {
-      @apply gap-5;
-    }
-    .todou-timeline-fold-body {
-      @apply gap-2;
+      @apply gap-3 rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove;
     }
     .todou-timeline-fold-count {
-      @apply text-ui font-medium text-muted-foreground;
+      @apply text-ui text-muted-foreground;
     }
   }
 }

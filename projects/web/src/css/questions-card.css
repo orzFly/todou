@@ -65,6 +65,12 @@
     .todou-question-option:not([data-selected]) .todou-question-option-decline {
       @apply text-muted-foreground;
     }
+    /* The ground it gets then is too near to grey words in half of the dark
+       themes. */
+    .todou-question-option:not([data-disabled]):is(:hover, :active)
+      .todou-question-option-decline {
+      @apply text-foreground;
+    }
     .todou-question-option-decline-icon {
       @apply size-4;
     }

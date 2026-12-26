@@ -11,5 +11,8 @@
     .todou-block-comment-trigger {
       @apply cursor-pointer shadow-raised;
     }
+    .todou-block-comment-list {
+      @apply p-3;
+    }
   }
 }

@@ -10,7 +10,7 @@ import {
  * Deliberately the lightest of the three shapes drawn for it — it reads as a
  * gap rather than a block, so a card carrying seven or eight runs does not
  * become a timeline chopped into slabs. `FoldBlock` is the other kind of
- * collapse and stays a bordered block on purpose: the two can appear on one
+ * collapse and stays a groove on purpose: the two can appear on one
  * timeline and must not be mistaken for each other.
  *
  * Revealing is one-way. This draws a line above the run and none below it,

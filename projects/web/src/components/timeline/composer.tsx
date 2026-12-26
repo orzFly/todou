@@ -7,7 +7,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
-import { Frame } from "@orz/ui/components/frame";
 import {
   SplitButton,
   SplitButtonAction,
@@ -1058,9 +1057,8 @@ export function Composer({
       <div className="todou-composer">
         <div className="todou-composer-notices empty:hidden">
           {failed.map((entry) => (
-            <Frame
+            <div
               key={entry.key}
-              inset
               className="todou-composer-notice todou-composer-notice--kind-failed flex items-center justify-between"
             >
               <span className="todou-composer-notice-error truncate">
@@ -1073,7 +1071,7 @@ export function Composer({
               >
                 Retry
               </Button>
-            </Frame>
+            </div>
           ))}
           <StagedFileTray
             staged={staging.staged}
@@ -1082,8 +1080,7 @@ export function Composer({
           />
           <CommandErrors broken={verdict.shown} />
           {action !== null && me.data !== undefined && (
-            <Frame
-              inset
+            <div
               role="status"
               aria-label="action preview"
               className="todou-composer-notice todou-composer-notice--kind-action flex flex-wrap items-baseline"
@@ -1094,11 +1091,10 @@ export function Composer({
                 link={false}
               />
               <span className="min-w-0 wrap-anywhere">{action}</span>
-            </Frame>
+            </div>
           )}
           {preview !== null && preview.selection.pick.length > 0 && (
-            <Frame
-              inset
+            <div
               role="status"
               className="todou-composer-notice todou-composer-notice--kind-hide"
             >
@@ -1111,7 +1107,7 @@ export function Composer({
                   {entry.reason}
                 </p>
               ))}
-            </Frame>
+            </div>
           )}
           <ComposerWatchersLine
             slug={slug}
@@ -1129,7 +1125,12 @@ export function Composer({
           <div className="todou-composer-field">
             {/* One row in both states, so the editor keeps its place in the
             tree, and its document, when the ⚡ comes and goes. */}
-            <div className="todou-composer-field-row flex items-start">
+            <div
+              className={clsx(
+                "todou-composer-field-row flex",
+                expanded ? "items-start" : "items-center",
+              )}
+            >
               <MarkdownEditor
                 ref={editor}
                 onView={(next) => {

@@ -112,6 +112,7 @@ export function FieldValue({
   beforeControls = false,
   empty,
   className,
+  style,
   children,
   ...props
 }: ComponentProps<typeof Button> & { beforeControls?: boolean } & (
@@ -127,6 +128,7 @@ export function FieldValue({
     return (
       <div
         className={clsx(FIELD_VALUE, width, className)}
+        style={style}
         data-field-value=""
         data-readonly=""
       >
@@ -158,6 +160,7 @@ export function FieldValue({
         "touch:min-h-field-touch",
         className,
       )}
+      style={style}
       data-field-value=""
       data-empty={empty === undefined ? undefined : ""}
     >
@@ -165,9 +168,8 @@ export function FieldValue({
         children
       ) : (
         <>
-          {/* The 14px icon narrowed to the status dot's 8px, centred where
-              the dot is, so the word after it starts where a status name
-              does (T-891, measured in the browser). */}
+          {/* The plus is drawn 3px inside its 14px box. Without that room it
+              starts where the values and the headings do. */}
           <PlusIcon className="-mx-0.75" />
           {empty}
         </>

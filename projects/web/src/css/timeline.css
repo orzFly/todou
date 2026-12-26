@@ -29,17 +29,15 @@
       .todou-card-gutter:is(.todou-comment, article) > .orz-card {
         @apply overflow-visible;
       }
-      .todou-event-head-row {
+      .todou-event-head-row,
+      .todou-action-item {
         @apply pl-0;
       }
-      .todou-event-head-row-icon {
+      .todou-event-head-row-icon,
+      .todou-action-item-icon {
         @apply w-8 pl-1.75;
       }
-      .todou-issue-header,
-      .todou-issue-return-row-title {
-        @apply gap-3;
-      }
-      .todou-issue-return-row:not([data-carries-back]) {
+      .todou-issue-return-row {
         @apply pl-12;
       }
       .todou-card-gutter .todou-comment-head .todou-user-chip--named {

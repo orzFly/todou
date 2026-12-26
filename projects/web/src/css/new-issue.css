@@ -8,7 +8,7 @@
     }
 
     .todou-new-issue-side {
-      @apply space-y-3;
+      @apply space-y-6;
     }
     .todou-new-issue-side:not([data-loading]) {
       @apply text-ui;
@@ -31,8 +31,10 @@
     .todou-new-issue-field {
       @apply min-h-56;
     }
+    /* The bar clips what is in it, so it has the room for a focus ring, and
+       gives it back in its margin. */
     .todou-new-issue-tools {
-      @apply gap-1 p-0;
+      @apply gap-1 p-1;
     }
   }
 }

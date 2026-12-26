@@ -67,6 +67,7 @@ function BackButton({
   scale,
   slot,
   floating,
+  gutter,
   mirrored,
   children,
 }: {
@@ -75,6 +76,8 @@ function BackButton({
   slot?: string;
   /** Hang in the gutter outside the column rather than take room inside it. */
   floating?: boolean;
+  /** Stand in the gutter a card's column keeps from `md` up (T-1085). */
+  gutter?: boolean;
   /** This copy rides inside the floating title bar's click target. */
   mirrored?: boolean;
   children: ReactNode;
@@ -102,6 +105,7 @@ function BackButton({
       className={clsx(
         "todou-return-link pointer-events-auto shrink-0",
         floating && "absolute right-full mr-2",
+        gutter && "todou-return-link--in-gutter mx-0 md:absolute md:-left-10",
       )}
       data-toolbar-slot={slot}
       onClick={onClick}
@@ -115,6 +119,7 @@ type BackProps = {
   scale: BackScale;
   slot?: string;
   floating?: boolean;
+  gutter?: boolean;
   mirrored?: boolean;
 };
 

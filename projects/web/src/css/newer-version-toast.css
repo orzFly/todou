@@ -36,7 +36,7 @@
        fill only to the toasts sonner draws itself, which a custom one is not
        (T-856). */
     .todou-newer-version {
-      @apply bg-popover text-popover-foreground;
+      @apply bg-popover text-popover-foreground [--orz-muted-foreground:var(--orz-muted-foreground-raised)];
     }
     .todou-newer-version-name {
       @apply text-ui font-semibold;

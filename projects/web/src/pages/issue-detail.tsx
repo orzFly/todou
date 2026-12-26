@@ -355,16 +355,14 @@ function IssueDetail() {
                   <div
                     ref={titleRef}
                     data-testid="issue-title-block"
-                    className={clsx(
-                      "todou-issue-header relative flex",
-                      !headingCarriesBack && "todou-card-gutter",
-                    )}
+                    className="todou-issue-header todou-card-gutter relative flex"
                   >
                     {headingCarriesBack && (
                       <IssueReturnLink
                         slug={slug}
                         collection={backTo}
                         scale="heading"
+                        gutter
                       />
                     )}
                     <div className="todou-issue-header-body min-w-0 flex-1">
@@ -663,7 +661,7 @@ function TrashBanner({
     // what waits on the reader, failed or finished; red is the icon's (T-910).
     <Card
       size="sm"
-      className="todou-issue-trash-banner grid grid-cols-[auto_minmax(0,1fr)] items-center sm:flex sm:flex-row"
+      className="todou-issue-trash-banner todou-card-gutter grid grid-cols-[auto_minmax(0,1fr)] items-center sm:flex sm:flex-row"
     >
       <Trash2Icon className="todou-issue-trash-banner-icon shrink-0" />
       <span>

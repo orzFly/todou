@@ -4,7 +4,6 @@ import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
-import { Separator } from "@orz/ui/components/separator";
 import { Toolbar } from "@orz/ui/components/toolbar";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
@@ -717,9 +716,7 @@ function NewIssueForm({
         )}
       </div>
 
-      {stagedBlocks
-        .filter((block) => block !== false)
-        .flatMap((block) => [<Separator key={`rule-${block.key}`} />, block])}
+      {stagedBlocks}
     </>
   );
 
@@ -838,7 +835,7 @@ function NewIssueForm({
           size="sm"
           pane={false}
           aria-label="Description tools"
-          className="todou-new-issue-tools flex-1"
+          className="todou-new-issue-tools -m-1 flex-1"
         >
           <StagedFileUploadButton
             onFiles={staging.stage}

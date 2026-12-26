@@ -113,7 +113,7 @@ export function SpecEntryRow({
     <LinkCard
       asChild
       size="sm"
-      className="todou-spec-entry todou-card-gutter flex-row items-center"
+      className="todou-spec-entry todou-card-gutter flex-row flex-wrap items-center"
     >
       <CardLink
         slug={slug}
@@ -125,11 +125,11 @@ export function SpecEntryRow({
         data-testid="spec-entry"
       >
         <BookOpenTextIcon className="todou-spec-entry-icon shrink-0" />
-        <LinkCardTitle className="todou-spec-entry-title">
+        <LinkCardTitle className="todou-spec-entry-title whitespace-nowrap">
           Spec v{spec.data.current_version}
         </LinkCardTitle>
         <SpecStatusBadge status={spec.data.review_status} />
-        <span className="todou-spec-entry-count">
+        <span className="todou-spec-entry-count whitespace-nowrap">
           {spec.data.files.length} file{spec.data.files.length === 1 ? "" : "s"}
         </span>
         {stats.data && (totals.plus > 0 || totals.minus > 0) && (

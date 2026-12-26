@@ -1061,7 +1061,7 @@ const AnnotationChip = memo(function AnnotationChip({
       <PopoverContent
         side="left"
         align="start"
-        className="todou-spec-thread-list max-h-96 w-96 overflow-y-auto"
+        className="todou-spec-thread-list todou-block-comment-list max-h-96 w-102 overflow-y-auto"
       >
         {chip.items.map((item) =>
           item.kind === "draft" ? (

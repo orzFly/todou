@@ -21,14 +21,19 @@
     .todou-event-group-item {
       @apply py-1;
     }
+    /* The events of an open run, held to it by where they start alone. */
     .todou-event-group-run {
-      @apply border-l-2 pl-2;
+      /* Indented on its tag. */
     }
   }
 
   @layer context {
     .todou-event-group-toggle {
       @apply font-normal;
+    }
+    /* Open it stays flat, as `todou-blocks-cleared` does. */
+    .todou-event-group-toggle[aria-expanded="true"]:not(:active) {
+      @apply bg-transparent shadow-none hover:bg-tone-2;
     }
   }
 }

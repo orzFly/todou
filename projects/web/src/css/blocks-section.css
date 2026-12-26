@@ -32,5 +32,10 @@
     .todou-blocks-cleared {
       @apply font-normal;
     }
+    /* What it unfolds is under it, so open it stays flat: held down is how a
+       button looks that has a menu out. */
+    .todou-blocks-cleared[aria-expanded="true"]:not(:active) {
+      @apply bg-transparent shadow-none hover:bg-tone-2;
+    }
   }
 }

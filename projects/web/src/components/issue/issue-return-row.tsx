@@ -72,9 +72,6 @@ export function IssueReturnRow({
 }) {
   const headerHeight = useHeaderHeight();
   const carriesBack = useMediaQuery(SM_UP) && close === undefined;
-  // The mirror follows the heading it stands in for, gutter and all (T-476):
-  // the copy hanging inside the bar while the original hung outside it made
-  // the arrow jump sideways at the moment the two swapped over.
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -107,7 +104,6 @@ export function IssueReturnRow({
         ref={rowRef}
         data-testid="issue-return-row"
         data-state={state}
-        data-carries-back={carriesBack ? "" : undefined}
         className="todou-issue-return-row pointer-events-none relative flex items-center"
       >
         <div
@@ -124,11 +120,11 @@ export function IssueReturnRow({
           data-state={state}
           data-vt-instant=""
           // `relative` is what the gutter copy hangs off, and it has to be
-          // written rather than inherited: this half's left edge is the text
-          // column's, while the row around it is `-mx-2` and would put the
-          // arrow 8px further out. Hidden, the half is moved up, which makes
-          // a containing block of its own, so without this the arrow would
-          // measure from a different box in each of the two states.
+          // written rather than inherited: this half starts where the title
+          // does, while the row around it is `-mx-2` with the gutter in its
+          // padding. Hidden, the half is moved up, which makes a containing
+          // block of its own, so without this the arrow would measure from a
+          // different box in each of the two states.
           className={clsx(
             "todou-issue-return-row-title relative flex min-w-0 flex-1 items-center",
             shown ? "pointer-events-auto" : "pointer-events-none",
@@ -139,11 +135,14 @@ export function IssueReturnRow({
           // themselves, which is the arrangement the reveal eye already used.
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         >
+          {/* Where the heading's own stands, or the arrow jumps sideways as
+              the two swap over (T-476). */}
           {carriesBack && (
             <IssueReturnLink
               slug={slug}
               collection={backTo}
               scale="compact"
+              gutter
               mirrored
             />
           )}

@@ -162,7 +162,7 @@
        tokens, so light and dark follow along without a second ruleset. */
     .orz-markdown ins.spec-ins {
       text-decoration: none;
-      border-radius: var(--radius-sm);
+      border-radius: var(--orz-radius-chip);
       padding: 0 0.1em;
       background-color: color-mix(
         in oklab,
@@ -171,7 +171,7 @@
       );
     }
     .orz-markdown del.spec-del {
-      border-radius: var(--radius-sm);
+      border-radius: var(--orz-radius-chip);
       padding: 0 0.1em;
       text-decoration-thickness: 1px;
       background-color: color-mix(
@@ -323,7 +323,7 @@
     .orz-markdown mark.spec-mark-comment,
     .orz-markdown mark.spec-mark-draft {
       color: inherit;
-      border-radius: var(--radius-sm);
+      border-radius: var(--orz-radius-chip);
       padding: 0 0.1em;
     }
     .orz-markdown mark.spec-mark-comment {
