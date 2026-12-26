@@ -38,11 +38,11 @@ const SAMPLES = {
  * 8px above the window's foot, as a stylesheet added once the document is
  * parsed; it runs only the samples that can see it, and must turn the checks
  * it names red. The pane's and the column's heights are written for
- * DESKTOP's 44px header.
+ * DESKTOP's 52px header.
  */
 const FAULTS = {
   "pane-above-window-foot": {
-    css: "[data-pane] { height: calc(100dvh - 44px - 8px) !important; }",
+    css: "[data-pane] { height: calc(100dvh - 52px - 8px) !important; }",
     samples: ["home"],
     red: ["pane-foot:home"],
   },
@@ -63,10 +63,10 @@ const FAULTS = {
     samples: ["card"],
     red: ["composer-foot:card"],
   },
-  // 16px under the header, the shell's 4rem foot below, the 4px of room
-  // either side.
+  // 16px under the header, the shell's 1.5rem foot below, as beside the
+  // sidebar, and the 4px of room either side.
   "details-above-window-foot": {
-    css: 'aside[aria-label="Details"] { max-height: calc(100dvh - 59px - 4rem + 8px - 8px) !important; }',
+    css: 'aside[aria-label="Details"] { max-height: calc(100dvh - 68px - 1.5rem + 8px - 8px) !important; }',
     samples: ["card"],
     red: ["details-foot:card"],
   },

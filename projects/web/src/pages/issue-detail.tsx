@@ -515,6 +515,8 @@ function DetailsColumn({ children }: { children: ReactNode }) {
   // the Status heading once the page had scrolled to its end.
   const headerHeight = useHeaderHeight();
   const top = headerHeight + SIDEBAR_GAP;
+  const { sidebar, card } = useLayoutContext();
+  const foot = sidebar && card !== "alone" ? SHELL_FOOT : SHELL_FOOT_VERSION;
   return (
     <Pane asChild>
       <aside
@@ -529,11 +531,11 @@ function DetailsColumn({ children }: { children: ReactNode }) {
           // it always has. A look whose title bar runs over the column too
           // drops it by that bar's height.
           top: `calc(${belowHeader(top - DETAILS_COLUMN_RISE)} + ${DETAILS_DROP})`,
-          // The column ends where the grid does, `SHELL_FOOT` above the end
-          // of the page; any taller and the sticky box is pushed back up
-          // under the header there. The room above and below is outside
-          // that: the negative margins give it back.
-          maxHeight: `calc(100dvh - ${top}px - ${SHELL_FOOT} + ${2 * DETAILS_COLUMN_RISE}px - ${DETAILS_DROP})`,
+          // The column ends where the grid does, `foot` above the end of
+          // the page; any taller and the sticky box is pushed back up under
+          // the header there. The room above and below is outside that: the
+          // negative margins give it back.
+          maxHeight: `calc(100dvh - ${top}px - ${foot} + ${2 * DETAILS_COLUMN_RISE}px - ${DETAILS_DROP})`,
         }}
       >
         {children}
@@ -1325,11 +1327,13 @@ export function Sidebar({
 const SIDEBAR_GAP = 16;
 
 /**
- * What the shell draws under the page's grid: `main`'s `pb-6` and the
- * version line under it. The sidebar's sticky box cannot outrun the grid,
- * so it is that much shorter than the room under the header.
+ * What the shell draws under the page's grid: `main`'s `pb-6`, and the version
+ * line under it where that is not at the foot of the window's sidebar. The
+ * details' sticky box cannot outrun the grid, so it is that much shorter than
+ * the room under the header.
  */
-const SHELL_FOOT = "4rem";
+const SHELL_FOOT = "1.5rem";
+const SHELL_FOOT_VERSION = "4rem";
 
 /**
  * Room around the column for what its rows draw past their text: a
