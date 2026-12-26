@@ -179,15 +179,16 @@ export function FileLoadFailure({
   query: { error: Error | null; isFetching: boolean; refetch: () => unknown };
 }) {
   return (
-    <LoadFailure
-      orientation="vertical"
-      icon={FileIcon}
-      message="Couldn't load this file"
-      detail={query.error?.message}
-      onRetry={() => query.refetch()}
-      retrying={query.isFetching}
-      className="p-4 pt-10"
-    />
+    <div className="p-4 pt-10">
+      <LoadFailure
+        orientation="vertical"
+        icon={FileIcon}
+        message="Couldn't load this file"
+        detail={query.error?.message}
+        onRetry={() => query.refetch()}
+        retrying={query.isFetching}
+      />
+    </div>
   );
 }
 
