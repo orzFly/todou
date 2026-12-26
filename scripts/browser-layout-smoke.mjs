@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Manual real-Chromium layout smoke for board overlay scrollbars, collapsed
- * assignee badge clipping, the spec comment composer staying above the
- * compare view's stacked file headers, what stands on the window's foot, and
- * the reader's place while a card's timeline fills in (T-977). It is
- * intentionally independent of `pnpm test`/CI.
+ * Manual real-Chromium layout smoke for board overlay scrollbars, machine
+ * badge clipping in a timeline event's sentence, the spec comment composer
+ * staying above the compare view's stacked file headers, what stands on the
+ * window's foot, and the reader's place while a card's timeline fills in
+ * (T-977). It is intentionally independent of `pnpm test`/CI.
  *
  * Usage: node scripts/browser-layout-smoke.mjs [--self-test|--self-test-cdp] [--keep] [--help]
  * Preconditions: the devshell's Node 24+, installed workspace dependencies,
@@ -36,7 +36,8 @@ const HELP = `browser-layout-smoke — manual real-browser layout assertions
 
 Cases:
   board-scrollbars     Board column overlay scrollbars reveal, hide, and reappear.
-  badge-clip           A collapsed assignee summary does not clip machine badges.
+  badge-clip           An event's sentence, cut to one line, does not clip the
+                       badge of the machine it names.
   spec-composer-cover  No stacked file header paints over the spec composer.
   window-foot          The pane, the board alone, the card's composer and its
                        details column stand on the window's foot; the gutter
@@ -114,11 +115,7 @@ const COVERAGE_FAILURES = new Set([
   "composer-missing",
   "header-never-under-composer",
   "self-test-injection",
-  "collapsed-group-missing",
-  "collapsed-group-not-closed",
-  "assignee-summary-target-missing",
-  "target-machine-badges-missing",
-  "fixture-machine-badge-mismatch",
+  "event-row-missing",
   "expected-clipping-allowance-missing",
   "clipping-ancestor-missing",
   "641-horizontal-overflow-missing",

@@ -8,6 +8,16 @@ const WIDTHS = [641, 672, 720, 800, 1024, 1440];
 const HEIGHT = 900;
 const EPSILON = 0.5;
 
+/** Failures that say a pass did not measure what it is here to measure. */
+const COVERAGE = new Set([
+  "event-row-missing",
+  "clipping-ancestor-missing",
+  "expected-clipping-allowance-missing",
+  "641-horizontal-overflow-missing",
+  "641-truncation-contract",
+  "fault-injection-not-confirmed",
+]);
+
 function failure(name, detail, width) {
   return { name, detail, ...(width ? { width } : {}) };
 }
@@ -34,7 +44,6 @@ async function seedFixture(serverPort) {
     return text ? JSON.parse(text) : null;
   };
   await call("POST", "/auth/login");
-  const viewer = await call("GET", "/me");
   await call("PATCH", "/me", { display_name: "Neutral Human" });
   const slug = `layout-badge-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
   await call("POST", "/projects", {
@@ -42,42 +51,35 @@ async function seedFixture(serverPort) {
     name: `Badge clipping ${slug}`,
     description: "",
   });
-  const machines = [];
-  for (let index = 1; index <= 6; index += 1) {
-    const login = `neutral-machine-${index}-${randomUUID().slice(0, 4)}`;
-    const machine = await call("POST", "/agents", {
-      login,
-      display_name: `Neutral Machine Member ${index} With A Deliberately Long Name`,
-    });
-    await call("PUT", `/projects/${slug}/members/${machine.id}`, {
-      role: "writer",
-    });
-    machines.push(machine);
-  }
-  const issue = await call("POST", `/projects/${slug}/issues`, {
-    title: "Collapsed assignee summary with machine badges",
-    body: "The assignment history below is intentionally genuine API history.",
+  const machine = await call("POST", "/agents", {
+    login: `neutral-machine-${randomUUID().slice(0, 8)}`,
+    // Too long for the sentence at 641px, and short enough for it at 1440px.
+    display_name: "Neutral Machine Member With A Deliberately Long Name",
   });
-  const ids = machines.map((machine) => machine.id);
-  for (let count = 1; count <= ids.length; count += 1) {
-    await call("PATCH", `/projects/${slug}/issues/${issue.number}`, {
-      assignee_ids: ids.slice(0, count),
-    });
-  }
+  await call("PUT", `/projects/${slug}/members/${machine.id}`, {
+    role: "writer",
+  });
+  const issue = await call("POST", `/projects/${slug}/issues`, {
+    title: "One assignment of a machine",
+    body: "The assignment below is intentionally genuine API history.",
+  });
+  // One assignment and no second: a run of them merges into a group, whose
+  // sentence wraps and clips nothing (T-1097).
+  await call("PATCH", `/projects/${slug}/issues/${issue.number}`, {
+    assignee_ids: [machine.id],
+  });
   return {
     slug,
     number: issue.number,
     cookie,
-    viewerId: viewer.id,
-    machineIds: ids,
-    machineLogins: machines.map((m) => m.login),
+    machineLogin: machine.login,
   };
 }
 
-function probeSource(fault, machineLogins) {
+function probeSource(fault, machineLogin) {
   return `(() => {
     const fault = ${JSON.stringify(fault)};
-    const expectedMachineLogins = ${JSON.stringify(machineLogins)};
+    const machineLogin = ${JSON.stringify(machineLogin)};
     const round = value => Number.isFinite(value) ? Number(value.toFixed(3)) : null;
     const clips = value => ['auto', 'clip', 'hidden', 'scroll'].includes(value);
     const clipMargin = style => {
@@ -90,16 +92,22 @@ function probeSource(fault, machineLogins) {
       testid: element.getAttribute('data-testid'),
       className: element.getAttribute('class'),
     });
+    const ownerLogin = badge => {
+      const owner = badge.closest('a[href*="/users/"]');
+      return owner ? decodeURIComponent(new URL(owner.href).pathname.split('/').at(-1)) : null;
+    };
+    // The target is whatever box clips the badge first, found by walking out
+    // from it: a row that stops clipping then says so, where a selector for
+    // the box would only stop matching.
     const locate = () => {
-      const groups = [...document.querySelectorAll('[data-testid="event-group"]')];
-      for (const group of groups) {
-        const row = group.firstElementChild;
-        const toggle = row?.querySelector(':scope > button[data-testid="event-group-toggle"]');
-        const target = row?.querySelector(':scope > span.min-w-0.flex-1[title]');
-        const badges = target ? [...target.querySelectorAll('svg[aria-label="agent"]')] : [];
-        if (toggle?.getAttribute('aria-expanded') === 'false' && /assign/i.test(target?.getAttribute('title') ?? '') && badges.length) {
-          return { group, row, toggle, target, badges };
+      for (const badge of document.querySelectorAll('[id^="event-"] svg[aria-label="agent"]')) {
+        const row = badge.closest('[id^="event-"]');
+        if (!/^event-[0-9]+$/.test(row.id) || ownerLogin(badge) !== machineLogin) continue;
+        for (let element = badge.parentElement; element !== row; element = element.parentElement) {
+          const style = getComputedStyle(element);
+          if (clips(style.overflowX) || clips(style.overflowY)) return { row, badge, target: element };
         }
+        return { row, badge, target: null };
       }
       return null;
     };
@@ -117,56 +125,57 @@ function probeSource(fault, machineLogins) {
       Number.parseFloat(style.paddingBottom) > 0 &&
       Math.abs(Number.parseFloat(style.paddingTop) + Number.parseFloat(style.marginTop)) <= ${EPSILON} &&
       Math.abs(Number.parseFloat(style.paddingBottom) + Number.parseFloat(style.marginBottom)) <= ${EPSILON};
+    const measureBadge = (badge, target) => {
+      const box = badge.getBoundingClientRect();
+      const ancestors = [];
+      let left = 0, right = innerWidth, top = -Infinity, bottom = Infinity;
+      for (let element = badge.parentElement, depth = 0; element; element = element.parentElement, depth += 1) {
+        const computed = getComputedStyle(element);
+        const clipX = clips(computed.overflowX);
+        const clipY = clips(computed.overflowY);
+        if (!clipX && !clipY) continue;
+        const rect = element.getBoundingClientRect();
+        const margin = clipMargin(computed);
+        const edges = {
+          left: rect.left + (Number.parseFloat(computed.borderLeftWidth) || 0) - (computed.overflowX === 'clip' ? margin : 0),
+          right: rect.right - (Number.parseFloat(computed.borderRightWidth) || 0) + (computed.overflowX === 'clip' ? margin : 0),
+          top: rect.top + (Number.parseFloat(computed.borderTopWidth) || 0) - (computed.overflowY === 'clip' ? margin : 0),
+          bottom: rect.bottom - (Number.parseFloat(computed.borderBottomWidth) || 0) + (computed.overflowY === 'clip' ? margin : 0),
+        };
+        if (clipX) { left = Math.max(left, edges.left); right = Math.min(right, edges.right); }
+        if (clipY) { top = Math.max(top, edges.top); bottom = Math.min(bottom, edges.bottom); }
+        ancestors.push({ depth, ...describe(element), isTarget: element === target, overflowX: computed.overflowX, overflowY: computed.overflowY, overflowClipMargin: computed.overflowClipMargin, clipX, clipY, edges: Object.fromEntries(Object.entries(edges).map(([key, value]) => [key, round(value)])) });
+      }
+      return {
+        ownerLogin: ownerLogin(badge),
+        box: { top: round(box.top), right: round(box.right), bottom: round(box.bottom), left: round(box.left), width: round(box.width), height: round(box.height) },
+        clipped: {
+          top: round(Math.max(0, top - box.top)),
+          right: round(Math.max(0, box.right - right)),
+          bottom: round(Math.max(0, box.bottom - bottom)),
+          left: round(Math.max(0, left - box.left)),
+        },
+        clippingAncestors: ancestors,
+      };
+    };
+    const measureTarget = target => {
+      const style = targetStyle(target);
+      const rect = target.getBoundingClientRect();
+      return {
+        ...describe(target), title: target.getAttribute('title'), style, allowance: allowance(style),
+        clientWidth: target.clientWidth, scrollWidth: target.scrollWidth, overflowing: target.scrollWidth > target.clientWidth + ${EPSILON},
+        rect: { width: round(rect.width), height: round(rect.height) },
+      };
+    };
     const measure = () => {
       const found = locate();
-      if (!found) return { found: false, groupCount: document.querySelectorAll('[data-testid="event-group"]').length };
-      const { group, row, target, badges } = found;
-      const style = targetStyle(target);
-      const targetRect = target.getBoundingClientRect();
-      const measured = badges.map((badge, index) => {
-        const box = badge.getBoundingClientRect();
-        const owner = badge.closest('a[href*="/users/"]');
-        const ownerLogin = owner
-          ? decodeURIComponent(new URL(owner.href).pathname.split('/').at(-1))
-          : null;
-        const ancestors = [];
-        let left = 0, right = innerWidth, top = -Infinity, bottom = Infinity;
-        for (let element = badge.parentElement, depth = 0; element; element = element.parentElement, depth += 1) {
-          const computed = getComputedStyle(element);
-          const clipX = clips(computed.overflowX);
-          const clipY = clips(computed.overflowY);
-          if (!clipX && !clipY) continue;
-          const rect = element.getBoundingClientRect();
-          const margin = clipMargin(computed);
-          const edges = {
-            left: rect.left + (Number.parseFloat(computed.borderLeftWidth) || 0) - (computed.overflowX === 'clip' ? margin : 0),
-            right: rect.right - (Number.parseFloat(computed.borderRightWidth) || 0) + (computed.overflowX === 'clip' ? margin : 0),
-            top: rect.top + (Number.parseFloat(computed.borderTopWidth) || 0) - (computed.overflowY === 'clip' ? margin : 0),
-            bottom: rect.bottom - (Number.parseFloat(computed.borderBottomWidth) || 0) + (computed.overflowY === 'clip' ? margin : 0),
-          };
-          if (clipX) { left = Math.max(left, edges.left); right = Math.min(right, edges.right); }
-          if (clipY) { top = Math.max(top, edges.top); bottom = Math.min(bottom, edges.bottom); }
-          ancestors.push({ depth, ...describe(element), isExpectedTarget: element === target, overflowX: computed.overflowX, overflowY: computed.overflowY, overflowClipMargin: computed.overflowClipMargin, clipX, clipY, edges: Object.fromEntries(Object.entries(edges).map(([key, value]) => [key, round(value)])) });
-        }
-        return {
-          index,
-          ownerLogin,
-          belongsToFixture: expectedMachineLogins.includes(ownerLogin),
-          box: { top: round(box.top), right: round(box.right), bottom: round(box.bottom), left: round(box.left), width: round(box.width), height: round(box.height) },
-          clipped: {
-            top: round(Math.max(0, top - box.top)),
-            right: round(Math.max(0, box.right - right)),
-            bottom: round(Math.max(0, box.bottom - bottom)),
-            left: round(Math.max(0, left - box.left)),
-          },
-          clippingAncestors: ancestors,
-        };
-      });
+      if (!found) return { found: false };
+      const { row, badge, target } = found;
       return {
         found: true,
-        group: { ...describe(group), closed: found.toggle.getAttribute('aria-expanded') === 'false' },
-        row: describe(row), target: { ...describe(target), title: target.getAttribute('title'), style, allowance: allowance(style), clientWidth: target.clientWidth, scrollWidth: target.scrollWidth, overflowing: target.scrollWidth > target.clientWidth + ${EPSILON}, rect: { width: round(targetRect.width), height: round(targetRect.height) } },
-        badges: measured,
+        row: { id: row.id, ...describe(row) },
+        target: target && measureTarget(target),
+        badge: measureBadge(badge, target),
         faultMarker: !!document.querySelector('style[data-badge-clip-fault]'),
       };
     };
@@ -174,7 +183,7 @@ function probeSource(fault, machineLogins) {
       if (!fault || !document.head || document.querySelector('style[data-badge-clip-fault]')) return;
       const style = document.createElement('style');
       style.dataset.badgeClipFault = 'remove-summary-allowance';
-      style.textContent = '[data-testid="event-group"] > div > span.min-w-0.flex-1[title] { padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }';
+      style.textContent = '[id^="event-"] > span[title] { padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }';
       document.head.append(style);
     };
     if (fault) { new MutationObserver(inject).observe(document, { childList: true, subtree: true }); inject(); }
@@ -193,23 +202,25 @@ async function waitForTarget(page) {
     await sleep(80);
   }
   throw new Error(
-    "seeded closed CollapsedGroup with target machine badges did not render",
+    "the seeded assignment's EventRow with its machine badge did not render",
   );
 }
 
 async function stableFrames(page) {
   await evaluate(page, async () => {
     await document.fonts.ready;
-    const target = window.__badgeClipSmoke?.locate()?.group;
-    if (!target) throw new Error("target group disappeared before settlement");
-    target.scrollIntoView({ block: "center" });
+    const row = window.__badgeClipSmoke?.locate()?.row;
+    if (!row) throw new Error("target row disappeared before settlement");
+    row.scrollIntoView({ block: "center" });
     const box = () => {
-      const element = window.__badgeClipSmoke?.locate()?.target;
-      if (!element) return null;
-      const rect = element.getBoundingClientRect();
-      return [rect.x, rect.y, rect.width, rect.height].map((value) =>
-        Number(value.toFixed(3)),
-      );
+      const found = window.__badgeClipSmoke?.locate();
+      if (!found) return null;
+      return [found.row, found.target ?? found.badge].flatMap((element) => {
+        const rect = element.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height].map((value) =>
+          Number(value.toFixed(3)),
+        );
+      });
     };
     for (let tries = 0; tries < 12; tries += 1) {
       const first = box();
@@ -228,53 +239,24 @@ async function stableFrames(page) {
   });
 }
 
-function inspectMeasurement(measurement, width, fault, machineLogins) {
-  const failures = [];
+function inspectMeasurement(measurement, width, fault) {
   if (!measurement.found)
     return [
       failure(
-        "collapsed-group-missing",
-        "seeded assignee CollapsedGroup was not found",
+        "event-row-missing",
+        "the seeded assignment's EventRow was not found",
         width,
       ),
     ];
-  if (!measurement.group?.closed)
-    failures.push(
+  if (!measurement.target)
+    return [
       failure(
-        "collapsed-group-not-closed",
-        "target group is not a genuine closed CollapsedGroup",
+        "clipping-ancestor-missing",
+        "nothing between the badge and its EventRow clips, so there is nothing here to grade",
         width,
       ),
-    );
-  if (!measurement.target?.title || !/assign/i.test(measurement.target.title))
-    failures.push(
-      failure(
-        "assignee-summary-target-missing",
-        "assignee summary target is absent",
-        width,
-      ),
-    );
-  if (!measurement.badges?.length)
-    failures.push(
-      failure(
-        "target-machine-badges-missing",
-        "no machine badges are inside the summary target",
-        width,
-      ),
-    );
-  const actualOwners = (measurement.badges ?? [])
-    .map((badge) => badge.ownerLogin)
-    .sort();
-  const expectedOwners = [...machineLogins].sort();
-  if (JSON.stringify(actualOwners) !== JSON.stringify(expectedOwners)) {
-    failures.push(
-      failure(
-        "fixture-machine-badge-mismatch",
-        `target badge owners ${JSON.stringify(actualOwners)} do not equal seeded owners ${JSON.stringify(expectedOwners)}`,
-        width,
-      ),
-    );
-  }
+    ];
+  const failures = [];
   if (!fault && !measurement.target.allowance)
     failures.push(
       failure(
@@ -283,29 +265,12 @@ function inspectMeasurement(measurement, width, fault, machineLogins) {
         width,
       ),
     );
-  if (
-    !measurement.badges?.every((badge) =>
-      badge.clippingAncestors.some((ancestor) => ancestor.isExpectedTarget),
-    )
-  )
-    failures.push(
-      failure(
-        "clipping-ancestor-missing",
-        "every target badge must name the production summary span as its expected clipping ancestor",
-        width,
-      ),
-    );
-  for (const badge of measurement.badges ?? []) {
-    for (const edge of ["top", "right", "bottom", "left"]) {
-      if (badge.clipped[edge] > EPSILON)
-        failures.push(
-          failure(
-            `${edge}-clipping`,
-            `badge ${badge.index} clipped ${badge.clipped[edge]}px`,
-            width,
-          ),
-        );
-    }
+  for (const edge of ["top", "right", "bottom", "left"]) {
+    const clipped = measurement.badge.clipped[edge];
+    if (clipped > EPSILON)
+      failures.push(
+        failure(`${edge}-clipping`, `badge clipped ${clipped}px`, width),
+      );
   }
   if (width === 641) {
     if (!measurement.target.overflowing)
@@ -347,7 +312,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
         mobile: false,
       },
       cookie: fixture.cookie,
-      scripts: [probeSource(fault, fixture.machineLogins)],
+      scripts: [probeSource(fault, fixture.machineLogin)],
     });
     await page.navigate(
       `http://127.0.0.1:${stack.webPort}/projects/${fixture.slug}/issues/${fixture.number}`,
@@ -365,9 +330,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
         window.__badgeClipSmoke.measure(),
       );
       measurements.push({ width, ...measurement });
-      failures.push(
-        ...inspectMeasurement(measurement, width, fault, fixture.machineLogins),
-      );
+      failures.push(...inspectMeasurement(measurement, width, fault));
     }
     const mutationConfirmed =
       fault &&
@@ -393,7 +356,7 @@ async function runPass({ browser, stack, fixture, fault, label }) {
       fixture: {
         slug: fixture.slug,
         number: fixture.number,
-        machineLogins: fixture.machineLogins,
+        machineLogin: fixture.machineLogin,
       },
       mutationConfirmed,
       failures,
@@ -461,18 +424,6 @@ export async function runBadgeClip(options) {
   const newBottom = [...faultKeys].some(
     (key) => key.startsWith("bottom-clipping:") && !baselineKeys.has(key),
   );
-  const invalidFaultEvidence = fault.failures.some((item) =>
-    [
-      "collapsed-group-missing",
-      "collapsed-group-not-closed",
-      "assignee-summary-target-missing",
-      "target-machine-badges-missing",
-      "fixture-machine-badge-mismatch",
-      "expected-clipping-allowance-missing",
-      "clipping-ancestor-missing",
-      "fault-injection-not-confirmed",
-    ].includes(item.name),
-  );
   const failures = [];
   if (baseline.failures.length) {
     failures.push(
@@ -482,39 +433,27 @@ export async function runBadgeClip(options) {
       ),
     );
   }
-  const coverageNames = new Set([
-    "collapsed-group-missing",
-    "collapsed-group-not-closed",
-    "assignee-summary-target-missing",
-    "target-machine-badges-missing",
-    "fixture-machine-badge-mismatch",
-    "expected-clipping-allowance-missing",
-    "clipping-ancestor-missing",
-    "641-horizontal-overflow-missing",
-    "641-truncation-contract",
-    "fault-injection-not-confirmed",
-  ]);
-  if (baseline.failures.some((item) => coverageNames.has(item.name))) {
+  if (baseline.failures.some((item) => COVERAGE.has(item.name))) {
     failures.push(
       failure(
         "self-test-baseline-coverage",
-        "baseline lacked required target/group/badge/ancestor/overflow coverage",
+        "baseline lacked required row/badge/ancestor/overflow coverage",
       ),
     );
   }
-  if (fault.failures.some((item) => coverageNames.has(item.name))) {
+  if (fault.failures.some((item) => COVERAGE.has(item.name))) {
     failures.push(
       failure(
         "self-test-fault-coverage",
-        "fault pass lacked required target/group/badge/ancestor/overflow coverage",
+        "fault pass lacked required row/badge/ancestor/overflow coverage",
       ),
     );
   }
-  if (restored.failures.some((item) => coverageNames.has(item.name))) {
+  if (restored.failures.some((item) => COVERAGE.has(item.name))) {
     failures.push(
       failure(
         "self-test-restoration-coverage",
-        "restored pass lacked required target/group/badge/ancestor/overflow coverage",
+        "restored pass lacked required row/badge/ancestor/overflow coverage",
       ),
     );
   }
@@ -523,7 +462,11 @@ export async function runBadgeClip(options) {
       failure("self-test-injection", "fault mutation was not confirmed"),
     );
   }
-  if (baseline.failures.length || invalidFaultEvidence || !newBottom) {
+  if (
+    baseline.failures.length ||
+    fault.failures.some((item) => COVERAGE.has(item.name)) ||
+    !newBottom
+  ) {
     failures.push(
       failure(
         "self-test-new-targeted-failure",
