@@ -10,8 +10,8 @@ import { evaluate } from "../lib/browser-cdp.mjs";
  * Under orz's window frame (T-974, gone with UI-522) each stood on the
  * frame's foot instead, 8px up, and the faults put that back. The
  * scrollbar's gutter shows the canvas, which has to go on where the page
- * ends: the header's colour beside the header, the paper's below it (T-914,
- * T-1085).
+ * ends, in the paper's colour (T-914, T-1085). That is read off the screen: a
+ * gradient was declared there that Chromium never painted.
  */
 
 const TOLERANCE = 0.5;
@@ -53,10 +53,10 @@ const FAULTS = {
     samples: ["board-alone"],
     red: ["main-foot:board-alone"],
   },
-  // One colour from top to bottom, as the canvas had it before the shell and
-  // the paper had one each.
+  // An image, which Chromium paints under the page and not under the gutter:
+  // the strip is left in the browser's own white.
   "gutter-page-ground": {
-    css: "html { background: var(--orz-background) !important; }",
+    css: "html { background: linear-gradient(var(--orz-sidebar) 3.25rem, var(--orz-background) 0) fixed !important; }",
     samples: ["board", "board-alone"],
     red: ["gutter-ground:board", "gutter-ground:board-alone"],
   },
@@ -233,7 +233,6 @@ function geometry() {
     // Shown, which a `<main>` hidden in the card's column is not.
     main: main?.getClientRects().length ? bottomOf(main) : null,
     ground: {
-      gutter: getComputedStyle(document.documentElement).backgroundImage,
       header: groundOf(header),
       board: board ? groundOf(board) : null,
     },
@@ -291,6 +290,27 @@ async function letGoOfLanding(page) {
     });
 }
 
+/** One pixel of the gutter, and one each of the paper and the header beside it. */
+async function gutterPixels(page, headerBottom) {
+  const edge = await evaluate(
+    page,
+    () => document.body.getBoundingClientRect().right,
+  );
+  const pixel = async (x, y) => {
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+      clip: { x, y, width: 1, height: 1, scale: 1 },
+    });
+    return data;
+  };
+  return {
+    edge,
+    gutter: await pixel(edge + 4, headerBottom + 4),
+    paper: await pixel(edge - 3, headerBottom + 4),
+    header: await pixel(edge - 3, headerBottom - 4),
+  };
+}
+
 async function sample(browser, stack, fixture, name, fault) {
   const { viewport, page: pageName } = SAMPLES[name];
   const target = fixture.pages[pageName];
@@ -311,6 +331,8 @@ async function sample(browser, stack, fixture, name, fault) {
     await waitFor(page, settled, target, `${name} content`);
     const rest = await stableGeometry(page, name);
     const result = { name, viewport: viewport.width, rest };
+    if (name === "board" || name === "board-alone")
+      result.gutter = await gutterPixels(page, rest.headerBottom);
     if (name === "card") {
       await letGoOfLanding(page);
       // A screen up from the end, where the composer floats on the window's
@@ -356,11 +378,15 @@ function checks(results) {
       out.push({
         name: `gutter-ground:${name}`,
         ok:
-          rest.ground.board !== null &&
-          rest.ground.header !== rest.ground.board &&
-          rest.ground.gutter ===
-            `linear-gradient(${rest.ground.header} ${rest.headerBottom}px, ${rest.ground.board} 0px)`,
-        detail: { ...rest.ground, headerBottom: rest.headerBottom },
+          result.gutter.edge < result.viewport &&
+          result.gutter.paper !== result.gutter.header &&
+          result.gutter.gutter === result.gutter.paper,
+        detail: {
+          edge: result.gutter.edge,
+          asPaper: result.gutter.gutter === result.gutter.paper,
+          paperIsHeader: result.gutter.paper === result.gutter.header,
+          ...rest.ground,
+        },
       });
     if (name === "board-alone")
       out.push({

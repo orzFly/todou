@@ -38,11 +38,11 @@ fits the window and one that does not, a long issue and the board, and on
 the two spec files again with the account menu and with the Finish review
 dialog open (the long one scrolled down first). The main column's left edge
 and the header's right-hand cluster must match the long spec file at rest
-within 0.5px; while a menu or dialog is open, a fixed full-window box and
-the dialog's scrim must reach the window's right edge, and the header must
-not move vertically. The spec file rail, holding both files, must not
-scroll either way, and the issue page's details column must not scroll
-sideways. With the status value focused, its focus ring must not reach past
+within 0.5px, but for the issue's column, which starts at the sidebar's
+edge; while a menu or dialog is open, a fixed full-window box and the
+dialog's scrim must reach the window's right edge, and the header must not
+move vertically. The spec file rail, holding both files, must not scroll
+either way, and the issue page's details column must not scroll sideways. With the status value focused, its focus ring must not reach past
 the top edge of anything that clips it: in the details column at 1280, and
 in the Details sheet opened at 390. In a 390-wide desktop window, on an
 issue that fits it, the comment editor's # completion panel must lie
@@ -67,6 +67,8 @@ const NARROW = { ...PHONE, mobile: false };
 const TOLERANCE = 0.5;
 const SCROLL_Y = 1500;
 const REFERENCE = "spec-long:idle";
+/** At 1280 a card by itself keeps the sidebar, and starts where that ends (T-1085). */
+const SIDEBAR = 212;
 
 /**
  * `ring` measures the status value's focus ring once the sample is in its
@@ -128,8 +130,9 @@ const FAULTS = {
   },
   // The part of the fix that answers for the rail is orz's own (UI-432): this
   // puts back its old drop line, drawn 3px past every row with no drag going.
+  // Where it stood is written out, as orz draws it somewhere else by now.
   "resting-drop-line": {
-    css: 'nav[aria-label="Files"] [data-slot="tree-row"]::after { content: "" !important; }',
+    css: 'nav[aria-label="Files"] [data-slot="tree-row"] { position: relative !important; } nav[aria-label="Files"] [data-slot="tree-row"]::after { content: "" !important; position: absolute !important; inset: auto -3px -1px 0 !important; height: 2px !important; }',
     samples: [REFERENCE, "spec-short:idle"],
     red: ["rail-fits:spec-long:idle", "rail-fits:spec-short:idle"],
   },
@@ -695,12 +698,14 @@ function checks(results) {
     // The rest compares against the 1280 reference, which a phone or a
     // narrow window is not.
     if (phone || narrow) continue;
-    if (page !== "board")
+    if (page !== "board") {
+      const expected = page.startsWith("issue") ? SIDEBAR : ref.mainLeft;
       out.push({
         name: `column-steady:${name}`,
-        ok: near(after.mainLeft, ref.mainLeft),
-        detail: { mainLeft: after.mainLeft, expected: ref.mainLeft },
+        ok: near(after.mainLeft, expected),
+        detail: { mainLeft: after.mainLeft, expected },
       });
+    }
     out.push({
       name: `header-steady:${name}`,
       ok: near(after.clusterRight, ref.clusterRight),
