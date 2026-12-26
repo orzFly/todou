@@ -55,8 +55,9 @@ export const InboxItem = lazySchema(() =>
     last_activity_at: Timestamp,
     /**
      * A spec version is waiting for THIS caller: current version is
-     * unreviewed and was pushed by someone else. Not derivable client-side
-     * from spec_review_status — the pusher exclusion needs the server.
+     * unreviewed, was pushed by someone else, and the caller's role may
+     * review it (T-1094). Not derivable client-side from spec_review_status —
+     * the pusher exclusion needs the server.
      */
     pending_spec_review: z.boolean(),
     /**

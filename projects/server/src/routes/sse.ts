@@ -36,7 +36,6 @@ import {
   accessibleProjectRows,
   accessibleRow,
   findProjectsByRefs,
-  type ProjectRow,
   requireCapability,
   routeInfoOf,
 } from "../services/access.ts";
@@ -573,7 +572,7 @@ function streamChanges(
      * here other than a row or a `null` is safe, only slower.
      */
     const judge = async (
-      project: ProjectRow,
+      project: AccessibleProjectRow,
       event: ChangeEvent,
     ): Promise<InboxRowState | null | undefined> => {
       if (event.issue_number === undefined) return undefined;
@@ -602,7 +601,10 @@ function streamChanges(
       }
     };
 
-    const send = async (project: ProjectRow, event: PublishedChange) => {
+    const send = async (
+      project: AccessibleProjectRow,
+      event: PublishedChange,
+    ) => {
       const { written_on: _, ...change } = event;
       const payload: CrossChangeEvent = { ...change, project: project.slug };
       if (wantInbox) {

@@ -481,7 +481,7 @@ describe("inboxInvalidations (T-112, T-275)", () => {
   });
 
   it("stays out of the way for entities the inbox cannot show", () => {
-    for (const entity of ["label", "member", "project"] as const) {
+    for (const entity of ["label", "project"] as const) {
       expect(inboxInvalidations(event({ entity }))).toEqual([]);
     }
   });
@@ -499,6 +499,14 @@ describe("inboxInvalidations (T-112, T-275)", () => {
         ),
       ).toEqual([{ key: ["inbox"], scope: "refetch" }]);
     }
+  });
+
+  it("refetches on a member event: the reader's role decides what waits on them (T-1094)", () => {
+    expect(
+      inboxInvalidations(
+        event({ entity: "member", action: "updated", issue_number: undefined }),
+      ),
+    ).toEqual([{ key: ["inbox"], scope: "refetch" }]);
   });
 
   it("refetches whenever the server did not judge the event", () => {

@@ -346,7 +346,9 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
  * (unread counts, questions), spec pushes and reviews (pending review), and
  * issue updates — closing one retires both pending reasons (T-111). A status
  * event moves rows too, since turning its remind-once on or off retires or
- * restores those reasons on every card in it (T-1001).
+ * restores those reasons on every card in it (T-1001), and so does a
+ * membership, since the reader's role says whether those reasons are theirs
+ * at all (T-1094).
  *
  * Whether a given change concerns *this* reader is a question the payload
  * cannot answer — it is a pointer, with no actor and no state — so the
@@ -364,6 +366,7 @@ export function inboxInvalidations(event: CrossChangeEvent): Invalidation[] {
       break;
     // Not about one card, so no fingerprint can answer for it.
     case "status":
+    case "member":
       return [refetch(["inbox"])];
     default:
       return [];

@@ -176,9 +176,10 @@ export type ChangeEvent = z.infer<typeof ChangeEvent>;
  * already has cached, field by field.
  *
  * `open_questions` is the raw column value, the same one InboxItem carries —
- * not the value inboxKeepCheck zeroes out for a closed issue. A closed issue
- * can still hold unanswered questions, and a fingerprint built from the
- * zeroed value would never match the cache.
+ * not the value inboxKeepCheck zeroes out for a closed issue, or for a reader
+ * who may not answer (T-1094). The issue still holds its unanswered questions
+ * either way, and a fingerprint built from the zeroed value would never match
+ * the cache.
  *
  * `last_activity_at` is left out on purpose: every change that lands on an
  * issue moves it, so including it would make the fingerprint differ on every

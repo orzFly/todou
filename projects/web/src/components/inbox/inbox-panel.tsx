@@ -74,6 +74,7 @@ import {
   useRegisterReturnArea,
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
+import { actsOn } from "@/lib/acts-on.ts";
 import type { OpenCard, PaneHost } from "@/lib/pane-host.ts";
 import type { ProjectRefOption } from "@/lib/project-spellings.ts";
 import { remindsOnce } from "@/lib/remind-once.ts";
@@ -138,13 +139,29 @@ export function matchesTab(item: InboxItem, tab: InboxTab): boolean {
     case "comments":
       return item.unread_comments > 0;
     // A reason that has already reminded is no longer why the row is here
-    // (T-1001).
+    // (T-1001), and a question the reader cannot answer never was (T-1094).
+    // `pending_spec_review` says as much of a spec by itself.
     case "specs":
       return item.pending_spec_review && !item.spec_review_reminded;
     case "questions":
-      return item.open_questions > 0 && !item.questions_reminded;
+      return (
+        item.open_questions > 0 &&
+        !item.questions_reminded &&
+        actsOn(item.project.viewer_role).answers
+      );
   }
 }
+
+/**
+ * A spec waiting for somebody, on the row of a reader who cannot review it:
+ * the server says `pending_spec_review` false of those (T-1094), and the row
+ * still names what the card waits for, as the lists do. For everyone else
+ * false there means that nobody is asked, or that they pushed it themselves.
+ */
+const specWaitsOnOthers = (item: InboxItem) =>
+  !actsOn(item.project.viewer_role).reviews &&
+  item.status.category !== "closed" &&
+  item.spec_review_status === "unreviewed";
 
 const isCard = (item: InboxItem, card: OpenCard) =>
   item.project.slug === card.slug && item.number === card.number;
@@ -715,7 +732,7 @@ const InboxRow = memo(function InboxRow({
       issue={item}
       from="inbox"
       current={current}
-      specAwaitingReview={item.pending_spec_review}
+      specAwaitingReview={item.pending_spec_review || specWaitsOnOthers(item)}
       mentionsYou={item.mentions_you}
       status={
         <IssueRowStatus

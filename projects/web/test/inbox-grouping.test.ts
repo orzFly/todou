@@ -1,4 +1,4 @@
-import type { InboxItem } from "@todou/shared";
+import type { InboxItem, MemberRole } from "@todou/shared";
 import { describe, expect, it } from "vitest";
 import { groupInboxItems } from "../src/api/inbox.ts";
 import { matchesTab } from "../src/components/inbox/inbox-panel.tsx";
@@ -169,6 +169,20 @@ describe("matchesTab", () => {
     };
     expect(matchesTab(both, "specs")).toBe(false);
     expect(matchesTab(both, "questions")).toBe(true);
+  });
+
+  it("leaves out a question the reader's role cannot answer (T-1094)", () => {
+    const as = (viewer_role?: MemberRole) => ({
+      ...question,
+      project: { ...question.project, viewer_role },
+    });
+    for (const role of ["guest", "reader", "reporter"] as const) {
+      expect(matchesTab(as(role), "questions")).toBe(false);
+      expect(matchesTab(as(role), "all")).toBe(true);
+    }
+    for (const role of ["writer", "admin", undefined] as const) {
+      expect(matchesTab(as(role), "questions")).toBe(true);
+    }
   });
 
   it("mentions reads only mentions_you, even with no other reason", () => {

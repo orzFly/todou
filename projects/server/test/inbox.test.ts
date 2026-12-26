@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type AccessibleProjectRow,
   accessibleProjectRows,
-  type ProjectRow,
   routeInfoOf,
 } from "../src/services/access.ts";
 import { visibleProjects } from "../src/services/cross-references.ts";
@@ -683,7 +682,7 @@ describe("cross-project inbox T-97", () => {
     // Its own project: an unreviewed spec is in everyone's inbox regardless
     // of read state, so these fixtures would follow later tests around.
     const PC = "inbox-judge";
-    let project: ProjectRow;
+    let project: AccessibleProjectRow;
 
     async function markReadAs(
       slug: string,
@@ -1650,7 +1649,7 @@ describe("cross-project inbox T-97", () => {
     // Its own project, so the cards below follow no other test around. The
     // owner blocks, ships and reopens; bob is the reader being judged.
     const PU = "inbox-unblock";
-    let project: ProjectRow;
+    let project: AccessibleProjectRow;
     let ownerLogin: string;
 
     async function blockBy(number: number, blocker: number): Promise<void> {

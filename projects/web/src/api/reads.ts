@@ -6,6 +6,7 @@ import {
 import type { InboxItem, InboxPage, IssueListPage } from "@todou/shared";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
+import { actsOn } from "@/lib/acts-on.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { remindsOnce } from "@/lib/remind-once.ts";
 
@@ -84,7 +85,8 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
  * stays — it just loses its marker. Rows that had nothing else to say leave.
  * A row's `pending_spec_review` arrives already judged, but `open_questions`
  * is the raw column, so the keep-check's "a closed card's questions wait on
- * nobody" has to be applied here.
+ * nobody" and "nor do they on a reader who cannot answer" (T-1094) have to be
+ * applied here.
  *
  * In a status that reminds once (T-1001) the read retires the spec and the
  * questions too: they have now reminded, so nothing else waits and the row
@@ -111,7 +113,9 @@ function readInboxRows(
     const waiting =
       !remindsOnce(item.status) &&
       (item.pending_spec_review ||
-        (item.status.category !== "closed" && item.open_questions > 0));
+        (item.status.category !== "closed" &&
+          item.open_questions > 0 &&
+          actsOn(item.project.viewer_role).answers));
     if (!waiting) {
       const project = item.project.slug;
       const count = counts[project];

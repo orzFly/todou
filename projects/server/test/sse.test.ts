@@ -641,6 +641,64 @@ describe("user-level SSE stream (T-122)", () => {
       stream.abort();
     });
 
+    // The judgement asks what the receiver may do (T-1094), of the role they
+    // have now: the stream outlives a change of it.
+    it("holds a question for whoever may answer it, as the role changes", async () => {
+      const ros = await addUserWithToken(t.ctx, "sse-ros");
+      await setMember("alpha", ros.user.id, "reporter");
+      await readInbox(ros.headers);
+      await new Promise((r) => setTimeout(r, 5));
+      const created = await t.app.request("/api/projects/alpha/issues", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...ros.headers },
+        body: JSON.stringify({ title: "ros asks" }),
+      });
+      expect(created.status).toBe(201);
+      const number = (await json(created)).number;
+      const asked = await t.app.request(
+        `/api/projects/alpha/issues/${number}/comments`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", ...ros.headers },
+          body: JSON.stringify({
+            body: "which one?",
+            component: {
+              type: "questions",
+              questions: [
+                {
+                  question: "Which?",
+                  options: [{ label: "a" }, { label: "b" }],
+                },
+              ],
+            },
+          }),
+        },
+      );
+      expect(asked.status).toBe(201);
+
+      const stream = await SseReader.open("/api/events?inbox=1", ros.headers);
+      const judged = async (body: string) => {
+        // Ros's own comment: never news to them, so the question is all that
+        // could hold the card.
+        await commentAs("alpha", number, body, ros.headers);
+        const { inbox_row } = await nextOf(stream, "timeline");
+        expect(inbox_row).toEqual(
+          await inboxRowOf(ros.headers, "alpha", number),
+        );
+        return inbox_row;
+      };
+      expect(await judged("as a reporter")).toBeNull();
+      await setMember("alpha", ros.user.id, "writer");
+      expect(await judged("as a writer")).toMatchObject({
+        unread: false,
+        open_questions: 1,
+      });
+      await setMember("alpha", ros.user.id, "reader");
+      await setMember("alpha", ros.user.id, "reporter");
+      expect(await judged("as a reporter again")).toBeNull();
+      stream.abort();
+    });
+
     it("tells two receivers apart on one event", async () => {
       // The writer's own comment cannot light their badge (the candidate
       // scans exclude the actor), while the same event puts the card in the
@@ -1018,6 +1076,39 @@ describe("user-level SSE stream (T-122)", () => {
         unread_comments: 0,
         open_questions: 1,
       });
+      stream.abort();
+    });
+
+    it("carries null for a reader who cannot answer what is asked (T-1094)", async () => {
+      const uma = await addUserWithToken(t.ctx, "sse-uma");
+      await setMember("alpha", uma.user.id, "reader");
+      await readInbox(uma.headers);
+      const number = await cardForIvy("uma's to read, not to answer");
+      const asked = await t.app.request(
+        `/api/projects/alpha/issues/${number}/comments`,
+        {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({
+            body: "which one?",
+            component: {
+              type: "questions",
+              questions: [
+                {
+                  question: "Which?",
+                  options: [{ label: "a" }, { label: "b" }],
+                },
+              ],
+            },
+          }),
+        },
+      );
+      expect(asked.status).toBe(201);
+      const stream = await SseReader.open("/api/events?inbox=1", uma.headers);
+      await markRead("alpha", number, uma.headers);
+      const event = JSON.parse((await stream.nextFrame()).data);
+      expect(event).toMatchObject({ kind: "issue_read", issue_number: number });
+      expect(event.inbox_row).toBeNull();
       stream.abort();
     });
 

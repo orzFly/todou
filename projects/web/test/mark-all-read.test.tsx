@@ -4,6 +4,7 @@ import type {
   InboxPage,
   IssueListItem,
   IssueListPage,
+  MemberRole,
 } from "@todou/shared";
 import type { Action } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -497,6 +498,61 @@ describe("clearInboxUnread", () => {
     expect(patched.items).toEqual([]);
     expect(patched.unread_counts).toEqual({});
   });
+});
+
+// The server's keep-check asks whether the reader may answer or review before
+// a question or a spec holds a card; the optimistic half has to agree, or a
+// read row sits there until the refetch takes it out.
+describe("a question or a spec the reader cannot act on (T-1094)", () => {
+  const waiting = (role?: MemberRole): InboxPage => {
+    const project = { id: 10, slug: "greenhouse", name: "Greenhouse" };
+    const acts = role === undefined || role === "writer" || role === "admin";
+    return {
+      items: [
+        inboxItem("greenhouse", 1, {
+          project: { ...project, viewer_role: role },
+          open_questions: 2,
+        }),
+        // The server's own verdict: false for whoever cannot review.
+        inboxItem("greenhouse", 2, {
+          project: { ...project, viewer_role: role },
+          spec_version: 1,
+          spec_review_status: "unreviewed",
+          pending_spec_review: acts,
+        }),
+      ],
+      truncated: false,
+      unread_counts: { greenhouse: 2 },
+    };
+  };
+  const READS = [
+    ["Mark all read", (page: InboxPage) => clearInboxUnread(page)],
+    [
+      "a read card",
+      (page: InboxPage) => readInboxIssues(page, "greenhouse", [1, 2]),
+    ],
+  ] as const;
+
+  for (const [how, read] of READS) {
+    it.each(["guest", "reader", "reporter"] as const)(
+      `leaves with ${how} for a %s, count and all`,
+      (role) => {
+        const patched = read(waiting(role));
+        expect(patched.items).toEqual([]);
+        expect(patched.unread_counts).toEqual({});
+      },
+    );
+
+    // No role is a server older than the field, which holds it for everyone.
+    it.each(["writer", "admin", undefined] as const)(
+      `stays with ${how} for %s`,
+      (role) => {
+        const patched = read(waiting(role));
+        expect(patched.items.map((item) => item.number)).toEqual([1, 2]);
+        expect(patched.unread_counts).toEqual({ greenhouse: 2 });
+      },
+    );
+  }
 });
 
 describe("readInboxIssues (T-953)", () => {

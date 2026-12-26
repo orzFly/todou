@@ -1,10 +1,13 @@
-import type {
-  InboxItem,
-  InboxPage,
-  InboxQuery,
-  InboxRowState,
-  MePrefs,
-  MuteReason,
+import {
+  type CapabilityId,
+  can,
+  type InboxItem,
+  type InboxPage,
+  type InboxQuery,
+  type InboxRowState,
+  type MemberRole,
+  type MePrefs,
+  type MuteReason,
 } from "@todou/shared";
 import {
   and,
@@ -34,7 +37,6 @@ import {
 import {
   type AccessibleProjectRow,
   accessibleProjectRows,
-  type ProjectRow,
   requireCapabilities,
   routeInfoOf,
 } from "./access.ts";
@@ -90,6 +92,10 @@ type KeptState = {
  * `pendingSpecReview` and `openQuestions` come back out because callers
  * report them: they are what the row says the issue is waiting for.
  *
+ * Both are work for whoever may do it. A reader whose role cannot answer or
+ * cannot review is not who the card waits for, and nothing they could do
+ * would ever clear it (T-1094), so for them the reason does not exist.
+ *
  * Two things retire those two reasons. Closing the card retires both for
  * good (T-111). A status that reminds once retires each after the reader has
  * read past it (T-1001): `specReminded` and `questionsReminded` say so, and
@@ -110,6 +116,8 @@ export function inboxKeepCheck(input: {
   /** Every open question has already reminded this reader (T-1001). */
   questionsReminded: boolean;
   userId: number;
+  /** What the reader is in the card's project. */
+  role: MemberRole;
   showWeakUnread: boolean;
   /** Why the mute gate holds this card quiet, when it does (T-372). */
   silenced: MuteReason | null;
@@ -142,9 +150,13 @@ export function inboxKeepCheck(input: {
   // named is news about you, not work waiting on the card.
   const pendingSpecReview =
     !input.isClosed &&
+    can(input.role, "spec.review") &&
     input.specAuthorId !== null &&
     input.specAuthorId !== input.userId;
-  const openQuestions = input.isClosed ? 0 : input.openQuestions;
+  const openQuestions =
+    input.isClosed || !can(input.role, "question.answer")
+      ? 0
+      : input.openQuestions;
   const result = { pendingSpecReview, openQuestions };
   const specWaits = pendingSpecReview && !input.specReminded;
   const questionsWait = openQuestions > 0 && !input.questionsReminded;
@@ -307,6 +319,12 @@ export async function groupInbox(
   // below: once an issue is closed its unreviewed spec and unanswered
   // questions have lost their timeliness (T-111). Only a genuinely new
   // comment may still pull one in, and that arrives via commentCand.
+  //
+  // Asked only of the projects where the reader could do something about it
+  // (T-1094). The keep-check drops the rest anyway, but only after bundling
+  // every waiting card of the project, on every read of the inbox.
+  const holding = (cap: CapabilityId) =>
+    projects.filter((p) => can(p.viewerRole, cap)).map((p) => p.id);
   const pendingRows = await db
     .select({ id: issues.id })
     .from(issues)
@@ -316,8 +334,12 @@ export async function groupInbox(
         inArray(issues.projectId, projectIds),
         ne(statuses.category, "closed"),
         or(
-          gt(issues.openQuestions, 0),
           and(
+            inArray(issues.projectId, holding("question.answer")),
+            gt(issues.openQuestions, 0),
+          ),
+          and(
+            inArray(issues.projectId, holding("spec.review")),
             eq(issues.specReviewStatus, "unreviewed"),
             isNotNull(issues.specVersion),
           ),
@@ -464,9 +486,15 @@ export async function groupInbox(
   // this is the same question for the whole group, so reuse the scan.
   const mentionsYou = new Set(mentionCand.map((r) => r.issueId));
 
-  const kept: { bundle: IssueBundle; state: KeptState }[] = [];
+  const kept: {
+    bundle: IssueBundle;
+    project: AccessibleProjectRow;
+    state: KeptState;
+  }[] = [];
   for (const bundle of bundles) {
     const row = bundle.row;
+    const project = projectById.get(row.projectId);
+    if (!project) throw new Error(`issue ${row.id} is outside the inbox group`);
     const isUnread = unread.has(row.id);
     const specAuthor = specAuthors.get(row.id);
     const unreadComments = counts.get(row.id) ?? 0;
@@ -483,6 +511,7 @@ export async function groupInbox(
       specReminded: reminded.spec.has(row.id),
       questionsReminded: reminded.questions.has(row.id),
       userId,
+      role: project.viewerRole,
       showWeakUnread,
       silenced: silenced.get(row.id) ?? null,
       mentionsYou: mentionsYou.has(row.id),
@@ -491,6 +520,7 @@ export async function groupInbox(
     if (!keep) continue;
     kept.push({
       bundle,
+      project,
       state: {
         isUnread,
         unreadComments,
@@ -529,7 +559,7 @@ export async function groupInbox(
   // they are sorted and sliced. Count each project's full kept slice first:
   // one sort over the group would let a busy project eat a quiet one's rows.
   const slices = new Map<number, { item: InboxItem; at: Date }[]>();
-  for (const { bundle, state } of kept) {
+  for (const { bundle, project, state } of kept) {
     const row = bundle.row;
     const at = [
       commentLatest.get(row.id),
@@ -546,8 +576,6 @@ export async function groupInbox(
       .filter((d): d is Date => d !== undefined)
       .reduce((a, b) => (a > b ? a : b), row.updatedAt);
 
-    const project = projectById.get(row.projectId);
-    if (!project) throw new Error(`issue ${row.id} is outside the inbox group`);
     const { body: _body, ...listItem } = toIssue(bundle);
     const slice = slices.get(row.projectId) ?? [];
     slice.push({
@@ -606,7 +634,8 @@ export async function groupInbox(
 export async function inboxRowState(
   systemDb: Db,
   db: Db,
-  project: ProjectRow,
+  /** With the role the reader holds there (T-1094), as the list's rows have. */
+  project: AccessibleProjectRow,
   actor: UserRow,
   issueNumber: number,
   prefs: MePrefs,
@@ -700,6 +729,7 @@ export async function inboxRowState(
     specReminded: reminded.spec.has(row.id),
     questionsReminded: reminded.questions.has(row.id),
     userId: actor.id,
+    role: project.viewerRole,
     showWeakUnread: prefs.show_weak_unread,
     silenced: silenced.get(row.id) ?? null,
     mentionsYou: mentioned.has(row.id),
@@ -716,8 +746,9 @@ export async function inboxRowState(
     // the keep-check's value, `open_questions` is the raw column, because
     // the list builds it through `toIssue` from `bundle.row.openQuestions`
     // (services/issues.ts). They differ on a closed issue that still holds
-    // unanswered questions, and a fingerprint that used the keep-check's
-    // zero there would never match the cached row.
+    // unanswered questions, and for a reader who may not answer them; a
+    // fingerprint that used the keep-check's zero there would never match
+    // the cached row.
     pending_spec_review: pendingSpecReview,
     open_questions: row.openQuestions,
     mentions_you: mentioned.has(row.id),

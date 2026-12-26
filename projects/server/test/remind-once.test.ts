@@ -28,6 +28,7 @@ describe("inboxKeepCheck with reminded reasons T-1001", () => {
     specReminded: false,
     questionsReminded: false,
     userId: 1,
+    role: "writer",
     showWeakUnread: true,
     silenced: null,
     mentionsYou: false,

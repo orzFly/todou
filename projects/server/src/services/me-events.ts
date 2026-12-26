@@ -1,7 +1,7 @@
 import { type MeEvent, ORIGIN_MAX_LENGTH } from "@todou/shared";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
-import { requireCapability, routeInfoOf } from "./access.ts";
+import { accessibleRow, requireCapability, routeInfoOf } from "./access.ts";
 import { visibleProjects } from "./cross-references.ts";
 import { inboxRowState } from "./inbox.ts";
 import { readPrefs } from "./prefs.ts";
@@ -56,7 +56,7 @@ export async function notifyIssueRead(
     // Resolved again rather than handed down from the route: the whole
     // section is behind the subscriber check, and paying for a lookup on
     // every mark-read to save one here would invert that.
-    const { project } = await requireCapability(
+    const { project, role } = await requireCapability(
       ctx,
       actor,
       slug,
@@ -72,7 +72,7 @@ export async function notifyIssueRead(
       inbox_row: await inboxRowState(
         ctx.router.system(),
         db,
-        project,
+        accessibleRow(project, role),
         actor,
         issueNumber,
         prefs,
