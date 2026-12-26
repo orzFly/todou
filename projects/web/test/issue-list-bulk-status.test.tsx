@@ -31,6 +31,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueSearchSchema, useBulkIssueMutation } from "../src/api/issues.ts";
 import { AppShell } from "../src/components/shell.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
+import { partOf } from "./orz-part.ts";
 import { stubPointer } from "./pointer.ts";
 import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 
@@ -311,6 +312,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.mocked(toast).mockClear();
   vi.mocked(toast.error).mockClear();
+});
+
+describe("the list's rows know what the reader is here (T-1094)", () => {
+  it.each([
+    ["reader", undefined],
+    ["writer", "warning"],
+  ] as const)("draws a question for a %s", async (role, intent) => {
+    const server = statefulServer();
+    const asking = (async (...args: Parameters<typeof fetch>) => {
+      const res = await server.fetch(...args);
+      if (!String(args[0]).split("?")[0]?.endsWith("/issues")) return res;
+      const page = (await res.json()) as IssueListPage;
+      return json({
+        ...page,
+        items: page.items.map((i) => ({ ...i, open_questions: 1 })),
+      });
+    }) as typeof fetch;
+    mountList({ fetch: asking }, { role });
+    await screen.findByText("card 22");
+    const badges = screen.getAllByRole("link", {
+      name: "1 unanswered question(s)",
+    });
+    expect(badges).toHaveLength(4);
+    for (const badge of badges) {
+      expect(partOf(badge, "badge").intent).toBe(intent);
+    }
+  });
 });
 
 describe("selecting issues on the list (T-707)", () => {

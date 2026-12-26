@@ -5,6 +5,7 @@ import {
   type IssueListItem,
   type Label,
   type Member,
+  type MemberRole,
   type Status,
   type Watcher,
 } from "@todou/shared";
@@ -38,6 +39,7 @@ import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { groupWatchers } from "@/components/shared/watcher-stack.tsx";
+import { actsOn } from "@/lib/acts-on.ts";
 import type { CardFrom } from "@/lib/card-from.ts";
 import { pendingReminder } from "@/lib/remind-once.ts";
 
@@ -100,6 +102,7 @@ export function IssueRow({
   slug,
   refPrefix: knownPrefix,
   issue,
+  viewerRole,
   specAwaitingReview = issue.spec_review_status === "unreviewed",
   mentionsYou = false,
   unblocked = false,
@@ -123,7 +126,12 @@ export function IssueRow({
   refPrefix?: string | null;
   issue: IssueRowIssue;
   /**
-   * Whether a spec is waiting on the viewer. The inbox overrides the default
+   * What the viewer is in the row's project: the question and the spec are
+   * drawn as waiting on them only where they can settle one (T-1094).
+   */
+  viewerRole?: MemberRole;
+  /**
+   * Whether a spec is waiting for a review. The inbox overrides the default
    * with the server's caller-aware flag, which also excludes versions the
    * viewer pushed themselves — not derivable from `spec_review_status`.
    */
@@ -183,6 +191,7 @@ export function IssueRow({
   const refLeads = useRefPlacement("list") === "before";
   const ref = formatRef(refPrefix, issue.number);
   const returnState = useReturnLinkState();
+  const acts = actsOn(viewerRole);
   const bylineRef = useRef<HTMLDivElement>(null);
   const aboveRef = useRef<HTMLDivElement>(null);
   useAboveLine(bylineRef, aboveRef);
@@ -241,7 +250,7 @@ export function IssueRow({
                 issueNumber={issue.number}
                 count={issue.open_questions ?? 0}
                 from={from}
-                quiet={issue.questions_reminded ?? false}
+                quiet={!acts.answers || issue.questions_reminded}
               />
             )}
             {badges && specAwaitingReview && (
@@ -250,7 +259,7 @@ export function IssueRow({
                 issueNumber={issue.number}
                 version={issue.spec_version ?? null}
                 from={from}
-                quiet={issue.spec_review_reminded ?? false}
+                quiet={!acts.reviews || issue.spec_review_reminded}
               />
             )}
             {badges && mentionsYou && <MentionBadge />}
@@ -262,7 +271,10 @@ export function IssueRow({
                 unreadComments={issue.unread_comments ?? 0}
                 muted={issue.muted ?? null}
                 unblocked={issue.unblocked ?? unblocked}
-                reminder={pendingReminder(issue, specAwaitingReview)}
+                reminder={pendingReminder(issue, {
+                  spec: acts.reviews && specAwaitingReview,
+                  questions: acts.answers,
+                })}
               />
             )}
           </span>

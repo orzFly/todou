@@ -27,6 +27,7 @@ import type {
   IssueListPage as IssueListPageData,
   Label,
   Member,
+  MemberRole,
   Status,
   Watcher,
 } from "@todou/shared";
@@ -651,6 +652,7 @@ export function TrashView({
                 key={issue.id}
                 slug={slug}
                 issue={issue}
+                viewerRole={project.data?.viewer_role}
                 from="list"
                 current={
                   current?.slug === slug && current.number === issue.number
@@ -1400,6 +1402,7 @@ export function ProjectIssueRows({
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
   // Status, labels and assignees alike: the server refuses all three below it.
   const canTriage = useCanIfLoaded(slug, "issue.triage");
+  const viewerRole = useQuery(projectQuery(slug)).data?.viewer_role;
 
   // Every prop below has to keep its identity across a render, or the memo on
   // the row is inert. Typing in the search box re-renders this list on every
@@ -1452,6 +1455,7 @@ export function ProjectIssueRows({
       key={issue.id}
       slug={slug}
       issue={issue}
+      viewerRole={viewerRole}
       statuses={statuses}
       allLabels={allLabels}
       members={members}
@@ -1479,6 +1483,7 @@ const NO_MEMBERS: Member[] = [];
 const ProjectIssueRow = memo(function ProjectIssueRow({
   slug,
   issue,
+  viewerRole,
   statuses,
   allLabels,
   members,
@@ -1493,6 +1498,7 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
 }: {
   slug: string;
   issue: IssueListItem;
+  viewerRole?: MemberRole;
   statuses: Status[];
   allLabels: Label[];
   members: Member[];
@@ -1511,6 +1517,7 @@ const ProjectIssueRow = memo(function ProjectIssueRow({
     <IssueRow
       slug={slug}
       issue={issue}
+      viewerRole={viewerRole}
       from="list"
       current={current}
       select={

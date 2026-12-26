@@ -14,6 +14,7 @@ import {
   within,
 } from "@testing-library/react";
 import type {
+  MemberRole,
   PublicUser,
   ReferenceDirectory,
   UserIssueItem,
@@ -209,6 +210,24 @@ afterEach(() => {
 });
 
 describe("UserIssuesSection (T-374)", () => {
+  it("draws a question by what the reader is in the row's project (T-1094)", async () => {
+    const as = (slug: string, number: number, viewer_role: MemberRole) => {
+      const item = makeItem(slug, number, { open_questions: 1 });
+      return { ...item, project: { ...item.project, viewer_role } };
+    };
+    vi.spyOn(api, "listUserIssues").mockResolvedValue(
+      page([as("todou", 12, "reader"), as("kela", 5, "writer")]),
+    );
+    const view = renderAt("/users/alice", clientWithUser());
+    const badges = await view.findAllByRole("link", {
+      name: "1 unanswered question(s)",
+    });
+    expect(badges.map((badge) => partOf(badge, "badge").intent)).toEqual([
+      undefined,
+      "warning",
+    ]);
+  });
+
   it("renders each row under its own project's ref prefix", async () => {
     vi.spyOn(api, "listUserIssues").mockResolvedValue(
       page([makeItem("todou", 12), makeItem("kela", 5)]),

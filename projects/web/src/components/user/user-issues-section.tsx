@@ -288,6 +288,7 @@ export function UserIssuesSection({
                 key={`${item.project.id}/${item.id}`}
                 slug={item.project.slug}
                 refPrefix={item.project.ref_prefix}
+                viewerRole={item.project.viewer_role}
                 issue={item}
                 status={
                   <IssueRowStatus

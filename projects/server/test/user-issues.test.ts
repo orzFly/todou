@@ -162,6 +162,18 @@ describe.each(["shared", "dedicated"] as const)(
         expect(keysOf(body)).not.toContain(`${pb}/${inB}`);
       });
 
+      it("says what the viewer is in each row's project (T-1094)", async () => {
+        const said = async () =>
+          (await json(await list())).items.find(
+            (i: Row) => i.project.slug === pa && i.number === inA,
+          ).project.viewer_role;
+        const before = await said();
+        await addMember(pa, viewer.user.id, "reporter");
+        expect(await said()).toBe("reporter");
+        await addMember(pa, viewer.user.id, before);
+        expect(await said()).toBe(before);
+      });
+
       it("says how each number is written, as its project does now (T-1091)", async () => {
         const said = async () =>
           (await json(await list())).items.find(

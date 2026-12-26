@@ -17,6 +17,7 @@ import {
 import type {
   BoardRefPlacement,
   IssueListItem,
+  MemberRole,
   MePrefs,
   Project,
   ReferenceConfig,
@@ -709,6 +710,63 @@ describe("BoardCardContent in a status that reminds once (T-1001)", () => {
   });
 });
 
+describe("BoardCardContent by what the reader may do (T-1094)", () => {
+  const item: IssueListItem = {
+    ...issue(1, { spec_version: 2, spec_review_status: "unreviewed" }),
+    status: { ...issue(0).status, remind_once: true },
+    unread: true,
+  };
+  const cardFor = async (viewerRole?: MemberRole) => {
+    const client = testQueryClient();
+    client.setQueryData(["me-prefs"], { show_weak_unread: false });
+    const view = renderWithProviders(
+      <BoardCardContent
+        slug="p"
+        issue={item}
+        edit={{
+          slug: "p",
+          allLabels: [],
+          members: [],
+          canTriage: false,
+          viewerRole,
+        }}
+      />,
+      client,
+    );
+    await view.findByText("issue 1");
+    return {
+      view,
+      badges: [
+        view.getByTitle("1 unanswered question(s)"),
+        view.getByTitle("spec v2 is awaiting review"),
+      ].map((badge) => partOf(badge, "badge")),
+    };
+  };
+
+  it.each(["guest", "reader", "reporter"] as const)(
+    "draws both secondary and no reminder for a %s",
+    async (role) => {
+      const { view, badges } = await cardFor(role);
+      for (const badge of badges) {
+        expect(badge.variant).toBe("secondary");
+        expect(badge.intent).toBeUndefined();
+      }
+      expect(view.queryByRole("button", { name: /mark as read/ })).toBeNull();
+    },
+  );
+
+  it.each(["writer", "admin", undefined] as const)(
+    "keeps both warning, with the reminder, for %s",
+    async (role) => {
+      const { view, badges } = await cardFor(role);
+      for (const badge of badges) expect(badge.intent).toBe("warning");
+      expect(
+        view.getByRole("button", { name: "new activity — mark as read" }),
+      ).toBeTruthy();
+    },
+  );
+});
+
 describe.each(["board", "list"] as const)(
   "question links on %s (T-436)",
   (surface) => {
@@ -909,7 +967,7 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
   });
   afterEach(() => undoColumns());
 
-  function renderBoard() {
+  function renderBoard(viewer_role: MemberRole = "writer") {
     const item = {
       ...issue(2, { spec_version: 3, spec_review_status: "unreviewed" }),
       number: 42,
@@ -935,7 +993,7 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
       name: "greenhouse",
       description: "",
       created_at: "2026-01-01T00:00:00Z",
-      viewer_role: "writer",
+      viewer_role,
     } satisfies Project);
     client.setQueryData(boardColumnQuery("greenhouse", todo.id).queryKey, {
       items: [item],
@@ -1006,6 +1064,26 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
       questions,
     };
   }
+
+  it.each([
+    ["reader", "secondary"],
+    ["writer", undefined],
+  ] as const)(
+    "hands its cards what a %s is here (T-1094)",
+    async (role, variant) => {
+      const view = renderBoard(role);
+      for (const badge of [
+        await view.findByTitle("2 unanswered question(s)"),
+        view.getByTitle("spec v3 is awaiting review"),
+      ]) {
+        const part = partOf(badge, "badge");
+        expect(part.variant === "secondary" ? "secondary" : undefined).toBe(
+          variant,
+        );
+        expect(part.intent).toBe(variant ? undefined : "warning");
+      }
+    },
+  );
 
   const mouse = {
     pointerId: 1,

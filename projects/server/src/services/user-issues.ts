@@ -312,6 +312,7 @@ export async function listUserIssues(
                 muted: silenced.get(bundle.row.id) ?? null,
                 project: {
                   ...toProjectBrief(project),
+                  viewer_role: project.viewerRole,
                   ref_prefix: prefixes.get(project.id) ?? null,
                 },
               },

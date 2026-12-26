@@ -16,8 +16,14 @@ import { InternalRefPrefix, MemberRole, ProjectBrief } from "./project.ts";
 /** A row of `GET /users/{ref}/issues`; the project names where it lives. */
 export const UserIssueItem = lazySchema(() =>
   IssueListItem.extend({
-    /** `ref_prefix` as the inbox's rows carry it (T-1091). */
-    project: ProjectBrief.extend({ ref_prefix: InternalRefPrefix.optional() }),
+    /**
+     * `viewer_role` and `ref_prefix` as the inbox's rows carry them (T-1088,
+     * T-1091): what the caller, not the subject, is in the row's project.
+     */
+    project: ProjectBrief.extend({
+      viewer_role: MemberRole.optional(),
+      ref_prefix: InternalRefPrefix.optional(),
+    }),
   }),
 );
 export type UserIssueItem = z.infer<typeof UserIssueItem>;

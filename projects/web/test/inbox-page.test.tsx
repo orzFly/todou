@@ -241,6 +241,40 @@ describe("InboxPage", () => {
     ).toBeTruthy();
   });
 
+  it("names what waits on somebody else, quietly, to a reader who cannot act (T-1094)", async () => {
+    const reader = (number: number, over: Partial<InboxItem> = {}) => {
+      const base = makeItem("greenhouse", number, {
+        open_questions: 1,
+        spec_version: 2,
+        spec_review_status: "unreviewed",
+        // What the server says of a spec this reader cannot review.
+        pending_spec_review: false,
+        ...over,
+      });
+      return { ...base, project: { ...base.project, viewer_role: "reader" } };
+    };
+    const open = reader(1);
+    const closed = reader(2, {
+      open_questions: 0,
+      status: { ...open.status, id: 9, name: "Done", category: "closed" },
+    });
+    mockInbox({ items: [open, closed] as InboxItem[], truncated: false });
+    const view = renderWithProviders(<InboxPage />);
+
+    const row = (await view.findByText("issue 1")).closest("li") as HTMLElement;
+    for (const title of [
+      "1 unanswered question(s)",
+      "spec v2 is awaiting review",
+    ]) {
+      const badge = partOf(within(row).getByTitle(title), "badge");
+      expect(badge.variant).toBe("secondary");
+      expect(badge.intent).toBeUndefined();
+    }
+    // A closed card waits for nobody.
+    const done = view.getByText("issue 2").closest("li") as HTMLElement;
+    expect(within(done).queryByTitle(/awaiting review/)).toBeNull();
+  });
+
   it("C4 links question badges per project and row without fetching questions (T-436)", async () => {
     const questions = vi
       .spyOn(api, "getIssueQuestions")

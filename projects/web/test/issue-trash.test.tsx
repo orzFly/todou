@@ -37,6 +37,7 @@ import { ICONS, renderEvent } from "../src/components/timeline/event-row.tsx";
 import { NO_ENTITIES } from "../src/components/timeline/use-event-entities.ts";
 import { TrashView } from "../src/pages/issue-list.tsx";
 import { happyDom, pageIssue, renderIssuePage } from "./issue-page.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
@@ -546,6 +547,25 @@ describe("the trash page (T-797)", () => {
       ).toBe("4ch"),
     );
   });
+
+  it.each([
+    ["reporter", undefined],
+    ["writer", "warning"],
+  ] as const)(
+    "draws a question by what a %s may do (T-1094)",
+    async (role, intent) => {
+      trashServer([item(5, "five", { ...deleted, open_questions: 1 })], 200, {
+        role,
+      });
+      const view = renderWithProviders(
+        <TrashView slug="todou" search={{ deleted: true }} />,
+      );
+      const badge = await view.findByRole("link", {
+        name: "1 unanswered question(s)",
+      });
+      expect(partOf(badge, "badge").intent).toBe(intent);
+    },
+  );
 
   it("disables only the row being restored", async () => {
     const server = trashServer([

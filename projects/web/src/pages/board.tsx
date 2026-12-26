@@ -51,6 +51,7 @@ import {
   type IssueListPage,
   type Label,
   type Member,
+  type MemberRole,
   type Status,
   type Watcher,
 } from "@todou/shared";
@@ -129,6 +130,7 @@ import {
   useRegisterReturnLane,
   useReturnLinkState,
 } from "@/components/shared/return-context.tsx";
+import { actsOn } from "@/lib/acts-on.ts";
 import { holds } from "@/lib/blocks.ts";
 import {
   BOARD_WIDTH_CLASS,
@@ -161,6 +163,8 @@ export type CardEdit = {
   onCreateLabel?: (name: string) => Promise<Label>;
   /** The server refuses labels and assignees without issue.triage. */
   canTriage: boolean;
+  /** Says whether a question or a spec on the card is the reader's (T-1094). */
+  viewerRole?: MemberRole;
 };
 
 /**
@@ -303,7 +307,9 @@ export function BoardPage({
   // it was known, a card gained its assignees' picker afterwards, and with it
   // a line of its own (T-1088). Not a suspended read, so that a project that
   // fails to load still leaves the board to be read.
-  const roleUnknown = useQuery(projectQuery(slug)).isPending;
+  const project = useQuery(projectQuery(slug));
+  const roleUnknown = project.isPending;
+  const viewerRole = project.data?.viewer_role;
   const allLabels = useQuery(labelsQuery(slug)).data;
   const members = useQuery(membersQuery(slug)).data;
   // Stable across the page's own re-renders, so the memoized columns and
@@ -315,8 +321,17 @@ export function BoardPage({
       members: members ?? NO_MEMBERS,
       onCreateLabel: canCreateLabels ? createLabel : undefined,
       canTriage,
+      viewerRole,
     }),
-    [slug, allLabels, members, canCreateLabels, createLabel, canTriage],
+    [
+      slug,
+      allLabels,
+      members,
+      canCreateLabels,
+      createLabel,
+      canTriage,
+      viewerRole,
+    ],
   );
   const canvas = useRef<HTMLDivElement>(null);
   useRegisterReturnArea({
@@ -1321,6 +1336,7 @@ export const BoardCardContent = memo(function BoardCardContent({
   watchers?: readonly Watcher[];
 }) {
   const editable = edit?.canTriage ? edit : undefined;
+  const acts = actsOn(edit?.viewerRole);
   const placement = useRefPlacement("board");
   const current = useContext(OpenNumberContext) === issue.number;
   // The board this card was opened from, carried as history state on the
@@ -1361,7 +1377,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               issueNumber={issue.number}
               count={issue.open_questions}
               from="board"
-              quiet={issue.questions_reminded}
+              quiet={!acts.answers || issue.questions_reminded}
             />
           )}
           {issue.spec_review_status === "unreviewed" && (
@@ -1370,7 +1386,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               issueNumber={issue.number}
               version={issue.spec_version}
               from="board"
-              quiet={issue.spec_review_reminded}
+              quiet={!acts.reviews || issue.spec_review_reminded}
             />
           )}
           {(issue.unread || issue.unblocked) && (
@@ -1381,10 +1397,10 @@ export const BoardCardContent = memo(function BoardCardContent({
               unreadComments={issue.unread_comments}
               muted={issue.muted}
               unblocked={issue.unblocked}
-              reminder={pendingReminder(
-                issue,
-                issue.spec_review_status === "unreviewed",
-              )}
+              reminder={pendingReminder(issue, {
+                spec: acts.reviews && issue.spec_review_status === "unreviewed",
+                questions: acts.answers,
+              })}
             />
           )}
         </span>

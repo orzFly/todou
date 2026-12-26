@@ -22,9 +22,10 @@ import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
  * where the reader answers it, and a mention and a card just unblocked
  * (T-935).
  *
- * In a status that reminds once (T-1001), a question or a spec the reader has
- * already read past is no longer waiting on them: `quiet` draws those two as
- * secondary, as blocked-by is.
+ * A question or a spec that is not waiting on this reader is `quiet`, drawn as
+ * secondary, as blocked-by is: one they have already read past in a status
+ * that reminds once (T-1001), or any on a card where their role can neither
+ * answer nor review (T-1094).
  *
  * Keep the label at icon + one token, and put the detail in `title`. The inbox
  * used to spell its reasons out ("spec v1 awaiting review", "question
@@ -33,7 +34,7 @@ import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
  * all (T-116).
  */
 
-/** Warning, or blocked-by's secondary once it has reminded (T-1001). */
+/** Warning, or blocked-by's secondary when it waits on somebody else. */
 function attention(quiet: boolean) {
   return quiet
     ? { variant: "secondary" as const }
@@ -53,7 +54,7 @@ export function QuestionBadge({
   count: number;
   /** As the row's own link (`IssueRow`, T-936). */
   from?: CardFrom;
-  /** Every open question has already reminded the reader (T-1001). */
+  /** None of them waits on the reader, or not any more. */
   quiet?: boolean;
   className?: string;
 }) {
@@ -166,7 +167,7 @@ export function SpecReviewBadge({
   version: number | null;
   /** As the row's own link (`IssueRow`, T-936). */
   from?: CardFrom;
-  /** The pending spec has already reminded the reader (T-1001). */
+  /** It does not wait on the reader, or not any more. */
   quiet?: boolean;
   className?: string;
 }) {

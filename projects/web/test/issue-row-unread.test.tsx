@@ -1,5 +1,5 @@
 import { fireEvent, waitFor, within } from "@testing-library/react";
-import type { IssueListItem, Status } from "@todou/shared";
+import type { IssueListItem, MemberRole, Status } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { IssueRow } from "../src/components/issue/issue-row.tsx";
@@ -220,6 +220,60 @@ describe("IssueRow in a status that reminds once (T-1001)", () => {
     expect(buttons).toHaveLength(1);
     expect(clusterOf(view).contains(buttons[0] as HTMLElement)).toBe(true);
   });
+});
+
+describe("IssueRow by what the reader may do (T-1094)", () => {
+  const item: IssueListItem = {
+    ...issue(true),
+    status: { ...status, remind_once: true },
+    open_questions: 1,
+    spec_version: 2,
+    spec_review_status: "unreviewed",
+  };
+  const rowFor = async (viewerRole?: MemberRole) => {
+    const client = testQueryClient();
+    client.setQueryData(["me-prefs"], { show_weak_unread: false });
+    const view = renderWithProviders(
+      <ul>
+        <IssueRow slug="p" issue={item} viewerRole={viewerRole} />
+      </ul>,
+      client,
+    );
+    const question = await view.findByRole("link", {
+      name: "1 unanswered question(s)",
+    });
+    return { view, question, spec: view.getByRole("link", { name: "spec" }) };
+  };
+
+  it.each(["guest", "reader", "reporter"] as const)(
+    "draws both secondary for a %s, still links, and no reminder",
+    async (role) => {
+      const { view, question, spec } = await rowFor(role);
+      for (const badge of [question, spec]) {
+        expect(partOf(badge, "badge").variant).toBe("secondary");
+        expect(partOf(badge, "badge").intent).toBeUndefined();
+      }
+      expect(question.getAttribute("href")).toBe(
+        "/projects/p/issues/1#unanswered-questions",
+      );
+      expect(spec.getAttribute("href")).toBe("/projects/p/issues/1/spec");
+      // Weak unread is hidden, and reading the card retires nothing of theirs.
+      expect(view.queryByRole("button", { name: /mark as read/ })).toBeNull();
+    },
+  );
+
+  it.each(["writer", "admin", undefined] as const)(
+    "keeps both warning, with the reminder, for %s",
+    async (role) => {
+      const { view, question, spec } = await rowFor(role);
+      for (const badge of [question, spec]) {
+        expect(partOf(badge, "badge").intent).toBe("warning");
+      }
+      expect(
+        view.getByRole("button", { name: "new activity — mark as read" }),
+      ).toBeTruthy();
+    },
+  );
 });
 
 describe("IssueRow current (T-904)", () => {

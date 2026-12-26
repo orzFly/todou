@@ -732,6 +732,7 @@ const InboxRow = memo(function InboxRow({
       issue={item}
       from="inbox"
       current={current}
+      viewerRole={item.project.viewer_role}
       specAwaitingReview={item.pending_spec_review || specWaitsOnOthers(item)}
       mentionsYou={item.mentions_you}
       status={
