@@ -177,6 +177,15 @@ function readState() {
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   };
+  // What a groove is painted with in this dialog, as the browser spells it.
+  const grooveBeside = (el) => {
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = "var(--orz-color-groove)";
+    el.parentElement.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  };
   // The title bar is one toolbar row (@orz/ui's DialogTitleBar); a part the
   // row had no room for stays in it, invisible, its place taken by the ⋯.
   const bar = title.closest("[data-slot=dialog-title-bar]");
@@ -201,6 +210,7 @@ function readState() {
     ),
     look: {
       canvasBackground: getComputedStyle(canvas).backgroundColor,
+      groove: grooveBeside(canvas),
       checker: box(canvas.querySelector("[data-testid=image-checker]")),
       image: box(img),
       rendering: getComputedStyle(img).imageRendering,
@@ -765,7 +775,12 @@ const pixelAt = (s, cx, cy) => ({
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 /** The viewer dialog's box and the viewport, for the T-548 growth cases. */
 function readDialog() {
-  const r = document.querySelector("[role=dialog]").getBoundingClientRect();
+  const dialog = document.querySelector("[role=dialog]");
+  const r = dialog.getBoundingClientRect();
+  const style = getComputedStyle(dialog);
+  const padding =
+    Number.parseFloat(style.paddingLeft) +
+    Number.parseFloat(style.paddingRight);
   return {
     y: r.y,
     w: r.width,
@@ -774,19 +789,20 @@ function readDialog() {
     vh: innerHeight,
     // The canvas's max-h-[75vh].
     cap: innerHeight * 0.75,
+    // The canvas at its widest: the dialog stops 1rem from either edge of the
+    // window, and its own padding is orz's to choose.
+    widest: innerWidth - 32 - padding,
   };
 }
 /**
  * Where + pauses on the way in (T-780): the whole image as large as the
  * canvas can grow (contain), the canvas filled (cover), and actual pixels.
- * The largest canvas is the viewport less the dialog's 1rem margins and its
- * p-4 padding, by the 75vh cap; a stop within 3% of fit or of another stop
- * is dropped, actual pixels winning a merge.
+ * The largest canvas is `readDialog`'s widest by the 75vh cap; a stop within
+ * 3% of fit or of another stop is dropped, actual pixels winning a merge.
  */
 function zoomStops(natural, fit, d) {
-  const w = d.vw - 64;
-  const contain = Math.min(w / natural.w, d.cap / natural.h);
-  const cover = Math.max(w / natural.w, d.cap / natural.h);
+  const contain = Math.min(d.widest / natural.w, d.cap / natural.h);
+  const cover = Math.max(d.widest / natural.w, d.cap / natural.h);
   const ceiling = Math.max(8, fit * 2);
   const stops = [];
   for (const z of [contain, cover, 1]
@@ -828,7 +844,8 @@ async function desktopCases(page, fixture) {
   );
   check(
     "default-look-checker-under-image-only",
-    s0.look.canvasBackground === "rgba(0, 0, 0, 0)" &&
+    // The canvas is a groove, and the checkerboard stays off it.
+    s0.look.canvasBackground === s0.look.groove &&
       sameBox(s0.look.checker, s0.look.image) &&
       s0.look.image.w < s0.rect.w - 50 &&
       s0.look.rendering === "auto" &&
@@ -1135,6 +1152,8 @@ async function growCases(page, { reduced = false, widthLands = false } = {}) {
     "dialog-stops-at-max",
     capped.length >= 3 &&
       capped.every(({ s, d }) => near(s.rect.h, d.cap, 1)) &&
+      // As wide as the stops take it to be, or "contain" is no such thing.
+      near(steps.at(-1).s.rect.w, steps.at(-1).d.widest, 0.5) &&
       steps.every(
         ({ s, d }) =>
           s.rect.h <= d.cap + 0.5 &&
