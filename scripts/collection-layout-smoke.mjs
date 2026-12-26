@@ -4958,12 +4958,31 @@ const ROOT_RESTYLE_IN_UPDATE = `(() => {
 })();`;
 
 /**
+ * Draws every row lower than it is until a second after the first is there. A
+ * row on one line has its height before its controls arrive (T-1085), so
+ * nothing on the page is sure to grow after the restore's first placement any
+ * more, and a restore that is not held would come back just as well.
+ */
+const ROWS_GROW_LATE = `(() => {
+  const low = new CSSStyleSheet();
+  low.replaceSync("[data-return-id] { height: 24px !important; min-height: 0 !important; overflow: clip !important; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, low];
+  const look = setInterval(() => {
+    if (document.querySelector("[data-return-id]") === null) return;
+    clearInterval(look);
+    setTimeout(() => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== low);
+    }, 1000);
+  }, 50);
+})();`;
+
+/**
  * A reload puts the inbox back where it was (T-975): at 800 in the window and
  * at 1880 in its pane, scrolled to its last project, the row at the top of
  * the screen comes back within 2px of where it stood. Read once the page has
  * stopped growing, because what the restore has to outlast is the page
- * arriving after its first placement: the fonts, and each row's status menu
- * and label picker, which wait on the project's own queries.
+ * arriving after its first placement: the fonts, and rows that grow by what
+ * arrives in them.
  */
 async function checkReload(context, fixture, { rewrites = [] } = {}) {
   const failures = [];
@@ -4998,6 +5017,9 @@ async function checkReload(context, fixture, { rewrites = [] } = {}) {
       }
       const before = await evaluate(page, rowOnTop, rows);
       if (!before) return { failures: [`${width}:no-row`], coverage: true };
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: ROWS_GROW_LATE,
+      });
       await reload(page);
       await until(
         page,
