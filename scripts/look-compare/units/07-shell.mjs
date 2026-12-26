@@ -138,7 +138,15 @@ export function pages({ 0: { me, cards } }) {
       name: `u7-switcher-${typed}`,
       path: A,
       storage,
-      acts: switcher({ type: typed }),
+      acts: switcher(
+        // A finger opens it without the field in focus, to keep the keyboard
+        // away.
+        {
+          click: 'input[placeholder="Search projects…"]',
+          in: ["touch-390-dark", "touch-820-light"],
+        },
+        { type: typed },
+      ),
     })),
     {
       name: "u7-new-project",
