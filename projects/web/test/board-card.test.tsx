@@ -706,6 +706,13 @@ describe("board reserves room for the live dot (T-361, T-540, T-1085)", () => {
     }
   });
 
+  // A face fills its box to the edge, where the icon beside it does not.
+  it("keeps the icon that assigns off the first face (T-1085)", () => {
+    expect(
+      look.of(".todou-board-card-assignees > .todou-meta-edit"),
+    ).toMatchObject(look.words("mr-0.5"));
+  });
+
   it("draws no assignee cell where nobody is on the card and none can be put on it", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue(2)} />,

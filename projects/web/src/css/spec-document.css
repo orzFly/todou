@@ -156,6 +156,13 @@
       );
     }
 
+    /* A task's box hangs in the item's own padding, where another item has its
+       words: the bar's room is added to it, or the two touch (T-1085). */
+    .orz-markdown
+      li.task-list-item:is(.spec-annotated, .spec-changed, .spec-ins-block) {
+      padding-left: calc(1.7em + 0.5rem);
+    }
+
     /* Word-level marks inside those blocks (T-142). The block wash says
        "something here changed"; these say what. Denser mixes than the block
        colours so they read on top of them, and all derived from the same

@@ -76,8 +76,9 @@
     .todou-spec-version-card {
       @apply gap-0 py-0;
     }
+    /* As far in as a file's row is, which has the block's edge around it. */
     .todou-spec-version-card-head {
-      @apply gap-2 px-2 py-1 text-ui;
+      @apply gap-2 px-3 py-1 text-ui;
     }
     .todou-spec-version-card-button {
       @apply size-6;

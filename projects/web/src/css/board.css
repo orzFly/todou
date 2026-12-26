@@ -39,6 +39,10 @@
     .todou-board-card-assignees {
       @apply ml-auto gap-0.5;
     }
+    /* The icon beside a face, which fills its own box to the edge. */
+    .todou-board-card-assignees > .todou-meta-edit {
+      @apply mr-0.5;
+    }
     /* Beside what waits, at the end of the ref's line. */
     .todou-board-card-head--opens-with-ref .todou-board-card-assignees {
       @apply ml-0;

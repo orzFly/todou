@@ -298,9 +298,12 @@ describe("SpecVersionCard", () => {
       .closest<HTMLElement>("[data-slot='card-header']");
     const row = view.getByText("design.md").closest("li");
     if (!header || !row) throw new Error("card header or row missing");
-    const ends = look.words("px-2");
-    expect(look.on(row)).toMatchObject(ends);
-    expect(look.on(header)).toMatchObject(ends);
+    // The block of files keeps the difference around its rows.
+    expect(look.on(row)).toMatchObject(look.words("px-2"));
+    expect(
+      look.on(row.closest(".todou-spec-version-card-files") as Element),
+    ).toMatchObject(look.words("px-1"));
+    expect(look.on(header)).toMatchObject(look.words("px-3"));
 
     const chevron = view.getByRole("button", { name: "collapse file list" });
     const badgeSlot = row.firstElementChild;

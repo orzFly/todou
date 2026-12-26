@@ -212,4 +212,18 @@ describe("what marks a spec's document where no page shows it", () => {
     expect(ink("#initials")).toBe("inherit");
     expect(ink("#play")).toBe("inherit");
   });
+
+  // orz hangs a task's box in the item's padding, so the 0.5rem another marked
+  // block has would put the box on the bar, or left of it.
+  it("keeps the bar clear of a task's box (T-1085)", () => {
+    const pad = (classes: string) => {
+      const host = document.createElement("div");
+      host.className = "orz-markdown";
+      host.innerHTML = `<ul class="contains-task-list"><li class="task-list-item ${classes}"><input type="checkbox">a task</li></ul>`;
+      return look.on(host.querySelector("li") as Element)["padding-left"];
+    };
+    for (const classes of ["spec-changed", "spec-annotated", "spec-ins-block"])
+      expect(pad(classes), classes).toBe("calc(1.7em + 0.5rem)");
+    expect(pad("")).not.toContain("0.5rem");
+  });
 });
