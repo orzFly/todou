@@ -13,10 +13,10 @@
  * fallback's gradient is the element's own background.
  *
  * An avatar under `frameSelector` stands on the masthead, the header, and
- * every other one on the page (its `surface`). @orz/ui draws a fallback on
- * the masthead from the bar's own colours (UI-517), so a frame avatar's
- * expected pair is worked out from those, read in its parent: a token todou
- * overrode on the avatar itself still fails.
+ * every other one on the page (its `surface`): @orz/ui draws both alike, and
+ * the caller counts them apart. A monochrome fallback's expected pair is
+ * worked out from the theme's tokens, read in the avatar's parent: a token
+ * todou overrode on the avatar itself still fails.
  */
 export async function probeFallbacks({
   shape,
@@ -64,10 +64,22 @@ export async function probeFallbacks({
     probe.remove();
     return resolved;
   };
-  const token = (name, property, host) =>
-    resolve(`var(${name})`, property, host);
-  const muted = token("--orz-muted", "background-color");
-  const mutedForeground = token("--orz-muted-foreground", "color");
+  /**
+   * What @orz/ui draws a fallback in, by the avatar's shape: a person's words
+   * cut out of the primary colour, a project's in the page's ink on a card
+   * with a little of that ink in it.
+   */
+  const PAIR = {
+    circle: {
+      fill: "var(--orz-primary-foreground)",
+      background: "var(--orz-primary)",
+    },
+    square: {
+      fill: "var(--orz-foreground)",
+      background:
+        "color-mix(in oklab, var(--orz-card), var(--orz-foreground) 12%)",
+    },
+  }[shape];
 
   if (faults.unfit) {
     // A stylesheet rather than the element's own style: the glyph refits
@@ -92,17 +104,22 @@ export async function probeFallbacks({
       fallbackOf(avatar)?.setAttribute("data-generator", "relabelled");
     }
   }
-  if (faults.whiteText) {
-    for (const text of glyphs()) text.style.color = "#fff";
+  // One half of the pair at a time, so that each is seen to be compared. No
+  // fixed colour: white is what a light theme's primary carries.
+  if (faults.mutedText) {
+    for (const text of glyphs())
+      text.style.color = "var(--orz-muted-foreground)";
   }
-  if (faults.pageColoursOnFrame) {
-    // The page's pair as read here rather than orz's `--orz-masthead-page-*`:
-    // renamed, those would quietly paint this fault another colour.
+  if (faults.mutedGroundOnFrame) {
     for (const avatar of avatars) {
       if (surfaceOf(avatar) !== "frame") continue;
-      const fallback = fallbackOf(avatar);
-      fallback.style.backgroundColor = muted;
-      fallback.style.color = mutedForeground;
+      fallbackOf(avatar).style.backgroundColor = "var(--orz-muted)";
+    }
+  }
+  if (faults.leftoverGradient) {
+    for (const avatar of avatars) {
+      fallbackOf(avatar).style.backgroundImage =
+        "linear-gradient(to bottom right, #00828d, #00729f)";
     }
   }
   await nextFrame();
@@ -256,33 +273,21 @@ export async function probeFallbacks({
         }
       }
     } else {
-      // The pre-T-544 scheme: the muted box under the muted text on the
-      // page, and nothing of the gradient left over. On the masthead, the
-      // bar's words on a fill 0.10 lighter than the bar with most of its
-      // chroma taken out (UI-517).
-      const expected =
-        entry.surface === "frame"
-          ? {
-              fill: token(
-                "--orz-masthead-band-foreground",
-                "color",
-                avatar.parentElement,
-              ),
-              background: resolve(
-                "oklch(from var(--orz-masthead-band) calc(l + 0.1) calc(c * 0.4) h)",
-                "background-color",
-                avatar.parentElement,
-              ),
-            }
-          : { fill: mutedForeground, background: muted };
-      // The page's own pair, or no fill at all: the bar's colours reached
-      // nothing here, and the frame would be graded as the page.
-      if (
-        entry.surface === "frame" &&
-        ((expected.fill === mutedForeground && expected.background === muted) ||
-          expected.background === "rgba(0, 0, 0, 0)")
-      ) {
-        coverageErrors.push("frame-tokens-are-page-tokens");
+      // The theme's own pair, and nothing of the gradient left over.
+      const host = avatar.parentElement;
+      const expected = {
+        fill: resolve(PAIR.fill, "color", host),
+        background: resolve(PAIR.background, "background-color", host),
+      };
+      // A name that orz gave up resolves to what is inherited, and proves
+      // nothing where the fallback comes to the same.
+      const tokens = getComputedStyle(host);
+      for (const [name] of Object.values(PAIR)
+        .join()
+        .matchAll(/--[\w-]+/g)) {
+        if (!tokens.getPropertyValue(name)) {
+          coverageErrors.push(`no-token${name}`);
+        }
       }
       const background = getComputedStyle(fallback).backgroundColor;
       if (

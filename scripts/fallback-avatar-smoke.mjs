@@ -49,11 +49,11 @@ stand on the masthead, the header; every other one on the page:
   no-tint                         colorful: the fallback has no gradient
   tint-not-from-slug              colorful: one project drawn in two colours,
                                   or in a colour other than its slug's hash
-  not-monochrome                  monochrome: on the page, anything but the
-                                  theme's muted text on its muted box; in
-                                  the header, anything but the bar's words
-                                  on a fill 0.10 lighter than the bar, most
-                                  of its chroma taken out
+  not-monochrome                  monochrome: a gradient, or anything but the
+                                  theme's own pair: a person's initials in
+                                  the colour that goes on the primary one, a
+                                  project's in the page's ink on a card with
+                                  12% of that ink
   live-switch                     choosing the other project generator on the
                                   appearance page does not redraw the project
                                   list open in another tab without a reload,
@@ -70,7 +70,7 @@ Exit codes: 0 pass, 1 icon/fault assertion, 2 infrastructure/coverage error.
 const SIZES = [14, 20, 24, 28, 40];
 const MIN_CONTRAST = 4.5;
 const VIEWPORT = { width: 1280, height: 1400, deviceScaleFactor: 1 };
-/** The header, as @orz/ui's `theme.css` finds it to redraw what stands on it. */
+/** The header, which @orz/ui's `Masthead` is. */
 const FRAME = '[data-slot="masthead"]';
 const PROJECTS = [
   // `W` is the widest capital; three of them is the most a REF draws.
@@ -575,19 +575,19 @@ async function main() {
       await liveSwitch("monochrome_text");
       await grade("monochrome_text");
       await fault(
-        "frame-square-page-colours-red",
+        "frame-square-muted-ground-red",
         WIDE_SETTINGS,
         "square",
         "monochrome_text",
-        { pageColoursOnFrame: true },
+        { mutedGroundOnFrame: true },
         "not-monochrome",
       );
       await fault(
-        "frame-circle-page-colours-red",
+        "frame-circle-muted-ground-red",
         PROFILE,
         "circle",
         USER_GENERATOR,
-        { pageColoursOnFrame: true },
+        { mutedGroundOnFrame: true },
         "not-monochrome",
       );
       await fault(
@@ -599,19 +599,27 @@ async function main() {
         "glyph-outside-box",
       );
       await fault(
-        "mono-white-text-red",
+        "mono-gradient-red",
         LIST,
         "square",
         "monochrome_text",
-        { whiteText: true },
+        { leftoverGradient: true },
         "not-monochrome",
       );
       await fault(
-        "round-white-text-red",
+        "mono-muted-text-red",
+        LIST,
+        "square",
+        "monochrome_text",
+        { mutedText: true },
+        "not-monochrome",
+      );
+      await fault(
+        "round-muted-text-red",
         PROFILE,
         "circle",
         USER_GENERATOR,
-        { whiteText: true },
+        { mutedText: true },
         "not-monochrome",
       );
       await liveSwitch("colorful_text");

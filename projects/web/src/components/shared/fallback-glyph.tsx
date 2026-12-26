@@ -17,9 +17,9 @@ export type FallbackGenerator = ProjectIconFallback;
  * Fitting the letters into whatever box they land in, centring them, and
  * keeping them off the copy path's line breaks are `AvatarFallback`'s
  * (UI-276); what is todou's is the colour. Monochrome draws nothing of its
- * own: the theme's muted square or circle under its muted text, the scheme
- * from before T-544. Colorful lays the slug's gradient over that square and
- * sets the letters white.
+ * own: the pair `AvatarFallback` has from the theme for the box's shape.
+ * Colorful lays the slug's gradient over that square and sets the letters
+ * white.
  *
  * Announced as the text, the way the bare text it replaced was; a caller
  * that sets a name beside the avatar hides the avatar instead (T-817).

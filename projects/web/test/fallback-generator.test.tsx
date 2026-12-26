@@ -69,7 +69,7 @@ function expectMonochrome(glyph: ReturnType<typeof drawn>, text: string) {
     stops: [],
   });
   // The theme's square or circle is the box's own, under a background-free
-  // glyph that takes the box's colour: the pre-T-544 scheme.
+  // glyph that takes the box's colour.
   expect(glyph.fallbackClass).toContain(cls("orz-avatar-fallback"));
   for (const drawnAs of glyph.drawnInAnyState) {
     expect(drawnAs).not.toHaveProperty("color");
@@ -94,7 +94,7 @@ describe("project icon generators (T-555)", () => {
     });
   });
 
-  it("draws theme-coloured text on the muted square when set to monochrome", () => {
+  it("draws in the colours the theme gives the square when set to monochrome", () => {
     const { container } = mount(<ProjectIcon project={project} />, {
       project_icon_fallback: "monochrome_text",
     });
