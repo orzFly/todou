@@ -168,14 +168,15 @@ export function SwappedEmbed({
   const linked = useContentDepth() >= (useContentMaxDepth() ?? 1);
   if (beforeSide.picture && afterSide.picture) {
     return (
-      <ImageSwapCompare
-        slug={slug}
-        issueNumber={issueNumber}
-        before={before}
-        after={after}
-        labels={labels}
-        className={embed.className}
-      />
+      <div className={clsx(EMBED, embed.className)}>
+        <ImageSwapCompare
+          slug={slug}
+          issueNumber={issueNumber}
+          before={before}
+          after={after}
+          labels={labels}
+        />
+      </div>
     );
   }
   const apart = (
@@ -202,9 +203,32 @@ export function SwappedEmbed({
       foldUnchanged={foldUnchanged}
       elements={elements}
       apart={apart}
-      same={<Next {...embed} className={INS_BLOCK_CLASS} />}
+      same={
+        <div className={embed.className}>
+          <NewEmbed embed={embed} Next={Next} />
+        </div>
+      }
       className={embed.className}
     />
+  );
+}
+
+/**
+ * The new embed, marked as new from a paragraph of its own around it, as the
+ * old one above it is marked as gone: what draws it has corners and a ground
+ * of its own, which a mark on the same element would take away.
+ */
+function NewEmbed({
+  embed,
+  Next,
+}: {
+  embed: Embed;
+  Next: ComponentType<Embed>;
+}) {
+  return (
+    <div className={clsx(PARAGRAPH, INS_BLOCK_CLASS)}>
+      <Next {...embed} className={undefined} />
+    </div>
   );
 }
 
@@ -228,7 +252,6 @@ function OldAndNew({
   const old = (
     <Next {...embed} src={before.src} alt={before.alt} className={undefined} />
   );
-  const fresh = <Next {...embed} className={INS_BLOCK_CLASS} />;
   // Two links to files stay in the sentence they were written in.
   const inline =
     place === "inside" ||
@@ -237,14 +260,17 @@ function OldAndNew({
   if (inline) {
     return (
       <>
-        <del className="spec-del">{old}</del> {fresh}
+        <del className="spec-del">{old}</del>{" "}
+        <ins className="spec-ins">
+          <Next {...embed} className={undefined} />
+        </ins>
       </>
     );
   }
   return (
     <div className={embed.className}>
       <div className={clsx(PARAGRAPH, "spec-del-structure")}>{old}</div>
-      {fresh}
+      <NewEmbed embed={embed} Next={Next} />
     </div>
   );
 }

@@ -494,14 +494,12 @@ export function ImageSwapCompare({
   before,
   after,
   labels = DEFAULT_COMPARE_LABELS,
-  className,
 }: {
   slug: string;
   issueNumber: number;
   before: { src: string; alt: string };
   after: { src: string; alt: string };
   labels?: { before: string; after: string };
-  className?: string;
 }) {
   const beforeSide = useSwapDrawn(slug, issueNumber, before);
   const afterSide = useSwapDrawn(slug, issueNumber, after);
@@ -532,7 +530,7 @@ export function ImageSwapCompare({
           },
         };
   // The new side's picture: drawn whenever the pair can open at all, and
-  // inside the comparison, so no wrapper stands between it and the paragraph.
+  // inside the comparison, so the viewer needs no element of its own around it.
   const anchor = useRef<HTMLImageElement>(null);
   const open = useViewerCompare(pair, anchor);
   const side = (
@@ -592,7 +590,6 @@ export function ImageSwapCompare({
         anchor,
       )}
       onOpen={open}
-      className={className}
     />
   );
 }

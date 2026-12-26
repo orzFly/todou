@@ -10,6 +10,7 @@ import { PAIR_ATTR, pairLabel } from "@orz/ui-markdown/lib/rehype-image-pairs";
 import { cls } from "@orz/ui-markdown/names";
 import { MermaidCompare } from "@orz/ui-mermaid";
 import { type ComponentType, createContext, useContext } from "react";
+import { useSwapSide } from "@/components/issue/attachment-markdown.tsx";
 import {
   DiagramImages,
   ImageTextContext,
@@ -18,6 +19,8 @@ import { useMarkdownPage } from "@/components/shared/markdown-view.tsx";
 import { SwappedEmbed } from "@/components/spec/swapped-embed.tsx";
 import { isSwapImgNode } from "@/lib/block-embeds.ts";
 import {
+  DEL_IMG_CLASS,
+  INS_BLOCK_CLASS,
   SWAP_ALT_ATTR,
   SWAP_PLACE_ATTR,
   SWAP_SRC_ATTR,
@@ -107,6 +110,37 @@ function FenceBaseline({
   );
 }
 
+const MARKED = new RegExp(`\\b(?:${INS_BLOCK_CLASS}|${DEL_IMG_CLASS})\\b`);
+
+/**
+ * An embed marked as new or as gone by itself, in a table's cell or in a
+ * paragraph that stayed. The mark is a box around it: the frame, the picture
+ * or the link it is drawn as has corners and a ground of its own. A picture a
+ * table lost is the one that wears its class, which says how high it may be.
+ */
+function MarkedImage({
+  slug,
+  issueNumber,
+  embed: { className, ...embed },
+  Next,
+}: {
+  slug: string;
+  issueNumber: number;
+  embed: ElementProps<"img">;
+  Next: ComponentType<ElementProps<"img">>;
+}) {
+  const { src = "", alt = "" } = embed;
+  const { picture } = useSwapSide(slug, issueNumber, { src, alt });
+  if (picture && className?.includes(DEL_IMG_CLASS)) {
+    return <Next {...embed} className={className} />;
+  }
+  return (
+    <span className={className}>
+      <Next {...embed} />
+    </span>
+  );
+}
+
 /**
  * An embed the compared version replaced, drawn from both (T-722, T-1037).
  * Where it is one side of a pair the author wrote, the pair's own tags name
@@ -126,8 +160,20 @@ function SpecImage({
     [SWAP_PLACE_ATTR]: place,
     ...props
   } = marked as typeof marked & Record<string, unknown>;
-  if (typeof swapSrc !== "string" || page?.issueNumber === undefined) {
+  if (page?.issueNumber === undefined) {
     return <Next node={node} {...marked} />;
+  }
+  if (typeof swapSrc !== "string") {
+    return MARKED.test(marked.className ?? "") ? (
+      <MarkedImage
+        slug={page.slug}
+        issueNumber={page.issueNumber}
+        embed={{ node, ...marked }}
+        Next={Next}
+      />
+    ) : (
+      <Next node={node} {...marked} />
+    );
   }
   const before = {
     src: swapSrc,

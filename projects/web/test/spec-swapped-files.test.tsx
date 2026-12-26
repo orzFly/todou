@@ -177,6 +177,15 @@ const CARD = '[data-slot="swapped-file"]';
 const PICTURES = '[data-slot="media-compare"]';
 const GONE = ".spec-del-structure";
 
+/** A mark is a box around what orz draws: on a part of orz's own it would take
+    the part's corners, edge and ground away (T-1085). */
+function expectOrzUnmarked(root: Element) {
+  const both = [...root.querySelectorAll('[class*="spec-"]')]
+    .map((el) => el.className)
+    .filter((name) => /(?:^|\s)orz-(?!markdown-)/.test(name));
+  expect(both).toEqual([]);
+}
+
 describe("a text file swapped for another (T-1037)", () => {
   it("shows which lines changed, in one card named after both", async () => {
     const root = await swap(
@@ -261,6 +270,11 @@ describe("a text file swapped for another (T-1037)", () => {
     await waitFor(() => expect(root.textContent).toContain("two.ts"));
     await waitFor(() => expect(root.querySelector(CARD)).toBeNull());
     expect(root.querySelector(`${GONE}, ${PICTURES}`)).toBeNull();
+    // One bar: the paragraph's own is taken off, as around a comparison.
+    const box = root.querySelector(".spec-ins-block .spec-ins-block");
+    expect(box?.textContent).toContain("two.ts");
+    expect(box?.parentElement?.className).toContain("spec-img-compare");
+    expectOrzUnmarked(root);
   });
 
   it("answers a selection with the line that embeds it (T-1036)", async () => {
@@ -406,6 +420,8 @@ describe("a swap with nothing to compare line by line (T-1037)", () => {
       expect(sides.old.textContent).toContain(old);
       expect(sides.fresh.textContent).toContain(fresh);
       expect(root.querySelector(`${CARD}, ${PICTURES}`)).toBeNull();
+      expect([...sides.fresh.classList]).toContain("spec-ins-block");
+      expectOrzUnmarked(root);
     }
   });
 
@@ -464,7 +480,10 @@ describe("a swap with nothing to compare line by line (T-1037)", () => {
     );
     const old = await find(root, "p strong del.spec-del");
     expect(old.textContent).toContain("one.ts");
-    expect(root.querySelector("p")?.textContent).toContain("two.ts");
+    expect(root.querySelector("p strong ins.spec-ins")?.textContent).toContain(
+      "two.ts",
+    );
+    expectOrzUnmarked(root);
     // A `<p>` holds no block.
     expect(root.querySelector("p div, p pre")).toBeNull();
   });
@@ -492,6 +511,7 @@ describe("a file that went from a table cell (T-1037)", () => {
     const card = await find(root, "td .spec-del-img");
     expect(card.tagName).not.toBe("IMG");
     expect(card.textContent).toContain("one.ts");
+    expectOrzUnmarked(root);
     const name = [...card.querySelectorAll("*")].find(
       (el) => el.textContent === "one.ts",
     );

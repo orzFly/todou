@@ -245,7 +245,7 @@
        whole narrow-column story — once two halves no longer fit, inline-block
        wrapping stacks them, with no media query to keep in sync. */
     .orz-markdown :is(td, th) del.spec-img-del,
-    .orz-markdown :is(td, th) img.spec-img-new {
+    .orz-markdown :is(td, th) .spec-img-new:not(:has(> div)) {
       display: inline-block;
       vertical-align: top;
       width: calc(50% - 0.6rem);
@@ -266,9 +266,11 @@
       background: none;
       border-left: 0;
       padding-left: 0;
-      border-radius: 0;
     }
-    .orz-markdown .spec-changed:not(.spec-annotated):has(> .spec-img-compare) {
+    .orz-markdown
+      .spec-changed:not(.spec-annotated):has(
+        > :is(.spec-img-compare, span.spec-ins-block)
+      ) {
       background-color: transparent;
       border-left-color: transparent;
     }
@@ -279,6 +281,28 @@
       background-color: transparent;
       border-left-color: transparent;
       padding-left: 0;
+    }
+
+    /* An embed that came or went whole and is drawn in a frame, which has
+       corners and a ground of its own: the mark is on a box around it, and is
+       the bar alone with the paper between the two. A wash would show at the
+       corners, and as a second bar beside the first (T-1085). */
+    .orz-markdown
+      :is(.spec-ins-block, .spec-del-structure, .spec-del-img):has(
+        > :is(.orz-markdown-embed, .orz-markdown-image-pair)
+      ) {
+      padding-left: 0.5rem;
+      background-color: transparent;
+    }
+    /* That box in a table's cell or in a paragraph that stayed: a frame gets
+       the line to itself, a picture and a link the room they take. */
+    .orz-markdown span:is(.spec-ins-block, .spec-del-img) {
+      display: inline-block;
+      max-width: 100%;
+      vertical-align: top;
+    }
+    .orz-markdown span:is(.spec-ins-block, .spec-del-img):has(> div) {
+      display: block;
     }
 
     /* A column or a row the new version no longer has, put back where it stood

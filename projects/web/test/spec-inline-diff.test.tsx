@@ -1672,12 +1672,14 @@ describe("how image edits render (T-223)", () => {
     );
     expect(container.querySelector(".spec-img-del, .spec-img-new")).toBeNull();
     const compare = container.querySelector('[data-slot="media-compare"]');
-    // The decoration classes land on the component's root, so ↑↓ still stops
-    // on it and the fold pass still counts it as a change.
-    expect([...(compare?.classList ?? [])]).toEqual(
+    if (compare === null) throw new Error("no comparison");
+    // The decoration classes land on the box around the component, so ↑↓ still
+    // stops on it and nothing takes the frame's corners away (T-1085).
+    const box = compare.parentElement;
+    expect([...(box?.classList ?? [])]).toEqual(
       expect.arrayContaining(["spec-ins-block", "spec-img-compare"]),
     );
-    if (compare === null) throw new Error("no comparison");
+    expect(compare.className).not.toContain("spec-");
     expect(compareImage(compare, "before")?.getAttribute("src")).toBe(
       shown(IMG_A),
     );
@@ -1685,9 +1687,9 @@ describe("how image edits render (T-223)", () => {
       shown(IMG_B),
     );
     // Block content: the paragraph it sits in is a `<div>`, never a `<p>`.
-    expect(compare?.parentElement?.tagName).toBe("DIV");
+    expect(box?.parentElement?.tagName).toBe("DIV");
     expect(
-      compare?.parentElement?.classList.contains("orz-markdown-paragraph"),
+      box?.parentElement?.classList.contains("orz-markdown-paragraph"),
     ).toBe(true);
   });
 
@@ -1748,9 +1750,10 @@ describe("how image edits render (T-223)", () => {
       `![改后](${IMG_A})\n`,
     );
     expect(container.querySelector(".spec-img-del")).toBeNull();
-    const fresh = container.querySelectorAll("img.spec-ins-block");
+    const fresh = container.querySelectorAll(".spec-ins-block img");
     expect(fresh).toHaveLength(1);
-    expect(fresh[0]?.classList.contains("spec-img-new")).toBe(false);
+    expect(fresh[0]?.className).not.toContain("spec-");
+    expect(container.querySelector(".spec-img-new")).toBeNull();
   });
 
   it("draws the new version's alt on it (UI-299)", async () => {
@@ -1758,7 +1761,7 @@ describe("how image edits render (T-223)", () => {
       `![改前](${IMG_A})\n`,
       `![改后](${IMG_A})\n`,
     );
-    const fresh = container.querySelector("img.spec-ins-block");
+    const fresh = container.querySelector(".spec-ins-block img");
     expect(fresh?.getAttribute("alt")).toBe("改后");
   });
 
@@ -1771,7 +1774,9 @@ describe("how image edits render (T-223)", () => {
     expect(
       [...(paragraph?.childNodes ?? [])].map((node) =>
         node.nodeType === 1
-          ? (node as Element).matches('[data-slot="media-compare"]')
+          ? (node as Element).matches(
+              '.spec-img-compare:has(> [data-slot="media-compare"])',
+            )
             ? "COMPARE"
             : (node as Element).tagName
           : node.textContent,
@@ -1826,7 +1831,12 @@ describe("how image edits render (T-223)", () => {
     const cell = container.querySelector("td:nth-child(2)");
     const old = cell?.querySelector("del.spec-img-del");
     expect(old?.querySelector("img")?.getAttribute("src")).toBe(shown(IMG_A));
-    expect(old?.nextElementSibling?.getAttribute("src")).toBe(shown(IMG_B));
+    const fresh = old?.nextElementSibling;
+    expect([...(fresh?.classList ?? [])]).toEqual([
+      "spec-ins-block",
+      "spec-img-new",
+    ]);
+    expect(fresh?.querySelector("img")?.getAttribute("src")).toBe(shown(IMG_B));
     // The marker never drifts past the table, which is what anchoring on the
     // `<img>` bought over putting the old image at a top-level seam.
     expect(container.querySelector("table del.spec-img-del")).not.toBeNull();
@@ -2559,7 +2569,8 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
       { before: "v1", after: "v2" },
     );
     const block = pairBlock(container);
-    expect(block.classList.contains("spec-ins-block")).toBe(true);
+    expect(block.closest(".spec-ins-block")?.tagName).toBe("SPAN");
+    expect(block.className).not.toContain("spec-");
     expect(srcs(block)).toEqual([shown(IMG_A), shown(IMG_D)]);
     expect(texts(container, '[data-slot="compare-label-name"]')).toEqual([
       "旧",
@@ -2573,7 +2584,8 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
       pair(IMG_B, IMG_C),
     );
     const block = pairBlock(container);
-    expect(block.classList.contains("spec-ins-block")).toBe(true);
+    expect(block.closest(".spec-ins-block")?.tagName).toBe("SPAN");
+    expect(block.className).not.toContain("spec-");
     expect(srcs(block)).toEqual([shown(IMG_B), shown(IMG_C)]);
   });
 
@@ -2581,7 +2593,7 @@ describe("an author's image pair in the spec comparison (T-767)", () => {
     const body = `${pair(IMG_A, IMG_C)}\n正文。\n`;
     const { container } = await renderDiff(body, `${body}\n又一段。\n`);
     const block = pairBlock(container);
-    expect(block.classList.contains("spec-ins-block")).toBe(false);
+    expect(block.closest(".spec-ins-block")).toBeNull();
   });
 
   it("marks the paragraph of a wholly new pair, and draws it once", async () => {
