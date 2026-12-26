@@ -178,6 +178,7 @@ const renderCard = () =>
       issueNumber={7}
       commentId={42}
       component={QUESTIONS}
+      canAnswer
     />,
   );
 

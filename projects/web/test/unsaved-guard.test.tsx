@@ -589,6 +589,7 @@ function mountQuestionsCard() {
         issueNumber={19}
         commentId={42}
         component={questionComponent}
+        canAnswer
       />
     </QueryClientProvider>,
   );

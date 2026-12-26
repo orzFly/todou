@@ -720,6 +720,7 @@ function QuestionsRow({
                 ["scope", "dev"],
               ],
         )}
+        canAnswer
       />
     </>
   );

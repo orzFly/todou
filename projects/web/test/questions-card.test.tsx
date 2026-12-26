@@ -10,7 +10,9 @@ import {
 import type { QuestionsComponent } from "@todou/shared";
 import { Window as HappyWindow } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { OpenQuestionsContext } from "../src/components/timeline/open-questions.tsx";
 import { QuestionsCard } from "../src/components/timeline/questions-card.tsx";
+import { questionsDraftKey, readDraft, writeDraft } from "../src/lib/drafts.ts";
 import { cmPressKey, cmSetValue } from "./cm.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { partOf } from "./orz-part.ts";
@@ -231,9 +233,15 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
-function renderCard(comp: QuestionsComponent = component) {
+function renderCard(comp: QuestionsComponent = component, canAnswer = true) {
   return renderWithProviders(
-    <QuestionsCard slug="p" issueNumber={19} commentId={42} component={comp} />,
+    <QuestionsCard
+      slug="p"
+      issueNumber={19}
+      commentId={42}
+      component={comp}
+      canAnswer={canAnswer}
+    />,
   );
 }
 
@@ -722,6 +730,159 @@ describe("QuestionsCard (unanswered)", () => {
 
     await act(async () => {});
     expect(posts).toEqual([]);
+  });
+});
+
+describe("QuestionsCard for a reader who may not answer (T-1092)", () => {
+  /** Rendered with somewhere to report an open card to. */
+  const renderFor = (canAnswer: boolean, comp = component) => {
+    const register = vi.fn(() => () => {});
+    const view = renderWithProviders(
+      <OpenQuestionsContext.Provider value={{ register }}>
+        <QuestionsCard
+          slug="p"
+          issueNumber={19}
+          commentId={42}
+          component={comp}
+          canAnswer={canAnswer}
+        />
+      </OpenQuestionsContext.Provider>,
+    );
+    return { ...view, register };
+  };
+  const controls = (view: RenderResult) => [
+    ...view.getAllByRole("radio"),
+    ...view.getAllByRole("checkbox"),
+  ];
+  afterEach(() => localStorage.clear());
+
+  it("says it awaits an answer, not theirs, in a frame that asks for nothing", async () => {
+    stubFetch();
+    const view = renderFor(false);
+    const title = await view.findByText("Awaiting an answer");
+    expect(view.queryByText("Awaiting your answer")).toBeNull();
+    const lid = title.closest('[data-slot="frame-bar"]') as HTMLElement;
+    expect(lid.textContent).toContain("Awaiting an answer · 2 questions");
+    const frame = title.closest('[data-slot="frame"]') as HTMLElement;
+    expect(partOf(frame, "frame").intent).not.toBe("warning");
+  });
+
+  it("asks everything the form does, and takes none of it", async () => {
+    stubFetch();
+    const view = renderFor(false);
+    await view.findByText("Awaiting an answer");
+    for (const text of [
+      "Data model",
+      "Where does the payload live?",
+      "New entity",
+      "A clean row per record, plus a migration.",
+      "Inline",
+      "No migration; queries can never filter on it.",
+      "Which environments?",
+      "dev",
+      "Cheap to revert.",
+      "prod",
+    ]) {
+      expect(view.getByText(text)).toBeTruthy();
+    }
+    expect(view.getAllByText("Decline to answer")).toHaveLength(2);
+    expect(controls(view)).toHaveLength(6);
+
+    for (const row of view.container.querySelectorAll("[data-option-row]")) {
+      fireEvent.click(row);
+      fireEvent.click(row.querySelector("label") as HTMLElement);
+      expect(row.hasAttribute("data-selected")).toBe(false);
+    }
+    for (const control of controls(view)) {
+      expect(control).toHaveProperty("disabled", true);
+      expect(control.getAttribute("aria-checked")).toBe("false");
+    }
+  });
+
+  it("answers the pointer with nothing, and leaves the words as dark as the form's", async () => {
+    stubFetch();
+    const look = await todouLook();
+    const form = renderFor(true);
+    await form.findByText("Awaiting your answer");
+    const inks = (view: RenderResult) =>
+      ["New entity", "A clean row per record, plus a migration."].map(
+        (text) => {
+          const own = look.on(
+            view.getByText(text).closest(".orz-markdown") as Element,
+          );
+          const label = look.on(optionLabel(view, "New entity"));
+          return [own.color, own.opacity, label.color, label.opacity];
+        },
+      );
+    const live = inks(form);
+    expect(look.on(optionLabel(form, "New entity")).cursor).toBe("pointer");
+    form.unmount();
+
+    const view = renderFor(false);
+    await view.findByText("Awaiting an answer");
+    expect(inks(view)).toEqual(live);
+    expect(look.on(optionLabel(view, "New entity")).cursor).toBeUndefined();
+    for (const row of view.container.querySelectorAll("[data-option-row]")) {
+      expect(look.on(row, { state: ":hover" })).toEqual(look.on(row));
+    }
+  });
+
+  it("has no box to write in, no submit, and no way to pop it out", async () => {
+    stubFetch();
+    vi.stubGlobal("documentPictureInPicture", { requestWindow: vi.fn() });
+    const form = renderFor(true);
+    await form.findByText("Awaiting your answer");
+    expect(
+      form.getByRole("button", { name: "Answer in a floating window" }),
+    ).toBeTruthy();
+    form.unmount();
+
+    const view = renderFor(false);
+    await view.findByText("Awaiting an answer");
+    expect(view.queryAllByRole("textbox")).toEqual([]);
+    expect(view.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("leaves the page's Comment button where it is, as the form does not", async () => {
+    stubFetch();
+    const form = renderFor(true);
+    await form.findByText("Awaiting your answer");
+    expect(form.register).toHaveBeenCalled();
+    form.unmount();
+    const view = renderFor(false);
+    await view.findByText("Awaiting an answer");
+    expect(view.register).not.toHaveBeenCalled();
+  });
+
+  it("neither shows nor drops the answers this browser kept", async () => {
+    stubFetch();
+    const kept = {
+      schema: { selected: [0], declined: false, other: "half a thought" },
+    };
+    writeDraft(questionsDraftKey(42), kept);
+    const view = renderFor(false);
+    await view.findByText("Awaiting an answer");
+    expect(view.queryByText("half a thought")).toBeNull();
+    expect(optionRow(view, "New entity").hasAttribute("data-selected")).toBe(
+      false,
+    );
+    view.unmount();
+    expect(readDraft(questionsDraftKey(42))).toEqual(kept);
+
+    const back = renderFor(true);
+    await back.findByText("Awaiting your answer");
+    expect(optionRow(back, "New entity").hasAttribute("data-selected")).toBe(
+      true,
+    );
+  });
+
+  it("shows the answer once there is one, as everybody sees it", async () => {
+    stubFetch(answered);
+    const view = renderFor(false);
+    await view.findByText("Answered by");
+    expect(view.queryByText("Awaiting an answer")).toBeNull();
+    expect(answerRow(view, "Inline").hasAttribute("data-selected")).toBe(true);
+    expect(descriptionsToggle(view)).toBeTruthy();
   });
 });
 

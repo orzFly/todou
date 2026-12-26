@@ -146,6 +146,58 @@ describe("a card's page, by what the reader is (T-1090)", () => {
     },
   );
 
+  it.each(cases)(
+    "asks a %s on %s for an answer where they may give one (T-1092)",
+    async (role, _which, own) => {
+      const questions = [
+        {
+          key: "q1",
+          question: "Which way?",
+          multiple: false,
+          options: [{ label: "Left" }, { label: "Right" }],
+        },
+      ];
+      const created_at = "2026-09-08T10:00:00Z";
+      renderIssuePage(
+        1024,
+        cardOf(role, own, {
+          items: [
+            {
+              type: "comment",
+              id: 12,
+              author: alice,
+              body: "A question for you.",
+              component: { type: "questions", questions },
+              created_at,
+              edited_at: null,
+              resolved_at: null,
+              hidden_at: null,
+              agent_context: null,
+            },
+          ],
+          questions: {
+            items: [
+              {
+                comment_id: 12,
+                author: alice,
+                created_at,
+                questions,
+                answer: null,
+                withdrawal: null,
+              },
+            ],
+            open: 1,
+          },
+        }),
+      );
+      const answer = can(role, "question.answer");
+      await screen.findByText(
+        answer ? "Awaiting your answer" : "Awaiting an answer",
+      );
+      expect(button("Answer all to submit") !== null).toBe(answer);
+    },
+  );
+
   it("leaves out a field that is empty and not the reader's to fill", async () => {
     renderIssuePage(1024, { role: "reader" });
     await screen.findByTestId("issue-sidebar");

@@ -231,6 +231,7 @@ function AnsweredQuestionSample({
         issueNumber={issueNumber}
         commentId={question.commentId}
         component={question.component}
+        canAnswer
       />
     </TimelineSettlementsProvider>
   );

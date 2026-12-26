@@ -242,18 +242,22 @@ function settlementOf(
  * mount's own submission, and only then `/questions`. A card none of them
  * settles yet renders the neutral state — "unknown" is not "unanswered",
  * and the warning-tinted form asserts the latter.
+ *
+ * `canAnswer` is the `question.answer` gate (T-1092), and decides only how an
+ * open card is drawn: how it was settled is everybody's to read.
  */
 export function QuestionsCard({
   slug,
   issueNumber,
   commentId,
   component,
+  canAnswer,
 }: {
   slug: string;
   issueNumber: number;
   commentId: number;
   component: QuestionsComponent;
-  /** The question comment's created_at (T-80 time cutoff). */
+  canAnswer: boolean;
 }) {
   const fromTimeline = useTimelineSettlement(commentId);
   const [submitted, setSubmitted] = useState<AnsweredComment | null>(null);
@@ -287,6 +291,15 @@ export function QuestionsCard({
         component={component}
         settlement={settlement}
         hasDescriptions={hasDescriptions}
+      />
+    );
+  }
+  if (status.isSuccess && !canAnswer) {
+    return (
+      <ReadOnlyQuestions
+        slug={slug}
+        issueNumber={issueNumber}
+        component={component}
       />
     );
   }
@@ -448,6 +461,63 @@ function SettledCard({
 function SettledAt({ at }: { at: string }) {
   return <Timestamp value={at} className="whitespace-nowrap" />;
 }
+
+/** The lid's words on an open card: whom it waits for, and for how much. */
+function OpenTitle({
+  children,
+  component,
+}: {
+  children: string;
+  component: QuestionsComponent;
+}) {
+  const count = component.questions.length;
+  return (
+    <ToolbarItemText>
+      <span className="todou-emphasis">{children}</span>
+      {` · ${count} ${count === 1 ? "question" : "questions"}`}
+    </ToolbarItemText>
+  );
+}
+
+/**
+ * An open card for a reader who may not answer it (T-1092): everything the
+ * form asks, with nothing in it to press. No warning tint, which is for whom
+ * the card waits on, and not reported to the page as open: the floating
+ * Comment button stands aside for a reader about to answer, and commenting is
+ * what this one can do. A draft this browser kept from when they could is
+ * neither read nor dropped.
+ */
+function ReadOnlyQuestions({
+  slug,
+  issueNumber,
+  component,
+}: {
+  slug: string;
+  issueNumber: number;
+  component: QuestionsComponent;
+}) {
+  return (
+    <Frame className="todou-questions-card @container mt-1">
+      <QuestionsLid>
+        <OpenTitle component={component}>Awaiting an answer</OpenTitle>
+      </QuestionsLid>
+      <div className="todou-questions-card-body todou-questions-card-body--kind-form">
+        {component.questions.map((q) => (
+          <QuestionForm
+            key={q.key}
+            slug={slug}
+            issueNumber={issueNumber}
+            question={q}
+            draft={BLANK}
+          />
+        ))}
+      </div>
+    </Frame>
+  );
+}
+
+/** The draft of a question nobody here is answering. */
+const BLANK = emptyDraft();
 
 function AnswerForm({
   slug,
@@ -620,10 +690,7 @@ function AnswerForm({
           )
         }
       >
-        <ToolbarItemText>
-          <span className="todou-emphasis">Awaiting your answer</span>
-          {` · ${component.questions.length} ${component.questions.length === 1 ? "question" : "questions"}`}
-        </ToolbarItemText>
+        <OpenTitle component={component}>Awaiting your answer</OpenTitle>
       </QuestionsLid>
       <div className="todou-questions-card-body todou-questions-card-body--kind-form">
         {component.questions.map((q) => (
@@ -747,24 +814,31 @@ function AnswerForm({
   );
 }
 
+/**
+ * One question's options, and the box for what they do not cover. Without
+ * `onChange` nobody is answering: the options are drawn disabled, and there
+ * is no box.
+ */
 function QuestionForm({
   slug,
   issueNumber,
   question,
   draft,
-  disabled,
-  onChange,
+  disabled: held = false,
+  onChange: change,
   onSubmit,
 }: {
   slug: string;
   issueNumber: number;
   question: Question;
   draft: Draft;
-  disabled: boolean;
-  onChange: (update: (d: Draft) => Draft) => void;
+  disabled?: boolean;
+  onChange?: (update: (d: Draft) => Draft) => void;
   /** Ctrl-Enter in this question's "Other" box submits the whole form. */
-  onSubmit: () => void;
+  onSubmit?: () => void;
 }) {
+  const disabled = held || change === undefined;
+  const onChange = (update: (d: Draft) => Draft) => change?.(update);
   const toggleOption = (index: number) =>
     onChange((d) => {
       if (d.selected.has(index)) {
@@ -934,22 +1008,24 @@ function QuestionForm({
           {rows}
         </RadioGroup>
       )}
-      <MarkdownEditor
-        initialValue={draft.other}
-        readOnly={disabled}
-        ariaLabel="Other / additional thoughts"
-        onChange={(text) => {
-          onChange((d) => ({ ...d, other: text }));
-        }}
-        placeholder={
-          draft.declined
-            ? "Why not? (optional, markdown)"
-            : "Other / additional thoughts… (optional, markdown; combines with selections)"
-        }
-        className="todou-question-editor"
-        extensions={refCompletion}
-        onSubmit={onSubmit}
-      />
+      {change !== undefined && (
+        <MarkdownEditor
+          initialValue={draft.other}
+          readOnly={disabled}
+          ariaLabel="Other / additional thoughts"
+          onChange={(text) => {
+            onChange((d) => ({ ...d, other: text }));
+          }}
+          placeholder={
+            draft.declined
+              ? "Why not? (optional, markdown)"
+              : "Other / additional thoughts… (optional, markdown; combines with selections)"
+          }
+          className="todou-question-editor"
+          extensions={refCompletion}
+          onSubmit={onSubmit}
+        />
+      )}
     </fieldset>
   );
 }

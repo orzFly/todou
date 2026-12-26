@@ -172,6 +172,7 @@ describe("times on the issue page", () => {
         issueNumber={19}
         commentId={42}
         component={component}
+        canAnswer
       />,
     );
     await view.findByText("Answered by");

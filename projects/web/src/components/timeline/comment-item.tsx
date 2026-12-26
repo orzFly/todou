@@ -519,6 +519,7 @@ function PlainCommentItem({
                 issueNumber={issueNumber}
                 commentId={comment.id}
                 component={comment.component}
+                canAnswer={can(viewer?.role ?? null, "question.answer")}
               />
             </ImageTextContext.Provider>
           )}

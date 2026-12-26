@@ -121,7 +121,10 @@
       @apply gap-1;
     }
     .todou-question-option-label {
-      @apply cursor-pointer leading-normal font-normal;
+      @apply leading-normal font-normal;
+    }
+    .todou-question-option:not([data-disabled]) .todou-question-option-label {
+      @apply cursor-pointer;
     }
     .todou-question-editor {
       @apply min-h-14;
