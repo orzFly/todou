@@ -322,7 +322,7 @@ type Data = {
   agentSessionComment: TimelineComment | undefined;
   /** Same, without a session id: the badge is a plain span (T-435). */
   agentPlainComment: TimelineComment | undefined;
-  /** Questions a machine took back: its badge stands on the box's lid. */
+  /** Questions a machine took back: its avatar stands on the box's lid. */
   withdrawnQuestions: TimelineComment | undefined;
   spec: SpecInfo | null;
   annotation: SpecCommentItem | undefined;

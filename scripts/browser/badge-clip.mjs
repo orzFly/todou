@@ -64,7 +64,40 @@ async function seedFixture(serverPort) {
   await call("PATCH", `/projects/${slug}/issues/${number}`, {
     assignee_ids: [machine.id],
   });
-  return { slug, cookie };
+  return { slug, cookie, number, machine };
+}
+
+/** Run before the page's own scripts: the machine watches the card. */
+function watchedBy(path, number, user) {
+  const body = JSON.stringify({
+    project: [],
+    issues: {
+      [String(number)]: [
+        {
+          user,
+          agent_context: { agent: "claude-code", session_id: "s-1" },
+          kind: "watch",
+          scope: "issue",
+          since: new Date().toISOString(),
+        },
+      ],
+    },
+  });
+  const original = window.fetch;
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : (input?.url ?? "");
+    const { pathname } = new URL(url, location.href);
+    // Without the batch gateway every read goes out on its own, this one too.
+    if (pathname === "/api/batch")
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    if (pathname !== path) return original(input, init);
+    return Promise.resolve(
+      new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  };
 }
 
 function probeSource(fault) {
@@ -82,32 +115,35 @@ function probeSource(fault) {
       testid: element.getAttribute('data-testid'),
       className: element.getAttribute('class'),
     });
-    // The target is the box that clips the badge first, found by walking out
+    // The target is the box that clips the avatar first, found by walking out
     // from it: a row that stops clipping then says so, where a selector for
     // the box would only stop matching.
     const locate = () => {
       const row = document.querySelector('[data-card-meta]');
-      const badge = row?.querySelector('svg[aria-label="agent"]');
-      if (!badge) return null;
-      for (let element = badge.parentElement; row.contains(element); element = element.parentElement) {
+      const avatar = row?.querySelector('[data-slot="avatar"][data-machine]');
+      const dot = row?.querySelector('[data-live-dot]');
+      if (!avatar || !dot) return null;
+      for (let element = avatar.parentElement; row.contains(element); element = element.parentElement) {
         const style = getComputedStyle(element);
-        if (clips(style.overflowX) || clips(style.overflowY)) return { row, badge, target: element };
+        if (clips(style.overflowX) || clips(style.overflowY)) return { row, avatar, dot, target: element };
       }
-      return { row, badge, target: null };
+      return { row, avatar, dot, target: null };
     };
-    // What the row and the group of avatars at its end keep free, for a badge
-    // that hangs 4px below its avatar and 6px past it (T-361).
-    const allowanceOf = (row, badge) => {
-      const { paddingBottom, marginBottom } = getComputedStyle(row);
-      const group = badge.closest('.todou-board-card-assignees');
-      const { paddingRight } = getComputedStyle(group);
-      return { paddingBottom, marginBottom, paddingRight };
+    // What the row keeps free over the avatar, for the dot of an account that
+    // watches the card, which hangs from its corner with a ring (T-540).
+    const allowanceOf = (row) => {
+      const { paddingTop, paddingBottom, marginTop, marginBottom } = getComputedStyle(row);
+      return { paddingTop, paddingBottom, marginTop, marginBottom };
     };
-    const measureBadge = (badge, target) => {
-      const box = badge.getBoundingClientRect();
+    /** How far the ring round \`element\`, a shadow, reaches past its box. */
+    const ringOf = element => Math.max(0, ...[...getComputedStyle(element).boxShadow.matchAll(/(?:-?[0-9.]+px ){3}(-?[0-9.]+)px/g)].map(m => Number(m[1])));
+    const measurePart = (part, target) => {
+      const own = part.getBoundingClientRect();
+      const ring = ringOf(part);
+      const box = { top: own.top - ring, right: own.right + ring, bottom: own.bottom + ring, left: own.left - ring, width: own.width, height: own.height };
       const ancestors = [];
       let left = 0, right = innerWidth, top = -Infinity, bottom = Infinity;
-      for (let element = badge.parentElement, depth = 0; element; element = element.parentElement, depth += 1) {
+      for (let element = part.parentElement, depth = 0; element; element = element.parentElement, depth += 1) {
         const computed = getComputedStyle(element);
         const clipX = clips(computed.overflowX);
         const clipY = clips(computed.overflowY);
@@ -125,7 +161,8 @@ function probeSource(fault) {
         ancestors.push({ depth, ...describe(element), isTarget: element === target, overflowX: computed.overflowX, overflowY: computed.overflowY, overflowClipMargin: computed.overflowClipMargin, clipX, clipY, edges: Object.fromEntries(Object.entries(edges).map(([key, value]) => [key, round(value)])) });
       }
       return {
-        box: { top: round(box.top), right: round(box.right), bottom: round(box.bottom), left: round(box.left), width: round(box.width), height: round(box.height) },
+        ring,
+        box: Object.fromEntries(Object.entries(box).map(([key, value]) => [key, round(value)])),
         clipped: {
           top: round(Math.max(0, top - box.top)),
           right: round(Math.max(0, box.right - right)),
@@ -138,12 +175,13 @@ function probeSource(fault) {
     const measure = () => {
       const found = locate();
       if (!found) return { found: false };
-      const { row, badge, target } = found;
+      const { row, avatar, dot, target } = found;
       return {
         found: true,
+        hexagon: getComputedStyle(avatar, '::before').maskImage !== 'none',
         target: target && describe(target),
-        allowance: allowanceOf(row, badge),
-        badge: measureBadge(badge, target),
+        allowance: allowanceOf(row),
+        parts: { avatar: measurePart(avatar, target), dot: measurePart(dot, target) },
         faultMarker: !!document.querySelector('style[data-badge-clip-fault]'),
       };
     };
@@ -151,7 +189,7 @@ function probeSource(fault) {
       if (!fault || !document.head || document.querySelector('style[data-badge-clip-fault]')) return;
       const style = document.createElement('style');
       style.dataset.badgeClipFault = 'remove-allowance';
-      style.textContent = '[data-card-meta] { padding-bottom: 0 !important; margin-bottom: 0 !important; } .todou-board-card-assignees { padding-right: 0 !important; }';
+      style.textContent = '[data-card-meta] { padding-block: 0 !important; margin-block: 0 !important; }';
       document.head.append(style);
     };
     if (fault) { new MutationObserver(inject).observe(document, { childList: true, subtree: true }); inject(); }
@@ -170,7 +208,7 @@ async function waitForTarget(page) {
     await sleep(80);
   }
   throw new Error(
-    "the seeded card's row with its machine badge did not render",
+    "the seeded card's row with its machine's avatar and dot did not render",
   );
 }
 
@@ -183,7 +221,7 @@ async function stableFrames(page) {
     const box = () => {
       const found = window.__badgeClipSmoke?.locate();
       if (!found) return null;
-      return [found.row, found.target ?? found.badge].flatMap((element) => {
+      return [found.row, found.target ?? found.avatar].flatMap((element) => {
         const rect = element.getBoundingClientRect();
         return [rect.x, rect.y, rect.width, rect.height].map((value) =>
           Number(value.toFixed(3)),
@@ -212,7 +250,7 @@ function inspectMeasurement(measurement, width, fault) {
     return [
       failure(
         "card-row-missing",
-        "the seeded card's row with its machine badge was not found",
+        "the seeded card's row with its machine's avatar and dot was not found",
         width,
       ),
     ];
@@ -220,33 +258,33 @@ function inspectMeasurement(measurement, width, fault) {
     return [
       failure(
         "clipping-ancestor-missing",
-        "nothing on the card's row clips the badge, so there is nothing here to grade",
+        "nothing on the card's row clips the avatar, so there is nothing here to grade",
         width,
       ),
     ];
   const failures = [];
-  const { paddingBottom, paddingRight } = measurement.allowance;
-  if (
-    !fault &&
-    !(
-      Number.parseFloat(paddingBottom) > 0 &&
-      Number.parseFloat(paddingRight) > 0
-    )
-  )
+  if (!measurement.hexagon)
+    failures.push(
+      failure("agent-not-a-hexagon", "the machine's avatar is round", width),
+    );
+  if (!fault && !(Number.parseFloat(measurement.allowance.paddingTop) > 0))
     failures.push(
       failure(
         "expected-clipping-allowance-missing",
-        `the row keeps no room for the badge: ${JSON.stringify(measurement.allowance)}`,
+        `the row keeps no room for the dot: ${JSON.stringify(measurement.allowance)}`,
         width,
       ),
     );
-  for (const edge of ["top", "right", "bottom", "left"]) {
-    const clipped = measurement.badge.clipped[edge];
-    if (clipped > EPSILON)
-      failures.push(
-        failure(`${edge}-clipping`, `badge clipped ${clipped}px`, width),
-      );
-  }
+  for (const [part, { clipped }] of Object.entries(measurement.parts))
+    for (const edge of ["top", "right", "bottom", "left"])
+      if (clipped[edge] > EPSILON)
+        failures.push(
+          failure(
+            `${part}-${edge}-clipping`,
+            `${part} clipped ${clipped[edge]}px`,
+            width,
+          ),
+        );
   return failures;
 }
 
@@ -264,7 +302,16 @@ async function runPass({ browser, stack, fixture, fault, label }) {
         mobile: false,
       },
       cookie: fixture.cookie,
-      scripts: [probeSource(fault)],
+      scripts: [
+        `(${watchedBy})(${[
+          `/api/projects/${fixture.slug}/watchers`,
+          fixture.number,
+          fixture.machine,
+        ]
+          .map((value) => JSON.stringify(value))
+          .join()})`,
+        probeSource(fault),
+      ],
     });
     await page.navigate(
       `http://127.0.0.1:${stack.webPort}/projects/${fixture.slug}/board`,
@@ -289,9 +336,9 @@ async function runPass({ browser, stack, fixture, fault, label }) {
       measurements.every(
         ({ faultMarker, allowance }) =>
           faultMarker &&
-          allowance?.paddingBottom === "0px" &&
-          allowance?.marginBottom === "0px" &&
-          allowance?.paddingRight === "0px",
+          Object.values(allowance ?? { none: "" }).every(
+            (value) => value === "0px",
+          ),
       );
     if (fault && !mutationConfirmed)
       failures.push(
@@ -366,13 +413,11 @@ export async function runBadgeClip(options) {
   const faultKeys = new Set(
     fault.failures.map((item) => `${item.name}:${item.width ?? "all"}`),
   );
-  // Each of the two edges the row makes room at has to be seen cut.
-  const newlyClipped = ["bottom-clipping", "right-clipping"].every((name) =>
-    WIDTHS.every(
-      (width) =>
-        faultKeys.has(`${name}:${width}`) &&
-        !baselineKeys.has(`${name}:${width}`),
-    ),
+  // The edge the row makes room at has to be seen cut.
+  const newlyClipped = WIDTHS.every(
+    (width) =>
+      faultKeys.has(`dot-top-clipping:${width}`) &&
+      !baselineKeys.has(`dot-top-clipping:${width}`),
   );
   const failures = [];
   if (baseline.failures.length) {
@@ -387,7 +432,7 @@ export async function runBadgeClip(options) {
     failures.push(
       failure(
         "self-test-baseline-coverage",
-        "baseline lacked required row/badge/ancestor coverage",
+        "baseline lacked required row/avatar/ancestor coverage",
       ),
     );
   }
@@ -395,7 +440,7 @@ export async function runBadgeClip(options) {
     failures.push(
       failure(
         "self-test-fault-coverage",
-        "fault pass lacked required row/badge/ancestor coverage",
+        "fault pass lacked required row/avatar/ancestor coverage",
       ),
     );
   }
@@ -403,7 +448,7 @@ export async function runBadgeClip(options) {
     failures.push(
       failure(
         "self-test-restoration-coverage",
-        "restored pass lacked required row/badge/ancestor coverage",
+        "restored pass lacked required row/avatar/ancestor coverage",
       ),
     );
   }
@@ -420,7 +465,7 @@ export async function runBadgeClip(options) {
     failures.push(
       failure(
         "self-test-new-targeted-failure",
-        "confirmed mutation did not clip the badge below and on the right at every width, over a green, complete baseline",
+        "confirmed mutation did not clip the dot above at every width, over a green, complete baseline",
       ),
     );
   }

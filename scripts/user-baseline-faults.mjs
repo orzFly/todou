@@ -22,9 +22,9 @@
  *   const restored = await evaluate(freshPage390, probeT359AvatarFault, { mode: "clean", nameFinderSource });
  *   const verdict = assessT359FreshPageRestore(fault, restored);
  *
- *   const fault = await evaluate(pageDesktop, probeT416BadgeClippingFault, { mode: "fault" });
+ *   const fault = await evaluate(pageDesktop, probeT416AvatarClippingFault, { mode: "fault" });
  *   await pageDesktop.cdp.send("Target.closeTarget", { targetId: pageDesktop.targetId });
- *   const restored = await evaluate(freshPageDesktop, probeT416BadgeClippingFault, { mode: "clean" });
+ *   const restored = await evaluate(freshPageDesktop, probeT416AvatarClippingFault, { mode: "clean" });
  *   const verdict = assessT416FreshPageRestore(fault, restored);
  *
  * Wait for the fixture ready signal and document.fonts.ready first. For T-359,
@@ -53,12 +53,12 @@ export const USER_BASELINE_FAULT_INTEGRATION = Object.freeze({
   t416: Object.freeze({
     viewport: Object.freeze({ width: 1280, height: 800, deviceScaleFactor: 1 }),
     fixture: "/test/browser/user-baseline.html",
-    browserFunction: "probeT416BadgeClippingFault",
+    browserFunction: "probeT416AvatarClippingFault",
     assessment: "assessT416FreshPageRestore",
     preparation: Object.freeze([
       "wait for window.__USER_BASELINE_READY__ and document.fonts.ready",
       "render one real QuestionsCard that a machine has withdrawn",
-      "keep the target badge horizontally visible inside the words that truncate on its lid",
+      "keep the machine's avatar horizontally visible inside the words that truncate on its lid",
     ]),
     restore:
       "close the mutated target and evaluate clean mode in a newly loaded target",
@@ -67,7 +67,7 @@ export const USER_BASELINE_FAULT_INTEGRATION = Object.freeze({
   limitations: Object.freeze([
     "T-359 measures the settled avatar states; request-transition stability remains the main runner's responsibility.",
     "T-416 measures CSS overflow rectangles, not painted-pixel antialiasing.",
-    "T-416 samples one box that clips. The board card's bottom row, the other one that makes room for a badge, is badge-clip's in browser-layout-smoke.",
+    "T-416 samples one box that clips. The board card's bottom row, the other one that makes room for an avatar and its dot, is badge-clip's in browser-layout-smoke.",
   ]),
 });
 
@@ -263,7 +263,7 @@ export async function probeT359AvatarFault(options = {}) {
       ? [...(chip?.children ?? [])].find((child) => child.contains(avatar))
       : null;
     const state = id.slice(id.indexOf("-") + 1);
-    const badge = chip?.querySelector('svg[aria-label="agent"]') ?? null;
+    const label = chip?.querySelector('[aria-label="agent"]') ?? null;
     const machineWrapper =
       kind === "machine" && avatar?.parentElement !== avatarOuter
         ? (avatar?.parentElement ?? null)
@@ -290,7 +290,7 @@ export async function probeT359AvatarFault(options = {}) {
       });
       continue;
     }
-    if ((kind === "machine") !== Boolean(badge && machineWrapper)) {
+    if ((kind === "machine") !== Boolean(label && machineWrapper)) {
       samples.push({
         id,
         kind,
@@ -470,12 +470,12 @@ export async function probeT359AvatarFault(options = {}) {
 }
 
 /**
- * Run inside Chromium. It finds the machine badge on the lid of a settled
- * questions card, whose words are cut to one line and make room for it. Until
- * T-1099 the sample was the sentence of an event, which now wraps and clips
- * nothing.
+ * Run inside Chromium. It finds the machine's avatar on the lid of a settled
+ * questions card, whose words are cut to one line and make room for it: the
+ * avatar is taller than the line. Until T-1085 it was the badge that hung
+ * from the avatar, which the hexagon took the place of.
  */
-export async function probeT416BadgeClippingFault(options = {}) {
+export async function probeT416AvatarClippingFault(options = {}) {
   const mode = options.mode ?? "fault";
   const epsilon = options.epsilon ?? 0.125;
   const requiredSurfaces = ["questions-lid"];
@@ -502,16 +502,16 @@ export async function probeT416BadgeClippingFault(options = {}) {
 
   const clipsAxis = (value) =>
     ["auto", "clip", "hidden", "scroll"].includes(value);
-  const rootFor = (badge) => {
-    const root = badge.closest(
+  const rootFor = (avatar) => {
+    const root = avatar.closest(
       '#fixture-withdrawn-questions [role="toolbar"][aria-label="Questions"]',
     );
     return root ? { surface: "questions-lid", root } : null;
   };
-  // Whatever clips it first, between the badge and the lid.
-  const clippingTargetFor = (badge, root) => {
+  // Whatever clips it first, between the avatar and the lid.
+  const clippingTargetFor = (avatar, root) => {
     for (
-      let element = badge.parentElement;
+      let element = avatar.parentElement;
       element && element !== root;
       element = element.parentElement
     ) {
@@ -551,11 +551,11 @@ export async function probeT416BadgeClippingFault(options = {}) {
     style.marginBottom === "0px" &&
     clipsAxis(style.overflowX) &&
     clipsAxis(style.overflowY);
-  const clippingAncestors = (badge) => {
+  const clippingAncestors = (avatar) => {
     const ancestors = [];
     let depth = 0;
     for (
-      let element = badge.parentElement;
+      let element = avatar.parentElement;
       element;
       element = element.parentElement
     ) {
@@ -585,9 +585,9 @@ export async function probeT416BadgeClippingFault(options = {}) {
     }
     return ancestors;
   };
-  const measureBadge = (badge) => {
-    const box = badge.getBoundingClientRect();
-    const ancestors = clippingAncestors(badge);
+  const measureAvatar = (avatar) => {
+    const box = avatar.getBoundingClientRect();
+    const ancestors = clippingAncestors(avatar);
     let clipLeft = 0;
     let clipRight = innerWidth;
     // Vertical viewport cropping is scrolling, not this CSS-overflow fault.
@@ -616,7 +616,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     const topSigned = clipTop - box.top;
     const bottomSigned = box.bottom - clipBottom;
     return {
-      badge: {
+      avatar: {
         top: round(box.top),
         right: round(box.right),
         bottom: round(box.bottom),
@@ -658,23 +658,25 @@ export async function probeT416BadgeClippingFault(options = {}) {
 
   const rejected = [];
   const candidates = [];
-  for (const badge of document.querySelectorAll('svg[aria-label="agent"]')) {
-    const owner = rootFor(badge);
+  for (const avatar of document.querySelectorAll(
+    '[data-slot="avatar"][data-machine]',
+  )) {
+    const owner = rootFor(avatar);
     if (!owner) {
       rejected.push({
-        reason: "badge is not on the lid of the withdrawn questions",
+        reason: "the avatar is not on the lid of the withdrawn questions",
       });
       continue;
     }
-    const target = clippingTargetFor(badge, owner.root);
-    if (!target?.contains(badge)) {
+    const target = clippingTargetFor(avatar, owner.root);
+    if (!target?.contains(avatar)) {
       rejected.push({
         surface: owner.surface,
-        reason: "nothing on the lid clips the machine badge",
+        reason: "nothing on the lid clips the machine's avatar",
       });
       continue;
     }
-    candidates.push({ badge, target, ...owner });
+    candidates.push({ avatar, target, ...owner });
   }
 
   const targetRecords = new Map();
@@ -688,7 +690,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     candidates.map(({ root }) => [root, root.getBoundingClientRect().height]),
   );
   const beforeMeasurements = new Map(
-    candidates.map(({ badge }) => [badge, measureBadge(badge)]),
+    candidates.map(({ avatar }) => [avatar, measureAvatar(avatar)]),
   );
 
   if (mode === "fault") {
@@ -719,8 +721,8 @@ export async function probeT416BadgeClippingFault(options = {}) {
   }
 
   const measured = candidates.map((candidate, index) => {
-    const before = beforeMeasurements.get(candidate.badge);
-    const after = measureBadge(candidate.badge);
+    const before = beforeMeasurements.get(candidate.avatar);
+    const after = measureAvatar(candidate.avatar);
     const record = targetRecords.get(candidate.target);
     const horizontallyVisible =
       before.horizontallyVisible && after.horizontallyVisible;
@@ -737,7 +739,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
           ? "invalid"
           : "measured",
       reason: !horizontallyVisible
-        ? "badge is not horizontally visible through every clipping ancestor"
+        ? "the avatar is not horizontally visible through every clipping ancestor"
         : !confirmed
           ? mode === "fault"
             ? "removing the padding and margin was not effective"
@@ -767,7 +769,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
       surface,
       status: missing ? "missing" : invalid ? "invalid" : "measured",
       reason: missing
-        ? "no horizontally-visible machine badge rendered in a box that clips it"
+        ? "no horizontally-visible machine's avatar rendered in a box that clips it"
         : invalid
           ? "effective style of the clipping box could not be confirmed"
           : null,
@@ -783,7 +785,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     mode,
     status: missing ? "missing" : invalid ? "invalid" : "ok",
     reason: missing
-      ? "one or more genuine machine-badge surfaces are missing"
+      ? "one or more genuine machine-avatar surfaces are missing"
       : invalid
         ? "one or more surfaces did not confirm the effective style mutation"
         : null,

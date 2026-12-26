@@ -35,11 +35,11 @@ window less the scrollbar's gutter):
                 the link with \`from\` added and opens the card beside the
                 collection, the sidebar there at 1800 and gone at 1600; a
                 card of the board, linked the same way, opens alone over it,
-                the pane still mounted and not drawn. The row's link opened
-                in a tab of its own is the card on its own: no collection,
-                no sidebar. The address the click went to,
-                opened in a tab of its own and reloaded, is drawn as the
-                click drew it. The ✕ adds the collection's address, in the
+                beside the sidebar, the board still mounted and not drawn.
+                The row's link opened in a tab of its own is the card on its
+                own: the sidebar and no collection. The address the click
+                went to, opened in a tab of its own and reloaded, is drawn
+                as the click drew it. The ✕ adds the collection's address, in the
                 tab it was opened in, where Back then opens the card again,
                 and in a tab of its own.
   clean-hrefs   At 1600, the inbox, the list and the board, a card opened
@@ -47,14 +47,16 @@ window less the scrollbar's gutter):
                 no link anywhere on them carries from=inbox, list or board.
   narrow        At 390 the card slides in over the inbox, and its ← goes
                 back to the inbox, sliding out.
-  page          At 1024, 1152, 1440 and 1471 from the inbox and the list,
-                and at 1472, 1600 and 1800 from the board, the card opens
-                alone, and is the card on its own: opened by a click, and
-                opened directly at the address with from, its <main>, title
-                and arrow back stand within a pixel of where they do at the
-                address without it. No part of a page over the collection is
-                left, nothing wears a focus ring, and the pane is mounted but
-                not drawn. Pictures at 1440 and 1800, from and without, are
+  page          At 1024, 1267, 1268, 1440 and 1471 from the inbox and the
+                list, and at 1472, 1600 and 1800 from the board, the card
+                opens alone, and is the card on its own: opened by a click,
+                and opened directly at the address with from, its <main>,
+                title and arrow back stand within a pixel of where they do at
+                the address without it. No part of a page over the collection
+                is left, nothing wears a focus ring, and the collection is
+                mounted but not drawn. From 1268, which holds a card and the
+                sidebar, the sidebar is drawn beside it; below, nothing of
+                the pane is. Pictures at 1440 and 1800, from and without, are
                 kept beside the report.
   close         A card alone closes back to its collection by its arrow and
                 by Back: the list and the inbox at 1152, scrolled 300px down,
@@ -67,7 +69,8 @@ window less the scrollbar's gutter):
                 under the header's, the collection and the sidebar left
                 standing under it as it comes in, and its page wearing a
                 shadow while it moves. Landed, that page is the layout's
-                width, reaches the window's foot and is opaque. Frames at 0,
+                width, or what the sidebar leaves of it, reaches the window's
+                foot and is opaque. Frames at 0,
                 100 and 200ms of each move are kept beside the report. Asked
                 for less motion, the card fades in and out, and nothing
                 moves.
@@ -103,12 +106,14 @@ window less the scrollbar's gutter):
                 user page reloaded before Back, which reads the card again
                 with the comment in its first read.
   resize        A card open beside the list, the window dragged through
-                1800, 1712, 1711, 1600, 1472, 1471, 1152, 1472, 1471, 900 and
-                back to 1800: the card and the list stay the same elements
-                until the pane goes below 1024, and the list, drawn again at
-                1472, is scrolled where it was. The card is 1056px at 1712
-                and 1472, 1295px at 1711, and alone at 1471 and 1152, its
-                <main> 1152px. No transition plays.
+                1800, 1684, 1683, 1600, 1472, 1471, 1268, 1267, 1152, 1472,
+                1471, 900 and back to 1800: the card and the list stay the
+                same elements until the pane goes below 1024, and the list,
+                drawn again at 1472, is scrolled where it was. The card is
+                1056px at 1684 and 1472 and 1267px at 1683. Alone, its <main>
+                is 1152px at 1471, 1267 and 1152, and 1056px at 1268, where
+                the sidebar is beside it as it is at 1471. No transition
+                plays.
   pinned-row    At 1800 and 1600, Beacon's group put at the top of the
                 inbox, from a row below it whose card leaves the inbox once
                 read, with a row after it in its project and a title above
@@ -276,9 +281,12 @@ CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
 `;
 
-const SIDEBAR = 240;
+const SIDEBAR = 212;
 const COLUMN = 416;
 const CARD = 1056;
+/** Room for the sidebar beside a card that is alone, and for all three. */
+const FRAMED = SIDEBAR + CARD;
+const THREE = SIDEBAR + COLUMN + CARD;
 /** The width every page's content is at most, `<main>`'s `max-w-6xl`. */
 const CONTENT_MAX = 1152;
 const TOLERANCE = 1;
@@ -1285,10 +1293,11 @@ function rowsSeen(scope) {
 
 /**
  * What the screen is: the sidebar and the collection as drawn, the pane's
- * display, whether the card is alone (T-965: the pane mounted and not drawn,
- * nothing beside `<main>`), and the width of the box the card is laid out
- * in: the column beside the collection, or `<main>` itself where it is alone.
- * The boxes `<main>` stands in elsewhere are none of their own.
+ * display, whether the card is alone (T-965, T-1085: its collection mounted
+ * and not drawn, nothing beside `<main>` but the sidebar at most), and the
+ * width of the box the card is laid out in: the column beside the collection,
+ * or `<main>` itself where it is alone. The boxes `<main>` stands in elsewhere
+ * are none of their own.
  */
 function shape() {
   const main = document.querySelector("main");
@@ -1301,7 +1310,7 @@ function shape() {
   while (box && getComputedStyle(box).display === "contents") {
     box = box.parentElement;
   }
-  const page = paneDisplay === "none" && !drawn(collection);
+  const page = pane !== null && drawn(main) && !drawn(collection);
   const measured = page ? main : box;
   return {
     path: location.pathname + location.search,
@@ -1573,10 +1582,10 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           if (opened.collection !== kind)
             failures.push(`${where}:no-${kind}-beside`);
           if (opened.page) failures.push(`${where}:alone-not-beside`);
-          if (opened.sidebar !== width >= 1712) {
+          if (opened.sidebar !== width >= THREE) {
             failures.push(`${where}:sidebar-${opened.sidebar}`);
           }
-          const room = width - COLUMN - (width >= 1712 ? SIDEBAR : 0);
+          const room = width - COLUMN - (width >= THREE ? SIDEBAR : 0);
           if (Math.abs(opened.card - room) > TOLERANCE) {
             failures.push(`${where}:card-${opened.card}-not-${room}`);
           }
@@ -1615,7 +1624,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
         } finally {
           await page.close();
         }
-        // The row's link in a tab of its own: the card alone.
+        // The row's link in a tab of its own: the card and the sidebar.
         step = `${where}:own-tab`;
         const alone = await openPage(context, fixture, width, href, {
           scripts,
@@ -1627,7 +1636,8 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           seen[`${where}:href-tab`] = drawn;
           if (drawn.collection !== null)
             failures.push(`${where}:href-tab-beside-${drawn.collection}`);
-          if (drawn.sidebar) failures.push(`${where}:href-tab-sidebar`);
+          if (drawn.sidebar !== width >= FRAMED)
+            failures.push(`${where}:href-tab-sidebar-${drawn.sidebar}`);
         } finally {
           await alone.close();
         }
@@ -1728,9 +1738,9 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
       if (board.path !== withFrom(card.href, "board"))
         failures.push(`board:opened-${board.path}`);
       if (board.collection !== "board") failures.push("board:no-board-under");
-      if (!board.page) failures.push("board:not-alone");
       // Still mounted under the card, out of sight.
-      if (board.pane !== "none") failures.push(`board:pane-${board.pane}`);
+      if (!board.page) failures.push("board:not-alone");
+      if (!board.sidebar) failures.push("board:no-sidebar");
     } finally {
       await page.close();
     }
@@ -1905,7 +1915,8 @@ async function checkResize(
     // Out of sight under the card alone and back beside it at 1472, before
     // the pane goes below 1024.
     for (const width of [
-      1800, 1712, 1711, 1600, 1472, 1471, 1152, 1472, 1471, 900, 1800,
+      1800, 1684, 1683, 1600, 1472, 1471, 1268, 1267, 1152, 1472, 1471, 900,
+      1800,
     ]) {
       await fitWidth(page, width, fixture.gutter);
       await sleep(400);
@@ -1937,18 +1948,22 @@ async function checkResize(
         continue;
       }
       if (w >= 1472) {
-        const room = w - COLUMN - (w >= 1712 ? SIDEBAR : 0);
+        const room = w - COLUMN - (w >= THREE ? SIDEBAR : 0);
         if (step.page) failures.push(`${w}:alone-not-beside`);
-        if (step.sidebar !== w >= 1712)
+        if (step.sidebar !== w >= THREE)
           failures.push(`${w}:sidebar-${step.sidebar}`);
         if (Math.abs(step.card - room) > TOLERANCE)
           failures.push(`${w}:card-${step.card}-not-${room}`);
-      } else if (!step.page) {
-        failures.push(`${w}:beside-not-alone`);
-      } else if (Math.abs(step.card - Math.min(CONTENT_MAX, w)) > TOLERANCE) {
-        failures.push(`${w}:card-${step.card}-not-${Math.min(CONTENT_MAX, w)}`);
+      } else {
+        const framed = w >= FRAMED;
+        const room = Math.min(CONTENT_MAX, w - (framed ? SIDEBAR : 0));
+        if (!step.page) failures.push(`${w}:beside-not-alone`);
+        if (step.sidebar !== framed)
+          failures.push(`${w}:sidebar-${step.sidebar}`);
+        if (Math.abs(step.card - room) > TOLERANCE)
+          failures.push(`${w}:card-${step.card}-not-${room}`);
       }
-      // Across 1712 and 1472, and out of sight under the card alone, the
+      // Across 1684 and 1472, and out of sight under the card alone, the
       // list is the one it was; below 1024 it leaves the pane and comes back
       // new.
       const before900 =
@@ -1975,13 +1990,16 @@ async function checkResize(
     const moves = (await transitionsOf(page)).slice(started);
     if (moves.length > 0)
       failures.push(`transitions-${moves.map((m) => m.types.join("+"))}`);
-    // Beside the list the card keeps its column's width across 1712 and
-    // 1472; alone, it is as wide as a card on its own.
+    // Beside the list the card keeps its column's width across 1684 and
+    // 1472; alone, it is as wide as a card on its own, and as wide as beside
+    // the list where the sidebar has just come in.
     for (const [w, card] of [
-      [1712, CARD],
-      [1711, 1295],
+      [1684, CARD],
+      [1683, 1267],
       [1472, CARD],
       [1471, CONTENT_MAX],
+      [1268, CARD],
+      [1267, CONTENT_MAX],
     ]) {
       const step = steps.find((s) => s.width === w);
       if (step && Math.abs(step.card - card) > TOLERANCE)
@@ -1997,7 +2015,8 @@ async function checkResize(
  * A card page as drawn: where `<main>`, its title and its arrow back stand
  * on the page, the window's scroll added back so a card landed further down
  * measures the same; what the arrow goes to; whatever is left of a page over
- * the collection; what wears a focus ring; and the pane's display.
+ * the collection; what wears a focus ring; and which of the pane's columns are
+ * drawn.
  */
 function cardPlace(back) {
   const at = (element) => {
@@ -2011,7 +2030,8 @@ function cardPlace(back) {
       !link.closest('[data-testid="floating-title-bar"]') &&
       link.getBoundingClientRect().width > 0,
   );
-  const pane = document.querySelector("[data-pane]");
+  const drawn = (selector) =>
+    (document.querySelector(selector)?.getBoundingClientRect().width ?? 0) > 0;
   const ring = document.querySelector(":focus-visible");
   return {
     path: location.pathname + location.search,
@@ -2029,7 +2049,8 @@ function cardPlace(back) {
     focusVisible: ring
       ? `${ring.localName}${ring.id ? `#${ring.id}` : ""}${ring.getAttribute("role") ? `[role=${ring.getAttribute("role")}]` : ""}`
       : null,
-    pane: pane ? getComputedStyle(pane).display : null,
+    sidebar: drawn('[data-pane] nav[aria-label="Home"]'),
+    collection: drawn("[data-pane-collection]"),
   };
 }
 
@@ -2103,14 +2124,14 @@ async function landedShot(page, artifactDir, name) {
  * opens alone, and is the card on its own: opened by a click and opened
  * directly at the address with `from`, `<main>`, the title and the arrow
  * back stand where they do at the address without it. No page over the
- * collection is left, nothing wears a focus ring, and the pane is mounted
- * but not drawn.
+ * collection is left, nothing wears a focus ring, and the collection is
+ * mounted but not drawn, the sidebar beside the card where it fits (T-1085).
  */
 async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
   const failures = [];
   const measured = {};
   const configs = [];
-  for (const width of [1024, 1152, 1440, 1471]) {
+  for (const width of [1024, 1267, 1268, 1440, 1471]) {
     configs.push([width, "inbox", "/", "[data-pane-collection]"]);
     configs.push([width, "list", "/projects/alpha", "[data-pane-collection]"]);
   }
@@ -2150,7 +2171,7 @@ async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
       }
       if (opened.path !== withFrom(href, kind))
         failures.push(`${where}:opened-${opened.path}`);
-      judgeAlone(where, "clicked", opened);
+      judgeAlone(where, "clicked", opened, width);
     } finally {
       await page.close();
     }
@@ -2165,7 +2186,7 @@ async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
     try {
       typed = await settledPlace(direct);
       measured[`${where}:direct`] = typed;
-      judgeAlone(where, "direct", typed);
+      judgeAlone(where, "direct", typed, width);
     } finally {
       await direct.close();
     }
@@ -2194,13 +2215,14 @@ async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
   }
   return { failures, measured };
 
-  function judgeAlone(where, step, place) {
+  function judgeAlone(where, step, place, width) {
     if (place.modalPage > 0)
       failures.push(`${where}:${step}:modal-page-${place.modalPage}`);
     if (place.focusVisible !== null)
       failures.push(`${where}:${step}:focus-ring-on-${place.focusVisible}`);
-    if (place.pane !== "none")
-      failures.push(`${where}:${step}:pane-${place.pane}`);
+    if (place.collection) failures.push(`${where}:${step}:collection-drawn`);
+    if (place.sidebar !== width >= FRAMED)
+      failures.push(`${where}:${step}:sidebar-${place.sidebar}`);
     if (place.back === null) failures.push(`${where}:${step}:no-arrow`);
   }
 }
@@ -2373,8 +2395,8 @@ function slidPage() {
  * group stacked over the collection's and the sidebar's and under the
  * header's, the collection and the sidebar left standing under it as it
  * slides in, and the card's page wearing a shadow while it moves. Landed,
- * that page is the layout's width, down to the window's foot at least, and
- * opaque. Frames at 0, 100 and 200ms of each move are kept beside the
+ * that page is the layout's width, less the sidebar's where that stays, down
+ * to the window's foot at least, and opaque. Frames at 0, 100 and 200ms of each move are kept beside the
  * report. Asked for less motion, the card fades in and out, and nothing
  * moves.
  */
@@ -2420,8 +2442,9 @@ async function checkSlide(
       read[`${where}:landed`] = landed;
       if (landed === null) failures.push(`${where}:no-card-group`);
       else {
-        if (Math.abs(landed.width - landed.layout) > TOLERANCE)
-          failures.push(`${where}:page-${landed.width}-not-${landed.layout}`);
+        const room = landed.layout - (width >= FRAMED ? SIDEBAR : 0);
+        if (Math.abs(landed.width - room) > TOLERANCE)
+          failures.push(`${where}:page-${landed.width}-not-${room}`);
         if (landed.bottom < landed.foot - TOLERANCE)
           failures.push(
             `${where}:page-ends-${landed.bottom}-not-${landed.foot}`,
@@ -3426,6 +3449,8 @@ function followedRow(scope, skip, stays, wrap) {
 /**
  * The rows before the row `id` in the column whose labels are up on a line
  * of their own; with `inView`, only those that are at least partly in sight.
+ * Read off where they are drawn: a list wide enough for a row on one line has
+ * them beside the status whatever was last decided of them (T-1085).
  * A row wholly above the column's top edge that changes height moves
  * nothing under it: Chromium's scroll anchoring makes up the difference, so
  * its labels moving or not proves nothing about the row kept in place.
@@ -3438,7 +3463,11 @@ function labelsUp(id, inView) {
   return rows
     .slice(0, Math.max(at, 0))
     .filter((row) => {
-      if (row.querySelector("[data-above]") === null) return false;
+      const up = row.querySelector("[data-above]");
+      const status = row.querySelector(".todou-issue-row-status");
+      if (up === null || status === null) return false;
+      const over = up.getBoundingClientRect();
+      if (over.bottom > status.getBoundingClientRect().top + 1) return false;
       if (!inView) return true;
       const r = row.getBoundingClientRect();
       return r.bottom > box.top && r.top < box.bottom;
@@ -5170,7 +5199,7 @@ async function checkCentred(
       await page.close();
     }
   }
-  // Where the pane is narrower than a page: 240 + 1152 is 1392.
+  // Where the pane is narrower than a page: 212 + 1152 is 1364.
   const narrow = await openPage(context, fixture, 1280, "/", { rewrites });
   try {
     await collectionReady(narrow);

@@ -34,7 +34,7 @@ import {
   assessT359FreshPageRestore,
   assessT416FreshPageRestore,
   probeT359AvatarFault,
-  probeT416BadgeClippingFault,
+  probeT416AvatarClippingFault,
 } from "./user-baseline-faults.mjs";
 import {
   findUserChipName,
@@ -648,7 +648,7 @@ async function seed(serverPort) {
       { path: "steady.md", body: steadySpec },
     ],
   });
-  // Asked and taken back by the machine, whose badge then stands on the lid of
+  // Asked and taken back by the machine, whose avatar then stands on the lid of
   // the box, in words that are cut to one line (T-416).
   const asBot = { authorization: `Bearer ${token}` };
   const questions = await call(
@@ -1406,8 +1406,6 @@ async function measureUntouched(page) {
         const boxes = unique.map((target) => {
           const box = target.getBoundingClientRect();
           const rootBox = root.getBoundingClientRect();
-          const badge = target.querySelector?.('svg[aria-label="agent"]');
-          const badgeBox = badge?.getBoundingClientRect();
           return {
             kind:
               target.dataset.untouchedTarget ??
@@ -1417,14 +1415,6 @@ async function measureUntouched(page) {
             y: Number((box.y - rootBox.y).toFixed(5)),
             width: Number(box.width.toFixed(5)),
             height: Number(box.height.toFixed(5)),
-            badge: badgeBox
-              ? {
-                  right: Number((badgeBox.right - box.right).toFixed(5)),
-                  bottom: Number((badgeBox.bottom - box.bottom).toFixed(5)),
-                  width: Number(badgeBox.width.toFixed(5)),
-                  height: Number(badgeBox.height.toFixed(5)),
-                }
-              : null,
           };
         });
         let mentionSpread = null;
@@ -1771,7 +1761,7 @@ async function historicalFaultRun(browser, base, seeded, kind, mode) {
     }
     return await evaluate(
       page,
-      kind === "T-359" ? probeT359AvatarFault : probeT416BadgeClippingFault,
+      kind === "T-359" ? probeT359AvatarFault : probeT416AvatarClippingFault,
       { mode, nameFinderSource: findUserChipName.toString() },
     );
   } finally {

@@ -37,11 +37,13 @@ const HELP = `browser-layout-smoke — manual real-browser layout assertions
 Cases:
   board-scrollbars     Board column overlay scrollbars reveal, hide, and reappear.
   badge-clip           The bottom row of a board card, which clips, does not
-                       clip the badge of the machine the card is assigned to.
+                       clip the avatar of the machine the card is assigned
+                       to, a hexagon, nor the dot that says it is watching.
   spec-composer-cover  No stacked file header paints over the spec composer.
   window-foot          The pane, the board alone, the card's composer and its
                        details column stand on the window's foot; the gutter
-                       beside the board wears its colour.
+                       wears the header's colour beside it and the paper's
+                       below.
   timeline-fill-place  While a card's timeline fills in, at 1880 and 800: the
                        unit read by an untouched reader, or one who pressed a
                        key or clicked, stays put and so does the end; a reader

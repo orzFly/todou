@@ -8,9 +8,10 @@ import { evaluate } from "../lib/browser-cdp.mjs";
  * What fills or pins to the window's foot standing on it: the pane, the
  * board on its own, the card's floating comment box and its details column.
  * Under orz's window frame (T-974, gone with UI-522) each stood on the
- * frame's foot instead, 8px up, and the faults put that back. Beside the
- * board, in the pane or on its own, the scrollbar's gutter shows the
- * canvas, which has to wear the board's colour (T-914).
+ * frame's foot instead, 8px up, and the faults put that back. The
+ * scrollbar's gutter shows the canvas, which has to go on where the page
+ * ends: the header's colour beside the header, the paper's below it (T-914,
+ * T-1085).
  */
 
 const TOLERANCE = 0.5;
@@ -52,9 +53,10 @@ const FAULTS = {
     samples: ["board-alone"],
     red: ["main-foot:board-alone"],
   },
-  // The body's own colour, which the canvas takes and the gutter shows.
+  // One colour from top to bottom, as the canvas had it before the shell and
+  // the paper had one each.
   "gutter-page-ground": {
-    css: "body { background-color: var(--orz-background) !important; }",
+    css: "html { background: var(--orz-background) !important; }",
     samples: ["board", "board-alone"],
     red: ["gutter-ground:board", "gutter-ground:board-alone"],
   },
@@ -196,6 +198,14 @@ function geometry() {
   );
   const details = document.querySelector('aside[aria-label="Details"]');
   const main = document.querySelector("main");
+  /** The colour behind `element`: its own, or the nearest one around it. */
+  const groundOf = (element) => {
+    for (let at = element; at; at = at.parentElement) {
+      const { backgroundColor } = getComputedStyle(at);
+      if (backgroundColor !== "rgba(0, 0, 0, 0)") return backgroundColor;
+    }
+    return null;
+  };
   const board =
     document.querySelector('[data-pane-collection="board"]') ??
     document.querySelector("main[data-fills-viewport]");
@@ -222,11 +232,10 @@ function geometry() {
       : null,
     // Shown, which a `<main>` hidden in the card's column is not.
     main: main?.getClientRects().length ? bottomOf(main) : null,
-    // The canvas takes the root's colour where it has one, else the body's.
     ground: {
-      root: getComputedStyle(document.documentElement).backgroundColor,
-      body: getComputedStyle(document.body).backgroundColor,
-      board: board ? getComputedStyle(board).backgroundColor : null,
+      gutter: getComputedStyle(document.documentElement).backgroundImage,
+      header: groundOf(header),
+      board: board ? groundOf(board) : null,
     },
   };
 }
@@ -348,9 +357,10 @@ function checks(results) {
         name: `gutter-ground:${name}`,
         ok:
           rest.ground.board !== null &&
-          rest.ground.root === "rgba(0, 0, 0, 0)" &&
-          rest.ground.body === rest.ground.board,
-        detail: rest.ground,
+          rest.ground.header !== rest.ground.board &&
+          rest.ground.gutter ===
+            `linear-gradient(${rest.ground.header} ${rest.headerBottom}px, ${rest.ground.board} 0px)`,
+        detail: { ...rest.ground, headerBottom: rest.headerBottom },
       });
     if (name === "board-alone")
       out.push({
