@@ -9,7 +9,7 @@ import { todouLook } from "./todou-look.ts";
 describe("the back control in a narrow window's header", async () => {
   const look = await todouLook();
   const LINK = "a.todou-return-link.todou-return-link--scale-nav";
-  const drawn = (ink: string) => look.words(`rounded-md px-1 py-1 ${ink}`);
+  const drawn = (ink: string) => look.words(`rounded-item px-1 py-1 ${ink}`);
 
   it("is grey until a mouse points at it", () => {
     for (const state of ["", ":focus-visible", ":active"]) {

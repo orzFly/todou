@@ -567,7 +567,10 @@ describe("timeline rendering", () => {
       />,
     );
     const pill = await findByText("Done");
-    expect(pill.parentElement?.textContent).toBe("closed this Done");
+    // The name has an element of its own in the pill, beside its stake.
+    expect(pill.parentElement?.parentElement?.textContent).toBe(
+      "closed this Done",
+    );
     expect(container.querySelector('[aria-label="agent"]')).toBeTruthy();
   });
 });
@@ -644,9 +647,16 @@ describe("timeline entities render like the rest of the app (T-171)", () => {
       from: { id: 1, name: "Todo" },
       to: { id: 2, name: "In Progress" },
     });
-    const action = (await findByText("In Progress")).parentElement;
+    const pill = (await findByText("In Progress")).parentElement;
+    const action = pill?.parentElement;
     expect(action?.textContent).toBe("moved Todo → In Progress");
-    expect(action?.querySelectorAll("span[aria-hidden]")).toHaveLength(2);
+    const stakes = [...(action?.querySelectorAll("span[aria-hidden]") ?? [])];
+    expect(stakes).toHaveLength(2);
+    for (const stake of stakes) {
+      expect(look.on(stake)).toMatchObject(
+        look.words("h-3.5 w-1 rounded-full"),
+      );
+    }
     // Where the line breaks, the arrow stays with the status it leaves.
     const [, leaves] = action?.childNodes ?? [];
     expect(leaves?.textContent).toBe("Todo →");
@@ -1211,7 +1221,10 @@ describe("timeline load failure (T-376)", FILL_CASE, () => {
     expect(view.queryByText("c100")).toBeNull();
     expect(view.getByText("c1")).toBeTruthy();
     expect(view.getByText("c150")).toBeTruthy();
-    expect(view.getByTestId("fold-block")).toBeTruthy();
+    const fold = view.getByTestId("fold-block");
+    // A groove among the comments, with no line above it or below (T-1085).
+    expect(look.on(fold)).toMatchObject(look.words("bg-groove shadow-groove"));
+    expect(fold.querySelector('[data-slot="separator"]')).toBeNull();
     expect(calls.filter((u) => u.includes("last=1"))).toHaveLength(1);
     expect(calls.filter((u) => !u.includes("last=1"))).toHaveLength(2);
 

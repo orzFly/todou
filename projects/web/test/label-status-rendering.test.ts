@@ -146,7 +146,9 @@ const ALLOWED_PROPS: Record<string, string[]> = {
   // The dot's cell doubles as a board column's or list group's select-all
   // box (T-732, T-768). `as` and `id` make the name its section's heading,
   // an element and its address with no look of their own (T-797).
-  StatusHeading: ["status", "select", "as", "id"],
+  // `apart` says where that box stands: before the stake rather than in its
+  // cell (T-1085).
+  StatusHeading: ["status", "select", "as", "id", "apart"],
 };
 
 function extraProps(file: string, source: string): Hit[] {
@@ -294,8 +296,9 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
   it("gives the owner components no styling props", () => {
     const owners = all.filter(({ file }) => OWNERS.has(file));
     expect(owners.flatMap((s) => extraProps(s.file, s.source))).toEqual([]);
-    // The five entry points, so a sixth is a decision rather than a drift.
-    // The fifth, a board column's colour, was T-915's.
+    // The six entry points, so a seventh is a decision rather than a drift.
+    // The fifth, a board column's colour, was T-915's; the sixth, the colour
+    // a box is drawn in for the status it stands for, T-1085's.
     const exported = owners.flatMap((s) =>
       [...s.source.matchAll(/export function (\w+)/g)].map((m) => m[1]),
     );
@@ -304,6 +307,7 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
       "LabelChips",
       "StatusHeading",
       "StatusPill",
+      "statusColor",
       "statusColumnColor",
     ]);
   });

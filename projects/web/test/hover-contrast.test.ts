@@ -3,10 +3,13 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import {
   builtinThemes,
+  type ColorScheme,
+  inksOf,
   resolvePalette,
   schemesOf,
   variantsOf,
 } from "@orz/themes";
+import postcss, { type Container, type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
 import { type Look, todouLook } from "./todou-look.ts";
 
@@ -21,8 +24,8 @@ const CARD = readFileSync(
 const installed = createRequire(import.meta.url);
 const readInstalled = (specifier: string) =>
   readFileSync(installed.resolve(specifier), "utf8");
-const THEME_CSS = readInstalled("@orz/ui/theme.css");
-const FRAME = readInstalled("@orz/ui/css/frame.css");
+const TOKENS_CSS = readInstalled("@orz/ui/tokens.css");
+const FRAME_CSS = readInstalled("@orz/ui/css/frame.css");
 
 type Rgb = [number, number, number];
 type Lab = [number, number, number];
@@ -83,7 +86,7 @@ function srgbOf([lightness, a, b]: Lab): Rgb {
   ];
 }
 
-/** `color-mix(in oklab, a share, b)`. */
+/** `color-mix(in oklab, a share, b)`, of two opaque colours. */
 const mixOklab = (a: Lab, b: Lab, share: number): Lab => [
   a[0] * share + b[0] * (1 - share),
   a[1] * share + b[1] * (1 - share),
@@ -92,7 +95,7 @@ const mixOklab = (a: Lab, b: Lab, share: number): Lab => [
 
 /**
  * A colour with alpha laid over an opaque one, per channel in sRGB: how the
- * browser composites the `/N` utilities, which Tailwind writes as the token
+ * browser composites the `/N` utilities and orz's tones, which are a token
  * mixed with `transparent`.
  */
 const over = (fg: Rgb, bg: Rgb, alpha: number): Rgb => [
@@ -100,9 +103,6 @@ const over = (fg: Rgb, bg: Rgb, alpha: number): Rgb => [
   Math.round(fg[1] * alpha + bg[1] * (1 - alpha)),
   Math.round(fg[2] * alpha + bg[2] * (1 - alpha)),
 ];
-
-const hex = (c: Rgb) =>
-  `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 
 /** WCAG 2.x relative luminance and the (L1+0.05)/(L2+0.05) ratio. */
 function contrast(x: Rgb, y: Rgb): number {
@@ -127,122 +127,125 @@ const measured = builtinThemes.flatMap((theme) =>
       const palette = resolvePalette(theme, scheme, id);
       if (palette === null || palette.variant !== id) return [];
       const tokens: Record<string, string> = {};
-      for (const [name, value] of Object.entries(palette.tokens))
+      for (const [name, value] of Object.entries({
+        ...palette.tokens,
+        ...inksOf(palette.tokens, scheme),
+      }))
         tokens[`--orz-${name}`] = value;
       const label = `${theme.id}/${scheme}${id === "default" ? "" : `/${id}`}`;
       return [{ label, scheme, tokens }];
     }),
   ),
 );
-type Palette = (typeof measured)[number];
+type Palette = (typeof measured)[number] & { scheme: ColorScheme };
 
 /**
- * The custom properties each innermost rule of orz's theme.css declares.
- * Comments go first: their prose is free to hold a brace.
+ * What orz's tokens.css makes of a palette: `--orz-color-tone-2` and the like,
+ * as they stand on a light side, or on a dark one where `.dark` says other.
  */
-const RULES = [
-  ...THEME_CSS.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(
-    /([^{};]+)\{([^{}]*)\}/g,
-  ),
-].map((m) => ({
-  selector: m[1].trim(),
-  declared: new Map(
-    m[2]
-      .split(";")
-      .map((d) => /^\s*(--[\w-]+)\s*:([\s\S]*)$/.exec(d))
-      .filter((d) => d !== null)
-      .map((d) => [d[1], d[2].replace(/\s+/g, " ").trim()]),
-  ),
-}));
+const MIXED = (() => {
+  const light = new Map<string, string>();
+  const dark = new Map<string, string>();
+  postcss.parse(TOKENS_CSS).walkRules((rule) => {
+    const side = rule.selector === ".dark" ? dark : light;
+    if (side === light && !rule.selectors.includes(":root")) return;
+    // Later is stronger, and a mix stands after the plain colour that a
+    // browser without `color-mix` keeps.
+    rule.walkDecls(/^--orz-/, ({ prop, value }) => {
+      side.set(prop, value.replace(/\s+/g, " ").trim());
+    });
+  });
+  return { light, dark: new Map([...light, ...dark]) };
+})();
 
-/**
- * A share such as `--orz-share-tint`, as it stands under the palette's scheme:
- * the theme root's, unless the `.dark` block sets its own.
- */
-function shareOf(name: string, scheme: string): number {
-  const holding = RULES.filter((r) => r.declared.has(name));
-  const root = holding.filter((r) => r.selector !== ".dark");
-  if (root.length !== 1) {
-    throw new Error(`orz's theme.css sets ${name} in ${root.length} roots`);
-  }
-  const rule =
-    (scheme === "dark" && holding.find((r) => r.selector === ".dark")) ||
-    root[0];
-  const value = rule.declared.get(name) as string;
-  const m = /^(\d+(?:\.\d+)?)%$/.exec(value);
-  if (!m) throw new Error(`${name} is not a percentage: ${value}`);
-  return Number(m[1]) / 100;
+/** The declarations of the one rule of frame.css with this selector. */
+function frameRule(selector: string): Map<string, string> {
+  const found: Rule[] = [];
+  const said = new Map<string, string>();
+  postcss.parse(FRAME_CSS).walkRules((rule) => {
+    const parent = rule.parent as Container & { name?: string };
+    if (rule.selector !== selector || parent.name !== "layer") return;
+    found.push(rule);
+    rule.walkDecls(({ prop, value }) => {
+      said.set(prop, value);
+    });
+  });
+  if (found.length === 0) throw new Error(`no ${selector} in orz's frame.css`);
+  return said;
 }
 
-type Mix = { colour: string; share: string | number; into: string };
+/**
+ * What the rows stand on: a frame's own ground, the same in an intent, whose
+ * colour is its rim's. The frame hands it down as the page's, for what is
+ * drawn on `bg-background` in it.
+ */
+const FRAME = frameRule(".orz-frame:not([data-inset])");
+const GROUND = FRAME.get("background-color");
+if (GROUND === undefined || FRAME.get("--orz-background") !== GROUND) {
+  throw new Error("orz's frame does not stand its contents on its own ground");
+}
 
-// The status colour a warning frame sets, as the variable its mixes read.
-const WARNING = (() => {
-  const m =
-    /\.orz-frame--intent-warning\s*\{\s*(--[\w-]+):\s*var\((--[\w-]+)\);/.exec(
-      FRAME,
-    );
-  if (!m) throw new Error("orz's warning intent does not set a token");
-  return { variable: m[1], token: m[2] };
-})();
-
-// What a raised frame in an intent lays under what it holds, read from the
-// frame's own rule: the rows are measured on that wash.
-const WASH: Mix = (() => {
-  const m =
-    /\.orz-frame--intent-warning[^{}]*:not\(\[data-inset\]\)\s*\{\s*background-color:\s*color-mix\(in oklab,\s*var\((--[\w-]+)\) var\((--[\w-]+)\),\s*var\((--[\w-]+)\)\)/.exec(
-      FRAME,
-    );
-  if (!m) throw new Error("orz's raised frame in an intent mixes no wash");
-  return { colour: m[1], share: m[2], into: m[3] };
-})();
-
-const tokenOf = (palette: Palette, name: string): string => {
-  const spec = palette.tokens[name === WARNING.variable ? WARNING.token : name];
-  if (spec === undefined) throw new Error(`${palette.label} has no ${name}`);
-  return spec;
-};
-
-const rgbOf = (palette: Palette, name: string) =>
-  srgbOf(oklabOf(tokenOf(palette, name)));
-
-const mixed = (mix: Mix, palette: Palette): Rgb =>
-  srgbOf(
-    mixOklab(
-      oklabOf(tokenOf(palette, mix.colour)),
-      oklabOf(tokenOf(palette, mix.into)),
-      typeof mix.share === "number"
-        ? mix.share
-        : shareOf(mix.share, palette.scheme),
-    ),
-  );
-
-type Paint =
-  | { kind: "none" }
-  | { kind: "alpha"; token: string; alpha: number }
-  | { kind: "mix"; mix: Mix };
+/** A colour and how much of it there is. */
+type Paint = { lab: Lab; alpha: number };
+const NONE: Paint = { lab: [0, 0, 0], alpha: 0 };
 
 /**
- * A colour as the compiled sheet writes it. Only the shapes this card uses are
- * understood: an unrecognised one throws instead of scoring as transparent,
- * because a colour that silently measures as "nothing painted" is
+ * A colour as the compiled sheet writes it, in a palette. Only the shapes in
+ * use are understood: an unrecognised one throws instead of scoring as
+ * transparent, because a colour that silently measures as "nothing painted" is
  * indistinguishable from the bug being guarded here.
  */
-function paint(value: string | undefined): Paint {
-  if (value === undefined || value === "transparent") return { kind: "none" };
-  const token = /^var\((--orz-[\w-]+)\)$/.exec(value);
-  if (token) return { kind: "alpha", token: token[1], alpha: 1 };
-  const m =
-    /^color-mix\(\s*in oklab,\s*var\((--orz-[\w-]+)\) (?:var\((--[\w-]+)\)|(\d+(?:\.\d+)?)%),\s*(?:(transparent)|var\((--orz-[\w-]+)\))\s*\)$/.exec(
+function paint(palette: Palette, value: string | undefined): Paint {
+  if (value === undefined || value === "transparent") return NONE;
+  if (/^(?:#|oklch\(\s*[\d.])/.test(value)) {
+    return { lab: oklabOf(value), alpha: 1 };
+  }
+  const named = /^var\((--orz-[\w-]+)\)$/.exec(value);
+  if (named) {
+    const name = named[1];
+    if (name === "--orz-background" && value !== GROUND) {
+      return paint(palette, GROUND);
+    }
+    const said = palette.tokens[name] ?? MIXED[palette.scheme].get(name);
+    if (said === undefined) throw new Error(`${palette.label} has no ${name}`);
+    return paint(palette, said);
+  }
+  // `oklch(from <colour> calc(l * k) calc(c * k) h)`: darker, or paler.
+  const from =
+    /^oklch\(from (var\([\w-]+\)) (?:l|calc\(l \* ([\d.]+)\)) (?:c|calc\(c \* ([\d.]+)\)) h\)$/.exec(
       value,
     );
+  if (from) {
+    const { lab, alpha } = paint(palette, from[1]);
+    const [byL, byC] = [Number(from[2] ?? 1), Number(from[3] ?? 1)];
+    return { lab: [lab[0] * byL, lab[1] * byC, lab[2] * byC], alpha };
+  }
+  const m =
+    /^color-mix\( ?in oklab, (.+?)(?: ([\d.]+)%)?, (.+?)(?: ([\d.]+)%)? ?\)$/.exec(
+      value.replace(/\s+/g, " "),
+    );
   if (!m) throw new Error(`unmapped colour: ${value}`);
-  const [, colour, named, percent, clear, into] = m;
-  const share = named ?? Number(percent) / 100;
-  if (clear === undefined) return { kind: "mix", mix: { colour, share, into } };
-  if (typeof share === "string") throw new Error(`unmapped colour: ${value}`);
-  return { kind: "alpha", token: colour, alpha: share };
+  const [, one, ofOne, other, ofOther] = m;
+  const share =
+    ofOne !== undefined
+      ? Number(ofOne) / 100
+      : ofOther !== undefined
+        ? 1 - Number(ofOther) / 100
+        : 0.5;
+  const a = paint(palette, one);
+  const b = paint(palette, other);
+  if (b.alpha === 0) return { lab: a.lab, alpha: a.alpha * share };
+  if (a.alpha !== 1 || b.alpha !== 1) throw new Error(`unmapped mix: ${value}`);
+  return { lab: mixOklab(a.lab, b.lab, share), alpha: 1 };
 }
+
+const fill = (palette: Palette, value: string | undefined, under: Rgb): Rgb => {
+  const { lab, alpha } = paint(palette, value);
+  return alpha === 0 ? under : over(srgbOf(lab), under, alpha);
+};
+
+const inkOf = (palette: Palette, name: string): Rgb =>
+  srgbOf(paint(palette, `var(${name})`).lab);
 
 const look = await todouLook();
 const OPTION = ".todou-question-option";
@@ -251,90 +254,59 @@ const ROWS = [
   { kind: "option", part: OPTION },
   { kind: "decline", part: DECLINE },
 ];
-type Faces = { rest: Look; hover: Look };
-/** A row at rest and under the pointer, as `src/css` draws it. */
+const STATES = ["rest", "hover", "held"] as const;
+type State = (typeof STATES)[number];
+const SELECTOR = { rest: "", hover: ":hover", held: ":hover:active" };
+type Faces = Record<State, Look>;
+/** A row at rest, under the pointer and pressed, as `src/css` draws it. */
 const facesOf = (part: string): Faces => ({
   rest: look.of(part),
-  hover: look.of(`${part}:hover`),
+  hover: look.of(`${part}${SELECTOR.hover}`),
+  held: look.of(`${part}${SELECTOR.held}`),
 });
 const picked = (part: string) => facesOf(`${part}[data-selected]`);
 
-/** A row's edge, which is one colour on every side. */
-function edgeOf(face: Look): Paint {
-  const sides = ["top", "right", "bottom", "left"].map(
-    (side) => face[`border-${side}-color`],
-  );
-  if (new Set(sides).size !== 1) {
-    throw new Error(`an edge of several colours: ${sides.join(", ")}`);
-  }
-  return paint(sides[0]);
-}
+const groundOf = (palette: Palette): Rgb =>
+  fill(palette, GROUND, [255, 255, 255]);
 
-/** The box's own ground: the warning frame's wash. */
-const groundOf = (palette: Palette) => mixed(WASH, palette);
-
-function surfaces(palette: Palette, faces: Faces) {
+function surfaces(palette: Palette, faces: Faces): Record<State, Rgb> {
   const ground = groundOf(palette);
-  const fill = (p: Paint, under: Rgb): Rgb =>
-    p.kind === "none"
-      ? under
-      : p.kind === "mix"
-        ? mixed(p.mix, palette)
-        : over(rgbOf(palette, p.token), under, p.alpha);
-  const rest = fill(paint(faces.rest["background-color"]), ground);
-  const hover = fill(paint(faces.hover["background-color"]), ground);
-  const hoverEdge = edgeOf(faces.hover);
-  return {
-    ground,
-    rest,
-    hover,
-    // An edge is painted over the row's own fill, as the browser draws it.
-    restEdge: fill(edgeOf(faces.rest), rest),
-    hoverEdge: fill(hoverEdge, hover),
-    // Composited over the ground rather than over the row's own hover fill:
-    // the real border paints on top of that fill, which pushes it further from
-    // the neighbouring resting row, so measuring against the ground
-    // under-reports.
-    hoverEdgeOnGround:
-      hoverEdge.kind === "none" ? null : fill(hoverEdge, ground),
-  };
+  const drawn = (state: State) =>
+    fill(palette, faces[state]["background-color"], ground);
+  return { rest: drawn("rest"), hover: drawn("hover"), held: drawn("held") };
 }
 
-// The minima design.md measured, less a hair of rounding headroom. Raising a
-// threshold above its measured value is how this test is meant to be proven
-// capable of failing.
+/** WCAG's least for words, and for a mark that says something. */
 const MIN_TEXT = 4.5;
-const MIN_EDGE = 1.9;
-const MIN_SELECTED_EDGE_STEP = 1.15;
-const MIN_DECLINE_EDGE_STEP = 1.5;
+const MIN_MARK = 3;
 
-// Palettes whose option descriptions read on the box's wash but not on a
-// picked option's tint: the cost accepted with the tinted row
-// (T-889#comment-18287).
-const ACCEPTED_ON_TINT = new Set([
-  "prohibitorum/dark",
-  "afterglow/dark",
-  "prohibitorum/dark/matcha",
-  "catppuccin/dark/frappe",
-  "catppuccin/dark/frappe-gray",
-  "prohibitorum/light",
-  "one-dark/dark",
-  "gruvbox/dark",
-  "prohibitorum/dark/nord",
-]);
+/** An option's label and the hint under it. */
+const TEXTS = () => ["--orz-foreground", "--orz-muted-foreground"];
 
-const TEXTS = ["--orz-foreground", "--orz-muted-foreground"] as const;
+/** What stands in a row to decline: its words, and its icon where picked. */
+const declineTexts = (isPicked: boolean) => (state: State) => {
+  const row = `${DECLINE}${isPicked ? "[data-selected]" : ""}${SELECTOR[state]}`;
+  const inks = [
+    look.of(`${row} .todou-question-option-decline`),
+    look.of(`${row} .todou-question-option-decline-icon`),
+  ].map((drawn) => drawn.color);
+  return inks.map((ink) => {
+    if (ink === undefined) return "--orz-foreground";
+    const name = /^var\((--orz-[\w-]+)\)$/.exec(ink)?.[1];
+    if (name === undefined) throw new Error(`unmapped colour: ${ink}`);
+    return name;
+  });
+};
 
-// Words that already fall short on the wash itself, which no row can be
-// blamed for. Each palette's text is judged on a row only where it reads on
-// the ground the row stands on.
-const SHORT_ON_GROUND = measured.flatMap((palette) =>
-  TEXTS.filter(
-    (text) => contrast(rgbOf(palette, text), groundOf(palette)) < MIN_TEXT,
-  ).map((text) => `${palette.label} ${text}`),
-);
-const shortOnGround = (palette: Palette, text: string) =>
-  SHORT_ON_GROUND.includes(`${palette.label} ${text}`);
+/**
+ * Palettes whose own primary or red is too near a card's white or grey to
+ * ring a row by itself. The mark in the row's control says it too.
+ */
+const FAINT_RING = [
+  "catppuccin/dark/frappe decline",
+  "catppuccin/dark/frappe-gray decline",
+  "prohibitorum/light/citrus option",
+];
 
 type Finding = { what: string; ratio: number };
 const worstFirst = (rows: Finding[]) =>
@@ -342,48 +314,59 @@ const worstFirst = (rows: Finding[]) =>
     .sort((a, b) => a.ratio - b.ratio)
     .map((r) => `${r.what} ${r.ratio.toFixed(3)}:1`);
 
-/** Each text, at rest and under the pointer, below MIN_TEXT on its row. */
-function textShortfalls(
+/** Each text below MIN_TEXT on its row, in each state it is in. */
+const textShortfalls = (
   row: string,
   drawn: Faces,
-  texts: readonly string[],
-  states: readonly ("rest" | "hover")[],
-  exempt: (palette: Palette, text: string) => boolean = () => false,
-): Finding[] {
-  const found: Finding[] = [];
-  for (const palette of measured) {
+  textsIn: (state: State) => readonly string[],
+): Finding[] => {
+  const texts = STATES.map((state) => ({ state, names: textsIn(state) }));
+  return measured.flatMap((palette) => {
     const faces = surfaces(palette, drawn);
-    for (const text of texts) {
-      if (shortOnGround(palette, text) || exempt(palette, text)) continue;
-      for (const state of states) {
-        const ratio = contrast(rgbOf(palette, text), faces[state]);
-        if (ratio < MIN_TEXT) {
-          found.push({
-            what: `${palette.label} ${row} ${state} ${text}`,
-            ratio,
-          });
-        }
-      }
-    }
-  }
-  return found;
+    return texts.flatMap(({ state, names }) =>
+      names
+        .map((text) => ({
+          what: `${palette.label} ${row} ${state} ${text}`,
+          ratio: contrast(inkOf(palette, text), faces[state]),
+        }))
+        .filter(({ ratio }) => ratio < MIN_TEXT),
+    );
+  });
+};
+
+/** The colour of a ring, out of the shadow that draws it. */
+function ringOf(face: Look): string {
+  const m = /0 0 0 calc\(2px[^,]*\) (var\(--orz-[\w-]+\))/.exec(
+    face["box-shadow"] ?? "",
+  );
+  if (!m) throw new Error(`no ring of 2px in ${face["box-shadow"]}`);
+  return m[1];
 }
 
-const skipped = () =>
-  `skipped, short on the wash already: ${SHORT_ON_GROUND.join(", ")}`;
-
 describe("question row hover contrast", () => {
-  it("reproduces the pixels Chrome paints for the box and a picked row", () => {
-    // Read off Chrome's canvas on the mockup (design.md); every other number
-    // here rides on the same mixes and matrices, so when one of them is
-    // mistyped this is the assertion that says so.
-    const painted = (label: string) => {
-      const palette = measured.find((m) => m.label === label) as Palette;
-      const { rest, restEdge } = surfaces(palette, picked(OPTION));
-      return [hex(groundOf(palette)), hex(rest), hex(restEdge)];
+  it("reproduces the pixels Chrome paints for the box and its rows", () => {
+    // Read off Chrome's canvas on the card page; every other number here
+    // rides on the same mixes and matrices, so when one of them is mistyped
+    // this is the assertion that says so. A step to either side: Chrome lays
+    // one colour over another in 8 bits, its alpha too.
+    const painted = {
+      "default/light": ["#ffffff", "#f7f7f7", "#ededed", "#f9e6e9"],
+      "default/dark": ["#2e2e30", "#1d1d1e", "#3c3c3f", "#423436"],
     };
-    expect(painted("default/light")).toEqual(["#f9f6f3", "#e1e1e1", "#a1a1a0"]);
-    expect(painted("default/dark")).toEqual(["#22201f", "#333336", "#5f5f62"]);
+    for (const [label, pixels] of Object.entries(painted)) {
+      const palette = measured.find((m) => m.label === label) as Palette;
+      const ours = [
+        groundOf(palette),
+        surfaces(palette, facesOf(OPTION)).held,
+        surfaces(palette, facesOf(DECLINE)).hover,
+        surfaces(palette, picked(DECLINE)).rest,
+      ];
+      for (const [at, pixel] of pixels.entries()) {
+        const theirs = srgbOf(oklabOf(pixel));
+        const off = ours[at].map((v, i) => Math.abs(v - theirs[i]));
+        expect(Math.max(...off), `${label} ${pixel}`).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   it("measures both rows the card actually renders", () => {
@@ -393,116 +376,56 @@ describe("question row hover contrast", () => {
       expect(CARD).toMatch(new RegExp(`"(?:[^"]* )?${name}[ "]`));
     }
     expect(CARD.match(/<OptionRow$/gm)).toHaveLength(ROWS.length);
-    // Nor if the open box stopped being orz's warning frame the ground is
-    // read from: the rows would be measured against a surface nobody draws.
+    // Nor if the open box stopped being orz's warning frame, which the ground
+    // is read from, or were sunk in the card, where it stands on another.
     const form = [...CARD.matchAll(/<Frame\s(?:=>|[^<>])*>/g)]
       .map((m) => m[0])
       .find((tag) => tag.includes("root.current"));
     expect(form).toMatch(/\bintent="warning"/);
+    expect(form).not.toMatch(/\binset\b/);
     expect(CARD).not.toMatch(/\b(?:ring|border)-warning\b/);
   });
 
-  it("knows which palettes' words fall short on the wash itself", () => {
-    // Judged nowhere below. A palette joining them would drop out of every
-    // text check silently; this names it instead.
-    expect(SHORT_ON_GROUND).toEqual([
-      "catppuccin/light --orz-muted-foreground",
-      "catppuccin/light/mocha-gray --orz-muted-foreground",
-      "catppuccin/light/frappe-gray --orz-muted-foreground",
-      "catppuccin/light/macchiato-gray --orz-muted-foreground",
-    ]);
-  });
-
-  it("keeps an unselected or declined row's words readable, at rest and hovered", () => {
+  it("keeps the words of a row that is not picked readable, at rest, hovered and pressed", () => {
     const found = [
-      ...ROWS.flatMap(({ kind, part }) =>
-        textShortfalls(kind, facesOf(part), TEXTS, ["rest", "hover"]),
-      ),
-      // Declined, its label is no longer grey and the row holds no
-      // description: grey never lands on the red.
-      ...textShortfalls(
-        "declined",
-        picked(DECLINE),
-        ["--orz-foreground"],
-        ["rest", "hover"],
-      ),
+      ...textShortfalls("option", facesOf(OPTION), TEXTS),
+      ...textShortfalls("decline", facesOf(DECLINE), declineTexts(false)),
     ];
-    expect(worstFirst(found), skipped()).toEqual([]);
-  });
-
-  it("never lowers a picked option's words under the pointer", () => {
-    const option = picked(OPTION);
-    const found: Finding[] = [];
-    for (const palette of measured) {
-      const { rest, hover } = surfaces(palette, option);
-      for (const text of TEXTS) {
-        const colour = rgbOf(palette, text);
-        const atRest = contrast(colour, rest);
-        const hovered = contrast(colour, hover);
-        if (hovered < atRest) {
-          found.push({
-            what: `${palette.label} ${text} (${atRest.toFixed(3)} at rest)`,
-            ratio: hovered,
-          });
-        }
-      }
-    }
     expect(worstFirst(found)).toEqual([]);
   });
 
-  it("keeps a picked option's words readable at rest", () => {
-    const found = textShortfalls(
-      "picked",
-      picked(OPTION),
-      TEXTS,
-      ["rest"],
-      (palette, text) =>
-        text === "--orz-muted-foreground" &&
-        ACCEPTED_ON_TINT.has(palette.label),
-    );
-    expect(worstFirst(found), skipped()).toEqual([]);
-  });
-
-  it("draws an unselected row's hover edge clear of the row beside it", () => {
-    const found: Finding[] = [];
-    for (const palette of measured) {
-      for (const row of ROWS) {
-        const { ground, hoverEdgeOnGround } = surfaces(
-          palette,
-          facesOf(row.part),
-        );
-        if (hoverEdgeOnGround === null) {
-          found.push({
-            what: `${palette.label} ${row.kind} (no hover border)`,
-            ratio: 0,
-          });
-          continue;
-        }
-        const ratio = contrast(hoverEdgeOnGround, ground);
-        if (ratio < MIN_EDGE) {
-          found.push({ what: `${palette.label} ${row.kind}`, ratio });
-        }
-      }
-    }
+  it("keeps the words of a picked row readable, at rest, hovered and pressed", () => {
+    const found = [
+      ...textShortfalls("picked", picked(OPTION), TEXTS),
+      ...textShortfalls("declined", picked(DECLINE), declineTexts(true)),
+    ];
     expect(worstFirst(found)).toEqual([]);
   });
 
-  it("steps a picked or declined row's edge under the pointer", () => {
+  it("never lowers a picked row's words under the pointer", () => {
+    for (const { part } of ROWS) {
+      const { rest, hover, held } = picked(part);
+      expect(hover["background-color"]).toBe(rest["background-color"]);
+      expect(held["background-color"]).toBe(rest["background-color"]);
+    }
+  });
+
+  it("rings a picked row clear of what it stands on", () => {
     const found: Finding[] = [];
     for (const palette of measured) {
-      for (const row of ROWS) {
-        const least =
-          row.kind === "decline"
-            ? MIN_DECLINE_EDGE_STEP
-            : MIN_SELECTED_EDGE_STEP;
-        const { restEdge, hoverEdge } = surfaces(palette, picked(row.part));
-        const ratio = contrast(hoverEdge, restEdge);
-        if (ratio < least) {
-          found.push({ what: `${palette.label} ${row.kind}`, ratio });
+      const ground = groundOf(palette);
+      for (const { kind, part } of ROWS) {
+        const ring = fill(palette, ringOf(picked(part).rest), ground);
+        const ratio = contrast(ring, ground);
+        if (ratio < MIN_MARK) {
+          found.push({ what: `${palette.label} ${kind}`, ratio });
         }
       }
     }
-    expect(worstFirst(found)).toEqual([]);
+    expect(
+      found.map(({ what }) => what).sort(),
+      String(worstFirst(found)),
+    ).toEqual(FAINT_RING);
   });
 
   it("measures every theme a todou-theme preference can map to", () => {

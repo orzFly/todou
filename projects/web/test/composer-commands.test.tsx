@@ -768,7 +768,7 @@ const attachButton = (view: { container: HTMLElement }) =>
 const maybeSubmit = (view: { container: HTMLElement }) =>
   view.container.querySelector('button[type="submit"]');
 const actionRow = (view: { container: HTMLElement }) =>
-  view.container.querySelector('form > [data-slot="card-footer"]');
+  view.container.querySelector("form > .todou-composer-actions");
 
 /** A DataTransfer stand-in complete enough for CodeMirror's own drop handler. */
 const carrying = (...files: File[]) =>
@@ -920,7 +920,17 @@ describe("Composer buttons", () => {
     await waitFor(() => expect(maybeSubmit(view)).not.toBeNull());
     const form = view.container.querySelector("form");
     expect(form?.className).not.toContain("sm:flex-row");
-    expect(actionRow(view)?.className).not.toContain("sm:contents");
+    const row = actionRow(view) as Element;
+    expect(row.className).not.toContain("sm:contents");
+    // On the floor of the groove, under the field and not beside it (T-1085).
+    expect(row).toBe(form?.lastElementChild);
+    expect(row.contains(maybeSubmit(view))).toBe(true);
+    const box = row.closest(".todou-composer") as Element;
+    const { on, words } = await todouLook();
+    expect(on(box)).toMatchObject(words("bg-groove p-lip shadow-groove"));
+    for (const el of [row, form as Element]) {
+      expect(on(el)["background-color"]).toBeUndefined();
+    }
   });
 
   it("grows the row in rather than snapping it open", async () => {

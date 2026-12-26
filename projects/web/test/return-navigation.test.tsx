@@ -24,6 +24,9 @@ import {
   teardownAppRouter,
 } from "./app-router.tsx";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
+
+const look = await todouLook({ orz: ["button"] });
 
 /**
  * T-407 end to end: a reader opens a card from a collection page, and the back
@@ -1174,12 +1177,11 @@ describe("the unsaved-changes guard", () => {
  * Where the way back stands is a viewport question with three answers, and the
  * rule that binds them is that exactly one of the three is on screen (T-461).
  *
- * It has to be a viewport question: `<main>` is `max-w-6xl`, so from 1152px up
- * the column stops growing and only the margin around it does — the gutter the
- * widest band hangs the arrow in is invisible to the column and to every box
- * inside it. And it has to be answered in JavaScript rather than by a class,
- * because a copy CSS has hidden is still a copy in the tab order and in the
- * accessibility tree; these cases would pass against three of them.
+ * It has to be answered in JavaScript rather than by a class, because a copy
+ * CSS has hidden is still a copy in the tab order and in the accessibility
+ * tree; these cases would pass against three of them. Beside the heading it is
+ * one control at one size, and from `md` up a class hangs it in the gutter the
+ * column keeps for the faces of whoever wrote (T-1085).
  */
 describe("where the back control stands (T-461)", () => {
   const setWidth = (width: number) =>
@@ -1276,20 +1278,36 @@ describe("where the back control stands (T-461)", () => {
     expect(back.parentElement?.contains(heading)).toBe(host === "block");
   });
 
-  it("hangs it in the gutter only where there is a gutter", async () => {
-    const [narrow] = await waysBackAt(1439);
-    // 1440px is where the design says the margin is comfortable, not where
-    // the arrow first fits — the column stops growing at 1152px, so a gutter
-    // exists well before this. What the case pins is that one number decides
-    // it, and that below it the control is in the column rather than hanging
-    // off an edge the reader may have scrolled sideways past.
-    expect((narrow as HTMLElement).className).not.toMatch(/(^|\s)absolute\b/);
-    cleanup();
-    restoreAppRouterPage();
+  /**
+   * In the 40px a card's column keeps from `md` up: out of the title's way
+   * there, so that the title starts where the comments do, and in line with
+   * the title below, where there is no such gutter.
+   */
+  const expectInGutter = (back: HTMLElement) => {
+    const at = (width: number) => look.on(back, { width });
+    expect(at(767).position).not.toBe("absolute");
+    for (const width of [768, 1439, 1441]) {
+      expect(at(width)).toMatchObject({
+        position: "absolute",
+        left: "calc(var(--spacing) * -10)",
+      });
+    }
+  };
 
-    const [wide] = await waysBackAt(1441);
-    expect((wide as HTMLElement).className).toMatch(/(^|\s)absolute\b/);
-  });
+  it.each([641, 1024, 1439, 1441])(
+    "stands it in the column's own gutter in a window %i wide",
+    async (width) => {
+      const [back] = await waysBackAt(width);
+      expectInGutter(back as HTMLElement);
+      // The title's row keeps the gutter itself, and positions the arrow.
+      const heading = (back as HTMLElement).parentElement as HTMLElement;
+      expect(heading).toBe(screen.getByTestId("issue-title-block"));
+      expect(heading.classList).toContain("relative");
+      expect(look.on(heading, { width: 1024 })["margin-left"]).toBe(
+        "calc(var(--spacing) * 10)",
+      );
+    },
+  );
 
   it.each([
     ["withholds the mirror's copy on a phone", 390, 0],
@@ -1306,32 +1324,38 @@ describe("where the back control stands (T-461)", () => {
     ).toHaveLength(copies);
   });
 
-  it.each([
-    ["keeps the mirror's copy in the bar below 1440", 1439, false],
-    ["hangs the mirror's copy in the gutter above it", 1441, true],
-  ] as const)("%s (T-476)", async (_what, width, floats) => {
-    await waysBackAt(width);
-    const bar = screen.getByTestId("floating-title-bar");
-    const [copy] = within(bar).getAllByRole("link", {
-      name: /^Back to /,
-      hidden: true,
-    });
-    // The bar stands in for the heading, so its copy has to stand where the
-    // heading's own control stands. While only the original hung in the
-    // gutter, scrolling the heading away slid the arrow back into the column
-    // and scrolling up slid it out again — one control moving sideways for a
-    // reason the reader has no way to read.
-    const className = (copy as HTMLElement).className;
-    if (floats) expect(className).toMatch(/(^|\s)absolute\b/);
-    else expect(className).not.toMatch(/(^|\s)absolute\b/);
-    // And it measures from this half rather than from the row around it: the
-    // row is `-mx-2`, so the same offset off that box would put the gutter
-    // copy 8px further out than the heading's (T-470's arithmetic, one floor
-    // up).
-    // From the parent: the control is `relative` itself, for its touch hit
-    // area.
-    expect((copy as HTMLElement).parentElement?.closest(".relative")).toBe(bar);
-  });
+  it.each([641, 1024, 1439, 1441])(
+    "stands the mirror's copy where the heading's own stands, %i wide (T-476)",
+    async (width) => {
+      const [original] = await waysBackAt(width);
+      const bar = screen.getByTestId("floating-title-bar");
+      const [copy] = within(bar).getAllByRole("link", {
+        name: /^Back to /,
+        hidden: true,
+      });
+      // The bar stands in for the heading, so its copy has to stand where the
+      // heading's own control stands. While only the original hung in the
+      // gutter, scrolling the heading away slid the arrow back into the column
+      // and scrolling up slid it out again — one control moving sideways for a
+      // reason the reader has no way to read. One width too: the title starts
+      // after it below `md`, and the two are buttons of different sizes.
+      expectInGutter(copy as HTMLElement);
+      const measures = (el: HTMLElement) => {
+        const { width, left, position } = look.on(el, { width: 1024 });
+        return { width, left, position };
+      };
+      expect(measures(copy as HTMLElement)).toEqual(
+        measures(original as HTMLElement),
+      );
+      // And it measures from this half rather than from the row around it: the
+      // row is `-mx-2`, and the gutter is in its padding.
+      // From the parent: the control is `relative` itself, for its touch hit
+      // area.
+      expect((copy as HTMLElement).parentElement?.closest(".relative")).toBe(
+        bar,
+      );
+    },
+  );
 
   it("keeps the way back while the title is being renamed", async () => {
     await waysBackAt(1024);

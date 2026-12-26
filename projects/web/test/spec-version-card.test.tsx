@@ -355,18 +355,23 @@ describe("SpecVersionCard", () => {
       <SpecVersionCard slug="p" issueNumber={1} payload={PAYLOAD} />,
     );
     await view.findByText("new.md");
-    // The rule under the header parts it from the files.
+    // Room parts the header from the files, never a rule (T-1085).
     const header = view
       .getByText("Spec v2")
       .closest("[data-slot='card-header']") as Element;
-    expect(look.on(header)["border-bottom-width"]).toBe("1px");
+    const ruled = () =>
+      Object.entries(look.on(header)).filter(
+        ([name, value]) =>
+          /^border-.*-width$/.test(name) && !/^0(px)?$/.test(value),
+      );
+    expect(ruled()).toEqual([]);
     fireEvent.click(view.getByLabelText("collapse file list"));
     expect(view.queryByText("new.md")).toBeNull();
     expect(view.getByText("Spec v2")).toBeTruthy();
-    expect(look.on(header)["border-bottom-width"]).toBe("0px");
+    expect(ruled()).toEqual([]);
     fireEvent.click(view.getByLabelText("expand file list"));
     expect(view.getByText("new.md")).toBeTruthy();
-    expect(look.on(header)["border-bottom-width"]).toBe("1px");
+    expect(ruled()).toEqual([]);
   });
 
   it("prompts for review on the latest unreviewed version (T-103)", async () => {

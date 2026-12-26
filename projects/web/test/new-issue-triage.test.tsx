@@ -311,7 +311,7 @@ describe("the new-issue sidebar", () => {
     expect(within(menu).queryByRole("separator")).toBeNull();
   });
 
-  it("stages a block from ⋯, after the first group and a rule", async () => {
+  it("stages a block from ⋯, after the first group, parted by room alone", async () => {
     const view = renderAs("writer");
     await screen.findByLabelText("Title");
     await stageEdge("blocks", "#405");
@@ -321,9 +321,16 @@ describe("the new-issue sidebar", () => {
       "assignees",
       "blocks",
     ]);
+    // As the card's sidebar parts its own (T-1085).
     expect(
-      view.container.querySelectorAll('[data-slot="separator"]'),
-    ).toHaveLength(1);
+      view.container.querySelector('[data-slot="separator"], hr'),
+    ).toBeNull();
+    const look = await todouLook();
+    const block = view.container.querySelector(
+      '[data-sidebar-section="blocks"]',
+    ) as Element;
+    const group = block.previousElementSibling as Element;
+    expect(look.on(group)["margin-bottom"]).toContain("* 6");
     // Its own Add from here on; the ⋯ offers only the other one.
     expect(
       screen.getByRole("button", { name: "Add a blocks entry" }),

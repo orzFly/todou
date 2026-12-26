@@ -66,8 +66,8 @@ describe("a spec review's icon", () => {
   // One amber icon used to stand for all three, so a reader had to read
   // every sentence to find the review that sent the spec back.
   it.each([
-    ["approve", "lucide-file-check", "text-success"],
-    ["request_changes", "lucide-file-x", "text-destructive"],
+    ["approve", "lucide-file-check", "text-success-ink"],
+    ["request_changes", "lucide-file-x", "text-destructive-ink"],
     ["comment", "lucide-file-text", "text-muted-foreground"],
   ])("tells %s apart by icon and colour", async (verdict, name, colour) => {
     const icon = await iconOf(review(verdict));
@@ -191,3 +191,21 @@ describe("the title bar's eye", () => {
     expect(eye.getAttribute("data-slot")).toBe("button");
   });
 });
+
+// What somebody says with `/me` is a line among the events, drawn by another
+// component, so the two have to be told to start at one place (T-1085).
+it.each([700, 1024])(
+  "starts a /me line where an event starts, %i wide",
+  (width) => {
+    const start = (part: string) => {
+      const row = look.of(`.${part}`, { width });
+      const icon = look.of(`.${part}-icon`, { width });
+      return [row["padding-left"], icon["padding-left"], icon.width];
+    };
+    expect(start("todou-action-item")).toEqual(start("todou-event-head-row"));
+    // From `md` up in the 40px that a comment's face stands in.
+    expect(start("todou-event-head-row")[2]).toBe(
+      width < 768 ? undefined : "calc(var(--spacing) * 8)",
+    );
+  },
+);

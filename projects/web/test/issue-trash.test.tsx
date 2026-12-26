@@ -39,7 +39,7 @@ import { TrashView } from "../src/pages/issue-list.tsx";
 import { happyDom, pageIssue, renderIssuePage } from "./issue-page.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { todouLook } from "./todou-look.ts";
+import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -528,16 +528,25 @@ describe("the trash page (T-797)", () => {
     // The ref opens it, and the far-edge group closes it, past the box the
     // block badges go up in (T-990). No status here, so no dot either: a
     // status's colour is never drawn without its name (T-952).
-    expect(look.on(byline.firstElementChild as Element)).toMatchObject(
-      look.words("font-mono"),
-    );
+    for (const container of [ONE_LINE, TWO_BANDS]) {
+      expect(
+        look.on(byline.firstElementChild as Element, { container }),
+      ).toMatchObject(look.words("font-mono"));
+    }
     expect(
       [...row.querySelectorAll<HTMLElement>("[style]")].filter(
         (el) => el.style.backgroundColor !== "",
       ),
     ).toEqual([]);
     const group = byline.lastElementChild as HTMLElement;
-    expect(group.classList).toContain("ml-auto");
+    // At the far edge: past the room its own margin takes on a second band,
+    // and past everything on one line, where the title's takes it.
+    expect(look.on(group, { container: TWO_BANDS })).toMatchObject(
+      look.words("ml-auto"),
+    );
+    expect(look.on(group, { container: ONE_LINE })).toMatchObject(
+      look.words("order-6 shrink-0"),
+    );
     expect(group.textContent).toMatch(/^deleted .+Restore$/);
     await waitFor(() =>
       expect(

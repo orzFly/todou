@@ -251,8 +251,25 @@ const sectionsOf = () =>
     el.getAttribute("data-sidebar-section"),
   );
 
-const rulesOf = () =>
-  sidebar().querySelectorAll('[data-slot="separator"]').length;
+/**
+ * The groups and blocks stand apart by room alone, one amount of it between
+ * every two, and never by a line (T-1085).
+ */
+const expectPartedByRoom = () => {
+  expect(sidebar().querySelector('[data-slot="separator"], hr')).toBeNull();
+  const parts = [...sidebar().children];
+  for (const [at, part] of parts.entries()) {
+    const drawn = look.on(part);
+    for (const side of ["top", "bottom"]) {
+      expect(drawn[`border-${side}-width`] ?? "0").toBe("0");
+    }
+    const room = [drawn["margin-top"], drawn["margin-bottom"]].filter(
+      (margin) => margin !== undefined && !/\* 0\)|^0/.test(margin),
+    );
+    expect(room).toHaveLength(at === parts.length - 1 ? 0 : 1);
+    if (room.length > 0) expect(room[0]).toContain("* 6");
+  }
+};
 
 const more = () => screen.queryByRole("button", { name: "More actions" });
 
@@ -278,7 +295,7 @@ const menuShape = (menu: HTMLElement) =>
 describe("the order of the sidebar (T-891)", () => {
   // Written out rather than imported from src: a shared constant would let
   // the source and the expectation move together and never disagree.
-  it("runs the first group, then every block, a rule before each", async () => {
+  it("runs the first group, then every block, room before each", async () => {
     await mount(FULL);
     await waitFor(() =>
       expect(sectionsOf()).toEqual([
@@ -292,13 +309,14 @@ describe("the order of the sidebar (T-891)", () => {
         "metadata",
       ]),
     );
-    expect(rulesOf()).toBe(5);
+    expectPartedByRoom();
   });
 
-  it("is the first group alone, with no rule, on a card with nothing else", async () => {
+  it("is the first group alone on a card with nothing else", async () => {
     await mount();
     expect(sectionsOf()).toEqual(["status", "labels", "assignees"]);
-    expect(rulesOf()).toBe(0);
+    expect(sidebar().children).toHaveLength(1);
+    expectPartedByRoom();
     expect(screen.getByRole("button", { name: "Add labels" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add assignees" })).toBeTruthy();
     expect(
@@ -326,22 +344,20 @@ describe("the order of the sidebar (T-891)", () => {
       "blocked-by",
       "attachments",
     ]);
-    expect(rulesOf()).toBe(2);
+    expectPartedByRoom();
     const shape = menuShape(await openMore());
     expect(shape).toContain("Add a blocks entry");
     expect(shape).toContain("Add metadata");
     expect(shape).not.toContain("Add a blocked by entry");
   });
 
-  it("puts the rules between blocks, never at the end", async () => {
+  it("puts nothing but the blocks after the group, and no room at the end", async () => {
     await mount({ card: { blocks: [edge(5)] }, metadata: [METADATA] });
-    const children = [...sidebar().children];
-    const kinds = children.map((el) =>
-      el.getAttribute("data-slot") === "separator"
-        ? "---"
-        : (el.getAttribute("data-sidebar-section") ?? "group"),
+    const kinds = [...sidebar().children].map(
+      (el) => el.getAttribute("data-sidebar-section") ?? "group",
     );
-    expect(kinds).toEqual(["group", "---", "blocks", "---", "metadata"]);
+    expect(kinds).toEqual(["group", "blocks", "metadata"]);
+    expectPartedByRoom();
   });
 
   it("offers no Metadata while the read is in flight", async () => {
@@ -354,7 +370,10 @@ describe("the order of the sidebar (T-891)", () => {
     await mount({ metadata: "failed" });
     await waitFor(() => expect(sectionsOf()).toContain("metadata"));
     expect(screen.getByText("Couldn't load metadata.")).toBeTruthy();
-    expect(rulesOf()).toBe(1);
+    expect([...sidebar().children].at(-1)).toBe(
+      sidebar().querySelector('[data-sidebar-section="metadata"]'),
+    );
+    expectPartedByRoom();
     expect(menuShape(await openMore())).not.toContain("Add metadata");
   });
 
@@ -430,7 +449,8 @@ describe("adding a block from ⋯ (T-891)", () => {
     );
     const add = screen.getByRole("button", { name: "Add a blocked by entry" });
     await waitFor(() => expect(document.activeElement).toBe(add));
-    expect(rulesOf()).toBe(1);
+    expect(sidebar().children).toHaveLength(2);
+    expectPartedByRoom();
   });
 
   it("takes the block away again, focus on ⋯, when nothing was taken", async () => {
@@ -439,7 +459,7 @@ describe("adding a block from ⋯ (T-891)", () => {
     expect(sectionsOf()).toContain("blocks");
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() => expect(sectionsOf()).not.toContain("blocks"));
-    expect(rulesOf()).toBe(0);
+    expect(sidebar().children).toHaveLength(1);
     await waitFor(() => expect(document.activeElement).toBe(more()));
     expect(menuShape(await openMore())).toContain("Add a blocks entry");
   });
@@ -685,6 +705,26 @@ describe("FieldValue (T-746)", () => {
     expect(new Map(insetOf(screen.getByRole("button")))).toEqual(
       new Map(still),
     );
+  });
+
+  it("draws the status in its own colour, whether or not it can be changed (T-1085)", async () => {
+    const colourOf = (el: HTMLElement) => [
+      el.style.getPropertyValue("--todou-status"),
+      look.on(el)["background-color"],
+      look.on(el)["box-shadow"],
+    ];
+    const status = () =>
+      sidebar().querySelector<HTMLElement>(
+        '[data-sidebar-section="status"] [data-field-value]',
+      ) as HTMLElement;
+    const { view } = await mount();
+    const changeable = colourOf(status());
+    expect(changeable[0]).toBe(CARD.status.color);
+    expect(changeable[1]).toContain("var(--todou-status)");
+    view.unmount();
+    await mount({ role: "reader" });
+    expect(status().hasAttribute("data-readonly")).toBe(true);
+    expect(colourOf(status())).toEqual(changeable);
   });
 
   // Said by a class of ours in any layer over orz's, a border's colour would

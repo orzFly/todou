@@ -521,67 +521,84 @@ describe("QuestionsCard (unanswered)", () => {
 
     const look = await todouLook();
     const { words } = look;
-    const resting = "border border-transparent rounded-md";
-    const pointed = "border border-foreground/45 rounded-md bg-foreground/4";
-    /** A row at rest and under the pointer, and what it says of itself. */
+    /** A row in each state it can be in, and what it says of itself. */
     const read = (row: HTMLElement) => ({
       selected: row.hasAttribute("data-selected"),
       rest: look.on(row),
       hover: look.on(row, { state: ":hover" }),
+      held: look.on(row, { state: ":hover:active" }),
       touched: look.on(row, { state: ":hover", touch: true }),
     });
-    const isUnpicked = (row: HTMLElement) => {
-      const { selected, rest, hover, touched } = read(row);
+    /** A block that rises under the pointer, or a line that gets a ground. */
+    const isUnpicked = (
+      row: HTMLElement,
+      drawn = {
+        rest: "bg-card shadow-raised",
+        hover: "bg-card shadow-raised-hover",
+        held: "bg-raised-held shadow-raised-held",
+      },
+    ) => {
+      const { selected, rest, hover, held, touched } = read(row);
       expect(selected).toBe(false);
-      expect(rest).toMatchObject(words(resting));
-      expect(rest["background-color"]).toBeUndefined();
-      expect(hover).toMatchObject(words(pointed));
+      expect(rest).toMatchObject(words(`rounded-control ${drawn.rest}`));
+      expect(hover).toMatchObject(words(`rounded-control ${drawn.hover}`));
+      expect(held).toMatchObject(words(`rounded-control ${drawn.held}`));
       // Where nothing can hover, a tap leaves none behind.
       expect(touched).toEqual(rest);
     };
-    const isPicked = (row: HTMLElement, ground: string, edges: string[]) => {
-      const { selected, rest, hover, touched } = read(row);
+    const isUnpickedDecline = (row: HTMLElement) =>
+      isUnpicked(row, {
+        rest: "bg-transparent shadow-none",
+        hover: "bg-tone-2 shadow-none",
+        held: "bg-pressed shadow-pressed",
+      });
+    const isPicked = (row: HTMLElement, drawn: string) => {
+      const { selected, rest, hover, held, touched } = read(row);
       expect(selected).toBe(true);
-      expect(rest).toMatchObject(words(`border ${edges[0]} ${ground}`));
-      // Hover steps the edge and leaves the fill alone, so the words on it
-      // read the same under the pointer as at rest (T-889).
-      expect(hover).toEqual({ ...rest, ...words(`border ${edges[1]}`) });
+      // A ring of the primary round it, and nothing that would sink it: what
+      // is picked is never drawn pressed (T-1085).
+      expect(rest).toMatchObject(words(`shadow-none ring-2 ${drawn}`));
+      expect(rest["box-shadow"]).not.toMatch(/inset|shadow-(?:groove|pressed)/);
+      expect(rest["background-color"]).not.toMatch(/groove|pressed|held/);
+      // The pointer changes nothing, so the words on it read the same under
+      // it as at rest (T-889).
+      expect(hover).toEqual(rest);
+      expect(held).toEqual(rest);
       expect(touched).toEqual(rest);
     };
 
     isUnpicked(optionRow(view, "New entity"));
-    isUnpicked(declineRow(view));
+    isUnpickedDecline(declineRow(view));
     fireEvent.click(optionButton(view, "New entity"));
-    isPicked(optionRow(view, "New entity"), "bg-tint", [
-      "border-tint-edge",
-      "border-primary",
-    ]);
+    isPicked(optionRow(view, "New entity"), "bg-background ring-primary");
     isUnpicked(optionRow(view, "Inline"));
-    isUnpicked(declineRow(view));
+    isUnpickedDecline(declineRow(view));
 
     // Exclusive with the selection above, which is why that is read first.
     fireEvent.click(declineButton(view));
-    isPicked(declineRow(view), "bg-destructive/10", [
-      "border-destructive/60",
-      "border-destructive",
-    ]);
+    isPicked(declineRow(view), "bg-destructive/10 ring-destructive");
     isUnpicked(optionRow(view, "New entity"));
 
-    // Its icon turns red and its words leave the grey they had.
+    // Its icon turns red and its words leave the grey they had, as they do
+    // while the pointer is on the row.
     const icon = "svg.lucide-circle-slash";
-    const inkOf = (row: HTMLElement) => {
+    const inkOf = (row: HTMLElement, state = "") => {
       const drawn = row.querySelector(icon) as SVGElement;
       const label = drawn.parentElement as HTMLElement;
-      return [look.on(drawn).color, look.on(label).color];
+      return [drawn, label].map((el) => look.on(el, { state, at: row }).color);
     };
     expect(inkOf(declineRow(view))).toEqual([
-      "var(--orz-destructive)",
+      "var(--orz-destructive-ink)",
       undefined,
     ]);
     fireEvent.click(declineButton(view));
     expect(inkOf(declineRow(view))).toEqual([
       undefined,
       "var(--orz-muted-foreground)",
+    ]);
+    expect(inkOf(declineRow(view), ":hover")).toEqual([
+      undefined,
+      "var(--orz-foreground)",
     ]);
   });
 
@@ -1115,7 +1132,9 @@ describe("QuestionsCard controls (T-800)", () => {
     for (const node of [unpicked, ...inside]) {
       const { color, opacity } = look.on(node);
       expect(opacity).toBeUndefined();
-      expect([undefined, "var(--orz-muted-foreground)"]).toContain(color);
+      expect([undefined, "inherit", "var(--orz-muted-foreground)"]).toContain(
+        color,
+      );
     }
     // The picked one takes the page's own ink, its description with it.
     const picked = answerRow(view, "Inline");
@@ -1124,7 +1143,7 @@ describe("QuestionsCard controls (T-800)", () => {
     );
     expect(words.length).toBeGreaterThan(4);
     for (const node of [picked, ...words]) {
-      expect(look.on(node).color).toBeUndefined();
+      expect([undefined, "inherit"]).toContain(look.on(node).color);
     }
   });
 });
@@ -1179,11 +1198,11 @@ describe("QuestionsCard (answered)", () => {
     const isMarked = () => {
       expect(picked()).toHaveLength(1);
       expect(picked()[0].textContent).toContain("Inline");
-      expect(look.on(picked()[0])).toMatchObject(look.words("bg-primary/10"));
+      expect(look.on(picked()[0])).toMatchObject(look.words("bg-chosen"));
       expect(checks()).toHaveLength(1);
       expect(picked()[0].contains(checks()[0])).toBe(true);
       expect(look.on(checks()[0])).toMatchObject(
-        look.words("size-4 text-primary"),
+        look.words("size-4 text-primary-ink"),
       );
     };
     isMarked();
