@@ -190,12 +190,6 @@
     .todou-setting-row-item[data-open][data-lifted] {
       @apply bg-popover;
     }
-    /* In a list of its own above the ordered one, it draws the line that the
-       rows of one list draw between them. */
-    .todou-setting-row-item--edge-bottom {
-      @apply border-b border-hairline;
-    }
-
     .todou-setting-row-editor-options {
       @apply gap-x-4 gap-y-2;
     }

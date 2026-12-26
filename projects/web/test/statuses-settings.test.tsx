@@ -513,6 +513,11 @@ describe("Statuses settings (T-712)", () => {
     const calls = stubFetch();
     await renderSection();
     fireEvent.click(screen.getByRole("button", { name: /New status/ }));
+    // Two lists in one groove: each ends in corners of its own, so they stand
+    // apart as two blocks do (T-1085).
+    const form = document.querySelector("li[data-open]");
+    expect(form?.parentElement?.children).toHaveLength(1);
+    expect(form?.className.split(" ")).toContain("mb-1.5");
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Review" },
     });

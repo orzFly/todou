@@ -476,11 +476,8 @@ export function StatusesSection({ slug }: { slug: string }) {
           <ul>
             <ListItem asChild>
               {/* Its own list above the ordered one, which `Reorder` owns
-                  whole; the rule the rows draw between them it draws itself. */}
-              <li
-                data-open=""
-                className="todou-setting-row-item todou-setting-row-item--edge-bottom"
-              >
+                  whole, and so a block of its own in the groove. */}
+              <li data-open="" className="todou-setting-row-item mb-1.5">
                 <div
                   data-open=""
                   className="todou-setting-row todou-setting-row--list-status todou-setting-row--new flex items-center"
