@@ -10,7 +10,8 @@
     }
 
     .todou-event-group-chips,
-    .todou-event-group-names {
+    .todou-event-group-names,
+    .todou-event-group-from {
       @apply gap-1;
     }
 

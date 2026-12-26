@@ -2544,12 +2544,15 @@ try {
     );
     for (const spec of selfTestCases) {
       const entry = CASES.find((item) => item.id === spec.id);
+      // Only below `sm` are an assignment's names in a box of their own, which
+      // can come off the sentence's baseline (T-1097).
+      const at = spec.id === "assignee-row" ? VIEWPORTS[0] : viewport;
       const execute = (fault) =>
         ROUTE_CASES.includes(entry)
-          ? specRouteRun(browser, base, seeded, viewport, entry.id, fault)
+          ? specRouteRun(browser, base, seeded, at, entry.id, fault)
           : REVISION_CASES.includes(entry)
-            ? revisionRun(browser, base, seeded, viewport, fault)
-            : browserRun(browser, base, seeded, viewport, fault);
+            ? revisionRun(browser, base, seeded, at, fault)
+            : browserRun(browser, base, seeded, at, fault);
       const fault = {
         id: spec.id,
         kind: spec.kind,

@@ -87,12 +87,14 @@ type ListRow = {
   node: ReactNode;
 };
 
-/** Collapsed summary: the rich node for the row plus a plain-text mirror
-    for the truncation tooltip (the EventRow pattern). `icon` is for the
-    families whose sentence and whose first event can disagree. */
+/** Collapsed summary: the rich node for the row, and where the row cuts it
+    short, a plain-text mirror for the tooltip (the EventRow pattern). A
+    sentence that names what something went from and to is not cut: its end is
+    the news in it (T-1097). `icon` is for the families whose sentence and
+    whose first event can disagree. */
 type Summary = {
   node: ReactNode;
-  text: string;
+  text?: string;
   dim?: boolean;
   icon?: ReactNode;
 };
@@ -105,9 +107,17 @@ const ChipRow = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
+/** The same for a sentence that wraps, which from sm up is a flex box itself
+    and breaks between these. */
+const StatusRow = ({ children }: { children: ReactNode }) => (
+  <span className="todou-event-group-chips inline-flex flex-wrap items-center align-middle sm:contents">
+    {children}
+  </span>
+);
+
 /** Names follow the sentence baseline; badge-like status and label chips stay centered. */
 const AssigneeRow = ({ children }: { children: ReactNode }) => (
-  <span className="todou-event-group-names inline-flex flex-wrap items-baseline align-baseline">
+  <span className="todou-event-group-names inline-flex flex-wrap items-baseline align-baseline sm:contents">
     {children}
   </span>
 );
@@ -144,7 +154,7 @@ function summarize(
         node: (
           <>
             {"moved "}
-            <ChipRow>
+            <StatusRow>
               {faces.map((face, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: a chain may revisit a status
                 <Fragment key={i}>
@@ -152,10 +162,9 @@ function summarize(
                   <StatusPill status={face} />
                 </Fragment>
               ))}
-            </ChipRow>
+            </StatusRow>
           </>
         ),
-        text: `moved ${faces.map((f) => f.name).join(" → ")}`,
         dim: chain.isNoop,
       };
     }
@@ -225,13 +234,16 @@ function summarize(
               <>
                 {"reassigned "}
                 <AssigneeRow>
-                  <UserFace face={from} />
-                  {"→"}
+                  {/* One piece where the line breaks, so that a name as wide as
+                      the line is cut and the arrow stays with it. */}
+                  <span className="todou-event-group-from contents sm:inline-flex sm:max-w-full sm:min-w-0 sm:items-baseline">
+                    <UserFace face={from} />
+                    {"→"}
+                  </span>
                   <UserFace face={to} />
                 </AssigneeRow>
               </>
             ),
-            text: `reassigned ${from.text} → ${to.text}`,
             icon: <UserPlusIcon className="todou-event-icon" />,
           };
         }
@@ -248,8 +260,6 @@ function summarize(
             </AssigneeRow>
           </>
         );
-      const names = (list: ResolvedUser[]) =>
-        list.map((face) => face.text).join(", ");
       const netIcon =
         added.length > 0 ? (
           <UserPlusIcon className="todou-event-icon" />
@@ -264,12 +274,6 @@ function summarize(
             {half("unassigned", removed)}
           </>
         ),
-        text: [
-          added.length > 0 ? `assigned ${names(added)}` : null,
-          removed.length > 0 ? `unassigned ${names(removed)}` : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
         dim: chain.isNoop,
         icon: chain.isNoop ? undefined : netIcon,
       };

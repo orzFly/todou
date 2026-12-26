@@ -10,6 +10,19 @@
       @apply h-8 gap-2 py-0;
     }
 
+    /* What stands beside a sentence that wraps, an icon or a control, has no
+       baseline that is the text's, so from `sm` up an empty character gives
+       it one. */
+    .todou-event-head-row-beside::before {
+      @apply sm:content-["\200b"];
+    }
+
+    /* From `sm` up, where it is a flex box: what a space is wide, and air
+       between the faces of two lines. */
+    .todou-event-head-row-sentence {
+      @apply gap-1;
+    }
+
     /* Below `sm` the time is a float (`TIMELINE_TIME_NARROW`). A float starts
        a line of its own, and lines of 12px and 13px text of one height put
        their baselines apart. So the float is set as the row is, and only the

@@ -58,12 +58,11 @@ export const USER_BASELINE_FAULT_INTEGRATION = Object.freeze({
     preparation: Object.freeze([
       "wait for window.__USER_BASELINE_READY__ and document.fonts.ready",
       "render one real EventRow whose summary contains a machine UserChip",
-      "render one closed real CollapsedGroup whose summary contains a machine UserChip",
-      "keep each target badge horizontally visible inside the truncating summary span",
+      "keep the target badge horizontally visible inside the truncating summary span",
     ]),
     restore:
       "close the mutated target and evaluate clean mode in a newly loaded target",
-    seed: "seed a short neutral machine member and assignment events; render a bot assignment EventRow and the assignee EventGroup from those fetched events (do not recreate either component in probe JSX)",
+    seed: "seed a short neutral machine member and assignment events; render a bot assignment EventRow from those fetched events (do not recreate the component in probe JSX)",
   }),
   limitations: Object.freeze([
     "T-359 measures the settled avatar states; request-transition stability remains the main runner's responsibility.",
@@ -473,13 +472,14 @@ export async function probeT359AvatarFault(options = {}) {
 
 /**
  * Run inside Chromium at a desktop viewport. It finds machine badges inside
- * the overflow-clipping summary span of genuine EventRow and CollapsedGroup
- * roots. Actor badges outside that span are not candidates.
+ * the overflow-clipping summary span of genuine EventRow roots. Actor badges
+ * outside that span are not candidates, nor is a collapsed group's sentence
+ * that names people: it wraps and clips nothing (T-1097).
  */
 export async function probeT416BadgeClippingFault(options = {}) {
   const mode = options.mode ?? "fault";
   const epsilon = options.epsilon ?? 0.125;
-  const requiredSurfaces = ["event-row", "collapsed-group"];
+  const requiredSurfaces = ["event-row"];
   const round = (value) => {
     if (!Number.isFinite(value)) return null;
     const rounded = Number(value.toFixed(5));
@@ -505,17 +505,8 @@ export async function probeT416BadgeClippingFault(options = {}) {
     ["auto", "clip", "hidden", "scroll"].includes(value);
   const rootFor = (badge) => {
     const event = badge.closest('[id^="event-"]');
-    if (event && /^event-[0-9]+$/.test(event.id)) {
-      return { surface: "event-row", root: event };
-    }
-    const group = badge.closest('[data-testid="event-group"]');
-    const root = group?.firstElementChild ?? null;
-    const toggle = root?.querySelector(
-      ':scope > button[data-testid="event-group-toggle"]',
-    );
-    return root?.contains(badge) &&
-      toggle?.getAttribute("aria-expanded") === "false"
-      ? { surface: "collapsed-group", root }
+    return event && /^event-[0-9]+$/.test(event.id)
+      ? { surface: "event-row", root: event }
       : null;
   };
   const clippingTargetFor = (badge, root) => {
@@ -680,8 +671,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     const owner = rootFor(badge);
     if (!owner) {
       rejected.push({
-        reason:
-          "badge is not in a genuine EventRow or closed CollapsedGroup root",
+        reason: "badge is not in a genuine EventRow root",
       });
       continue;
     }
@@ -949,7 +939,7 @@ export function assessT416FreshPageRestore(fault, restored, epsilon = 0.125) {
   if (!fault?.documentId || fault.documentId === restored?.documentId) {
     reasons.push("restore was not measured in a fresh document");
   }
-  for (const surface of ["event-row", "collapsed-group"]) {
+  for (const surface of ["event-row"]) {
     const faultSamples = (fault?.samples ?? []).filter(
       (sample) => sample.surface === surface && sample.status === "measured",
     );

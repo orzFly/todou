@@ -392,6 +392,18 @@ function memberClient(): QueryClient {
 }
 
 /**
+ * The words of a collapsed group's sentence, the faces and dots left out.
+ * None of it is cut short, so there is no tooltip to read it from (T-1097).
+ */
+const sentenceOf = (group: Element) => {
+  const sentence = group.querySelector(".todou-event-head-row-sentence");
+  const copy = sentence?.cloneNode(true) as Element;
+  for (const picture of copy.querySelectorAll("[aria-hidden]"))
+    picture.remove();
+  return copy.textContent;
+};
+
+/**
  * Whether `el` sits in a group drawn as having changed nothing: the group
  * takes its foreground away, so everything in it reads in the muted colour.
  */
@@ -455,7 +467,7 @@ describe("EventGroup", () => {
   });
 
   it("pills every hop of a status summary (T-171)", async () => {
-    const { findByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="status"
         events={[
@@ -466,13 +478,16 @@ describe("EventGroup", () => {
         issueNumber={1}
       />,
     );
-    const summary = await findByTitle("moved Todo → In Progress");
+    const group = await findByTestId("event-group");
+    expect(sentenceOf(group)).toBe("moved Todo→In Progress");
     // One dot per pill; the arrow between them is plain text.
-    expect(summary.querySelectorAll("span[aria-hidden]")).toHaveLength(2);
+    expect(
+      group.querySelectorAll(".todou-event-group-chips span[aria-hidden]"),
+    ).toHaveLength(2);
   });
 
   it("collapses a status chain to its net transition", async () => {
-    const { findByTestId, getByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="status"
         events={[
@@ -483,13 +498,13 @@ describe("EventGroup", () => {
         issueNumber={1}
       />,
     );
-    await findByTestId("event-group");
-    const summary = getByTitle("moved Todo → In Progress");
-    expect(dimmed(summary)).toBe(false);
+    const group = await findByTestId("event-group");
+    expect(sentenceOf(group)).toBe("moved Todo→In Progress");
+    expect(dimmed(group)).toBe(false);
   });
 
   it("prints a noop chain in full, dimmed", async () => {
-    const { findByTestId, getByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="status"
         events={[
@@ -508,11 +523,11 @@ describe("EventGroup", () => {
         issueNumber={1}
       />,
     );
-    await findByTestId("event-group");
-    const summary = getByTitle(
-      "moved In Progress → Ready to Ship → In Progress",
+    const group = await findByTestId("event-group");
+    expect(sentenceOf(group)).toBe(
+      "moved In Progress→Ready to Ship→In Progress",
     );
-    expect(dimmed(summary)).toBe(true);
+    expect(dimmed(group)).toBe(true);
   });
 
   // A sub-row is now a sentence around a chip, so its plain-text mirror
@@ -999,18 +1014,17 @@ describe("EventGroup", () => {
   });
 
   it("reads a hand-off as an arrow between the two who net out", async () => {
-    const { findByTestId, getByTestId, getByTitle, queryByTitle } =
-      renderWithProviders(
-        <EventGroup
-          family="assignees"
-          events={handOff()}
-          slug="p"
-          issueNumber={1}
-        />,
-        memberClient(),
-      );
+    const { findByTestId, getByTestId, queryByTitle } = renderWithProviders(
+      <EventGroup
+        family="assignees"
+        events={handOff()}
+        slug="p"
+        issueNumber={1}
+      />,
+      memberClient(),
+    );
     const group = await findByTestId("event-group");
-    expect(getByTitle("reassigned Alice → Newcomer")).toBeTruthy();
+    expect(sentenceOf(group)).toBe("reassigned Alice→Newcomer");
     // The assignee who was picked and dropped is cancelled from the summary,
     // and the expander is where it stays readable.
     expect(group.textContent).not.toContain("Claude Agent");
@@ -1023,7 +1037,7 @@ describe("EventGroup", () => {
   });
 
   it("spells both halves out when the net is not one for one", async () => {
-    const { findByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="assignees"
         events={[
@@ -1036,11 +1050,13 @@ describe("EventGroup", () => {
       />,
       memberClient(),
     );
-    await findByTitle("assigned Claude Agent, Newcomer · unassigned Alice");
+    expect(sentenceOf(await findByTestId("event-group"))).toBe(
+      "assigned Claude AgentNewcomer · unassigned Alice",
+    );
   });
 
   it("leaves out the half with nobody in it", async () => {
-    const { findByTestId, getByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="assignees"
         events={[
@@ -1052,10 +1068,9 @@ describe("EventGroup", () => {
       />,
       memberClient(),
     );
-    await findByTestId("event-group");
-    const summary = getByTitle("assigned Claude Agent, Newcomer");
-    expect(summary.textContent).not.toContain("·");
-    expect(summary.textContent).not.toContain("unassigned");
+    expect(sentenceOf(await findByTestId("event-group"))).toBe(
+      "assigned Claude AgentNewcomer",
+    );
   });
 
   /**
@@ -1064,27 +1079,55 @@ describe("EventGroup", () => {
    * was clipped by 4.00px at the bottom and 0.00px on the right at every width
    * from 641px to 1440px, and both read 0.00 afterwards (T-416).
    */
-  it("reserves room for the bot badge in the collapsed summary (T-416)", async () => {
-    const { findByTestId, getByTitle } = renderWithProviders(
-      <EventGroup
-        family="assignees"
-        events={[
-          assign("assigned", agent, "2026-08-13T12:00:33.000Z"),
-          assign("assigned", newcomer, "2026-08-13T12:00:34.000Z"),
-        ]}
+  it("reserves room for the bot badge in a sentence that is cut short (T-416)", async () => {
+    const { findByTitle } = renderWithProviders(
+      <EventRow
+        event={assign("assigned", agent, "2026-08-13T12:00:33.000Z")}
         slug="p"
         issueNumber={1}
       />,
       memberClient(),
     );
-    await findByTestId("event-group");
-    const summary = getByTitle("assigned Claude Agent, Newcomer");
+    const summary = await findByTitle("assigned Claude Agent");
+    expect(summary.className).toContain("sm:truncate");
     expect(summary.className).toContain("sm:py-1");
     expect(summary.className).toContain("sm:-my-1");
   });
 
+  // Cut to one line, it was the arrow and the one it points to that went
+  // (T-1097). What wraps has no tooltip, and nothing to say in one.
+  it("cuts neither the hand-off nor the move short", async () => {
+    for (const [family, events] of [
+      ["assignees", handOff()],
+      [
+        "status",
+        [
+          move([1, "Todo"], [2, "Next"], "2026-08-13T12:00:11.000Z"),
+          move([2, "Next"], [3, "In Progress"], "2026-08-13T12:02:47.000Z"),
+        ],
+      ],
+    ] as const) {
+      const view = renderWithProviders(
+        <EventGroup
+          family={family}
+          events={[...events]}
+          slug="p"
+          issueNumber={1}
+        />,
+        memberClient(),
+      );
+      const group = await view.findByTestId("event-group");
+      const sentence = group.querySelector(".todou-event-head-row-sentence");
+      expect(sentence?.className).toContain("sm:flex-wrap");
+      expect(sentence?.textContent).toContain("→");
+      expect(group.querySelector(".sm\\:truncate")).toBeNull();
+      expect(group.querySelector("span[title]")).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("prints a run that cancels out in full, dimmed", async () => {
-    const { findByTestId, getByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="assignees"
         events={[
@@ -1096,11 +1139,11 @@ describe("EventGroup", () => {
       />,
       memberClient(),
     );
-    await findByTestId("event-group");
-    const summary = getByTitle(
+    const group = await findByTestId("event-group");
+    expect(sentenceOf(group)).toBe(
       "assigned Claude Agent · unassigned Claude Agent",
     );
-    expect(dimmed(summary)).toBe(true);
+    expect(dimmed(group)).toBe(true);
   });
 
   it("takes the header icon from the summary, not the first event", async () => {
@@ -1556,7 +1599,7 @@ describe("a group header's actor links to their page (T-391)", () => {
 
 describe("the assignment summary names people you can reach (T-391)", () => {
   it("links each person the summary sentence names", async () => {
-    const { findByTestId, getByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="assignees"
         events={handOff()}
@@ -1565,12 +1608,14 @@ describe("the assignment summary names people you can reach (T-391)", () => {
       />,
       memberClient(),
     );
-    await findByTestId("event-group");
+    const group = await findByTestId("event-group");
 
     // The summary sentence alone. The group header's actor chip is an anchor
     // of its own sitting right beside it, and would answer for these if the
     // whole header were searched. Two different logins for the same reason.
-    const summary = getByTitle("reassigned Alice → Newcomer");
+    const summary = group.querySelector(
+      ".todou-event-head-row-sentence",
+    ) as Element;
     expect(
       [...summary.querySelectorAll('a[href^="/users/"]')].map((a) =>
         a.getAttribute("href"),

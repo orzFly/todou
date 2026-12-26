@@ -215,21 +215,20 @@ function markRows(commentId?: number, annotationId?: number) {
       collapsed,
       "collapsed-group",
       collapsed.querySelector(':scope > a[href^="/users/"]'),
-      collapsed.querySelector(":scope > span[title]"),
+      collapsed.querySelector(":scope > .todou-event-head-row-sentence"),
     );
   }
   const assigneeGroup = document.querySelector(
     "#fixture-assignee-group [data-testid='event-group'] > div:first-child",
   );
   if (assigneeGroup) {
-    const summary = assigneeGroup.querySelector(":scope > span[title]");
-    const assigneeRow =
-      summary?.querySelector(
-        "span.inline-flex.items-baseline.align-baseline",
-      ) ?? null;
+    const summary = assigneeGroup.querySelector(
+      ":scope > .todou-event-head-row-sentence",
+    );
+    const names = summary?.querySelector(".todou-event-group-names") ?? null;
     const assignee =
-      assigneeRow?.querySelector(':scope > a[href^="/users/"]') ?? null;
-    if (assigneeRow) assigneeRow.setAttribute("data-baseline-fault-target", "");
+      names?.querySelector(':scope > a[href^="/users/"]') ?? null;
+    names?.setAttribute("data-baseline-fault-target", "");
     mark(summary, "assignee-row", assignee, summary);
   }
   const body = document.querySelector(
@@ -485,16 +484,6 @@ function Samples({ data }: { data: Data }) {
       {assignedBot && (
         <section id="fixture-machine-event-row">
           <EventRow event={assignedBot} slug={slug} issueNumber={issueNumber} />
-        </section>
-      )}
-      {assigned.length >= 2 && (
-        <section id="fixture-machine-collapsed-group">
-          <EventGroup
-            family="assignees"
-            events={assigned.slice(0, 2)}
-            slug={slug}
-            issueNumber={issueNumber}
-          />
         </section>
       )}
       <section id="fixture-body-block">

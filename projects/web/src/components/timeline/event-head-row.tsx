@@ -11,6 +11,14 @@ import {
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
 
+/**
+ * Centres what it holds on the row's first line: a box on the row's baseline,
+ * whose own is that of the empty character its sheet puts first in it. Below
+ * sm it is no box at all.
+ */
+const FIRST_LINE =
+  "todou-event-head-row-beside sm:inline-flex sm:shrink-0 sm:items-center sm:self-baseline";
+
 /** The actor's name: one notch above the sentence it starts. */
 export const EVENT_ACTOR_NAME = "todou-event-head-row-name";
 
@@ -26,6 +34,10 @@ export const EVENT_ACTOR_NAME = "todou-event-head-row-name";
  * up it is one flex line on the text's baseline. The {" "} separators exist
  * for the inline mode only: whitespace-only flex items are never rendered,
  * so the flex line still spaces purely by gap.
+ *
+ * A sentence that wraps there makes the row taller than a line. What stands
+ * beside it then keeps to the first one, where a part centred on the row
+ * would come to stand below the name it belongs to (T-1097).
  */
 export function EventHeadRow({
   id,
@@ -57,6 +69,10 @@ export function EventHeadRow({
 }) {
   const returnState = useReturnLinkState();
   const stamp = <Timestamp value={time.at} />;
+  const wraps = summary === undefined;
+  const beside = wraps
+    ? FIRST_LINE
+    : "sm:inline-flex sm:shrink-0 sm:self-center";
   const timeClass = clsx(
     "todou-event-head-row-time shrink-0 whitespace-nowrap",
     TIMELINE_TIME_NARROW,
@@ -71,20 +87,24 @@ export function EventHeadRow({
       )}
     >
       {/* Text aligns on its baseline; icons and controls center independently. */}
-      <span className="inline-flex shrink-0 align-middle sm:self-center">
-        {icon}
-      </span>{" "}
+      <span className={clsx("inline-flex align-middle", beside)}>{icon}</span>{" "}
       {actor !== null && (
         <>
           <UserChip user={actor.user} nameClassName={EVENT_ACTOR_NAME} />{" "}
-          <AgentContextBadge
-            context={actor.context}
-            className="align-middle sm:self-center"
-          />{" "}
+          {actor.context && (
+            <span className={clsx("max-sm:contents", beside)}>
+              <AgentContextBadge
+                context={actor.context}
+                className="align-middle"
+              />
+            </span>
+          )}{" "}
         </>
       )}
-      {summary === undefined ? (
-        <span className="min-w-0 flex-1 wrap-anywhere">{children}</span>
+      {wraps ? (
+        <span className="todou-event-head-row-sentence min-w-0 flex-1 wrap-anywhere sm:flex sm:min-w-36 sm:flex-wrap sm:items-baseline">
+          {children}
+        </span>
       ) : (
         // The padding/negative-margin pair buys vertical room inside the
         // clipping box — a UserChip's bot badge is positioned outside its
@@ -97,7 +117,11 @@ export function EventHeadRow({
           {children}
         </span>
       )}{" "}
-      {toggle !== undefined && <>{toggle} </>}
+      {toggle !== undefined && (
+        <>
+          <span className={clsx("max-sm:contents", beside)}>{toggle}</span>{" "}
+        </>
+      )}
       {time.link === undefined ? (
         <span className={timeClass}>{stamp}</span>
       ) : (
