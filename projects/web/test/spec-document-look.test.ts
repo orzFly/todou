@@ -169,6 +169,17 @@ describe("what marks a spec's document where no page shows it", () => {
       ).toBeUndefined();
     }
     expect(table("")("td")["background-image"]).toBeUndefined();
+    // High contrast paints no gradient, and the bar is a border there.
+    const edge = (inside: string, forcedColors: boolean) => {
+      const host = document.createElement("div");
+      host.className = "orz-markdown";
+      host.innerHTML = `<table><tbody><tr class="${inside}"><td>1</td></tr></tbody></table>`;
+      const cell = host.querySelector("td") as Element;
+      return look.on(cell, { forcedColors })["border-left-width"];
+    };
+    expect(edge("spec-changed", true)).toBe("3px");
+    expect(edge("spec-changed", false)).not.toBe("3px");
+    expect(edge("", true)).not.toBe("3px");
   });
 
   it("keeps the corners of a table that came or went whole (T-1085)", () => {

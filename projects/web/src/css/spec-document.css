@@ -409,6 +409,12 @@
           background-size: 3px 100%;
           background-repeat: no-repeat;
         }
+        /* High contrast paints no gradient. */
+        @media (forced-colors: active) {
+          & > :first-child {
+            border-left: 3px solid;
+          }
+        }
       }
     }
 
