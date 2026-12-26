@@ -37,7 +37,7 @@ import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
-const look = await todouLook({ orz: ["load-failure"] });
+const look = await todouLook({ orz: ["load-failure", "skeleton"] });
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -680,6 +680,16 @@ describe("board reserves room for the live dot (T-361, T-540, T-1085)", () => {
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
     expect(look.on(meta)).toMatchObject(look.words("-mx-0.5 px-0.5"));
+  });
+
+  it("draws a card to come as a block on the lane's floor (T-1085)", () => {
+    expect(look.of(".todou-board-loading .orz-skeleton")).toMatchObject(
+      look.words("rounded-control bg-card shadow-raised"),
+    );
+    // As far apart as orz's `BoardCards` sets the cards.
+    expect(look.of(".todou-board-loading")["row-gap"]).toBe(
+      look.words("gap-1.75")["row-gap"],
+    );
   });
 
   it("writes a failure on a block, not in red on the lane's floor (T-1085)", () => {

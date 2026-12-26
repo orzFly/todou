@@ -5,7 +5,7 @@
     }
 
     .todou-board-loading {
-      @apply gap-2;
+      @apply gap-1.75;
     }
     .todou-board-more-count {
       @apply text-ui-sm text-muted-foreground tabular-nums;
@@ -78,6 +78,12 @@
        card still stands a lip from the lane's edge. */
     .todou-board-cards {
       @apply -mx-0.75 -mt-0.5 px-2 pt-2;
+    }
+    /* A card to come is a block, as the cards are: orz draws a placeholder as
+       the floor of a groove, which a lane is, so in the dark there would be
+       nothing to see. */
+    .todou-board-loading .orz-skeleton {
+      @apply rounded-control bg-card shadow-raised;
     }
     /* No column of orz's is around a placeholder to pad it. */
     .todou-board-cards[data-loading] {

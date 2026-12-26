@@ -1,7 +1,9 @@
 @layer components {
   @layer default {
+    /* In the primary and not `marker`, which on a block is no mark: it is the
+       card's own colour in some dark themes, Gruvbox and Nord among them. */
     .todou-search-highlight {
-      @apply rounded-chip bg-marker/40 text-foreground;
+      @apply rounded-chip bg-primary/15 text-foreground;
     }
   }
 }

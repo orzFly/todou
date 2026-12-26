@@ -1274,6 +1274,16 @@ describe("SearchHighlight", () => {
     await waitFor(() => expect(container.textContent).toBe("plain"));
     expect(container.querySelector("mark")).toBeNull();
   });
+
+  it("marks a match in the primary, which no theme's card is drawn in (T-1085)", async () => {
+    const { container } = renderWithProviders(
+      <SearchHighlight snippet={{ text: "a needle", ranges: [[2, 8]] }} />,
+    );
+    await waitFor(() => expect(container.textContent).toBe("a needle"));
+    expect(look.on(container.querySelector("mark") as Element)).toMatchObject(
+      look.words("bg-primary/15 text-foreground"),
+    );
+  });
 });
 
 describe("the pinned query box (T-454)", () => {
