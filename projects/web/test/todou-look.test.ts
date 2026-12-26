@@ -37,6 +37,7 @@ describe("which declaration wins", () => {
             @media (forced-colors: none) { .x { outline-width: 2px } }
             .w:has(> i) { order: 3 }
             .u:has(i:focus-visible) { order: 5 }
+            .u:is() { order: 8 }
             .r { --near: 1 }
             .r.s { --near: 0 }
             @container style(--near: 1) { .t { order: 6 } }

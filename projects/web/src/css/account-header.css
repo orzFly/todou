@@ -13,8 +13,10 @@
     .todou-account-header-line {
       @apply gap-2;
     }
+    /* A long name is cut off here, and the ring of the link in it is not: it
+       has 4px around it, which the margin takes back. */
     .todou-account-header-name {
-      @apply font-heading text-title font-semibold;
+      @apply -m-1 p-1 font-heading text-title font-semibold;
     }
     .todou-account-header-login {
       @apply text-ui-sm text-muted-foreground;

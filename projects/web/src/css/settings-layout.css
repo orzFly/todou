@@ -12,6 +12,11 @@
       @apply px-6 pt-4 pb-8;
     }
 
+    /* The window's own sidebar has its links where the home sidebar has. */
+    .todou-settings-layout-sidebar-nav {
+      @apply px-1.5 pt-1;
+    }
+
     /* In the sheet that holds the categories on a narrow window. */
     .todou-settings-layout-sheet-nav {
       @apply px-2 pb-4;
@@ -22,9 +27,8 @@
   }
 
   @layer context {
-    /* The window's own sidebar, its links where the home sidebar has its. */
     .todou-settings-layout-sidebar {
-      @apply px-1.5 pt-1;
+      /* An orz pane, as the shell's is. */
     }
   }
 }

@@ -247,7 +247,9 @@ export function flatten(root: Root): StyleSheet {
         initial.set(node.params, value);
       });
     } else if (
-      !/^(keyframes|font-face|charset|view-transition)$/.test(node.name)
+      !/^(keyframes|font-face|charset|view-transition|starting-style)$/.test(
+        node.name,
+      )
     ) {
       throw new Error(`do not know what is in @${node.name} ${node.params}`);
     }

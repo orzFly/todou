@@ -53,8 +53,9 @@
     .todou-issue-sidebar:not([data-loading]) {
       @apply text-ui outline-none;
     }
+    /* The pixels that the status's own row is taller by. */
     .todou-issue-sidebar[data-loading] {
-      @apply space-y-4;
+      @apply pt-0.75;
     }
     .todou-issue-sidebar-fields {
       @apply space-y-2;

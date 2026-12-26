@@ -29,7 +29,10 @@
       @apply px-3 py-2 text-ui;
     }
     .todou-issue-row-select-area {
-      @apply absolute inset-y-0 -left-2 z-1 flex w-5.5 cursor-pointer items-center;
+      @apply absolute inset-y-0 -left-2 z-1 flex w-5.5 items-center;
+    }
+    .todou-issue-row-select-area:not([data-loading]) {
+      @apply cursor-pointer;
     }
 
     .todou-issue-row-band {
@@ -39,7 +42,10 @@
       @apply float-right ms-2 h-lh gap-1;
     }
     .todou-issue-row-title {
-      @apply block font-[560] text-foreground hover:underline;
+      @apply block font-[560] text-foreground;
+    }
+    .todou-issue-row-title:not([data-loading]) {
+      @apply hover:underline;
     }
     @media (pointer: coarse) {
       .todou-issue-row-line,

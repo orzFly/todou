@@ -26,6 +26,7 @@ import {
   serveAdmin,
 } from "./admin-server.tsx";
 import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
+import { partOf } from "./orz-part.ts";
 
 afterEach(() => {
   cleanup();
@@ -499,6 +500,18 @@ describe("the edit dialog (T-909)", () => {
       "Lowercase letters, digits and dashes, not all digits.",
     );
   });
+
+  it.each([
+    ["alice", "circle"],
+    ["review-bot", "hexagon"],
+  ])(
+    "draws %s's avatar as a %s, as everywhere else (T-1085)",
+    async (login, shape) => {
+      const { dialog } = await openEdit(login);
+      const avatar = dialog.querySelector("[data-slot=avatar]");
+      expect(partOf(avatar, "avatar").shape).toBe(shape);
+    },
+  );
 
   it("sends only the display name when only it changed", async () => {
     const { dialog, writes } = await openEdit("alice");

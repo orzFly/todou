@@ -10,26 +10,31 @@
       @apply min-h-60 gap-2.5 p-2.5;
     }
     .todou-page-skeleton-column {
-      @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove shadow-groove;
+      @apply bg-groove shadow-groove;
+      /* A variable of the board's own sheet, which may not be in yet. */
+      border-radius: var(--orz-radius-lane, 0.75rem);
     }
     .todou-page-skeleton-column-head {
-      @apply h-control-lg gap-2 px-3;
+      @apply h-control-lg gap-2 pr-3 pl-3.75;
     }
 
     /* What a heading of a settings page stands over. */
     .todou-page-skeleton-section {
       @apply space-y-2 rounded-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove p-4 shadow-groove;
     }
-
-    /* Under the title of a document. */
-    .todou-page-skeleton-rule {
-      @apply h-px bg-border;
-    }
   }
 
   @layer context {
     .todou-page-skeleton-avatar {
       @apply size-5 rounded-full;
+    }
+    /* What a card is ticked with. */
+    .todou-page-skeleton-box {
+      @apply size-4 rounded-chip;
+    }
+    /* In the gutter beside a comment. */
+    .todou-page-skeleton-author {
+      @apply size-7 rounded-full;
     }
     /* What an account is picked with, ahead of its avatar. */
     .todou-page-skeleton-radio {

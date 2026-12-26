@@ -8,8 +8,15 @@
       @apply pt-12;
     }
 
+    /* In step with the places: as far in as their icons, and as far apart. */
     .todou-home-sidebar-loading {
-      @apply space-y-2 px-3 py-1;
+      @apply space-y-3 px-4.5 py-1.5;
+    }
+    /* A finger's rows are higher, and the sheet's icons a little further out. */
+    @media (pointer: coarse) {
+      .todou-home-sidebar-loading {
+        @apply space-y-4 px-4 py-2;
+      }
     }
     .todou-home-sidebar-loading-row {
       @apply h-5 gap-2;
@@ -26,7 +33,12 @@
       @apply bg-tone-3 text-foreground;
     }
     .todou-home-sidebar-failure {
-      @apply py-4;
+      @apply px-2.5 py-4;
+    }
+    @media (pointer: coarse) {
+      .todou-home-sidebar-failure {
+        @apply px-2;
+      }
     }
   }
 }

@@ -143,6 +143,23 @@ function destination(href: string | null) {
   return { path: url.pathname, search: Object.fromEntries(url.searchParams) };
 }
 
+describe("the place the screen is at (T-1085)", () => {
+  it.each([
+    ["/projects/alpha/issues/1", "alpha"],
+    ["/projects/alpha/issues/1?from=list", "alpha"],
+    ["/projects/alpha/issues/1?from=board", "alpha"],
+    ["/projects/alpha/issues/1?from=inbox", "Inbox"],
+  ])("on the card at %s is %s", async (url, place) => {
+    renderAt(url);
+    await rowOf("alpha");
+    const nav = screen.getByRole("navigation", { name: "Home" });
+    const marked = [...nav.querySelectorAll("a[aria-current]")].map(
+      (link) => link.querySelector("span.truncate")?.textContent,
+    );
+    expect(marked).toEqual([place]);
+  });
+});
+
 describe("the sidebar's project rows keep the page (T-973)", () => {
   it.each([
     ["/projects/alpha/board", "/projects/beta/board", {}],

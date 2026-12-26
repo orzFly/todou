@@ -182,9 +182,10 @@ describe("page titles (T-760)", () => {
     "draws %s at the size chosen for it",
     async (part) => {
       const look = await todouLook();
-      expect(look.of(`h1.${part}`)).toMatchObject(
-        look.words("text-xl font-semibold"),
-      );
+      const { "line-height": _, ...said } = look.words("text-xl font-semibold");
+      // An issue's title has a line of its own, tighter for the two it may
+      // take (T-1085).
+      expect(look.of(`h1.${part}`)).toMatchObject(said);
     },
   );
 

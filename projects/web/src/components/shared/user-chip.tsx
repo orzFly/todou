@@ -57,9 +57,9 @@ export function userAvatarFallback(displayName: string, hidden?: AriaHidden) {
 }
 
 /**
- * Marks a watching account's avatar: the top-right corner, which the bot
- * badge leaves free. Static; the pulse belongs to the stacks that lead a
- * surface, so a list of rows does not blink at the reader.
+ * Marks a watching account's avatar, on its top-right corner. Static; the
+ * pulse belongs to the stacks that lead a surface, so a list of rows does not
+ * blink at the reader.
  */
 export function LiveDot({ className }: { className?: string }) {
   return (
@@ -81,9 +81,9 @@ export function LiveDot({ className }: { className?: string }) {
  * Beside a name, pass `aria-hidden`. The initials fallback is an image
  * labelled with its own text, so an avatar left in the accessibility tree is
  * read in front of the name: "AL Alice Liddell" (T-817). The attribute hides
- * the face and never the badge, which keeps its "agent" label, the one thing
- * telling an agent from a person: beside the `Avatar` it lands on the
- * `Avatar`, and with the badge inside it, on the initials.
+ * the face and never the "agent" label, all that tells a screen reader an
+ * agent from a person: beside the `Avatar` it lands on the `Avatar`, and with
+ * the label inside it, on the initials.
  */
 export function UserAvatar({
   user,
@@ -100,14 +100,14 @@ export function UserAvatar({
     kind?: UserKind;
   };
   /**
-   * Mark machine users with the bot badge. Off by default: a list that holds
-   * nothing but agents gains no information from it (T-236).
+   * Say "agent" of a machine user to a screen reader; to the eye the shape
+   * says it, always. Off by default: a list that holds nothing but agents
+   * gains no information from it (T-236).
    *
-   * `"inset"` puts it inside the avatar as its `AvatarBadge`, for an orz part
-   * that sizes the avatar itself: a completion row does, and centres it on a
-   * column narrower than it is, so a badge hung beside it keeps its own size
-   * and lands on the name after it (T-881). No size of ours goes with it: a
-   * class here beats that part's own.
+   * `"inset"` puts the word inside the avatar, for an orz part that sizes the
+   * avatar itself, as a completion row does: a box around the two would be
+   * sized in its place (T-881). No size of ours goes with it: a class here
+   * beats that part's own.
    */
   badge?: boolean | "inset";
   /** This account is watching what the avatar sits on (T-540). */
@@ -156,8 +156,8 @@ export function UserAvatar({
 }
 
 /**
- * Uniform user rendering across the app. Machine users get a bot badge and
- * an ownership tooltip so agents are always visually distinct from humans.
+ * Uniform user rendering across the app. Machine users get a shape of their
+ * own and an ownership tooltip, so agents are always distinct from humans.
  */
 export function UserChip({
   user,
@@ -207,9 +207,9 @@ export function UserChip({
       {!compact && (
         // Everything the chip is willing to lose, in one box that clips
         // (T-486). The clip is here and not on the chip because the chip also
-        // holds the avatar, whose badge hangs outside its box on purpose: a
-        // chip that clipped would be clipping that badge. Nothing hangs out of
-        // this one, so it needs no clip margin either.
+        // holds the avatar, which over a comment stands outside its box, in
+        // the gutter: a chip that clipped would be clipping it. Nothing hangs
+        // out of this one, so it needs no clip margin either.
         //
         // Only the inline axis clips. Safari skips a line box inside a block
         // that clips vertically when it looks for an inline-block's baseline,

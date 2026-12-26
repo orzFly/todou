@@ -6,6 +6,7 @@ import {
   TokenTableSkeleton,
 } from "../src/components/shared/token-table.tsx";
 import { renderWithProviders } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 const TOKEN = {
   id: 41,
@@ -30,6 +31,31 @@ const heads = (container: HTMLElement) =>
   [...container.querySelectorAll("thead th")].map((th) => th.textContent);
 
 describe("TokenTable", () => {
+  // orz draws a row's block on its cells, side by side. Restacked they stand
+  // apart, and each was a block of its own with the groove between them.
+  it.each([
+    ["restacked on a phone", { container: 358 }, {}],
+    ["restacked in two columns", { container: 668 }, { showScopes: true }],
+  ])("draws a token %s as one block (T-1085)", async (_, how, columns) => {
+    const look = await todouLook({ orz: ["table"] });
+    const view = renderWithProviders(
+      <TokenTable tokens={[TOKEN]} onRevoke={async () => {}} {...columns} />,
+    );
+    await screen.findByText("automation");
+    const row = view.container.querySelector("tbody tr") as Element;
+    expect(look.on(row, how)["background-color"]).toBe("var(--orz-table-row)");
+    for (const cell of row.querySelectorAll("td")) {
+      const drawn = look.on(cell, how);
+      expect(drawn["background-color"]).toBe("transparent");
+      expect(drawn["border-top-left-radius"]).toBe("0");
+    }
+    // In columns the cells are orz's.
+    const wide = look.on(row.querySelector("td") as Element, {
+      container: 900,
+    });
+    expect(wide["background-color"]).toBe("var(--orz-table-row)");
+  });
+
   // Restacked, a row has lost the head over its dates (T-1096).
   it("names each date as its column does", async () => {
     const view = renderWithProviders(

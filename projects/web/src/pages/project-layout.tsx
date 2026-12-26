@@ -85,7 +85,7 @@ export function ProjectRouteError({ error }: { error: Error }) {
     select: (matches) => matches.some((m) => m.staticData.fillsViewport),
   });
   if (statusOf(error) !== 404) throw error;
-  return <ProjectMissing className={clsx(fills && "px-4 pt-6")} />;
+  return <ProjectMissing className={clsx(fills && "mx-4 mt-3")} />;
 }
 
 export function ProjectMissing({ className }: { className?: string }) {

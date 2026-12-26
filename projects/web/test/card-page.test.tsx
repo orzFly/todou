@@ -13,6 +13,8 @@ vi.mock("../src/lib/card-transition.ts", async (importOriginal) => ({
  * opened from, it is laid out as the same card opened on its own, the pane
  * still mounted under it but not drawn, so the collection comes back as it
  * was left. No page over the collection, no scrim, nothing Escape closes.
+ * Where the window has room for the sidebar as well, the sidebar stays
+ * (T-1085), whichever way the card was opened.
  */
 
 const setWidth = (width: number) =>
@@ -48,6 +50,8 @@ afterEach(() => {
 });
 
 const ALONE = 1152;
+/** Room for a card and the sidebar, and not for the list as well. */
+const FRAMED = 1300;
 const LIST = "/projects/alpha";
 
 type Mounted = ReturnType<typeof mountPane>;
@@ -91,6 +95,31 @@ describe("a card alone over its collection (T-965)", () => {
     expect(card().dataset.contentWidth).toBe("null");
     // No ✕: the card's way back is its arrow, as on a narrow window.
     expect(screen.queryByRole("link", { name: "Back to Issues" })).toBeNull();
+  });
+
+  it("keeps the sidebar beside it where both fit, only the list not drawn (T-1085)", async () => {
+    const lone = mountPane([`${LIST}/issues/2`], FRAMED);
+    await screen.findByTestId("card");
+    const own = main()?.className;
+    const asked = card().dataset.contentWidth;
+    expect(pane()?.classList.contains("hidden")).toBe(false);
+    expect(pane()?.childElementCount).toBe(1);
+    lone.unmount();
+
+    const view = mountPane([LIST], FRAMED);
+    await openRow(view);
+    expect(pane()?.classList.contains("hidden")).toBe(false);
+    // The sidebar, and the list.
+    expect(pane()?.childElementCount).toBe(2);
+    expect(column()?.classList.contains("hidden")).toBe(true);
+    expect(main()?.className).toBe(own);
+    expect(card().dataset.contentWidth).toBe(asked);
+
+    // Too narrow for the two, the sidebar goes as well.
+    act(() => setWidth(ALONE));
+    await waitFor(() =>
+      expect(pane()?.classList.contains("hidden")).toBe(true),
+    );
   });
 
   it("measures the column beside the list, as before", async () => {

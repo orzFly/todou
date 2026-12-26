@@ -45,10 +45,30 @@
     /* Below @xl no table fits its columns (a 390px phone showed Name and
        Prefix, then cut Created in half and hid revoke), so each row restacks
        into an entry: the cells run down the left, revoke stays top right, and
-       the header row is hidden, so the date cells name themselves. */
+       the header row is hidden, so the date cells name themselves.
+
+       orz draws a row's block on its cells, which side by side make one. Apart
+       from each other they would each be one of their own, so here the row is
+       the block and the cells lie on it (T-1085). */
     .todou-token-table,
     .todou-token-table-body {
       @apply @max-xl:block;
+    }
+    .todou-token-table {
+      @apply @max-xl:py-lip;
+    }
+    @container (width < 36rem) {
+      .todou-token-table-row {
+        @apply not-first:mt-px;
+        background-color: var(--orz-table-row);
+        border-radius: var(--orz-radius-row-top) var(--orz-radius-row-top)
+          var(--orz-radius-row-end) var(--orz-radius-row-end);
+        box-shadow: var(--orz-shadow-row);
+      }
+      .todou-token-table-cell,
+      .todou-token-table-actions {
+        @apply rounded-none bg-transparent shadow-none;
+      }
     }
     .todou-token-table-head {
       @apply @max-xl:hidden;
@@ -82,19 +102,27 @@
        side starts at one place in all of them. */
     @container (36rem <= width < 53.75rem) {
       .todou-token-table--scopes {
-        @apply block;
+        @apply block py-lip;
       }
       .todou-token-table--scopes .todou-token-table-head {
         @apply hidden;
       }
       .todou-token-table--scopes .todou-token-table-body {
-        @apply grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-6;
+        @apply grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-6 gap-y-px;
       }
       .todou-token-table--scopes .todou-token-table-row {
         @apply col-span-full grid grid-flow-row-dense grid-cols-subgrid items-baseline gap-y-1 px-3 py-2.5;
+        background-color: var(--orz-table-row);
+        border-radius: var(--orz-radius-row-top) var(--orz-radius-row-top)
+          var(--orz-radius-row-end) var(--orz-radius-row-end);
+        box-shadow: var(--orz-shadow-row);
       }
       .todou-token-table--scopes .todou-token-table-cell {
         @apply col-start-1 h-auto max-w-none p-0 whitespace-normal;
+      }
+      .todou-token-table--scopes
+        :is(.todou-token-table-cell, .todou-token-table-actions) {
+        @apply rounded-none bg-transparent shadow-none;
       }
       .todou-token-table--scopes .todou-token-table-name {
         @apply font-medium;

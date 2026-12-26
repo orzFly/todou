@@ -97,7 +97,7 @@ export function mentionCompletionSource(
       .slice(0, MAX_OPTIONS)
       .map(
         (m): Completion =>
-          // The row's avatar and its bot badge are what separate people from
+          // The shape of the row's avatar is what separates people from
           // agents; the type stays as the checked record of which one this is.
           withUser(
             {

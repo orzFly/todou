@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentsQuery, membersQuery, meQuery } from "../src/api/queries.ts";
 import { AddAgentPicker } from "../src/components/shared/add-agent-picker.tsx";
 import { MembersSection } from "../src/pages/project-settings.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithClient as render, renderWithProviders } from "./render.tsx";
 
 let nextId = 100;
@@ -304,7 +305,7 @@ describe("MembersSection add agent", () => {
     expect(JSON.parse(put?.body ?? "{}")).toEqual({ role: "writer" });
   });
 
-  it("draws the candidate's avatar exactly like the members list draws one", async () => {
+  it("draws the candidate's avatar as the members list draws one, in an agent's shape", async () => {
     const { container } = await renderSection();
     fireEvent.click(screen.getByRole("button", { name: /add agent/i }));
     await waitFor(() => expect(screen.getByRole("listbox")).toBeTruthy());
@@ -315,6 +316,13 @@ describe("MembersSection add agent", () => {
     const inList = options()[0].querySelector("[data-slot=avatar]");
     expect(inMembers).toBeTruthy();
     expect(inList).toBeTruthy();
-    expect(inList?.className).toBe(inMembers?.className);
+    expect(partOf(inList, "avatar")).toEqual({
+      ...partOf(inMembers, "avatar"),
+      shape: "hexagon",
+    });
+    expect(partOf(inMembers, "avatar").shape).toBe("circle");
+    const ours = (el: Element | null | undefined) =>
+      [...(el?.classList ?? [])].filter((name) => !name.startsWith("orz-"));
+    expect(ours(inList)).toEqual(ours(inMembers));
   });
 });

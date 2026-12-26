@@ -388,7 +388,7 @@ describe("Statuses settings (T-712)", () => {
     fireEvent.click(button);
     const row = button.closest("li") as HTMLElement;
     const ground = () => look.on(row)["background-color"];
-    expect(ground()).toBe(look.words("bg-muted/45")["background-color"]);
+    expect(ground()).toBe(look.words("bg-card")["background-color"]);
     // `Reorder` writes it on the row while a drag has it.
     row.setAttribute("data-lifted", "");
     expect(ground()).toBe(look.words("bg-popover")["background-color"]);

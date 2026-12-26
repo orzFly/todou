@@ -168,7 +168,13 @@ function compound(r: Reader): Compound {
         const argument = r.enclosed("(", ")");
         out.pseudos.push(
           LISTED.has(name)
-            ? { name, list: parseSelector(argument, name === "has") }
+            ? // `:is()` of nothing is no element.
+              {
+                name,
+                list: argument.trim()
+                  ? parseSelector(argument, name === "has")
+                  : [],
+              }
             : { name, argument: argument.trim() },
         );
       } else {

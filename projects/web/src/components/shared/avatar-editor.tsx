@@ -35,7 +35,8 @@ export function AvatarEditor({
   pending = false,
 }: {
   subject: { name: string; imageUrl: string | null };
-  shape?: "circle" | "square";
+  /** A person's, a project's, an agent's. */
+  shape?: "circle" | "square" | "hexagon";
   /** Drawn in place of `subject.name`'s generated avatar; a project shows its REF. */
   fallback?: ReactNode;
   onUpload: (file: File) => void;

@@ -41,8 +41,8 @@ export function UserOption({
 }: {
   user: PickerUser;
   /**
-   * Off only where every candidate is an agent: the badge is what tells the
-   * two kinds apart, and a list of one kind gains nothing from it (T-236).
+   * Whether an agent is said to be one to a screen reader. Off only where
+   * every candidate is an agent, which gains nothing from it (T-236).
    */
   badge?: boolean;
   lead?: "name" | "login";
@@ -54,8 +54,8 @@ export function UserOption({
   return (
     <>
       {/* Decorative: the initials fallback would otherwise be read out glued
-          to the name this row already carries. The badge keeps its own
-          label, since it is the only thing telling a human from an agent. */}
+          to the name this row already carries. An agent's label stays, all
+          that tells one from a person there. */}
       <span className={AVATAR_SLOT}>
         <UserAvatar user={user} badge={badge} aria-hidden />
       </span>

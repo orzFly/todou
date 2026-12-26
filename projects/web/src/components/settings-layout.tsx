@@ -17,6 +17,7 @@ import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { isPlainClick } from "@orz/ui/lib/link";
 import { Link } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import { ChevronDownIcon } from "lucide-react";
 import { type MouseEvent, type ReactNode, Suspense, useState } from "react";
 import { VersionFooter } from "@/components/footer.tsx";
@@ -61,49 +62,68 @@ export function SettingsLayout({
   const headerHeight = useHeaderHeight();
   const { sidebarWidth } = useSkinShell();
   const marks = categories.map((category) => current(category));
-  const chosen = <Suspense fallback={<PagePending />}>{children}</Suspense>;
+  const sheet = (
+    <CategorySheet label={label} categories={categories} marks={marks} />
+  );
+  // In one place of the tree at every width: the window crossing `md` must not
+  // take what is being typed there with it.
+  const chosen = (
+    <div className="min-w-0 flex-1">
+      <Suspense fallback={<PagePending />}>{children}</Suspense>
+    </div>
+  );
 
-  if (!wide) {
-    return (
-      <div className="todou-settings-layout flex flex-col">
-        <CategorySheet label={label} categories={categories} marks={marks} />
-        <div className="min-w-0">{chosen}</div>
-      </div>
-    );
-  }
   if (!ownSidebar) {
     return (
-      <div className="todou-settings-layout todou-settings-layout--on-paper flex">
-        <nav aria-label={label} className="w-44 shrink-0">
-          <CategoryLists categories={categories} marks={marks} />
-        </nav>
-        <div className="min-w-0 flex-1">{chosen}</div>
+      <div
+        className={clsx(
+          "todou-settings-layout flex",
+          wide ? "todou-settings-layout--on-paper" : "flex-col",
+        )}
+      >
+        {wide ? (
+          <nav aria-label={label} className="w-44 shrink-0">
+            <CategoryLists categories={categories} marks={marks} />
+          </nav>
+        ) : (
+          sheet
+        )}
+        {chosen}
       </div>
     );
   }
   return (
     <>
-      <Pane variant="sidebar" edge="end" asChild>
-        <div
-          data-header-follow=""
-          className="todou-settings-layout-sidebar sticky flex shrink-0 flex-col self-start"
-          style={{
-            top: belowHeader(headerHeight),
-            height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
-            width: sidebarWidth,
-          }}
-        >
-          <nav
-            aria-label={label}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      {wide && (
+        <Pane variant="sidebar" edge="end" asChild>
+          <div
+            data-header-follow=""
+            className="todou-settings-layout-sidebar sticky flex shrink-0 flex-col self-start"
+            style={{
+              top: belowHeader(headerHeight),
+              height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
+              width: sidebarWidth,
+            }}
           >
-            <CategoryLists categories={categories} marks={marks} />
-          </nav>
-          <VersionFooter className="todou-app-pane-footer shrink-0" />
-        </div>
-      </Pane>
-      <PagePaper className="flex-1">
-        <div className="todou-settings-layout-pane mx-auto max-w-6xl">
+            <nav
+              aria-label={label}
+              className="todou-settings-layout-sidebar-nav min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              <CategoryLists categories={categories} marks={marks} />
+            </nav>
+            <VersionFooter className="todou-app-pane-footer shrink-0" />
+          </div>
+        </Pane>
+      )}
+      <PagePaper bare={!wide} className="flex-1">
+        <div
+          className={
+            wide
+              ? "todou-settings-layout-pane mx-auto max-w-6xl"
+              : "todou-settings-layout flex flex-col"
+          }
+        >
+          {wide ? null : sheet}
           {chosen}
         </div>
       </PagePaper>

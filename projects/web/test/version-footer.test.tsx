@@ -43,7 +43,7 @@ describe("VersionFooter", () => {
     vi.stubGlobal("fetch", versionServer("v0.2.1"));
     render(wrap(<VersionFooter />));
     const link = await screen.findByText("todou web v0.2.0 · server v0.2.1");
-    expect(look.on(link)).toMatchObject(look.words("text-warning"));
+    expect(look.on(link)).toMatchObject(look.words("text-warning-ink"));
     // No explanation, neither a title nor an (i) beside the link: T-809.
     expect(link.getAttribute("title")).toBeNull();
     expect(screen.queryAllByRole("button")).toHaveLength(0);

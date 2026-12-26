@@ -32,9 +32,13 @@ html:has([data-chromeless]) {
     scrollbar-gutter: auto !important;
 }
 
-/* The gutter shows the canvas: the shell beside the header, and beside the page
-   the paper it lies on, so neither ends short of the window's edge. */
+/* The gutter shows the canvas: the shell beside the header, where there is one,
+   and beside the page the paper it lies on, so neither ends short of the
+   window's edge. */
 html {
+    background: var(--orz-background);
+}
+html:has([data-vt="header"]) {
     background: linear-gradient(
             var(--orz-sidebar) 3.25rem,
             var(--orz-background) 0

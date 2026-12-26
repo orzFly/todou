@@ -106,6 +106,7 @@ export function AccountEditDialog({
               name: account.display_name,
               imageUrl: account.avatar_url,
             }}
+            shape={account.kind === "machine" ? "hexagon" : "circle"}
             onUpload={(file) => upload.mutate(file)}
             onRemove={() => removeAvatar.mutateAsync()}
             removeTitle={`Remove ${account.login}'s avatar?`}

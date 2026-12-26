@@ -301,6 +301,7 @@ function EditAgentDialog({
               name: agent.display_name,
               imageUrl: agent.avatar_url,
             }}
+            shape="hexagon"
             onUpload={(file) => upload.mutate(file)}
             onRemove={() => removeAvatar.mutateAsync()}
             removeTitle={`Remove ${agent.login}'s avatar?`}

@@ -74,9 +74,8 @@ export function AppPane({
 }) {
   const headerHeight = useHeaderHeight();
   const shell = useSkinShell();
-  // The board runs to the window's right edge here as it does in `<main>`
-  // on its own, so `styles.css` gives the gutter beside it its colour too.
-  // Not under a card in its place, which hides it.
+  // For a skin: the board runs to the window's right edge here as it does in
+  // `<main>` on its own. Not under a card in its place, which hides it.
   const fillsViewport =
     layout.collection?.kind === "board" && !coversCollection(layout);
   return (
@@ -375,12 +374,12 @@ function rowOpen(root: HTMLElement): HTMLElement | null {
   );
 }
 
-// Lands the title where the settings page's lands: the list's content layer
-// has `pt-4` in `app-pane.css` against `<main>`'s `pt-6` in `shell.css`; the
-// board's column has no padding, like `<main>` under a page that fills the
-// viewport.
-const LIST_PADDING = "pt-2";
-const BOARD_PADDING = "px-4 pt-6";
+// Lands the notice, a groove of its own, where the settings page's lands:
+// `<main>` has `px-4 pt-3` in `shell.css`; the list's column has no padding at
+// its top and the board's none at all, like `<main>` under a page that fills
+// the viewport.
+const LIST_MARGIN = "mt-3";
+const BOARD_MARGIN = "mx-4 mt-3";
 
 function missingFrom(className: string) {
   return function Missing({ error }: { error: Error }) {
@@ -391,8 +390,8 @@ function missingFrom(className: string) {
 
 // Module-level: `CatchBoundary` uses these as an element type, so a function
 // made during render would remount the page it draws on every re-render.
-const MissingFromList = missingFrom(LIST_PADDING);
-const MissingFromBoard = missingFrom(BOARD_PADDING);
+const MissingFromList = missingFrom(LIST_MARGIN);
+const MissingFromBoard = missingFrom(BOARD_MARGIN);
 
 /**
  * A missing project, answered in the pane (T-985): the pane sits outside the
@@ -414,7 +413,7 @@ function ProjectCollection({
   // route call the project missing at the same moment.
   const project = useQuery(projectQuery(slug));
   if (project.data === undefined && statusOf(project.error) === 404) {
-    return <ProjectMissing className={board ? BOARD_PADDING : LIST_PADDING} />;
+    return <ProjectMissing className={board ? BOARD_MARGIN : LIST_MARGIN} />;
   }
   return (
     <CatchBoundary

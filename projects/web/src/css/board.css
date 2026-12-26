@@ -29,12 +29,12 @@
     .todou-board-card-cluster {
       @apply gap-1;
     }
-    /* The row clips at the edge of its padding: 4px above for the live dot
-       with its ring (T-540), and below as much; at the sides 2px, for the focus
-       ring of what stands there. The margins are as much less for them, so the
-       card is no higher and the row no wider. */
+    /* The row clips at the edge of its padding: 4px above and at the right for
+       the live dot with its ring (T-540), and below as much; at the left 2px,
+       for the focus ring of what stands there. The margins are as much less for
+       them, so the card is no higher and the row no wider. */
     .todou-board-card-meta {
-      @apply -mx-0.5 mt-0.75 -mb-1 gap-1 px-0.5 py-1;
+      @apply mt-0.75 -mr-1 -mb-1 -ml-0.5 gap-1 py-1 pr-1 pl-0.5;
     }
     .todou-board-card-assignees {
       @apply ml-auto gap-0.5;

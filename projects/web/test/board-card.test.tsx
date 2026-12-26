@@ -632,9 +632,10 @@ describe("board contains long tokens (T-303)", () => {
 
 /**
  * As in the block above, happy-dom can only pin the classes down: the meta row
- * clips, and the live dot with its ring reaches 4px over the avatar (T-540).
- * An agent is a hexagon inside its own box, so nothing hangs out at the right
- * for the assignees to make room for, as the bot badge did (T-361, T-1085).
+ * clips, and the live dot with its ring reaches 4px past the avatar, above it
+ * and at its right (T-540). The row has the room; the assignees keep none of
+ * their own, as they did for the bot badge that an agent's hexagon took the
+ * place of (T-361, T-1085). `badge-clip` in browser-layout-smoke measures it.
  */
 describe("board reserves room for the live dot (T-361, T-540, T-1085)", () => {
   const agent = {
@@ -646,13 +647,13 @@ describe("board reserves room for the live dot (T-361, T-540, T-1085)", () => {
     owner: { id: 1, login: "user" },
   };
 
-  it("pads the meta row over and under the avatars, and nothing at their right", async () => {
+  it("pads the meta row around the avatars, by as much as the dot reaches out", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={{ ...issue(0), assignees: [agent] }} />,
     );
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
-    expect(look.on(meta)).toMatchObject(look.words("pt-1 pb-1"));
+    expect(look.on(meta)).toMatchObject(look.words("py-1 pr-1 -mr-1"));
     const assignees = meta.querySelector(
       ".todou-board-card-assignees",
     ) as Element;
@@ -679,7 +680,9 @@ describe("board reserves room for the live dot (T-361, T-540, T-1085)", () => {
     );
     await view.findByText("issue 1");
     const meta = view.container.querySelector("[data-card-meta]") as Element;
-    expect(look.on(meta)).toMatchObject(look.words("-mx-0.5 px-0.5"));
+    expect(look.on(meta)).toMatchObject(
+      look.words("-ml-0.5 pl-0.5 -mr-1 pr-1"),
+    );
   });
 
   it("draws a card to come as a block on the lane's floor (T-1085)", () => {

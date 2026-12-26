@@ -59,8 +59,10 @@
     .todou-masthead-project-row {
       @apply min-h-9 gap-2 px-4;
     }
+    /* A long name is cut off here, and the ring of what is focused is not: it
+       has 4px of padding at either end, which the margin takes back. */
     .todou-masthead-breadcrumb {
-      @apply gap-2 self-center;
+      @apply -mx-1 gap-2 self-center px-1;
     }
     .todou-masthead-brand {
       @apply gap-2 text-title font-semibold;

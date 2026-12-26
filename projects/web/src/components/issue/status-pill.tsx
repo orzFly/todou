@@ -5,12 +5,13 @@ import type { CSSProperties } from "react";
 /**
  * The only drawing of a status (T-715), in menus and completions as much as
  * on a card: no styling props, and `label-status-rendering.test.ts` fails on
- * any drawing that goes around it. StatusHeading below is one sanctioned
- * exception; the board column's colour, `statusColumnColor`, the second
- * (T-915).
+ * any drawing that goes around it. The sanctioned exceptions are below:
+ * StatusHeading, the colour of a board column (`statusColumnColor`, T-915),
+ * and that of a groove or a block in a status's colour (`statusColor`,
+ * T-1085).
  *
- * No box: the dot and the name, so it reads apart from a label chip at a
- * glance (T-798). `shrink-0` because on a shared line the labels are what
+ * No box: a stake in its colour and the name, so it reads apart from a label
+ * chip at a glance (T-798). `shrink-0` because on a shared line the labels are what
  * give ground; `align-middle` only acts in running text.
  *
  * The prop is only the face of a status so that timeline events, whose
@@ -49,10 +50,10 @@ export function statusColor(status: Pick<Status, "color">): CSSProperties {
  * count beside it (T-303).
  *
  * `select` is behaviour, not a second drawing: the select-all box of a board
- * column (T-732) or a list group (T-768) takes the dot's cell, so the name
- * does not move when it appears. The caller's row passes `revealed` while
- * the pointer is on it, which shows the box. Without it the output is what
- * it always was.
+ * column takes the stake's cell, so the name does not move when it appears
+ * (T-732), and that of a list's group stands `apart`. The caller's row passes
+ * `revealed` while the pointer is on it, which shows the box. Without it the
+ * output is what it always was.
  *
  * `as` makes the name the heading of its section, which `id` lets the section
  * point at: a list group and a board column are headings a screen reader

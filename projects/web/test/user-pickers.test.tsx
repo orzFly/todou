@@ -17,6 +17,7 @@ import {
 } from "../src/lib/editor/user-completion.tsx";
 import { buildCommandRegistry } from "../src/lib/slash-commands.ts";
 import { MembersSection } from "../src/pages/project-settings.tsx";
+import { partOf } from "./orz-part.ts";
 import { renderWithClient, renderWithProviders } from "./render.tsx";
 
 const member = (
@@ -236,11 +237,10 @@ describe("person rows in text completion (T-677)", () => {
     expect(userOptionClass(plain)).toBe("");
   });
 
-  // The row sizes the `Avatar` and centres it on a column narrower than it
-  // is, so a bot hung beside the avatar kept its own size and landed on the
-  // login (T-881). Inside it, as its `AvatarBadge`, the row sizes the two
-  // together. Hiding the initials must not take the badge's label with them.
-  it("wears an agent's bot inside the avatar, its label still exposed", async () => {
+  // The row sizes the `Avatar`, which a box around it would be sized in place
+  // of (T-881), so what says "agent" to a screen reader is inside it. Hiding
+  // the initials must not take that label with them.
+  it("draws an agent as a hexagon and a person round, the agent's label still exposed", async () => {
     const option = userAvatarOption(new QueryClient());
     const agent = option.render(
       withUser({ label: "bot-one" }, MEMBERS[2]!.user),
@@ -251,10 +251,10 @@ describe("person rows in text completion (T-677)", () => {
     await act(async () => {});
 
     const avatar = agent.querySelector("[data-slot=avatar]");
-    const badge = agent.querySelector("[data-slot=avatar-badge]");
-    expect(badge?.parentElement).toBe(avatar);
-    expect(badge?.querySelector('[aria-label="agent"]')).toBeTruthy();
-    expect(badge?.closest('[aria-hidden="true"]')).toBeNull();
+    const label = agent.querySelector('[aria-label="agent"]');
+    expect(partOf(avatar, "avatar").shape).toBe("hexagon");
+    expect(label?.parentElement).toBe(avatar);
+    expect(label?.closest('[aria-hidden="true"]')).toBeNull();
     expect(
       agent
         .querySelector("[data-slot=avatar-fallback]")
@@ -262,7 +262,9 @@ describe("person rows in text completion (T-677)", () => {
     ).toBe("true");
     expect(agent.querySelectorAll('[aria-label="agent"]')).toHaveLength(1);
 
-    expect(human.querySelector("[data-slot=avatar-badge]")).toBeNull();
+    expect(
+      partOf(human.querySelector("[data-slot=avatar]"), "avatar").shape,
+    ).toBe("circle");
     expect(human.querySelector('[aria-label="agent"]')).toBeNull();
     expect(
       human.querySelector("[data-slot=avatar]")?.getAttribute("aria-hidden"),

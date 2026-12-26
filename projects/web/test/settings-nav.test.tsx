@@ -9,6 +9,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -51,8 +52,9 @@ const ADMIN = [
 ] as const;
 
 /**
- * The layouts at the real paths, with every category's page stubbed to
- * nothing: what is under test is the nav, which only reads the URL.
+ * The layouts at the real paths, with every category's page stubbed to one
+ * field: what is under test is the nav, which only reads the URL, and that a
+ * page stays as it is around it.
  * `/authed` mirrors the app's id prefix, which the project layout's
  * `useParams({ from })` names.
  */
@@ -69,7 +71,7 @@ function renderAt(url: string, authMode: AuthMode = { mode: "single" }) {
     createRoute({
       getParentRoute: () => parent,
       path,
-      component: () => null,
+      component: () => <input aria-label="field" />,
       ...extra,
     });
   const user = createRoute({
@@ -237,6 +239,28 @@ describe("the Sign-in category (T-675)", () => {
 
 describe("below md the categories are in a sheet", () => {
   afterEach(() => happyDom.happyDOM.setViewport({ width: 1024 }));
+
+  it.each([
+    "/settings/profile",
+    "/projects/p/settings/members",
+    "/admin/users",
+  ])(
+    "keeps the page at %s, and what is typed there, across md",
+    async (url) => {
+      // Narrow first: happy-dom tells nobody of a query that held from the
+      // start and holds no more.
+      renderNarrow(url);
+      const field = await screen.findByLabelText("field");
+      expect(screen.queryByRole("navigation")).toBeNull();
+      for (const width of [1024, 700]) {
+        act(() => happyDom.happyDOM.setViewport({ width }));
+        await waitFor(() =>
+          expect(screen.queryByRole("navigation") === null).toBe(width === 700),
+        );
+        expect(screen.getByLabelText("field")).toBe(field);
+      }
+    },
+  );
 
   function renderNarrow(url: string) {
     happyDom.happyDOM.setViewport({ width: 700 });

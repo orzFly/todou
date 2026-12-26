@@ -813,12 +813,13 @@ describe("previews under issue number placement and references (T-710)", () => {
   });
 
   it.each([
-    ["before", false, false],
-    ["after", true, true],
-    ["own_line", true, false],
+    ["before", false, false, false],
+    ["after", true, true, false],
+    // Over the title (T-1085), on a line it shares with the people.
+    ["own_line", false, false, true],
   ] as const)(
     "draws a board card with the ref placed %s",
-    async (placement, follows, inMeta) => {
+    async (placement, follows, inMeta, onItsLine) => {
       const view = renderSettings({ ref_placement_board: placement });
       const preview = await previewFor(view, "Board cards");
       const title = "Sign-in forgets the page you came from";
@@ -830,6 +831,9 @@ describe("previews under issue number placement and references (T-710)", () => {
           .querySelector("[data-card-meta]")
           ?.textContent?.includes("DES-12") ?? false,
       ).toBe(inMeta);
+      expect(
+        preview.querySelector(".todou-board-card-ref")?.textContent ?? "",
+      ).toBe(onItsLine ? "DES-12" : "");
     },
   );
 

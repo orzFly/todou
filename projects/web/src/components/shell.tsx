@@ -451,11 +451,8 @@ export function AppShell({
                               : "flex min-w-0 flex-col",
                       )}
                     >
-                      {/* A filling page is one surface from the header to the
-                    window's edges and foot (T-914): the board's lanes are sunk
-                    to the page's ground, so they need a surface to cut through,
-                    and its scrollbar runs along the window's foot. `styles.css`
-                    gives the scrollbar gutter beside it the same colour. */}
+                      {/* A filling page runs from the header to the window's
+                    edges and foot (T-914), its scrollbar along the foot. */}
                       <main
                         ref={setMain}
                         // One element per name in a transition: the layer

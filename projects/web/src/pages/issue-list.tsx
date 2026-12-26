@@ -1174,7 +1174,9 @@ function IssueGroup({
           </GroupHeader>
         </div>
         <ul style={refWidthStyle(refWidth)}>
-          {group.isPending && <IssueListRowSkeleton />}
+          {group.isPending && (
+            <IssueListRowSkeleton select={selection !== null} />
+          )}
           {group.isError && (
             <li className="todou-issue-list-failure">
               <LoadFailure

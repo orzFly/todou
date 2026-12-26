@@ -19,14 +19,16 @@ import type { SkinShell } from "../src/lib/skin-shell.ts";
  * rules has to change this table too.
  */
 
-const WIDTHS = [900, 1024, 1471, 1472, 1711, 1712, 1920] as const;
+const WIDTHS = [900, 1024, 1267, 1268, 1471, 1472, 1683, 1684, 1920] as const;
 const TIER: Record<(typeof WIDTHS)[number], Tier> = {
   900: "narrow",
   1024: "float",
+  1267: "float",
+  1268: "float",
   1471: "float",
   1472: "two",
-  1711: "two",
-  1712: "three",
+  1683: "two",
+  1684: "three",
   1920: "three",
 };
 
@@ -138,17 +140,28 @@ describe("pages that are not a card", () => {
   }
 });
 
-/** A card or a spec, by where it was opened from and how wide the window is. */
-function cardShape(from: string | undefined, width: number): Shape {
-  if (from !== "inbox" && from !== "list" && from !== "board") return nothing;
+/**
+ * A card or its spec, by where it was opened from and how wide the window is.
+ * From 1268 a card that has the window to itself leaves the sidebar where it
+ * is (T-1085); a spec takes the whole of it.
+ */
+function cardShape(
+  routeId: string,
+  from: string | undefined,
+  width: number,
+): Shape {
+  const framed = routeId === CARD && width >= 1268;
+  if (from !== "inbox" && from !== "list" && from !== "board") {
+    return framed ? sidebarOnly : nothing;
+  }
   if (width < 1024) return { ...nothing, card: "alone" };
   const collection: Collection =
     from === "inbox" ? { kind: "inbox" } : { kind: from, slug: "alpha" };
   // The pane keeps the collection under a card alone (T-965).
   if (from === "board" || width < 1472) {
-    return { sidebar: true, collection, card: "alone" };
+    return { sidebar: true, collection, card: framed ? "framed" : "alone" };
   }
-  return { sidebar: width >= 1712, collection, card: "beside" };
+  return { sidebar: width >= 1684, collection, card: "beside" };
 }
 
 describe("a card and its spec", () => {
@@ -160,7 +173,7 @@ describe("a card and its spec", () => {
       for (const width of WIDTHS) {
         it(`${name}, from=${from}, ${width}px`, () => {
           expect(at(routeId, from, width)).toEqual({
-            ...cardShape(from, width),
+            ...cardShape(routeId, from, width),
             tier: TIER[width],
           });
         });
@@ -168,9 +181,10 @@ describe("a card and its spec", () => {
     }
   }
 
-  it("stands alone over the board at every width", () => {
+  it("stands in the board's place at every width", () => {
     for (const width of WIDTHS) {
-      expect(at(CARD, "board", width).card).toBe("alone");
+      expect(coversCollection(at(CARD, "board", width)), `${width}`).toBe(true);
+      expect(at(SPEC, "board", width).card, `${width}`).toBe("alone");
     }
   });
 
@@ -178,7 +192,7 @@ describe("a card and its spec", () => {
     for (const routeId of [CARD, SPEC]) {
       for (const from of FROMS) {
         for (const width of WIDTHS) {
-          expect(["beside", "alone", null]).toContain(
+          expect(["beside", "alone", "framed", null]).toContain(
             at(routeId, from, width).card,
           );
         }
@@ -187,16 +201,22 @@ describe("a card and its spec", () => {
   });
 
   it("keeps the collection in the pane under a card alone, not on a narrow window", () => {
-    expect(at(CARD, "list", 1471)).toEqual({
+    expect(at(CARD, "list", 1267)).toEqual({
       sidebar: true,
       collection: { kind: "list", slug: "alpha" },
       card: "alone",
       tier: "float",
     });
+    expect(at(CARD, "list", 1268)).toEqual({
+      sidebar: true,
+      collection: { kind: "list", slug: "alpha" },
+      card: "framed",
+      tier: "float",
+    });
     expect(at(CARD, "board", 1920)).toEqual({
       sidebar: true,
       collection: { kind: "board", slug: "alpha" },
-      card: "alone",
+      card: "framed",
       tier: "three",
     });
     expect(at(CARD, "list", 900)).toEqual({
@@ -207,12 +227,12 @@ describe("a card and its spec", () => {
     });
   });
 
-  it("puts the inbox and a list in three columns from 1712, two from 1472", () => {
-    expect(at(CARD, "inbox", 1712)).toMatchObject({
+  it("puts the inbox and a list in three columns from 1684, two from 1472", () => {
+    expect(at(CARD, "inbox", 1684)).toMatchObject({
       sidebar: true,
       card: "beside",
     });
-    expect(at(CARD, "inbox", 1711)).toMatchObject({
+    expect(at(CARD, "inbox", 1683)).toMatchObject({
       sidebar: false,
       card: "beside",
     });
@@ -222,7 +242,7 @@ describe("a card and its spec", () => {
     });
     expect(at(CARD, "list", 1471)).toMatchObject({
       sidebar: true,
-      card: "alone",
+      card: "framed",
     });
   });
 });
@@ -343,11 +363,11 @@ describe("collectionShift (T-962)", () => {
   // The collection's content stands centred beside the sidebar at its widest,
   // 1152px; a card beside it puts it at the left edge of its column.
   it.each([
-    [1880, "three", (1880 - 240 - 1152) / 2],
-    [1712, "three", (1712 - 240 - 1152) / 2],
-    [2560, "three", (2560 - 240 - 1152) / 2],
-    [1711, "two", 240 + (1711 - 240 - 1152) / 2],
-    [1600, "two", 240 + (1600 - 240 - 1152) / 2],
+    [1880, "three", (1880 - 212 - 1152) / 2],
+    [1684, "three", (1684 - 212 - 1152) / 2],
+    [2560, "three", (2560 - 212 - 1152) / 2],
+    [1683, "two", 212 + (1683 - 212 - 1152) / 2],
+    [1600, "two", 212 + (1600 - 212 - 1152) / 2],
   ] as const)("at %i, %s, moves %f", (width, tier, shift) => {
     expect(collectionShift(width, tier)).toBe(shift);
   });
@@ -402,6 +422,24 @@ describe("a look that keeps the sidebar beside a card (T-1075)", () => {
     expect(under(CARD, "list", 2000).card).toBe("beside");
     expect(under(SPEC, undefined, 2000).sidebar).toBe(false);
     expect(under(SPEC, "board", 2000).card).toBe("alone");
+  });
+
+  it("gives a card the whole window where the look says so", () => {
+    const whole = { ...shell, cardKeepsSidebar: false };
+    for (const from of [undefined, "inbox", "list", "board"]) {
+      const { sidebar, card } = layoutOf({
+        routeId: CARD,
+        params: { slug: "alpha" },
+        search: from === undefined ? {} : { from },
+        width: from === "board" || from === undefined ? 2000 : ROOM,
+        shell: whole,
+      });
+      expect({ sidebar, card }, from).toEqual(
+        from === undefined
+          ? { sidebar: false, card: null }
+          : { sidebar: true, card: "alone" },
+      );
+    }
   });
 
   it("has three panes as soon as its own sidebar leaves the room", () => {

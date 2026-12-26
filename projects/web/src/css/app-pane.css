@@ -16,8 +16,9 @@
     .todou-app-pane-footer {
       @apply px-5 pb-3.5 text-left;
     }
+    /* In step with the places that come (`home-sidebar.css`). */
     .todou-app-pane-loading {
-      @apply space-y-3 px-5 pt-4;
+      @apply space-y-3 px-6 pt-2.5;
     }
   }
 }

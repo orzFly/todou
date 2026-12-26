@@ -30,7 +30,13 @@ import {
 import { router } from "../src/router.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
-import { NO_BORDER, type TodouLook, todouLook } from "./todou-look.ts";
+import {
+  NO_BORDER,
+  ONE_LINE,
+  type TodouLook,
+  TWO_BANDS,
+  todouLook,
+} from "./todou-look.ts";
 
 const KINDS: PageSkeletonKind[] = [
   "list",
@@ -51,7 +57,10 @@ const KINDS: PageSkeletonKind[] = [
 
 let look: TodouLook;
 beforeAll(async () => {
-  look = await todouLook({ orz: ["skeleton", "button"] });
+  look = await todouLook({
+    orz: ["skeleton", "button"],
+    container: ONE_LINE,
+  });
 });
 
 describe("PageSkeleton", () => {
@@ -69,16 +78,24 @@ describe("PageSkeleton", () => {
     expect(view.getAllByTestId("board-skeleton-column")).toHaveLength(4);
   });
 
-  it("draws the board's columns as the real ones are, sunk to the ground and unframed, from edge to edge right under one bar (T-797, T-914, T-1084)", () => {
+  it("draws the board's columns as the real ones are, grooves 10px apart and from the edges, right under one bar (T-797, T-914, T-1085)", async () => {
     const view = render(<PageSkeleton kind="board" />);
+    const real = await todouLook({ orz: ["board"] });
+    const lane = real.of(".orz-board .orz-board-column");
     for (const column of view.getAllByTestId("board-skeleton-column")) {
       const drawn = look.on(column);
-      expect(drawn).toMatchObject({ ...NO_BORDER, ...look.words("bg-ground") });
-      expect(drawn).not.toHaveProperty("border-top-left-radius");
-      expect(look.on(column.parentElement as HTMLElement)).toMatchObject({
-        "padding-top": "0",
-        "padding-left": "0",
-      });
+      expect(drawn).toMatchObject(NO_BORDER);
+      for (const said of ["background-color", "box-shadow"]) {
+        expect(drawn[said], said).toBe(lane[said]);
+      }
+      // orz's own corner, said again for a page whose board is not in yet.
+      expect(lane["border-top-left-radius"]).toBe("var(--orz-radius-lane)");
+      expect(drawn["border-top-left-radius"]).toMatch(
+        /^var\(--orz-radius-lane, ?0\.75rem\)$/,
+      );
+      expect(look.on(column.parentElement as HTMLElement)).toMatchObject(
+        look.words("gap-2.5 p-2.5"),
+      );
     }
     expect(view.getAllByTestId("toolbar-skeleton")).toHaveLength(1);
   });
@@ -179,11 +196,11 @@ describe("PageSkeleton", () => {
     expect(bars).toHaveLength(1);
     const row = bars[0]?.firstElementChild as HTMLElement;
     // The SelectionBar's height, which the plain bar takes too; one line.
-    expect(look.on(row)).toMatchObject(look.words("min-h-11"));
+    expect(look.on(row)).toMatchObject(look.words("min-h-12.5"));
     expect(row.className).not.toContain("flex-wrap");
   });
 
-  it("lets the list's, the board's and the inbox's bars be as high as what they hold, from 44px up, as the real ones are (T-816, T-1084)", () => {
+  it("lets the list's, the board's and the inbox's bars be as high as what they hold, from a least height up, as the real ones are (T-816, T-1084)", () => {
     // Home on a narrow window is the inbox (T-904).
     for (const kind of ["list", "board", "home"] as const) {
       const view = render(<PageSkeleton kind={kind} />);
@@ -194,16 +211,22 @@ describe("PageSkeleton", () => {
       ) as HTMLElement;
       for (const media of [{}, { touch: true }]) {
         const drawn = look.on(bar, media);
-        expect(drawn).toMatchObject(look.words("min-h-11 py-1.5"));
+        // The inbox keeps the small controls it had (T-1085).
+        expect(drawn).toMatchObject(
+          look.words(kind === "home" ? "min-h-11 py-1.5" : "min-h-12.5 py-1.5"),
+        );
         expect(drawn).not.toHaveProperty("height");
       }
-      // The inbox's first is its title, not a control.
-      const controls = [...bar.querySelectorAll("[data-slot=skeleton]")].slice(
-        kind === "home" ? 1 : 0,
+      // The inbox's first is its title, the others' the box that picks all.
+      const [first, ...controls] = bar.querySelectorAll("[data-slot=skeleton]");
+      expect(first?.classList.contains("todou-page-skeleton-box")).toBe(
+        kind !== "home",
       );
       expect(controls.length).toBeGreaterThan(0);
       for (const control of controls) {
-        expect(control.className.split(" ")).toContain("h-control-sm");
+        expect(control.className.split(" ")).toContain(
+          kind === "home" ? "h-control-sm" : "h-control",
+        );
       }
       view.unmount();
     }
@@ -368,7 +391,7 @@ describe("the shared skeletons (T-762)", () => {
     expect(row.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("bars a row's byline as the ref, then the status's dot and name (T-981)", () => {
+  it("bars a row's byline as the ref, then the status's stake and name (T-981)", () => {
     for (const dense of [false, true]) {
       const { container, unmount } = render(
         <IssueRowBars width="w-3/5" dense={dense} />,
@@ -376,15 +399,22 @@ describe("the shared skeletons (T-762)", () => {
       const byline = container.lastElementChild as HTMLElement;
       const [ref, status] = [...byline.children] as HTMLElement[];
       expect(byline.children).toHaveLength(2);
-      expect(ref?.dataset.slot).toBe("skeleton");
-      expect(ref?.className).toContain("w-12");
-      // As the real status: a 2-unit dot 6px ahead of its name.
-      expect(status?.className).toContain("gap-1.5");
+      const bar = ref?.firstElementChild as HTMLElement;
+      expect(ref?.children).toHaveLength(1);
+      expect(bar.dataset.slot).toBe("skeleton");
+      expect(bar.className).toContain("w-12");
+      // As the real status: a stake of 4 by 14 px, 7px ahead of its name.
+      expect(look.on(status as HTMLElement)).toMatchObject(
+        look.words("gap-1.75"),
+      );
+      expect(look.of(".todou-status-pill")).toMatchObject(
+        look.words("gap-1.75"),
+      );
       const [dot, name] = [...(status?.children ?? [])] as HTMLElement[];
       expect(status?.children).toHaveLength(2);
       expect(dot?.dataset.slot).toBe("skeleton");
       expect(look.on(dot as HTMLElement)).toMatchObject(
-        look.words("size-2 rounded-full"),
+        look.words("h-3.5 w-1 rounded-full"),
       );
       expect(name?.dataset.slot).toBe("skeleton");
       expect(name?.className).toContain("h-3");
@@ -438,11 +468,13 @@ describe("the shared skeletons (T-762)", () => {
       const { container } = render(waiting);
       const parts = [...container.querySelectorAll("[data-loading]")];
       for (const part of parts) {
-        const rest = look.on(part);
-        expect(rest).not.toHaveProperty("cursor");
-        // The wait's own is a fade, which orz gives the outermost box.
-        expect(rest).not.toHaveProperty("transition-property");
-        expect(look.on(part, { state: ":hover" })).toEqual(rest);
+        for (const container of [ONE_LINE, TWO_BANDS]) {
+          const rest = look.on(part, { container });
+          expect(rest).not.toHaveProperty("cursor");
+          // The wait's own is a fade, which orz gives the outermost box.
+          expect(rest).not.toHaveProperty("transition-property");
+          expect(look.on(part, { container, state: ":hover" })).toEqual(rest);
+        }
       }
       // `sections` stands for no part of ours.
       expect(parts.length > 0).toBe(!container.querySelector("section"));
@@ -502,7 +534,9 @@ describe("the shared skeletons (T-762)", () => {
     const row = view.getByTestId("event-row-skeleton");
     for (const width of [390, 1280]) {
       const drawn = look.on(row, { width });
-      expect(drawn).toMatchObject(look.words("h-8 gap-2 py-0 pl-1"));
+      expect(drawn).toMatchObject(
+        look.words(`h-8 gap-2 py-0 ${width < 768 ? "pl-1" : "pl-0"}`),
+      );
       expect(drawn).not.toHaveProperty("font-size");
       expect(drawn).not.toHaveProperty("color");
     }
@@ -516,18 +550,24 @@ describe("the shared skeletons (T-762)", () => {
     expect(none.getAllByTestId("file-tree-skeleton-row")).toHaveLength(1);
   });
 
-  it("stands the muted page's sections and the search page's groups as cards, as the pages do (T-884)", () => {
+  it("stands the muted page's sections as grooves under their heads and the search page's groups as cards in one, as the pages do (T-884, T-1085)", () => {
     const muted = render(<PageSkeleton kind="muted" />);
-    const sections = muted.container.querySelectorAll("[data-slot=card]");
+    const sections =
+      muted.container.querySelectorAll<HTMLElement>("[data-slot=list]");
     expect(sections).toHaveLength(2);
     for (const section of sections) {
-      expect(section.firstElementChild?.getAttribute("data-slot")).toBe(
-        "card-header",
+      partOf(section, "list");
+      expect(section.hasAttribute("data-framed")).toBe(true);
+      expect(section.firstElementChild?.classList).toContain(
+        "todou-group-header",
       );
     }
     muted.unmount();
 
     const search = render(<SearchResultsSkeleton />);
+    expect(
+      look.on(search.getByTestId("search-results-skeleton")),
+    ).toMatchObject(look.words("bg-groove p-lip shadow-groove"));
     const groups = search.container.querySelectorAll("[data-slot=card]");
     expect(groups).toHaveLength(2);
     for (const group of groups) {
@@ -537,7 +577,7 @@ describe("the shared skeletons (T-762)", () => {
     }
   });
 
-  it("draws the issue page's description and timeline as comments, with no avatar column", () => {
+  it("draws the issue page's description and timeline as comments, past the gutter the real ones keep (T-1085)", () => {
     const view = render(<PageSkeleton kind="detail" />);
     const comments = view.getAllByTestId("comment-skeleton");
     // The description, then two timeline entries.
@@ -545,7 +585,13 @@ describe("the shared skeletons (T-762)", () => {
     expect(
       comments[0]?.querySelectorAll('[data-testid="comment-skeleton-line"]'),
     ).toHaveLength(3);
-    expect(view.container.querySelector(".size-8.rounded-full")).toBeNull();
+    for (const comment of comments) {
+      const entry = comment.parentElement as HTMLElement;
+      expect(look.on(entry, { width: 1280 })).toMatchObject(
+        look.words("ml-10"),
+      );
+      expect(look.on(entry, { width: 390 })["margin-left"]).toBe("0");
+    }
   });
 });
 
