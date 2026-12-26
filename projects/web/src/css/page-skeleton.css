@@ -6,8 +6,11 @@
      changes the padding of the one has to change the height of the other.
      Here is what stands for a part of orz's, or for no one element. */
   @layer default {
+    .todou-page-skeleton-board {
+      @apply min-h-60 gap-2.5 p-2.5;
+    }
     .todou-page-skeleton-column {
-      @apply bg-ground;
+      @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove shadow-groove;
     }
     .todou-page-skeleton-column-head {
       @apply h-control-lg gap-2 px-3;
@@ -15,7 +18,7 @@
 
     /* What a heading of a settings page stands over. */
     .todou-page-skeleton-section {
-      @apply space-y-2 rounded-lg border p-4;
+      @apply space-y-2 rounded-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove p-4 shadow-groove;
     }
 
     /* Under the title of a document. */

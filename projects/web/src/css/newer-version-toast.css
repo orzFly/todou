@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-newer-version-card {
-      @apply gap-2 px-3.5 pt-3 pb-3.5 text-sm;
+      @apply gap-2 px-3.5 pt-3 pb-3.5 text-ui;
     }
     .todou-newer-version-head {
       @apply gap-2;
@@ -13,7 +13,7 @@
       @apply font-semibold;
     }
     .todou-newer-version-close {
-      @apply size-7 rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50;
+      @apply size-7 rounded-control text-muted-foreground outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring;
     }
     .todou-newer-version-close-icon {
       @apply size-4;
@@ -39,10 +39,10 @@
       @apply bg-popover text-popover-foreground;
     }
     .todou-newer-version-name {
-      @apply text-sm font-semibold;
+      @apply text-ui font-semibold;
     }
     .todou-newer-version-time {
-      @apply text-xs text-muted-foreground tabular-nums;
+      @apply text-ui-sm text-muted-foreground tabular-nums;
     }
   }
 }

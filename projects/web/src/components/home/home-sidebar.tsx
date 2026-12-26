@@ -147,7 +147,7 @@ export function HomeSidebar({
 /**
  * Which of the sidebar's places the screen is: the inbox beside a card
  * opened from it as well as on home, and a project on every page of its
- * own and beside a card opened from its list or its board.
+ * own, its cards among them, however they were opened.
  */
 function useCurrentPlace(): string {
   return useRouterState({
@@ -161,9 +161,7 @@ function useCurrentPlace(): string {
       if (isCardRoute(id)) {
         const from = parseCardFrom((deepest.search as { from?: unknown }).from);
         if (from === "inbox") return "inbox";
-        return from === undefined || slug === undefined
-          ? ""
-          : projectPlace(slug);
+        return slug === undefined ? "" : projectPlace(slug);
       }
       return slug === undefined ? "" : projectPlace(slug);
     },

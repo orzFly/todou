@@ -31,7 +31,7 @@
       row-gap: normal;
     }
     .todou-account-row--list-membership .todou-account-row-name {
-      @apply text-sm font-medium;
+      @apply text-ui font-medium;
     }
     /* What the provider calls somebody. */
     .todou-account-row-subject {
@@ -46,7 +46,7 @@
       @apply text-ui-sm;
     }
     .todou-account-row--list-membership .todou-account-row-note {
-      @apply gap-2 text-sm;
+      @apply gap-2 text-ui;
     }
     /* At the end of the row, or, dropped, where the name above it starts. */
     .todou-account-row-note--place-end {

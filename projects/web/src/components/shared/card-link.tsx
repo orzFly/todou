@@ -141,7 +141,8 @@ type CardLinkProps = Omit<
   LinkComponentProps<"a", RegisteredRouter, string, typeof CARD_ROUTE>,
   "to" | "params" | "search" | "from"
 > &
-  TargetProps;
+  TargetProps &
+  Pick<ComponentPropsWithRef<typeof AddressAnchor>, "downPage">;
 
 type SpecLinkProps = Omit<
   LinkComponentProps<"a", RegisteredRouter, string, typeof SPEC_ROUTE>,
@@ -164,10 +165,25 @@ function AddressAnchor({
   address,
   href,
   disabled: _disabled,
+  downPage = false,
   ...anchor
-}: ComponentPropsWithRef<"a"> & { address: string; disabled?: boolean }) {
+}: ComponentPropsWithRef<"a"> & {
+  address: string;
+  disabled?: boolean;
+  /**
+   * It leads down the page it stands on, so it is not the place that is open:
+   * orz rings the `LinkCard` that is.
+   */
+  downPage?: boolean;
+}) {
   // The router leaves `href` out only for a disabled link, which goes nowhere.
-  return <a {...anchor} href={href === undefined ? undefined : address} />;
+  return (
+    <a
+      {...anchor}
+      {...(downPage ? { "aria-current": undefined } : {})}
+      href={href === undefined ? undefined : address}
+    />
+  );
 }
 
 const AddressLink = createLink(AddressAnchor);

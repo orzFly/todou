@@ -1594,7 +1594,12 @@ function LabelEditor({
       </div>
       <div className="todou-setting-row-editor-foot flex items-center @xl:col-span-2">
         {onDelete && (
-          <Button type="button" variant="destructive" onClick={onDelete}>
+          <Button
+            type="button"
+            variant="outline"
+            intent="danger"
+            onClick={onDelete}
+          >
             <Trash2Icon /> Delete…
           </Button>
         )}

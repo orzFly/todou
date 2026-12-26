@@ -26,7 +26,7 @@
 
   @layer context {
     .todou-composer-watchers {
-      @apply gap-2 px-0.5 py-0.5 text-xs text-muted-foreground;
+      @apply gap-2 px-0.5 py-0.5 text-ui-sm text-muted-foreground;
     }
   }
 }

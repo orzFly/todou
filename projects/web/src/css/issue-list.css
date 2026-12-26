@@ -2,39 +2,35 @@
   @layer default {
     /* The toolbar and what it filters, and the groups among themselves. */
     .todou-issue-list {
-      @apply space-y-4;
+      @apply space-y-3;
     }
-    /* What the filters stand on. It reaches out into the page's own padding
-       at both sides, and pads itself by as much, so that the rows blur behind
-       all of it. None pass behind a placeholder. */
+    /* What the filters stand on: the page's own paper, out into its padding at
+       both sides, so that the rows pass behind all of it. */
     .todou-issue-list-bar {
-      @apply -mx-4 px-4;
+      @apply -mx-4 mb-0 px-4;
     }
     .todou-issue-list-bar:not([data-loading]) {
-      @apply sm:bg-background/95 sm:backdrop-blur;
+      @apply sm:bg-background;
     }
 
-    /* The square box that pins a group's head: the page's ground, which
-       shows at the head's round corners in place of the rows that pass
-       behind them (T-167), and to its left in place of their boxes, which
-       hang 12px out of the card. A pixel further on three sides, so the
-       head's own edge lies on the card's: pinned, the card's edge has
-       scrolled away with its top. */
+    /* The square box that pins a group's head: paper, which shows at the
+       head's round corners in place of the rows that pass behind them
+       (T-167). It lies over the groove's whole top, lip and all. */
     .todou-issue-list-head {
-      @apply -mt-px -mr-px -ml-[13px] bg-ground pl-3;
+      @apply -mx-lip bg-background;
     }
 
     /* A line in place of rows: none that is loaded has the word looked for,
        or the group could not be read. */
     .todou-issue-list-empty {
-      @apply p-3 text-sm text-muted-foreground;
+      @apply p-3 text-ui text-muted-foreground;
     }
     .todou-issue-list-failure {
       @apply p-3;
     }
 
     .todou-issue-list-more {
-      @apply gap-2 p-2;
+      @apply gap-2 pt-lip;
     }
     .todou-issue-list-more-count {
       @apply text-ui-sm text-muted-foreground tabular-nums;
@@ -42,18 +38,18 @@
 
     /* In the trash, what a row ends in: when it was deleted, and Restore. */
     .todou-issue-list-trashed {
-      @apply gap-2;
+      @apply ml-auto gap-2;
     }
     .todou-issue-list-trashed-time {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
   }
 
   @layer context {
-    /* Pinned, the card's own edge has scrolled away with its top, so the head
-       draws one, on the card's. */
+    /* Pinned, the groove's own top has scrolled away, so the head draws one
+       over it: the same floor, corners and shade. */
     .todou-issue-list-head .todou-group-header {
-      @apply rounded-t-surface border border-border bg-card;
+      @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove bg-linear-to-b from-pressed to-transparent to-[3px] px-[calc(var(--orz-spacing-lip)+--spacing(3))];
     }
   }
 }

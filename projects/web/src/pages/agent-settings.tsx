@@ -171,7 +171,11 @@ function DisableAgentRow({ agent }: { agent: Agent }) {
   });
   return (
     <div>
-      <Button variant="destructive" onClick={() => setConfirming(true)}>
+      <Button
+        variant="outline"
+        intent="danger"
+        onClick={() => setConfirming(true)}
+      >
         Disable…
       </Button>
       <ConfirmDialog

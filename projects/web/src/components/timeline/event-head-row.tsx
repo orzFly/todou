@@ -87,7 +87,14 @@ export function EventHeadRow({
       )}
     >
       {/* Text aligns on its baseline; icons and controls center independently. */}
-      <span className={clsx("inline-flex align-middle", beside)}>{icon}</span>{" "}
+      <span
+        className={clsx(
+          "todou-event-head-row-icon inline-flex align-middle",
+          beside,
+        )}
+      >
+        {icon}
+      </span>{" "}
       {actor !== null && (
         <>
           <UserChip user={actor.user} nameClassName={EVENT_ACTOR_NAME} />{" "}

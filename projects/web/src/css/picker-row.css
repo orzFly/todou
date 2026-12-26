@@ -6,7 +6,7 @@
       @apply text-muted-foreground;
     }
     .todou-picker-row-note--size-xs {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
     /* Ahead of a ref to take as it was typed, where others have an icon. */
     .todou-picker-row-mark {

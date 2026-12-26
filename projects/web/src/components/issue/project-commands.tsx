@@ -1,10 +1,13 @@
+import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import {
   ToolbarButton,
   ToolbarItem,
   ToolbarLabel,
+  ToolbarOverflow,
 } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCheckIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { projectWatchersQuery } from "@/api/queries.ts";
 import { useMarkAllRead } from "@/components/issue/mark-all-read-button.tsx";
 import { useProjectMute } from "@/components/project-mute-button.tsx";
@@ -16,10 +19,24 @@ import { ProjectWatchersChip } from "@/components/shared/project-watchers.tsx";
  * first to move into the ⋯, and keep their words when they do not fit rather
  * than standing as two unnamed icons beside the filters (T-100).
  */
-export function ProjectCommands({ slug }: { slug: string }) {
+export function ProjectCommands({
+  slug,
+  crowded = false,
+  more,
+}: {
+  slug: string;
+  /**
+   * Beside a list's filters: Mute waits in the ⋯ from the start, so that the
+   * filters keep their words, and comes out once the project is muted.
+   */
+  crowded?: boolean;
+  /** What the bar keeps in its ⋯ whatever its width. */
+  more?: ReactNode;
+}) {
   const watchers = useQuery(projectWatchersQuery(slug)).data?.project ?? [];
   const read = useMarkAllRead(slug, "this project");
   const mute = useProjectMute(slug);
+  const waits = crowded && !mute.muted;
   return (
     <>
       {/* Not drawn while nobody watches: an empty part still takes a gap. */}
@@ -38,17 +55,30 @@ export function ProjectCommands({ slug }: { slug: string }) {
         <CheckCheckIcon />
         <ToolbarLabel>Mark all read</ToolbarLabel>
       </ToolbarButton>
-      <ToolbarButton
-        priority={1}
-        labelCollapse="never"
-        active={mute.muted}
-        aria-label={mute.label}
-        disabled={mute.pending}
-        onClick={mute.toggle}
-      >
-        <mute.Icon />
-        <ToolbarLabel>{mute.text}</ToolbarLabel>
-      </ToolbarButton>
+      {!waits && (
+        <ToolbarButton
+          priority={1}
+          labelCollapse="never"
+          active={mute.muted}
+          aria-label={mute.label}
+          disabled={mute.pending}
+          onClick={mute.toggle}
+        >
+          <mute.Icon />
+          <ToolbarLabel>{mute.text}</ToolbarLabel>
+        </ToolbarButton>
+      )}
+      {(waits || more !== undefined) && (
+        <ToolbarOverflow>
+          {waits && (
+            <DropdownMenuItem disabled={mute.pending} onSelect={mute.toggle}>
+              <mute.Icon />
+              {mute.text}
+            </DropdownMenuItem>
+          )}
+          {more}
+        </ToolbarOverflow>
+      )}
     </>
   );
 }

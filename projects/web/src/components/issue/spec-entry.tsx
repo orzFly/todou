@@ -113,7 +113,7 @@ export function SpecEntryRow({
     <LinkCard
       asChild
       size="sm"
-      className="todou-spec-entry flex-row items-center"
+      className="todou-spec-entry todou-card-gutter flex-row items-center"
     >
       <CardLink
         slug={slug}
@@ -121,6 +121,7 @@ export function SpecEntryRow({
         hash={latest.data ? eventAnchor(latest.data.eventId) : undefined}
         hashScrollIntoView={false}
         state={returnState}
+        downPage
         data-testid="spec-entry"
       >
         <BookOpenTextIcon className="todou-spec-entry-icon shrink-0" />

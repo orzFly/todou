@@ -28,7 +28,7 @@
       @apply gap-2;
     }
     .todou-action-item-error {
-      @apply py-1.5 text-xs text-destructive;
+      @apply py-1.5 text-ui-sm text-destructive-ink;
     }
 
     .todou-action-item-meta {
@@ -51,7 +51,7 @@
       @apply text-ui-sm;
     }
     .todou-action-item-sending {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
   }
 

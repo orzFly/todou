@@ -5,7 +5,7 @@
     }
     /* Where the reader stands among the changes. */
     .todou-spec-toolbar-count {
-      @apply text-xs text-muted-foreground tabular-nums;
+      @apply text-ui-sm text-muted-foreground tabular-nums;
     }
     /* On the button that finishes the review: how many comments go with it. */
     .todou-spec-toolbar-staged {
@@ -27,7 +27,7 @@
     /* No pane of orz's, which has the edge, and where the bar is one row the
        padding too. */
     .todou-spec-toolbar[data-loading] {
-      @apply border-b px-2;
+      @apply px-2;
     }
     .todou-spec-toolbar[data-loading]:not(.todou-spec-toolbar--layout-wide) {
       @apply py-1;

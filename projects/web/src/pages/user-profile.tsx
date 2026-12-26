@@ -229,7 +229,7 @@ export function UserProfilePage({
           <UserProjectsSection login={me.login} count={me.project_count} />
         </aside>
 
-        <ModuleGrid className="p-0!">
+        <ModuleGrid>
           {viewer.data && (
             <Suspense fallback={<ActivityCalendarSkeleton column />}>
               <ActivityCalendarSection

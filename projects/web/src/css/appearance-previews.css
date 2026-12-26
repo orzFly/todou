@@ -2,7 +2,7 @@
   @layer default {
     /* A reference in a line of text, at the size a list has. */
     .todou-appearance-previews-reference {
-      @apply text-sm;
+      @apply text-ui;
     }
   }
 

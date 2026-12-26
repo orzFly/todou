@@ -3,10 +3,10 @@
     /* One comment on a spec, or a draft of one, wherever it is drawn: in a list
        on the page, between two lines of the source, in a block's popover. */
     .todou-spec-thread {
-      @apply py-2 text-sm;
+      @apply py-2 text-ui;
     }
     .todou-spec-thread--place-source {
-      @apply border-y bg-background px-3;
+      @apply bg-groove px-3 shadow-groove;
     }
     /* In a list that brings its own padding. */
     .todou-spec-thread--place-popover {
@@ -14,22 +14,22 @@
     }
 
     .todou-spec-thread-head {
-      @apply gap-2 text-xs text-muted-foreground;
+      @apply gap-2 text-ui-sm text-muted-foreground;
     }
     .todou-spec-thread-draft-mark {
-      @apply font-medium text-primary;
+      @apply font-medium text-primary-ink;
     }
     .todou-spec-thread-resolved-mark {
-      @apply text-success;
+      @apply text-success-ink;
     }
 
     /* The lines it was about, kept once they have no place of their own: as
        source in a comment, as a plain quote in a draft. */
     .todou-spec-thread-quote {
-      @apply border-l-2 pl-2 text-xs text-muted-foreground;
+      @apply border-l-2 pl-2 text-ui-sm text-muted-foreground;
     }
     .todou-spec-thread:not([data-draft]) .todou-spec-thread-quote {
-      @apply rounded bg-muted/40 px-2 py-1 font-mono;
+      @apply rounded-chip border-l-0 bg-tone-1 px-2 py-1 font-mono;
     }
     .todou-spec-thread-body {
       /* As large as the comment around it. */
@@ -43,7 +43,7 @@
     /* In what holds them comments are rows, ruled off from each other, never
        boxes of their own (T-883). */
     .todou-spec-thread-list {
-      @apply divide-y;
+      @apply divide-y divide-hairline;
     }
     .todou-spec-thread-card .todou-spec-thread-list {
       @apply py-0;
@@ -54,7 +54,7 @@
       @apply opacity-70;
     }
     .todou-spec-thread-button {
-      @apply h-6 px-2 text-xs;
+      @apply h-6 px-2 text-ui-sm;
     }
     .todou-spec-thread-button-icon {
       @apply size-3;

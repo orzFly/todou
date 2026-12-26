@@ -320,7 +320,8 @@ export function TokenTable({
                     />
                   )}
                   <Button
-                    variant="destructive"
+                    variant="outline"
+                    intent="danger"
                     size="sm"
                     // Two holders may each have a token called "cli".
                     aria-label={

@@ -1,6 +1,6 @@
 import { Button } from "@orz/ui/components/button";
-import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import { ListSet } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
@@ -32,7 +32,6 @@ import type {
   Watcher,
 } from "@todou/shared";
 import { canOver, displayTitle } from "@todou/shared";
-import { clsx } from "clsx";
 import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
@@ -86,11 +85,11 @@ import {
   type FilterBarProps,
 } from "@/components/issue/filter-bar.tsx";
 import {
-  ISSUE_ROWS_CARD,
   IssueRow,
   IssueRowAssignees,
   IssueRowLabels,
   IssueRowStatus,
+  IssueRows,
 } from "@/components/issue/issue-row.tsx";
 import {
   useCanCreateLabels,
@@ -447,7 +446,6 @@ export function ProjectIssueListPage({
       >
         {bulk ? (
           <SelectionBar
-            size="sm"
             aria-label="Issues"
             count={selection.selected.length}
             total={shownNumbers.length}
@@ -645,7 +643,7 @@ export function TrashView({
           Squeaky clean 🧺
         </EmptyState>
       ) : (
-        <Card className={ISSUE_ROWS_CARD}>
+        <IssueRows>
           <ul style={refWidthStyle(refWidth)}>
             {issues.data.items.map((issue) => (
               <IssueRow
@@ -660,7 +658,7 @@ export function TrashView({
                 // No read state to offer in here (T-797).
                 readMarker={false}
                 trailing={
-                  <span className="todou-issue-list-trashed ml-auto flex shrink-0 items-center">
+                  <span className="todou-issue-list-trashed flex shrink-0 items-center">
                     {issue.deleted_at && (
                       <span className="todou-issue-list-trashed-time whitespace-nowrap">
                         deleted{" "}
@@ -682,7 +680,7 @@ export function TrashView({
               />
             ))}
           </ul>
-        </Card>
+        </IssueRows>
       )}
     </div>
   );
@@ -849,7 +847,7 @@ export function GroupedIssueList({
   }
 
   return (
-    <div className="todou-issue-list">
+    <ListSet className="todou-issue-list">
       {groups.map((status) => (
         <IssueGroup
           key={status.id}
@@ -864,7 +862,7 @@ export function GroupedIssueList({
           onAnswered={markAnswered}
         />
       ))}
-    </div>
+    </ListSet>
   );
 }
 
@@ -1049,7 +1047,7 @@ function IssueGroup({
     () => (narrowing ? narrowByTitle(items, typed) : items),
     [narrowing, items, typed],
   );
-  const selectable = useReportShown(`status:${status.id}`, shown);
+  useReportShown(`status:${status.id}`, shown);
   const selection = useContext(SelectionContext);
   const numbers = useMemo(() => shown.map((issue) => issue.number), [shown]);
   const refWidth = useRefColumnWidth(
@@ -1138,9 +1136,7 @@ function IssueGroup({
 
   return (
     <section aria-labelledby={headingId}>
-      {/* A card on the page's ground (orz's Surfaces, T-883). Not clipped:
-          the rows' boxes hang over its left edge (T-732). */}
-      <Card className={clsx(ISSUE_ROWS_CARD, "overflow-visible")}>
+      <IssueRows status={status}>
         {/* Outside the header's rounded top corners sit two transparent notches;
           rows passing behind a pinned header show their own border and
           background through them. The square-cornered shell carries the pin so
@@ -1164,6 +1160,7 @@ function IssueGroup({
               status={status}
               as="h2"
               id={headingId}
+              apart
               select={
                 selection
                   ? {
@@ -1198,26 +1195,26 @@ function IssueGroup({
             allLabels={allLabels}
             onCreateLabel={onCreateLabel}
           />
-          {/* Hidden while the first stage holds the screen: this button pages
+        </ul>
+        {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
-          {!narrowing && lastCursor && remaining > 0 && (
-            <li className="todou-issue-list-more flex items-center justify-center">
-              <LoadMoreFooter
-                pending={paged.pending}
-                error={paged.error}
-                onLoadMore={loadMore}
-                focusRequested={focusRequested}
-              />
-              {paged.error === null && (
-                <span className="todou-issue-list-more-count">
-                  {remaining} more
-                </span>
-              )}
-            </li>
-          )}
-        </ul>
-      </Card>
+        {!narrowing && lastCursor && remaining > 0 && (
+          <div className="todou-issue-list-more flex items-center justify-center">
+            <LoadMoreFooter
+              pending={paged.pending}
+              error={paged.error}
+              onLoadMore={loadMore}
+              focusRequested={focusRequested}
+            />
+            {paged.error === null && (
+              <span className="todou-issue-list-more-count">
+                {remaining} more
+              </span>
+            )}
+          </div>
+        )}
+      </IssueRows>
     </section>
   );
 }
@@ -1276,7 +1273,7 @@ export function IssueList({
     () => (narrowing ? narrowByTitle(items, typed) : items),
     [narrowing, items, typed],
   );
-  const selectable = useReportShown("flat", shown);
+  useReportShown("flat", shown);
   const refWidth = useRefColumnWidth(
     shown.map((issue) => ({ slug, number: issue.number })),
   );
@@ -1340,9 +1337,7 @@ export function IssueList({
 
   return (
     <div className="space-y-3">
-      {/* Not clipped, as a status group's card is not: the rows' boxes hang
-          over its left edge (T-732). */}
-      <Card className={clsx(ISSUE_ROWS_CARD, "overflow-visible")}>
+      <IssueRows>
         <ul style={refWidthStyle(refWidth)}>
           {narrowing && shown.length === 0 && (
             <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
@@ -1355,7 +1350,7 @@ export function IssueList({
             onCreateLabel={onCreateLabel}
           />
         </ul>
-      </Card>
+      </IssueRows>
       {!narrowing && lastCursor && (
         <LoadMoreFooter
           pending={paged.pending}

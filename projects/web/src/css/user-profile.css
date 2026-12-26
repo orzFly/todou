@@ -35,6 +35,10 @@
     }
     /* orz sizes the letters by themselves, so a size said of the box never
        reaches them, and at 256px they would stay 13px tall. */
+    /* An agent's edge grows with its avatar, and at this size is a frame. */
+    .todou-user-profile-avatar.orz-avatar--shape-hexagon::before {
+      @apply bg-[color-mix(in_oklab,var(--orz-card),var(--orz-foreground)_16%)];
+    }
     .todou-user-profile-avatar .orz-avatar-fallback {
       @apply text-[length:inherit];
     }

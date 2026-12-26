@@ -31,8 +31,5 @@
       line-height: 2;
       text-align: center;
     }
-    .todou-mention-link-avatar .todou-user-chip-machine {
-      @apply size-[0.6em];
-    }
   }
 }

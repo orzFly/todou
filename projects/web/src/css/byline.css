@@ -8,7 +8,7 @@
       @apply gap-2;
     }
     .todou-byline-hidden {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
   }
 

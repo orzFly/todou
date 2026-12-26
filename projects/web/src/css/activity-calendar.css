@@ -2,7 +2,7 @@
   @layer default {
     /* Takes the focus once no day can hold it. */
     .todou-activity-calendar-heading {
-      @apply focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring;
+      @apply focus-visible:focus-ring;
     }
 
     /* Two sizes on the tags count on this gap: with the floor of 20px under a
@@ -31,7 +31,7 @@
        colour, as a chart's one series is. Of one before the project existed
        only the place is kept. */
     .todou-activity-calendar-cell {
-      @apply rounded-xs border border-border bg-transparent;
+      @apply rounded-xs border border-hairline bg-tone-1;
     }
     .todou-activity-calendar-cell--place-legend {
       @apply size-3;
@@ -52,10 +52,10 @@
       @apply border-transparent bg-chart-1;
     }
     .todou-activity-calendar-cell[data-state="not_applicable"] {
-      @apply border-transparent;
+      @apply border-transparent bg-transparent;
     }
     .todou-activity-calendar-cell[data-future] {
-      @apply border-dashed opacity-50;
+      @apply bg-transparent opacity-50;
     }
     /* In this order: the keyboard's outline takes the place of the picked
        day's. */

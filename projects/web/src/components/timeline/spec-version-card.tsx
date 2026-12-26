@@ -1,5 +1,10 @@
 import { Button } from "@orz/ui/components/button";
-import { Card, CardFooter, CardHeader } from "@orz/ui/components/card";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from "@orz/ui/components/card";
 import { FileStatusMark } from "@orz/ui/components/file-tree";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Timestamp } from "@orz/ui/components/timestamp";
@@ -139,7 +144,7 @@ function SpecVersionCardBody({
     // one waiting on somebody else's is not (T-1092).
     <Card
       intent={awaitingReview && canReview ? "warning" : undefined}
-      className="todou-spec-version-card mt-1 mb-2 ml-6.5 max-w-xl max-sm:ml-5.5"
+      className="todou-spec-version-card mt-1 mb-2 ml-6.5 max-w-xl max-sm:ml-5.5 md:ml-10"
     >
       <CardHeader
         data-collapsed={expanded ? undefined : ""}
@@ -218,83 +223,85 @@ function SpecVersionCardBody({
       </CardHeader>
 
       {expanded && (
-        <List variant="collection">
-          <ul>
-            {rows.map((row) => {
-              const stat = byPath.get(row.path);
-              const mark = CHANGE_MARK[row.change];
-              const removed = row.change === "removed";
-              // A deleted file has nothing to open at vN; both its name and
-              // numbers lead to the diff. v1 has no diff side at all.
-              const diffSearch =
-                version > 1
-                  ? { file: row.path, v: version, compare: version - 1 }
-                  : undefined;
-              const nameSearch = removed
-                ? diffSearch
-                : { file: row.path, v: version };
-              return (
-                <ListItem asChild key={row.path}>
-                  <li className="todou-spec-version-card-file flex items-center">
-                    <span className={BADGE_SLOT}>
-                      <FileStatusMark status={mark.status} />
-                    </span>
-                    {row.from !== undefined && (
-                      <>
-                        <span className="todou-spec-version-card-from truncate">
-                          {row.from}
-                        </span>
-                        <span className="todou-note shrink-0">→</span>
-                      </>
-                    )}
-                    {nameSearch ? (
-                      <SpecLink
-                        slug={params.slug}
-                        number={params.number}
-                        search={nameSearch}
-                        state={returnState}
-                        data-deleted={removed ? "" : undefined}
-                        className="todou-spec-version-card-path truncate"
-                      >
-                        {row.path}
-                      </SpecLink>
-                    ) : (
-                      <span
-                        data-deleted={removed ? "" : undefined}
-                        className="todou-spec-version-card-path truncate"
-                      >
-                        {row.path}
+        <CardContent className="todou-spec-version-card-files">
+          <List variant="collection">
+            <ul>
+              {rows.map((row) => {
+                const stat = byPath.get(row.path);
+                const mark = CHANGE_MARK[row.change];
+                const removed = row.change === "removed";
+                // A deleted file has nothing to open at vN; both its name and
+                // numbers lead to the diff. v1 has no diff side at all.
+                const diffSearch =
+                  version > 1
+                    ? { file: row.path, v: version, compare: version - 1 }
+                    : undefined;
+                const nameSearch = removed
+                  ? diffSearch
+                  : { file: row.path, v: version };
+                return (
+                  <ListItem asChild key={row.path}>
+                    <li className="todou-spec-version-card-file flex items-center">
+                      <span className={BADGE_SLOT}>
+                        <FileStatusMark status={mark.status} />
                       </span>
-                    )}
-                    <span className="sr-only">, {mark.label}</span>
-                    <span className="ml-auto shrink-0">
-                      {stat &&
-                        (diffSearch ? (
-                          <SpecLink
-                            slug={params.slug}
-                            number={params.number}
-                            search={diffSearch}
-                            state={returnState}
-                            className="todou-spec-version-card-stat inline-flex items-center"
-                            title={`diff v${version - 1}…v${version} · ${row.path}`}
-                          >
-                            <StatNumbers stat={stat} />
-                            <span className={BAR_SLOT}>
-                              <DiffstatBar stat={stat} />
-                            </span>
-                          </SpecLink>
-                        ) : (
-                          <span className="todou-spec-version-card-stat inline-flex items-center">
-                            <StatNumbers stat={stat} />
+                      {row.from !== undefined && (
+                        <>
+                          <span className="todou-spec-version-card-from truncate">
+                            {row.from}
                           </span>
-                        ))}
-                    </span>
-                  </li>
-                </ListItem>
-              );
-            })}
-          </ul>
-        </List>
+                          <span className="todou-note shrink-0">→</span>
+                        </>
+                      )}
+                      {nameSearch ? (
+                        <SpecLink
+                          slug={params.slug}
+                          number={params.number}
+                          search={nameSearch}
+                          state={returnState}
+                          data-deleted={removed ? "" : undefined}
+                          className="todou-spec-version-card-path truncate"
+                        >
+                          {row.path}
+                        </SpecLink>
+                      ) : (
+                        <span
+                          data-deleted={removed ? "" : undefined}
+                          className="todou-spec-version-card-path truncate"
+                        >
+                          {row.path}
+                        </span>
+                      )}
+                      <span className="sr-only">, {mark.label}</span>
+                      <span className="ml-auto shrink-0">
+                        {stat &&
+                          (diffSearch ? (
+                            <SpecLink
+                              slug={params.slug}
+                              number={params.number}
+                              search={diffSearch}
+                              state={returnState}
+                              className="todou-spec-version-card-stat inline-flex items-center"
+                              title={`diff v${version - 1}…v${version} · ${row.path}`}
+                            >
+                              <StatNumbers stat={stat} />
+                              <span className={BAR_SLOT}>
+                                <DiffstatBar stat={stat} />
+                              </span>
+                            </SpecLink>
+                          ) : (
+                            <span className="todou-spec-version-card-stat inline-flex items-center">
+                              <StatNumbers stat={stat} />
+                            </span>
+                          ))}
+                      </span>
+                    </li>
+                  </ListItem>
+                );
+              })}
+            </ul>
+          </List>
+        </CardContent>
       )}
 
       {expanded && anchoredHere.length > 0 && (

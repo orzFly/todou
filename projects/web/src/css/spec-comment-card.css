@@ -3,7 +3,7 @@
     /* The lines of a document that a comment is about: the quote it keeps, or
        those lines among the ones around them. */
     .todou-spec-anchor {
-      @apply bg-background px-3 py-2 font-mono text-xs;
+      @apply bg-card px-3 py-2 font-mono text-ui-sm;
     }
     .todou-spec-anchor-quote {
       @apply text-muted-foreground;

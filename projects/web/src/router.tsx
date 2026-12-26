@@ -383,6 +383,8 @@ declare module "@tanstack/react-router" {
      * whole viewport. For a page whose top edge has to be its own (T-652).
      */
     chromeless?: boolean;
+    /** The page brings the sidebar it stands beside, from `md` up. */
+    ownSidebar?: boolean;
   }
 }
 
@@ -624,7 +626,7 @@ const userSettingsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/settings",
   component: UserSettingsLayout,
-  staticData: { pageSkeleton: "sections" },
+  staticData: { pageSkeleton: "sections", ownSidebar: true },
 });
 
 const userSettingsIndexRoute = createRoute({
@@ -696,7 +698,7 @@ const adminRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/admin",
   component: AdminLayout,
-  staticData: { pageSkeleton: "sections" },
+  staticData: { pageSkeleton: "sections", ownSidebar: true },
   // In `beforeLoad` rather than in the component: no route here has a
   // `notFoundComponent`, so a `notFound()` thrown while rendering has no
   // boundary to land on. Aimed at the root, because that is where an address

@@ -1,4 +1,4 @@
-import { Card } from "@orz/ui/components/card";
+import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
@@ -11,10 +11,10 @@ import {
   IssueRow,
   IssueRowProjectTrailing,
   IssueRowStatus,
+  IssueRows,
 } from "@/components/issue/issue-row.tsx";
-import { IssueRowBars } from "@/components/page-skeleton.tsx";
+import { IssueListRowSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
-import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
   refWidthStyle,
   useRefColumnWidth,
@@ -113,82 +113,91 @@ export function ActivityCardList({
           the status line above already says what is happening. */}
       {busy && !selection && (
         <DelayedSkeleton>
-          <Card
-            aria-hidden="true"
-            className="todou-activity-card-list max-w-full"
-          >
-            <GroupHeader>
+          <Card aria-hidden="true" className="max-w-full">
+            <CardHeader>
               <Skeleton className="h-5 w-20" />
               <Skeleton className="h-4 w-6" />
-            </GroupHeader>
-            {SKELETON_ROWS.map((row) => (
-              <div key={row.id} className="todou-issue-row" data-loading="">
-                <IssueRowBars width={row.width} dense />
-              </div>
-            ))}
+            </CardHeader>
+            <CardContent>
+              <IssueRows>
+                <ul>
+                  {SKELETON_ROWS.map((row) => (
+                    <IssueListRowSkeleton
+                      key={row.id}
+                      width={row.width}
+                      dense
+                    />
+                  ))}
+                </ul>
+              </IssueRows>
+            </CardContent>
           </Card>
         </DelayedSkeleton>
       )}
       {/* The group survives a failed refresh: its cards and total are the last
           good answer, and dropping them would punish the reader for the retry. */}
       {selection && (
-        <Card className="todou-activity-card-list max-w-full">
-          <GroupHeader>
+        <Card className="max-w-full">
+          <CardHeader>
             <h3 className="todou-activity-card-list-day min-w-0">
               {activityDateLabel(selection.date, today)}
             </h3>
             <GroupCount count={selection.total} />
-          </GroupHeader>
-          {selection.items.length === 0 ? (
-            !busy && (
-              <EmptyState
-                orientation="horizontal"
-                icon={ListTodoIcon}
-                title={`No active cards on ${activityDateLabel(selection.date, today)}`}
-                className="todou-activity-card-list-empty"
-              />
-            )
-          ) : (
-            <TimestampProvider timeZone={timezone}>
-              <ul style={refWidthStyle(refWidth)}>
-                {selection.items.map((card) => (
-                  // The shared row, with every affordance it cannot back switched
-                  // off: this list reports what happened on a day, and has no
-                  // questions, spec review or blocks to offer.
-                  <IssueRow
-                    key={`${card.project.id}:${card.issue_id}`}
-                    slug={card.project.slug}
-                    refPrefix={card.project.issue_prefix}
-                    issue={{
-                      id: card.issue_id,
-                      number: card.number,
-                      title: card.title,
-                      body_preview: card.body_preview,
-                    }}
-                    badges={false}
-                    blocked={false}
-                    returnAnchor={false}
-                    status={
-                      <IssueRowStatus
-                        status={card.status}
-                        className="todou-issue-row-status--tone-muted"
-                      />
-                    }
-                    trailing={
-                      <IssueRowProjectTrailing
-                        project={{
-                          slug: card.project.slug,
-                          name: card.project.name,
-                          prefix: card.project.issue_prefix,
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {selection.items.length === 0 ? (
+              !busy && (
+                <EmptyState
+                  orientation="horizontal"
+                  icon={ListTodoIcon}
+                  title={`No active cards on ${activityDateLabel(selection.date, today)}`}
+                  className="todou-activity-card-list-empty"
+                />
+              )
+            ) : (
+              <TimestampProvider timeZone={timezone}>
+                <IssueRows>
+                  <ul style={refWidthStyle(refWidth)}>
+                    {selection.items.map((card) => (
+                      // The shared row, with every affordance it cannot back switched
+                      // off: this list reports what happened on a day, and has no
+                      // questions, spec review or blocks to offer.
+                      <IssueRow
+                        key={`${card.project.id}:${card.issue_id}`}
+                        slug={card.project.slug}
+                        refPrefix={card.project.issue_prefix}
+                        issue={{
+                          id: card.issue_id,
+                          number: card.number,
+                          title: card.title,
+                          body_preview: card.body_preview,
                         }}
-                        activeAt={card.last_active_at}
+                        badges={false}
+                        blocked={false}
+                        returnAnchor={false}
+                        status={
+                          <IssueRowStatus
+                            status={card.status}
+                            className="todou-issue-row-status--tone-muted"
+                          />
+                        }
+                        trailing={
+                          <IssueRowProjectTrailing
+                            project={{
+                              slug: card.project.slug,
+                              name: card.project.name,
+                              prefix: card.project.issue_prefix,
+                            }}
+                            activeAt={card.last_active_at}
+                          />
+                        }
                       />
-                    }
-                  />
-                ))}
-              </ul>
-            </TimestampProvider>
-          )}
+                    ))}
+                  </ul>
+                </IssueRows>
+              </TimestampProvider>
+            )}
+          </CardContent>
         </Card>
       )}
       {selection?.has_more && !hasError && (

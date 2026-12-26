@@ -12,7 +12,7 @@
 
   @layer context {
     .todou-attachment-bulk-delete {
-      @apply hover:text-destructive;
+      @apply hover:text-destructive-ink;
     }
   }
 }

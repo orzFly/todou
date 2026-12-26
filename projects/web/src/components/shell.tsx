@@ -50,6 +50,7 @@ import { useUserEvents } from "@/api/useUserEvents.ts";
 import { VersionFooter } from "@/components/footer.tsx";
 import { InboxButton } from "@/components/inbox-button.tsx";
 import { AppPane } from "@/components/layout/app-pane.tsx";
+import { PagePaper } from "@/components/layout/page-paper.tsx";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { NewIssueButton, ProjectNav } from "@/components/project-nav.tsx";
 import { ProjectSwitcher } from "@/components/project-switcher.tsx";
@@ -136,6 +137,11 @@ export function AppShell({
     useMatches({
       select: (matches) => matches.some((m) => m.staticData.fillsViewport),
     }) && layout.collection === null;
+  // The page is a sidebar of its own and its paper, window-wide (T-1085).
+  // Below `md` it has no sidebar, and is a page as any other.
+  const bringsSidebar = useMatches({
+    select: (matches) => matches.some((m) => m.staticData.ownSidebar),
+  });
   const chromeless = useMatches({
     select: (matches) => matches.some((m) => m.staticData.chromeless),
   });
@@ -161,6 +167,7 @@ export function AppShell({
   // disclosure with its own state and keyboard exits, so exactly one of the
   // two is mounted and `/` has exactly one place to land.
   const wide = useMediaQuery(MD_UP);
+  const ownSidebar = bringsSidebar && wide;
   // Below `sm` a project page has a second row, holding what is the project's
   // own: its tabs, its search and its create button. Mounted in one row or the
   // other, never both: the tabs measure themselves to fold, and a copy hidden
@@ -243,11 +250,12 @@ export function AppShell({
               </div>
             ) : (
               <div
+                data-shell={paneShown || ownSidebar ? "" : undefined}
                 className={clsx(
                   "todou-page",
                   fillsViewport
                     ? "flex h-dvh flex-col"
-                    : alone
+                    : alone || ownSidebar
                       ? "flex min-h-dvh flex-col"
                       : "min-h-dvh",
                 )}
@@ -426,7 +434,8 @@ export function AppShell({
                   the root's flex: a height worked out from the header's
                   fractional one can round a pixel past the foot, and scroll a
                   short card. */}
-                    <div
+                    <PagePaper
+                      bare={!paneShown || browsing}
                       // The card's group in a view transition (T-936), as
                       // `<main>` is where there is no pane.
                       data-vt={
@@ -459,9 +468,11 @@ export function AppShell({
                             ? "todou-page flex min-h-0 flex-1 flex-col"
                             : browsing
                               ? "flex-1"
-                              : paneShown
-                                ? "todou-page-main--reading mx-auto w-full flex-1"
-                                : "todou-page-main--reading mx-auto",
+                              : ownSidebar
+                                ? "todou-page-main--own-sidebar flex flex-1"
+                                : paneShown
+                                  ? "todou-page-main--reading mx-auto w-full flex-1"
+                                  : "todou-page-main--reading mx-auto",
                         )}
                       >
                         <LayoutContext.Provider value={layout}>
@@ -485,10 +496,10 @@ export function AppShell({
                         </LayoutContext.Provider>
                       </main>
                       {/* At the foot of the sidebar where one is drawn. */}
-                      {!fillsViewport && (!layout.sidebar || alone) && (
-                        <VersionFooter />
-                      )}
-                    </div>
+                      {!fillsViewport &&
+                        !ownSidebar &&
+                        (!layout.sidebar || alone) && <VersionFooter />}
+                    </PagePaper>
                   </div>
                 </CollectionMemoryProvider>
               </div>

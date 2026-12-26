@@ -18,7 +18,7 @@
 
     /* What the chart is drawn in, and what takes the focus to read it. */
     .todou-chart-frame {
-      @apply rounded outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring;
+      @apply rounded-chip outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring;
     }
     /* The words and the lines of an axis. What is drawn between the axes
        takes the colour of its series. */
@@ -30,7 +30,7 @@
     }
 
     .todou-chart-tooltip {
-      @apply rounded-overlay border bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay;
+      @apply rounded-overlay bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay;
     }
     .todou-chart-tooltip-time {
       @apply text-muted-foreground tabular-nums;
@@ -45,7 +45,7 @@
       @apply pl-3 tabular-nums;
     }
     .todou-chart-tooltip-total {
-      @apply border-t pt-1 font-medium;
+      @apply border-t border-hairline pt-1 font-semibold;
     }
   }
 }

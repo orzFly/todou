@@ -362,7 +362,6 @@ export function SpecToolbar({
       <>
         <Pane
           variant="toolbar"
-          edge="bottom"
           ref={barRef}
           data-header-follow=""
           style={{ top }}
@@ -437,7 +436,6 @@ export function SpecToolbar({
       <Toolbar
         ref={barRef}
         aria-label="Spec"
-        edge="bottom"
         data-header-follow=""
         style={{ top }}
         className={clsx("todou-spec-toolbar sticky z-30 -mx-2", STICKY_CAP)}

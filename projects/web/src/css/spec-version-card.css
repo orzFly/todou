@@ -4,7 +4,7 @@
       @apply size-4 text-muted-foreground;
     }
     .todou-spec-version-card-title {
-      @apply font-medium hover:underline;
+      @apply font-semibold text-foreground hover:underline;
     }
     .todou-spec-version-card-totals {
       @apply space-x-1 font-mono text-ui-sm;
@@ -58,17 +58,17 @@
 
     .todou-spec-version-card-verdicts,
     .todou-spec-version-card-withdrawal {
-      @apply gap-2 border-t bg-muted/30 px-2.5 py-1 text-ui-sm text-muted-foreground;
+      @apply gap-2 px-3 py-1.5 text-ui-sm text-muted-foreground;
     }
     .todou-spec-version-card-verdicts {
       @apply gap-y-1;
     }
     .todou-spec-version-card-outdated {
-      @apply rounded-full border px-1.5;
+      @apply rounded-full bg-tone-2 px-2;
     }
 
     .todou-spec-version-card-review-title {
-      @apply text-ui font-medium;
+      @apply text-ui font-semibold;
     }
   }
 
@@ -79,15 +79,19 @@
     .todou-spec-version-card-head {
       @apply gap-2 px-2 py-1 text-ui;
     }
-    /* With the file list folded away there is nothing to rule it off from. */
-    .todou-spec-version-card-head[data-collapsed] {
-      @apply border-b-0;
-    }
     .todou-spec-version-card-button {
       @apply size-6;
     }
+    /* The card's block of files: on the card's own face, or where the card is
+       a groove in the warning's colour a block in it. */
+    .todou-spec-version-card-files {
+      @apply px-1 pt-0 pb-1.5;
+    }
+    :is(.orz-card--intent-warning) > .todou-spec-version-card-files {
+      @apply p-1;
+    }
     .todou-spec-version-card-file {
-      @apply gap-2 px-2 py-1 text-ui-sm hover:bg-muted/40;
+      @apply gap-2 rounded-item px-2 py-1 text-ui-sm hover:bg-tone-2;
     }
     .todou-spec-version-card-review {
       @apply gap-x-3 gap-y-2 px-2.5 py-2;

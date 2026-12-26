@@ -109,7 +109,6 @@ export function NewIssueButton({
   return (
     <SplitButton
       variant="default"
-      size="sm"
       className={className}
       onPointerEnter={prefetch}
       onFocus={prefetch}

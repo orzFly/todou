@@ -1,23 +1,23 @@
 @layer components {
   @layer default {
     .todou-app-pane {
-      @apply px-4 pb-6;
+      @apply px-4 pb-4;
     }
     .todou-app-pane--collection-board {
-      @apply bg-card p-0 text-card-foreground [--orz-background:var(--orz-card)];
+      @apply p-0;
     }
     .todou-app-pane-content {
-      @apply pt-4;
+      /* Its toolbar has the room above it. */
     }
   }
 
   @layer context {
     /* The version at the foot of the sidebar, not of a page. */
     .todou-app-pane-footer {
-      @apply px-2 pb-3;
+      @apply px-5 pb-3.5 text-left;
     }
     .todou-app-pane-loading {
-      @apply space-y-3 px-5 pt-6;
+      @apply space-y-3 px-5 pt-4;
     }
   }
 }

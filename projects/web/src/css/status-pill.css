@@ -1,10 +1,15 @@
 @layer components {
   @layer default {
+    /* A stake in the status's colour, as orz puts one before a board column's
+       name. */
     .todou-status-pill {
-      @apply gap-1.5 text-ui-sm;
+      @apply gap-1.75 text-ui-sm font-medium;
+    }
+    .todou-status-pill-name {
+      /* In the pill's own face; a list whose heads name the status hides it. */
     }
     .todou-status-pill-dot {
-      @apply size-2 rounded-full;
+      @apply h-3.5 w-1 rounded-full;
     }
 
     /* The row that a status heads its cards from: the head of a list's group,
@@ -13,10 +18,22 @@
       /* Drawn by the header it stands on and by what is in it. */
     }
     .todou-status-heading-dot {
-      @apply size-2.5 rounded-full;
+      @apply h-3.5 w-1 rounded-full;
     }
     .todou-status-heading-name {
-      @apply font-medium;
+      @apply font-semibold text-foreground;
+    }
+  }
+
+  @layer context {
+    .todou-status-heading-box {
+      @apply mr-0.75;
+    }
+    .todou-status-heading-box[data-state="unchecked"]:not(
+        [data-revealed],
+        :focus-visible
+      ) {
+      @apply opacity-55 in-data-selecting:opacity-100;
     }
   }
 }

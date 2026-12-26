@@ -11,7 +11,7 @@
       @apply gap-2;
     }
     .todou-metadata-editor-tab-help {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
   }
 

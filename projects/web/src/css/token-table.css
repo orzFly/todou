@@ -24,10 +24,10 @@
       @apply font-mono font-normal;
     }
     .todou-token-table-prefix {
-      @apply font-mono text-xs;
+      @apply font-mono text-ui-sm;
     }
     .todou-token-table-date {
-      @apply text-xs text-balance whitespace-normal text-muted-foreground;
+      @apply text-ui-sm text-balance whitespace-normal text-muted-foreground;
     }
     .todou-token-table-date:has(time) {
       @apply min-w-24 @2xl:min-w-[7.375rem];

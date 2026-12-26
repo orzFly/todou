@@ -75,7 +75,7 @@ import {
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { StatusPill, statusColor } from "@/components/issue/status-pill.tsx";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CARD_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
 import {
@@ -643,7 +643,7 @@ function NewIssueForm({
                     setStatusId(String(s.id));
                   }}
                   trigger={
-                    <FieldValue beforeControls>
+                    <FieldValue beforeControls style={statusColor(shownStatus)}>
                       <StatusPill status={shownStatus} />
                     </FieldValue>
                   }

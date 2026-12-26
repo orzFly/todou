@@ -4,15 +4,15 @@
       @apply gap-2;
     }
     .todou-metadata-dialog-count {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
 
     /* What somebody else changed before this could be saved. */
     .todou-metadata-diff {
-      @apply space-y-2 rounded-md bg-muted p-2 text-sm;
+      @apply space-y-2 rounded-control bg-groove p-2.5 text-ui shadow-groove;
     }
     .todou-metadata-diff-lines {
-      @apply space-y-0.5 font-mono text-xs;
+      @apply space-y-0.5 font-mono text-ui-sm;
     }
   }
 }

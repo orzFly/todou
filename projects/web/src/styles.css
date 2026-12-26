@@ -32,13 +32,14 @@ html:has([data-chromeless]) {
     scrollbar-gutter: auto !important;
 }
 
-/* A page that fills the viewport is one surface to the window's edges
-   (T-914): the board, in `<main>` on its own or in the shell's pane. The
-   gutter stays, so the header does not move between it and a page that
-   scrolls; it shows the canvas, which takes the body's colour, and the
-   body's own would leave a strip of the page's ground beside the surface. */
-body:has([data-fills-viewport]) {
-    background-color: var(--orz-card);
+/* The gutter shows the canvas: the shell beside the header, and beside the page
+   the paper it lies on, so neither ends short of the window's edge. */
+html {
+    background: linear-gradient(
+            var(--orz-sidebar) 3.25rem,
+            var(--orz-background) 0
+        )
+        fixed;
 }
 
 /* An annotation is light DOM slot content, and slot content inherits from
@@ -300,12 +301,12 @@ html:active-view-transition-type(card-slide-out)::view-transition-old(
 }
 @keyframes row-leave-left {
   to {
-    transform: translateX(-240px);
+    transform: translateX(-212px);
   }
 }
 @keyframes row-arrive-from-left {
   from {
-    transform: translateX(-240px);
+    transform: translateX(-212px);
   }
 }
 @keyframes card-slide-in {

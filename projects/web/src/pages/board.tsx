@@ -510,7 +510,6 @@ export function BoardPage({
         <div className="todou-board-bar shrink-0">
           {bulk ? (
             <SelectionBar
-              size="sm"
               aria-label="Board"
               count={selection.selected.length}
               total={rows.numbers.length}
@@ -532,11 +531,7 @@ export function BoardPage({
               />
             </SelectionBar>
           ) : (
-            <Toolbar
-              size="sm"
-              aria-label="Board"
-              className="todou-board-toolbar"
-            >
+            <Toolbar aria-label="Board" className="todou-board-toolbar">
               <ToolbarSpacer />
               <ProjectCommands slug={slug} />
               {widthMenu}
@@ -930,7 +925,7 @@ function ColumnCards({
               key="place"
               ref={cards.virtualizer.measureElement}
               data-index={item.index}
-              className="absolute inset-x-2 top-0"
+              className="absolute inset-x-lip top-0"
               style={{ transform: `translateY(${item.start}px)` }}
             />
           );
@@ -1022,10 +1017,10 @@ function useColumnMore(slug: string, statusId: number, dataUpdatedAt: number) {
   };
 }
 
-/** Room a card gets before it is measured: a title line and a meta row. */
-const CARD_ESTIMATE = 72;
-/** `gap-2`, what separates the cards in `BoardCards`. */
-const CARD_GAP = 8;
+/** Room a card gets before it is measured: its ref, a title line and a meta row. */
+const CARD_ESTIMATE = 89;
+/** What separates the cards in orz's `BoardCards`. */
+const CARD_GAP = 7;
 
 type ColumnVirtualizer = Virtualizer<HTMLElement, Element>;
 
@@ -1304,9 +1299,7 @@ const IssueCard = memo(function IssueCard({
       {/* On the card's corner, where the drag's count appears for the same
           selection (T-732). 6px out plus the focus ring stays inside the
           list's 8px padding, which clips. */}
-      {bulk && (
-        <BoardCardSelect id={id} className="absolute -top-1.5 -left-1.5" />
-      )}
+      {bulk && <BoardCardSelect id={id} className="absolute -top-1 -left-1" />}
       <BoardCardContent
         slug={slug}
         issue={issue}
@@ -1343,6 +1336,22 @@ export const BoardCardContent = memo(function BoardCardContent({
   // navigation itself (T-407), so whatever opens the link carries it.
   const returnState = useReturnLinkState();
   const hasAvatars = issue.assignees.length > 0 || watchers.length > 0;
+  // On a line of its own the ref opens the card, and the people it is with
+  // stand at the end of that line (T-1085).
+  const refOpens = placement === "own_line";
+  const people = (hasAvatars || editable !== undefined) && (
+    <span
+      className={clsx(
+        "todou-board-card-assignees flex items-center",
+        ABOVE_LINK,
+      )}
+    >
+      {/* Ahead of the avatars, so the hidden icon's room does not push them in
+          from the edge (T-536). */}
+      {editable && <CardAssigneeEdit issue={issue} edit={editable} />}
+      <AssigneesAndWatchers issue={issue} watchers={watchers} />
+    </span>
+  );
   // Only `after` seats the ref on the meta row; under the other two a plain
   // card has nothing left to put there, and an empty flex row still spends
   // its top margin.
@@ -1350,7 +1359,7 @@ export const BoardCardContent = memo(function BoardCardContent({
     editable !== undefined ||
     placement === "after" ||
     issue.labels.length > 0 ||
-    hasAvatars ||
+    (hasAvatars && !refOpens) ||
     issue.blocked_by.some(holds) ||
     issue.blocks.some(holds);
   // Not positioned: the title link's hit area reaches out to the card.
@@ -1360,14 +1369,26 @@ export const BoardCardContent = memo(function BoardCardContent({
           what waits on the reader and the unread marker, as a list row has
           them (T-935, T-954). Not positioned either, for the same reason.
           `flow-root`, so the float stays in this band whatever the title. */}
-      <div className="flow-root">
+      <div
+        className={
+          refOpens ? "todou-board-card-head--opens-with-ref" : "flow-root"
+        }
+      >
+        {refOpens && (
+          <IssueRef
+            slug={slug}
+            number={issue.number}
+            className="todou-board-card-ref"
+          />
+        )}
         {/* Floated, so only the title's first line gives way to it and the
             rest run to the card's edge; before the link in the document,
             because a float sits beside the text that follows it. As tall as
             that line, so it centres on it; empty, not drawn. */}
         <span
           className={clsx(
-            "todou-board-card-cluster float-right ms-1.5 flex h-lh items-center empty:hidden",
+            "todou-board-card-cluster flex items-center empty:hidden",
+            !refOpens && "float-right ms-1.5 h-lh",
             ABOVE_LINK,
           )}
         >
@@ -1403,6 +1424,7 @@ export const BoardCardContent = memo(function BoardCardContent({
               })}
             />
           )}
+          {refOpens && people}
         </span>
         <BoardCardLink asChild>
           <CardLink
@@ -1431,11 +1453,6 @@ export const BoardCardContent = memo(function BoardCardContent({
           </CardLink>
         </BoardCardLink>
       </div>
-      {/* Its own line sits outside the link: the ref reads as a caption under
-          the title rather than as more of it. */}
-      {placement === "own_line" && (
-        <IssueRef slug={slug} number={issue.number} className="mt-0.5 block" />
-      )}
       {/* Clipped, not wrapped: everything on this row is a nowrap chip that
           reads worse broken mid-token than cut at the card edge (T-303).
           `overflow-hidden` clips at the padding box, and `board.css` pads the
@@ -1464,18 +1481,7 @@ export const BoardCardContent = memo(function BoardCardContent({
           />
           <LabelChips labels={issue.labels} />
           {editable && <CardLabelEdit issue={issue} edit={editable} />}
-          <span
-            className={clsx(
-              "todou-board-card-assignees flex items-center",
-              ABOVE_LINK,
-              hasAvatars && "todou-board-card-assignees--with-avatars",
-            )}
-          >
-            {/* Ahead of the avatars, so the hidden icon's room does not
-                push them in from the edge (T-536). */}
-            {editable && <CardAssigneeEdit issue={issue} edit={editable} />}
-            <AssigneesAndWatchers issue={issue} watchers={watchers} />
-          </span>
+          {!refOpens && people}
         </div>
       )}
     </div>

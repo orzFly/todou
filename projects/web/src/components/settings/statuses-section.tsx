@@ -986,7 +986,8 @@ function StatusEditor({
           <>
             <Button
               type="button"
-              variant="destructive"
+              variant="outline"
+              intent="danger"
               disabled={Boolean(deleteBlock)}
               onClick={onDelete}
             >

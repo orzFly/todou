@@ -298,7 +298,7 @@ function PlainCommentItem({
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
-      className={COMMENT_SURFACE}
+      className={clsx(COMMENT_SURFACE, "todou-card-gutter")}
       data-comment-id={comment.id}
       data-pending={pending ? "" : undefined}
     >

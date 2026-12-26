@@ -14,7 +14,7 @@ import {
   IssueReturnLink,
 } from "@/components/shared/return-link.tsx";
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
-import { SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { SM_UP } from "@/lib/breakpoints.ts";
 import type { Collection } from "@/lib/layout.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
@@ -75,7 +75,6 @@ export function IssueReturnRow({
   // The mirror follows the heading it stands in for, gutter and all (T-476):
   // the copy hanging inside the bar while the original hung outside it made
   // the arrow jump sideways at the moment the two swapped over.
-  const backFloats = useMediaQuery(XL_UP);
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -108,6 +107,7 @@ export function IssueReturnRow({
         ref={rowRef}
         data-testid="issue-return-row"
         data-state={state}
+        data-carries-back={carriesBack ? "" : undefined}
         className="todou-issue-return-row pointer-events-none relative flex items-center"
       >
         <div
@@ -145,7 +145,6 @@ export function IssueReturnRow({
               collection={backTo}
               scale="compact"
               mirrored
-              floating={backFloats}
             />
           )}
           <CompactIssueIdentity

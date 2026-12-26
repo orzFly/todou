@@ -101,7 +101,6 @@ function BackButton({
       variant="ghost"
       className={clsx(
         "todou-return-link pointer-events-auto shrink-0",
-        scale === "heading" && "todou-return-link--scale-heading",
         floating && "absolute right-full mr-2",
       )}
       data-toolbar-slot={slot}

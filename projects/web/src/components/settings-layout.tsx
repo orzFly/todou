@@ -5,7 +5,7 @@ import {
   NavListItem,
   NavListLink,
 } from "@orz/ui/components/nav-list";
-import { Pane, PaneGroup } from "@orz/ui/components/pane";
+import { Pane } from "@orz/ui/components/pane";
 import {
   Sheet,
   SheetContent,
@@ -14,10 +14,13 @@ import {
   SheetTrigger,
 } from "@orz/ui/components/sheet";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
+import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { isPlainClick } from "@orz/ui/lib/link";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
 import { type MouseEvent, type ReactNode, Suspense, useState } from "react";
+import { VersionFooter } from "@/components/footer.tsx";
+import { PagePaper } from "@/components/layout/page-paper.tsx";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import {
   groupCategories,
@@ -25,6 +28,8 @@ import {
 } from "@/components/settings-categories.ts";
 import { MD_UP } from "@/lib/breakpoints.ts";
 import { type NavCurrent, useNavCurrent } from "@/lib/nav-current.ts";
+import { useSkinShell } from "@/lib/skin-shell.ts";
+import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /**
  * Categories on the left, the chosen one on the right (T-557). Below `md`
@@ -38,35 +43,71 @@ import { type NavCurrent, useNavCurrent } from "@/lib/nav-current.ts";
 export function SettingsLayout({
   label,
   categories,
+  ownSidebar = false,
   children,
 }: {
   label: string;
   categories: readonly SettingsCategory[];
+  /**
+   * The categories are the window's own sidebar, where the page stands beside
+   * no other: the account's settings and the deployment's. A project's stand
+   * on its paper, beside the chosen one.
+   */
+  ownSidebar?: boolean;
   children: ReactNode;
 }) {
   const wide = useMediaQuery(MD_UP);
   const current = useNavCurrent();
+  const headerHeight = useHeaderHeight();
+  const { sidebarWidth } = useSkinShell();
   const marks = categories.map((category) => current(category));
+  const chosen = <Suspense fallback={<PagePending />}>{children}</Suspense>;
 
-  // orz's `PaneGroup`, as its Settings demo has it (T-883): from `md` up the
-  // categories stand on the page's ground and the chosen one is a pane drawn
-  // as a card; below it the whole is one sheet, run out to the screen's
-  // edges through the page's gutter as orz's own apps are.
+  if (!wide) {
+    return (
+      <div className="todou-settings-layout flex flex-col">
+        <CategorySheet label={label} categories={categories} marks={marks} />
+        <div className="min-w-0">{chosen}</div>
+      </div>
+    );
+  }
+  if (!ownSidebar) {
+    return (
+      <div className="todou-settings-layout todou-settings-layout--on-paper flex">
+        <nav aria-label={label} className="w-44 shrink-0">
+          <CategoryLists categories={categories} marks={marks} />
+        </nav>
+        <div className="min-w-0 flex-1">{chosen}</div>
+      </div>
+    );
+  }
   return (
-    <PaneGroup className="todou-settings-layout flex flex-col max-md:-mx-4 md:flex-row">
-      {wide ? (
-        <Pane variant="sidebar" asChild>
-          <nav aria-label={label} className="w-52 shrink-0 self-start">
+    <>
+      <Pane variant="sidebar" edge="end" asChild>
+        <div
+          data-header-follow=""
+          className="todou-settings-layout-sidebar sticky flex shrink-0 flex-col self-start"
+          style={{
+            top: belowHeader(headerHeight),
+            height: `calc(100dvh - ${headerHeight + BORDER_OVERLAP}px)`,
+            width: sidebarWidth,
+          }}
+        >
+          <nav
+            aria-label={label}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          >
             <CategoryLists categories={categories} marks={marks} />
           </nav>
-        </Pane>
-      ) : (
-        <CategorySheet label={label} categories={categories} marks={marks} />
-      )}
-      <Pane className="todou-settings-layout-pane min-w-0 flex-1">
-        <Suspense fallback={<PagePending />}>{children}</Suspense>
+          <VersionFooter className="todou-app-pane-footer shrink-0" />
+        </div>
       </Pane>
-    </PaneGroup>
+      <PagePaper className="flex-1">
+        <div className="todou-settings-layout-pane mx-auto max-w-6xl">
+          {chosen}
+        </div>
+      </PagePaper>
+    </>
   );
 }
 
@@ -122,7 +163,7 @@ function CategoryLists({
 }) {
   let index = 0;
   return groupCategories(categories).map((run) => (
-    <div key={run.items[0]?.to} className="not-first:mt-4">
+    <div key={run.items[0]?.to} className="not-first:mt-2">
       {run.group && <NavListHeading>{run.group}</NavListHeading>}
       <NavList>
         {run.items.map((category) => {

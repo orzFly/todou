@@ -3,7 +3,6 @@ import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
-import { Separator } from "@orz/ui/components/separator";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
@@ -111,7 +110,7 @@ import {
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { StatusPill, statusColor } from "@/components/issue/status-pill.tsx";
 import { useIssuePatch } from "@/components/issue/use-issue-patch.ts";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
@@ -156,7 +155,7 @@ import { SelectionQuote } from "@/components/timeline/selection-quote.tsx";
 import { Timeline } from "@/components/timeline/timeline.tsx";
 import { TimelineDivider } from "@/components/timeline/timeline-divider.tsx";
 import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
-import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { LG_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useIssueImages } from "@/lib/external-content.ts";
@@ -223,7 +222,6 @@ function IssueDetail() {
   // Alone in the collection's place, the collection is where back goes.
   const cardCollection = useCardCollection();
   const backTo = coversCollection(layout) ? cardCollection : null;
-  const backFloats = useMediaQuery(XL_UP);
   // Where the details live (T-800): the column beside the timeline from
   // `lg` up, a sheet from the bottom edge under it. One `Sidebar` either way.
   // Asked of the box the page is in, which beside the pane is not the window
@@ -296,7 +294,12 @@ function IssueDetail() {
     <IssueActionsHost slug={slug} issue={issue.data} canMove={canMove}>
       {/* The column is `wide`'s, not a breakpoint's: a class asking the window
       would disagree with the details it is laid out for beside the pane. */}
-      <div className={clsx("grid gap-6", wide && "grid-cols-[1fr_240px]")}>
+      <div
+        className={clsx(
+          "grid gap-8",
+          wide && "grid-cols-[minmax(0,1fr)_236px]",
+        )}
+      >
         {/* Nothing in the trash is ever unread, so there is no position to
         advance while looking at one — the endpoint would 404. */}
         {!trashed && <MarkReadOnView slug={slug} number={issueNumber} />}
@@ -352,14 +355,16 @@ function IssueDetail() {
                   <div
                     ref={titleRef}
                     data-testid="issue-title-block"
-                    className="todou-issue-header relative flex"
+                    className={clsx(
+                      "todou-issue-header relative flex",
+                      !headingCarriesBack && "todou-card-gutter",
+                    )}
                   >
                     {headingCarriesBack && (
                       <IssueReturnLink
                         slug={slug}
                         collection={backTo}
                         scale="heading"
-                        floating={backFloats}
                       />
                     )}
                     <div className="todou-issue-header-body min-w-0 flex-1">
@@ -442,7 +447,6 @@ function IssueDetail() {
               and settles into flow at the end of the page (GitHub-style). */}
                   {canComment && (
                     <Pane
-                      edge="top"
                       ref={composerRef}
                       // A folded composer (T-532) does not float at all on a
                       // phone: it waits at the end of the timeline as ordinary
@@ -902,7 +906,7 @@ export function BodyBlock({
   }
 
   return (
-    <article>
+    <article className="todou-card-gutter">
       <Card className="todou-issue-description">
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
@@ -1193,9 +1197,6 @@ export function Sidebar({
       />
     ),
   ].filter((block) => block !== false);
-  const metadataDrawn =
-    metadata.state === "present" || metadata.state === "failed";
-
   return (
     // The same rows and blocks in the same order wherever they are drawn:
     // the column beside the timeline, or the sheet a phone opens them in.
@@ -1216,7 +1217,11 @@ export function Sidebar({
             className="min-w-0 flex-1"
           >
             {!canTriage ? (
-              <FieldValue readOnly beforeControls>
+              <FieldValue
+                readOnly
+                beforeControls
+                style={statusColor(issue.status)}
+              >
                 <StatusPill status={issue.status} />
               </FieldValue>
             ) : (
@@ -1231,7 +1236,7 @@ export function Sidebar({
                   })
                 }
                 trigger={
-                  <FieldValue beforeControls>
+                  <FieldValue beforeControls style={statusColor(issue.status)}>
                     <StatusPill status={issue.status} />
                   </FieldValue>
                 }
@@ -1300,11 +1305,7 @@ export function Sidebar({
         )}
       </div>
 
-      {blocks.flatMap((block) => [
-        <Separator key={`rule-${block.key}`} />,
-        block,
-      ])}
-      {metadataDrawn && <Separator />}
+      {blocks}
       {/* Always mounted, for its dialog: the ⋯ opens it on a card with no
           entries, and deleting the last one must not close it. */}
       <MetadataSection

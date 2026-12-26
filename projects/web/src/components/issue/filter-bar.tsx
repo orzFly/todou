@@ -24,7 +24,6 @@ import {
   ToolbarLabel,
   ToolbarMenu,
   ToolbarMenuButton,
-  ToolbarOverflow,
   ToolbarSpacer,
   useToolbar,
 } from "@orz/ui/components/toolbar";
@@ -95,7 +94,7 @@ export type FilterBarProps = {
  */
 export function FilterBar(props: FilterBarProps) {
   return (
-    <Toolbar size="sm" aria-label="Issues" className="todou-filter-bar">
+    <Toolbar aria-label="Issues" className="todou-filter-bar">
       <FilterBarParts {...props} />
     </Toolbar>
   );
@@ -165,6 +164,8 @@ export function FilterBarParts({
         </SegmentedControlItem>
         <SegmentedControlItem value="all">All</SegmentedControlItem>
       </SegmentedControl>
+
+      <ToolbarSpacer />
 
       <TextFilter typed={typed} onTyped={onTyped} />
 
@@ -296,25 +297,27 @@ export function FilterBarParts({
         </ToolbarToggle>
       )}
 
-      <ToolbarSpacer />
-      <ProjectCommands slug={slug} />
-      {/* Admin-only, because only they see the whole project's trash. An
-          author with deleted cards of their own reaches the same view by URL
-          or through `todou issue list --deleted`. */}
-      {isAdmin && (
-        <ToolbarOverflow>
-          <DropdownMenuItem asChild>
-            <Link
-              to="/projects/$slug"
-              params={{ slug }}
-              search={{ deleted: true }}
-            >
-              <Trash2Icon />
-              Trash
-            </Link>
-          </DropdownMenuItem>
-        </ToolbarOverflow>
-      )}
+      <ProjectCommands
+        slug={slug}
+        crowded
+        // Admin-only, because only they see the whole project's trash. An
+        // author with deleted cards of their own reaches the same view by URL
+        // or through `todou issue list --deleted`.
+        more={
+          isAdmin ? (
+            <DropdownMenuItem asChild>
+              <Link
+                to="/projects/$slug"
+                params={{ slug }}
+                search={{ deleted: true }}
+              >
+                <Trash2Icon />
+                Trash
+              </Link>
+            </DropdownMenuItem>
+          ) : undefined
+        }
+      />
     </>
   );
 }

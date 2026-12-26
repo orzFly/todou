@@ -13,7 +13,7 @@
     }
     /* The title's size, for a box as tall as the title's first line. */
     .todou-issue-header-close {
-      @apply text-xl;
+      @apply text-xl leading-6.5;
     }
 
     .todou-issue-title-row,
@@ -24,10 +24,10 @@
       @apply items-start;
     }
     .todou-issue-title {
-      @apply text-xl font-semibold;
+      @apply text-xl leading-6.5 font-semibold text-balance;
     }
     .todou-issue-title-ref {
-      @apply font-mono font-normal text-muted-foreground;
+      @apply mr-1 font-mono text-[0.875rem] font-normal text-muted-foreground;
     }
 
     .todou-issue-description-actions {
@@ -44,11 +44,11 @@
     }
 
     .todou-issue-trash-banner-icon {
-      @apply size-4 text-destructive;
+      @apply size-4 text-destructive-ink;
     }
 
     .todou-issue-sidebar {
-      @apply space-y-3;
+      @apply space-y-6;
     }
     .todou-issue-sidebar:not([data-loading]) {
       @apply text-ui outline-none;
@@ -57,7 +57,7 @@
       @apply space-y-4;
     }
     .todou-issue-sidebar-fields {
-      @apply space-y-1;
+      @apply space-y-2;
     }
     .todou-issue-sidebar-status {
       @apply gap-1;
@@ -83,7 +83,7 @@
     }
     /* Holds the place of the agent's badge. */
     .todou-issue-description-badge-loading {
-      @apply h-4 rounded-md;
+      @apply h-4 rounded-control;
     }
 
     .todou-issue-trash-banner {

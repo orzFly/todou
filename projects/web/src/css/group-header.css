@@ -1,7 +1,9 @@
 @layer components {
   @layer default {
+    /* Cut into the top of the groove its rows lie in: as high as a board
+       column's head, its words over the rows'. */
     .todou-group-header {
-      @apply gap-2 px-3.5 py-2 text-sm;
+      @apply -mt-lip min-h-9 gap-2 px-3 py-0.5 text-ui text-muted-foreground;
     }
   }
 }

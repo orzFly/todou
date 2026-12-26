@@ -16,7 +16,7 @@
       @apply gap-2;
     }
     .todou-inbox-time {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
   }
 

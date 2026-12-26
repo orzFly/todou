@@ -43,7 +43,7 @@
         [data-readonly],
         [data-loading]
       ) {
-      @apply hover:bg-muted/60;
+      @apply hover:bg-tone-2;
     }
 
     .todou-setting-row--list-link {
@@ -64,7 +64,7 @@
 
     /* What the row is of, and the button that opens it where one does. */
     button.todou-setting-row-name {
-      @apply cursor-pointer rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50;
+      @apply cursor-pointer rounded-chip outline-none focus-visible:focus-ring;
     }
     .todou-setting-row--list-status .todou-setting-row-name {
       @apply gap-x-2 gap-y-1 py-1;
@@ -177,13 +177,13 @@
       @apply gap-1;
     }
     .todou-setting-row-editor-foot {
-      @apply gap-2 border-t pt-3;
+      @apply gap-2 pt-2;
     }
   }
 
   @layer context {
     .todou-setting-row-item[data-open] {
-      @apply bg-muted/45;
+      @apply bg-card;
     }
     /* Lifted, it is a surface of its own, as every other row is: what it is
        carried over must not show through (T-1038). */
@@ -193,7 +193,7 @@
     /* In a list of its own above the ordered one, it draws the line that the
        rows of one list draw between them. */
     .todou-setting-row-item--edge-bottom {
-      @apply border-b;
+      @apply border-b border-hairline;
     }
 
     .todou-setting-row-editor-options {

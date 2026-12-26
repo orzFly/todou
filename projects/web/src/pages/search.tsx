@@ -320,7 +320,7 @@ export function SearchResults({
             // A container, so a hit's byline switches layout on the width the
             // list actually has. Below 48rem the wide layout would leave the
             // snippet narrower than the byline beside it (T-815).
-            <ul className="@container/hits space-y-4">
+            <ul className="todou-search-results @container/hits">
               {groupByIssue(data.items).map((group) => (
                 <li key={group.issue.number}>
                   <IssueHits slug={slug} group={group} />
@@ -397,7 +397,7 @@ function IssueHits({
       {/* Pushed right by the wide byline where it shows, by itself where not. */}
       <span
         className={clsx(
-          "ml-auto flex shrink-0",
+          "ml-auto flex shrink-0 self-center",
           byline !== null && "@3xl/hits:ml-0",
         )}
       >

@@ -1,4 +1,3 @@
-import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import {
   SegmentedControl,
@@ -143,18 +142,16 @@ export function TokensSettingsPage() {
           </SegmentedControl>
         )}
 
-        <Frame>
-          <TokenTable
-            tokens={byFilter[filter] ?? byFilter.user}
-            showHolder={filter !== "user"}
-            showScopes
-            onRevoke={(token) => revoke.mutateAsync(token)}
-            onEditScopes={(token, scopes) =>
-              rescope.mutateAsync({ token, scopes })
-            }
-            canEditScopes={(token) => token.holder.id === me.id}
-          />
-        </Frame>
+        <TokenTable
+          tokens={byFilter[filter] ?? byFilter.user}
+          showHolder={filter !== "user"}
+          showScopes
+          onRevoke={(token) => revoke.mutateAsync(token)}
+          onEditScopes={(token, scopes) =>
+            rescope.mutateAsync({ token, scopes })
+          }
+          canEditScopes={(token) => token.holder.id === me.id}
+        />
       </section>
 
       <section

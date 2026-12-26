@@ -9,13 +9,13 @@
       @apply text-muted-foreground italic;
     }
     .todou-spec-version-menu-byline {
-      @apply gap-1.5 text-xs text-muted-foreground;
+      @apply gap-1.5 text-ui-sm text-muted-foreground;
     }
     .todou-spec-version-menu-withdrawal {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
     .todou-spec-version-menu-tag {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
   }
 
@@ -24,7 +24,7 @@
       @apply gap-2 py-1.5;
     }
     .todou-spec-version-menu-actor {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
   }
 }

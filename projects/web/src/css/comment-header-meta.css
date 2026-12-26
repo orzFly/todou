@@ -38,15 +38,26 @@
 
   @layer context {
     .todou-comment-head {
-      @apply items-baseline gap-2 py-1.5 text-ui;
+      @apply min-h-10 items-baseline gap-2 py-1.25 pr-2 pl-4 text-ui;
+    }
+    .todou-comment-head .todou-user-chip-name {
+      @apply text-ui font-semibold text-foreground;
+    }
+    .todou-comment-head .todou-user-chip--named {
+      @apply text-ui;
     }
 
     /* Below `md` the inset narrows and a fence reaches back out to the card's
        edges: at 390px the column left a code block 265px, and the frame around
        it is what says where it ends, not the card's padding. What a diagram has
        under its frame stays in line with the words. */
+    /* The head has all the room there is over the words. */
+    .todou-comment > .orz-card,
+    .todou-issue-description {
+      @apply gap-0.5;
+    }
     .todou-comment-body {
-      @apply max-md:px-2;
+      @apply px-4 pb-0.5 max-md:px-3;
     }
     .todou-comment-body .orz-markdown-fence {
       @apply max-md:-mx-2;

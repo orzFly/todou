@@ -4,7 +4,7 @@
       @apply gap-1;
     }
     .todou-mark-read-button {
-      @apply h-6 cursor-pointer rounded-full hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none;
+      @apply h-6 cursor-pointer rounded-full hover:bg-tone-2 active:bg-pressed focus-visible:focus-ring;
     }
 
     /* The check lies over the marker, which turns invisible but stays in

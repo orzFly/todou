@@ -13,21 +13,21 @@
       @apply size-4 text-muted-foreground;
     }
     .todou-auth-target-name {
-      @apply text-sm font-medium;
+      @apply text-ui font-medium;
     }
     .todou-auth-target-slug {
-      @apply font-mono text-xs text-muted-foreground;
+      @apply font-mono text-ui-sm text-muted-foreground;
     }
     /* In place of a name: the project as the link spells it. */
     .todou-auth-target-ref {
-      @apply font-mono text-sm;
+      @apply font-mono text-ui;
     }
 
     .todou-auth-target-note {
       @apply text-muted-foreground;
     }
     .todou-auth-target-note--size-sm {
-      @apply text-sm;
+      @apply text-ui;
     }
     /* Laid out as a row, for the people to ask whom it ends in. */
     .todou-auth-target-note--with-admins {
@@ -42,7 +42,7 @@
     /* The rows stand apart by their own height and padding, as a list's rows
        do, rather than by the group's gap between bare radios. */
     .todou-auth-targets {
-      @apply gap-0;
+      @apply grid-cols-[minmax(0,1fr)] gap-0;
     }
 
     /* A row: an account to choose, or a project the link asks for. Of a link

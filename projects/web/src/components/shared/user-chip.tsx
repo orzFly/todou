@@ -1,4 +1,4 @@
-import { Avatar, AvatarBadge, AvatarImage } from "@orz/ui/components/avatar";
+import { Avatar, AvatarImage } from "@orz/ui/components/avatar";
 import {
   Tooltip,
   TooltipContent,
@@ -8,7 +8,6 @@ import {
 import { Link } from "@tanstack/react-router";
 import type { UserKind, UserRef } from "@todou/shared";
 import { clsx } from "clsx";
-import { BotIcon } from "lucide-react";
 import { useUserAvatarFallback } from "@/api/prefs.ts";
 import { FallbackGlyph } from "@/components/shared/fallback-glyph.tsx";
 import type { SizedClassName } from "@/components/shared/project-icon.tsx";
@@ -125,14 +124,14 @@ export function UserAvatar({
       )}
       aria-hidden={inset ? undefined : hidden}
       data-machine={user.kind === "machine" ? "" : undefined}
+      // An agent is told from a person by its shape (T-1085).
+      shape={user.kind === "machine" ? "hexagon" : "circle"}
       {...props}
     >
       {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
       {userAvatarFallback(displayNameOf(user), inset ? hidden : undefined)}
       {inset && (
-        <AvatarBadge>
-          <BotIcon aria-label="agent" />
-        </AvatarBadge>
+        <span role="img" aria-label="agent" className="absolute size-px" />
       )}
     </Avatar>
   );
@@ -146,18 +145,11 @@ export function UserAvatar({
       </span>
     );
   }
-  // The badge is absolutely positioned, so these two offsets put it 6px past
-  // the right edge and 4px past the bottom edge of the chip's own box, and
-  // that overhang is not part of any element's width. A container that clips
-  // has to reserve the space itself, or the badge gets cut. The board's meta
-  // row reserves it from these same two numbers, in board.tsx (T-361).
+  // The shape says it to the eye; this says it to a screen reader.
   return (
     <span className="relative inline-flex align-middle">
       {avatar}
-      <BotIcon
-        aria-label="agent"
-        className="todou-user-chip-machine absolute -right-1.5 -bottom-1"
-      />
+      <span role="img" aria-label="agent" className="absolute size-px" />
       {live && <LiveDot />}
     </span>
   );
@@ -208,7 +200,7 @@ export function UserChip({
         // text puts it (T-487). Centred here against that box, so the rule is
         // "the avatar's centre is the name's centre" and not an offset that
         // happens to come out right at one font size.
-        <span className="absolute inset-y-0 start-0 flex items-center">
+        <span className="todou-user-chip-face">
           <UserAvatar user={user} badge aria-hidden />
         </span>
       )}
@@ -225,7 +217,7 @@ export function UserChip({
         // sentence (the event row below `sm`), carried the name 5px above the
         // words beside it (T-574). The ellipsis only ever needed this axis.
         <span className="block overflow-x-clip text-ellipsis">
-          <span className={clsx("todou-user-chip-name ml-1.5", nameClassName)}>
+          <span className={clsx("todou-user-chip-name", nameClassName)}>
             {displayNameOf(user)}
           </span>
           {/* A screen reader and the clipboard take the text alone, where a
@@ -280,7 +272,7 @@ export function UserChip({
   // hanging outside it.
   const box = clsx(
     "todou-user-chip inline-block whitespace-nowrap",
-    compact ? "shrink-0" : "todou-user-chip--named relative max-w-full min-w-5",
+    compact ? "shrink-0" : "todou-user-chip--named max-w-full min-w-5",
   );
 
   // The avatar's `alt` is empty and the fallback only carries initials, so a

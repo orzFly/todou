@@ -6,8 +6,17 @@
     /* The ring that sets it off from the one it overlaps takes the colour of
        the ground the stack is on. On another ground the caller hands in a ring
        of its own, which wins from `context`. */
-    .todou-watcher-stack-avatar {
+    .todou-watcher-stack-avatar:not([data-machine]) {
       @apply ring-2 ring-background;
+    }
+    /* A ring round a hexagon is a hexagon, as orz's avatar group draws it. */
+    .todou-watcher-stack-avatar[data-machine]::after {
+      content: "";
+      position: absolute;
+      inset: -0.125rem;
+      z-index: -2;
+      background-color: var(--orz-background);
+      mask: var(--orz-avatar-hexagon) center / 100% 100% no-repeat;
     }
     .todou-watcher-stack-avatar--size-16 {
       @apply size-4;

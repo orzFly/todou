@@ -1,5 +1,4 @@
 import { Button } from "@orz/ui/components/button";
-import { Card } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
@@ -50,11 +49,11 @@ import {
 } from "@/api/queries.ts";
 import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import {
-  ISSUE_ROWS_CARD,
   IssueRow,
   IssueRowAssignees,
   IssueRowLabels,
   IssueRowStatus,
+  IssueRows,
 } from "@/components/issue/issue-row.tsx";
 import { useCreateLabel } from "@/components/issue/label-picker.tsx";
 import {
@@ -634,7 +633,7 @@ function InboxGroupSection({
     [assigneesMutate, members, slug],
   );
   return (
-    <Card className={ISSUE_ROWS_CARD}>
+    <IssueRows>
       <GroupHeader className="justify-between">
         <div className="todou-inbox-project-line flex items-center">
           <Link
@@ -684,7 +683,7 @@ function InboxGroupSection({
           />
         ))}
       </ul>
-    </Card>
+    </IssueRows>
   );
 }
 

@@ -8,10 +8,10 @@
       @apply px-2 py-1.5;
     }
     .todou-revision-history-empty {
-      @apply px-2 py-1.5 text-xs text-muted-foreground italic;
+      @apply px-2 py-1.5 text-ui-sm text-muted-foreground italic;
     }
     .todou-revision-history-body {
-      @apply rounded-md;
+      @apply rounded-control;
     }
   }
 
@@ -20,7 +20,7 @@
       @apply min-h-row gap-2 px-1.5 py-1;
     }
     .todou-revision-history-name {
-      @apply text-sm font-medium text-foreground;
+      @apply text-ui font-medium text-foreground;
     }
     .todou-revision-history-time {
       @apply text-ui-sm text-muted-foreground;

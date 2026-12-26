@@ -1,5 +1,6 @@
-import { SelectSlot } from "@orz/ui/components/checkbox";
+import { Checkbox, SelectSlot } from "@orz/ui/components/checkbox";
 import type { Status } from "@todou/shared";
+import type { CSSProperties } from "react";
 
 /**
  * The only drawing of a status (T-715), in menus and completions as much as
@@ -27,9 +28,17 @@ export function StatusPill({
         style={{ backgroundColor: status.color }}
         aria-hidden
       />
-      {status.name}
+      <span className="todou-status-pill-name">{status.name}</span>
     </span>
   );
+}
+
+/**
+ * What a box that is drawn in a status's colour takes as its `style`; the
+ * sheet mixes the colour into the box's ground.
+ */
+export function statusColor(status: Pick<Status, "color">): CSSProperties {
+  return { "--todou-status": status.color } as CSSProperties;
 }
 
 /**
@@ -54,10 +63,16 @@ export function StatusHeading({
   select,
   as = "span",
   id,
+  apart = false,
 }: {
   status: Pick<Status, "name" | "color">;
   as?: "span" | "h2";
   id?: string;
+  /**
+   * The box keeps a place of its own before the colour, over the boxes of the
+   * rows below it, where a list's rows have a column of them.
+   */
+  apart?: boolean;
   select?: {
     checked: boolean;
     indeterminate: boolean;
@@ -77,7 +92,19 @@ export function StatusHeading({
   );
   return (
     <>
-      {select ? (
+      {select && apart ? (
+        <>
+          <Checkbox
+            aria-label={select.label}
+            checked={select.indeterminate ? "indeterminate" : select.checked}
+            disabled={select.disabled}
+            onCheckedChange={select.onChange}
+            data-revealed={select.revealed && !select.disabled ? "" : undefined}
+            className="todou-status-heading-box touch:hidden"
+          />
+          {dot}
+        </>
+      ) : select ? (
         <SelectSlot
           icon={dot}
           revealed={select.revealed && !select.disabled}

@@ -29,7 +29,7 @@
       @apply text-muted-foreground;
     }
     .todou-auth-page-text--size-sm {
-      @apply text-sm;
+      @apply text-ui;
     }
     .todou-auth-page-text--size-ui {
       @apply text-ui;
@@ -40,19 +40,19 @@
     /* What went wrong. On a page without a card, which a broken link leads to,
        it is the page itself, and as large as the words around it. */
     .todou-auth-page-error {
-      @apply text-destructive;
+      @apply text-destructive-ink;
     }
     .todou-auth-page-error--size-sm {
-      @apply text-sm;
+      @apply text-ui;
     }
     .todou-auth-page-error--size-ui {
       @apply text-ui;
     }
     .todou-auth-page-requester {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
     .todou-auth-warning {
-      @apply text-sm font-medium text-warning;
+      @apply text-ui font-medium text-warning-ink;
     }
 
     /* Large, to be held against the one in the terminal. */
@@ -61,7 +61,7 @@
     }
     /* Whom the identity provider says it is, to pass on to an administrator. */
     .todou-auth-page-subject {
-      @apply rounded-md bg-muted px-2 py-1 font-mono text-ui-sm;
+      @apply rounded-control bg-groove px-2 py-1 font-mono text-ui-sm;
     }
     .todou-auth-page-code-group,
     .todou-auth-page-subject-group {
@@ -73,7 +73,7 @@
       @apply gap-2;
     }
     .todou-auth-page-reason-text {
-      @apply text-sm;
+      @apply text-ui;
     }
   }
 

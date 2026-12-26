@@ -12,40 +12,43 @@
     }
 
     .todou-question {
-      @apply space-y-1.5;
+      @apply space-y-2;
     }
     .todou-question-prompt {
-      @apply space-y-1;
+      @apply space-y-1 text-title font-semibold;
     }
+    /* Blocks side by side as far as they fit, and one under another where the
+       card is narrow. */
     .todou-question-options {
-      /* Its gap is a margin in a plain box and a real one in orz's grid. */
-    }
-    .todou-question-options--pick-several {
-      @apply space-y-1;
+      @apply grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(12rem,(100%-(var(--across)-1)*--spacing(2))/var(--across))),1fr))] gap-2;
     }
 
     /* Written in this order: at rest, under the pointer, picked. A picked
-       option steps its edge under the pointer and leaves its ground alone, so
-       that the words on it read as they do at rest (T-889). While the answers
-       are being sent the pointer changes nothing: the row is no button, and
-       only `data-disabled` keeps it still. */
+       option keeps its ring under the pointer and its ground alone, so that
+       the words on it read as they do at rest (T-889). While the answers are
+       being sent the pointer changes nothing: the row is no button, and only
+       `data-disabled` keeps it still. */
     .todou-question-option {
-      @apply gap-2 rounded-md border border-transparent px-2 py-1.5 text-ui transition-colors;
+      @apply gap-2.25 rounded-control bg-card py-2.25 pr-2.75 pl-2.5 text-ui shadow-raised transition-[box-shadow,background-color] duration-(--orz-duration-state);
     }
     .todou-question-option:not([data-selected]):not([data-disabled]) {
-      @apply hover:border-foreground/45 hover:bg-foreground/4;
+      @apply hover:shadow-raised-hover active:bg-raised-held active:shadow-raised-held;
     }
     .todou-question-option[data-selected] {
-      @apply border-tint-edge bg-tint;
+      @apply bg-background shadow-none ring-2 ring-primary;
     }
-    .todou-question-option[data-selected]:not([data-disabled]) {
-      @apply hover:border-primary;
+    /* Saying no is not one of the answers: a line under them, flat until it is
+       pointed at or taken. */
+    .todou-question-option--kind-decline {
+      @apply col-span-full bg-transparent py-1.25 shadow-none;
+    }
+    .todou-question-option--kind-decline:not([data-selected]):not(
+        [data-disabled]
+      ) {
+      @apply hover:bg-tone-2 hover:shadow-none active:bg-pressed active:shadow-pressed;
     }
     .todou-question-option--kind-decline[data-selected] {
-      @apply border-destructive/60 bg-destructive/10;
-    }
-    .todou-question-option--kind-decline[data-selected]:not([data-disabled]) {
-      @apply hover:border-destructive;
+      @apply bg-destructive/10 ring-destructive;
     }
 
     /* An option's label, and its hint below that. */
@@ -66,7 +69,7 @@
       @apply size-4;
     }
     .todou-question-option[data-selected] .todou-question-option-decline-icon {
-      @apply text-destructive;
+      @apply text-destructive-ink;
     }
 
     /* Answered, or not known to be. */
@@ -74,16 +77,16 @@
       @apply space-y-0.5;
     }
     .todou-question-answer {
-      @apply gap-2 rounded-md px-2 py-1 text-ui;
+      @apply gap-2 rounded-item px-2 py-1.25 text-ui;
     }
     .todou-question-answer[data-known]:not([data-selected]) {
       @apply text-muted-foreground;
     }
     .todou-question-answer[data-selected] {
-      @apply bg-primary/10;
+      @apply bg-chosen font-medium;
     }
     .todou-question-answer-check {
-      @apply size-4 text-primary;
+      @apply size-4 text-primary-ink;
     }
     .todou-question-answer-text {
       @apply space-y-0.5;
@@ -91,10 +94,10 @@
     /* No colour of its own: grey here as well, the hint of the option that was
        not picked would be as bright as the hint of the one that was. */
     .todou-question-answer-hint {
-      @apply text-ui-sm;
+      @apply text-ui-sm font-normal;
     }
     .todou-question-declined {
-      @apply gap-2 px-2 py-1 text-ui text-destructive;
+      @apply gap-2 px-2 py-1 text-ui text-destructive-ink;
     }
     .todou-question-declined-icon {
       @apply size-4;
@@ -118,10 +121,20 @@
     }
 
     .todou-question-options--pick-one {
-      @apply gap-1;
+      @apply gap-2;
     }
     .todou-question-option-label {
-      @apply leading-normal font-normal;
+      @apply leading-normal font-semibold;
+    }
+    .todou-question-option-label .orz-markdown {
+      @apply text-ui;
+    }
+    .todou-question-option-hint .orz-markdown,
+    .todou-question-answer-hint .orz-markdown {
+      @apply text-ui-sm text-inherit;
+    }
+    .todou-question-option--kind-decline .todou-question-option-label {
+      @apply font-normal;
     }
     .todou-question-option:not([data-disabled]) .todou-question-option-label {
       @apply cursor-pointer;

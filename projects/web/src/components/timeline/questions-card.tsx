@@ -47,6 +47,7 @@ import {
   PictureInPicture2Icon,
 } from "lucide-react";
 import {
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   useContext,
@@ -876,6 +877,10 @@ function QuestionForm({
   const legendId = `${id}-question`;
   const refCompletion = useRefCompletion(slug, issueNumber);
 
+  // Two and four stand in pairs, any other number in threes.
+  const across = {
+    "--across": question.options.length % 2 === 0 ? 2 : 3,
+  } as CSSProperties;
   const rows = (
     <>
       {question.options.map((option, index) => {
@@ -988,7 +993,7 @@ function QuestionForm({
         </div>
       </legend>
       {question.multiple ? (
-        <div className="todou-question-options todou-question-options--pick-several">
+        <div className="todou-question-options" style={across}>
           {rows}
         </div>
       ) : (
@@ -1004,6 +1009,7 @@ function QuestionForm({
           onValueChange={pick}
           disabled={disabled}
           className="todou-question-options todou-question-options--pick-one"
+          style={across}
         >
           {rows}
         </RadioGroup>

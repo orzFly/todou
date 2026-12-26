@@ -3,7 +3,7 @@
 @layer components {
   @layer default {
     .todou-annotation-card-anchor {
-      @apply gap-2 text-xs text-muted-foreground;
+      @apply gap-2 text-ui-sm text-muted-foreground;
     }
     .todou-annotation-card-icon {
       @apply size-3.5;
@@ -16,7 +16,7 @@
   @layer context {
     /* The lines it is about. */
     .todou-annotation-card-quote {
-      @apply px-2 py-1 font-mono text-xs text-muted-foreground;
+      @apply px-2 py-1 font-mono text-ui-sm text-muted-foreground;
     }
   }
 }

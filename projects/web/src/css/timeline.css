@@ -3,11 +3,12 @@
     /* Everything the timeline stacks: a comment, an event, a group of them, a
        run of hidden comments, a placeholder, the fold. */
     .todou-timeline-unit {
-      @apply pb-2;
+      @apply pb-3;
     }
+
     /* An item of a kind only a newer server knows. */
     .todou-timeline-unknown {
-      @apply py-1.5 pl-1 text-sm text-muted-foreground;
+      @apply py-1.5 pl-1 text-ui text-muted-foreground;
     }
   }
 
@@ -15,6 +16,47 @@
     /* It floats over the page, so its shadow is that of what does. */
     .todou-timeline-new-messages {
       @apply shadow-overlay active:shadow-pressed;
+    }
+
+    /* From `md` up the column keeps a gutter of 40px: a comment's author
+       stands in it, as an event's icon does, and the way back beside the
+       title. What they wrote, the title and the box to answer in share the
+       column's edge after it. */
+    @media (width >= 48rem) {
+      .todou-card-gutter {
+        @apply ml-10;
+      }
+      .todou-card-gutter:is(.todou-comment, article) > .orz-card {
+        @apply overflow-visible;
+      }
+      .todou-event-head-row {
+        @apply pl-0;
+      }
+      .todou-event-head-row-icon {
+        @apply w-8 pl-1.75;
+      }
+      .todou-issue-header,
+      .todou-issue-return-row-title {
+        @apply gap-3;
+      }
+      .todou-issue-return-row:not([data-carries-back]) {
+        @apply pl-12;
+      }
+      .todou-card-gutter .todou-comment-head .todou-user-chip--named {
+        @apply static ps-0;
+      }
+      .todou-card-gutter .todou-comment-head {
+        @apply relative;
+      }
+      .todou-card-gutter .todou-comment-head .todou-user-chip-face {
+        @apply inset-y-auto -start-10 top-1.5;
+      }
+      .todou-card-gutter .todou-comment-head .todou-user-chip-face .orz-avatar {
+        @apply size-7;
+      }
+      .todou-card-gutter .todou-comment-head .todou-user-chip-name {
+        @apply ml-0;
+      }
     }
   }
 }

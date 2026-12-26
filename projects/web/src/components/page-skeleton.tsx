@@ -17,7 +17,7 @@ import {
   useContext,
 } from "react";
 import { type IssueSearch, isGroupedList } from "@/api/issues.ts";
-import { ISSUE_ROWS_CARD } from "@/components/issue/issue-row.tsx";
+import { IssueRows } from "@/components/issue/issue-row.tsx";
 import {
   COMMENT_BODY,
   COMMENT_CARD_HEADER,
@@ -353,7 +353,7 @@ export function IssueListBodySkeleton({
     <Waits>
       <div className="todou-issue-list" data-testid="issue-list-body-skeleton">
         {(flat ? FLAT_LIST : LIST_GROUPS).map((group) => (
-          <Card key={group.id} className={ISSUE_ROWS_CARD} data-loading="">
+          <IssueRows key={group.id} data-loading="">
             {flat ? null : (
               <GroupHeader className="todou-status-heading" data-loading="">
                 <Skeleton className="todou-status-heading-dot" />
@@ -366,7 +366,7 @@ export function IssueListBodySkeleton({
                 <IssueListRowSkeleton key={row.id} width={row.width} />
               ))}
             </ul>
-          </Card>
+          </IssueRows>
         ))}
       </div>
     </Waits>
@@ -374,13 +374,10 @@ export function IssueListBodySkeleton({
 }
 
 /**
- * An issue row's two bands as bars (T-935): the title's line, then the
- * byline's, the ref and then the status (T-981). Each band is as tall as the
- * real one, so a row of these stands as tall as a row.
- *
- * Two sizes, as the lists have them: a list page's rows, in the page's
- * reading size with a status menu on the byline, and `dense` for the user
- * page's cards and a calendar day, in a card's UI size with a status pill.
+ * An issue row as bars, in the row's own boxes, so that a list lays the two
+ * out alike: two bands (T-935), or one line where it is wide enough (T-1085).
+ * The byline is as tall as the status menu that opens it, or with `dense`,
+ * for the lists that only report, as the bare status.
  */
 export function IssueRowBars({
   width,
@@ -391,15 +388,23 @@ export function IssueRowBars({
 }) {
   return (
     <>
-      <Skeleton className={clsx(dense ? "h-5" : "h-6", width)} />
-      <div
-        className={clsx(
-          "mt-1 flex items-center gap-2",
-          dense ? "h-5" : CONTROL_XS,
-        )}
-      >
-        <Skeleton className="h-4 w-12" />
-        <span className="flex items-center gap-1.5">
+      <div className="todou-issue-row-band">
+        <Skeleton
+          className={clsx("todou-issue-row-title", width)}
+          data-loading=""
+        />
+      </div>
+      <div className="todou-issue-row-byline">
+        <span
+          className={clsx(
+            "todou-issue-row-ref flex items-center",
+            dense && "todou-issue-row-ref--dense",
+          )}
+          data-loading=""
+        >
+          <Skeleton className="h-4 w-12" />
+        </span>
+        <span className="todou-issue-row-status items-center">
           <Skeleton className="todou-status-pill-dot" />
           <Skeleton className="h-3 w-12" />
         </span>
@@ -415,21 +420,25 @@ export function IssueRowBars({
  */
 export function IssueListRowSkeleton({
   width = "w-3/5",
+  dense,
   className,
 }: {
   width?: string;
+  dense?: boolean;
   className?: string;
 }) {
   return (
     <Waits>
-      <li
-        aria-hidden
-        data-loading=""
-        data-testid="issue-list-row-skeleton"
-        className={clsx("todou-issue-row", className)}
-      >
-        <IssueRowBars width={width} />
-      </li>
+      <ListItem asChild>
+        <li
+          aria-hidden
+          data-loading=""
+          data-testid="issue-list-row-skeleton"
+          className={clsx("todou-issue-row", className)}
+        >
+          <IssueRowBars width={width} dense={dense} />
+        </li>
+      </ListItem>
     </Waits>
   );
 }
@@ -841,11 +850,11 @@ function BoardSkeleton() {
           here: this row bursts the canvas rather than crushing the columns.
           The columns stand right under the bar, from edge to edge and as wide
           as orz's `BoardColumn` makes them. */}
-        <div className="flex min-h-60 flex-1 gap-px overflow-hidden">
+        <div className="todou-page-skeleton-board flex flex-1 overflow-hidden">
           {BOARD_COLUMNS.map((column) => (
             <div
               key={column.id}
-              className="todou-page-skeleton-column flex w-[85%] shrink-0 flex-col md:w-auto md:max-w-md md:min-w-56 md:flex-1"
+              className="todou-page-skeleton-column flex w-[85%] shrink-0 flex-col md:w-80"
               data-testid="board-skeleton-column"
             >
               {/* As high as orz's header with the coloured edge over it. */}
@@ -944,13 +953,15 @@ const ISSUE_ROWS: SkeletonLine[] = [
 export function IssueRowsSkeleton() {
   return (
     <Waits>
-      <div aria-hidden data-testid="issue-rows-skeleton">
-        {ISSUE_ROWS.map((row) => (
-          <div key={row.id} className="todou-issue-row" data-loading="">
-            <IssueRowBars width={row.width} dense />
-          </div>
-        ))}
-      </div>
+      <CardContent aria-hidden data-testid="issue-rows-skeleton">
+        <IssueRows data-loading="">
+          <ul>
+            {ISSUE_ROWS.map((row) => (
+              <IssueListRowSkeleton key={row.id} width={row.width} dense />
+            ))}
+          </ul>
+        </IssueRows>
+      </CardContent>
     </Waits>
   );
 }
@@ -1018,7 +1029,7 @@ export function UserProfileSkeleton() {
             <UserProjectRowsSkeleton />
           </Card>
         </div>
-        <ModuleGrid className="p-0! max-lg:invisible">
+        <ModuleGrid className="max-lg:invisible">
           <ActivityCalendarSkeleton column />
           <Card aria-hidden data-testid="user-issues-skeleton">
             <CardHeader className="touch:min-h-touch">
@@ -1059,7 +1070,7 @@ function InsightsSkeleton() {
           <Skeleton className={clsx(CONTROL_SM, "w-56 min-w-0 shrink")} />
           <Skeleton className={clsx(CONTROL_SM, "w-60 min-w-0 shrink")} />
         </div>
-        <ModuleGrid className="p-0! xl:grid-cols-2">
+        <ModuleGrid className="xl:grid-cols-2">
           <InsightsResultsSkeleton />
           {/* How far down it will stand depends on the statuses the second
               chart names, which nobody knows yet: only its room is kept. */}
@@ -1252,10 +1263,7 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
             className={clsx(CONTROL_SM, "ml-auto w-40 min-w-0 shrink")}
           />
         </div>
-        <Card
-          className={clsx(ISSUE_ROWS_CARD, "todou-issue-rows--size-ui")}
-          data-loading=""
-        >
+        <IssueRows data-loading="">
           <GroupHeader data-loading="">
             <Skeleton className="size-5" />
             <Skeleton className="h-5 w-28" />
@@ -1264,12 +1272,10 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
           </GroupHeader>
           <ul>
             {INBOX_ROWS.map((row) => (
-              <li key={row.id} className="todou-issue-row" data-loading="">
-                <IssueRowBars width={row.width} />
-              </li>
+              <IssueListRowSkeleton key={row.id} width={row.width} />
             ))}
           </ul>
-        </Card>
+        </IssueRows>
       </div>
     </Waits>
   );
@@ -1295,26 +1301,33 @@ function MutedSkeleton() {
           <Skeleton className={clsx(CONTROL, "ml-auto w-20")} />
         </TitleRowSkeleton>
         {MUTED_SECTIONS.map((section) => (
-          <Card key={section.id} className="todou-muted-rows" data-loading="">
-            <CardHeader>
+          <List
+            key={section.id}
+            variant="collection"
+            framed
+            className="todou-muted-rows"
+            data-loading=""
+          >
+            <GroupHeader data-loading="">
               <Skeleton className="h-4 w-16" />
-            </CardHeader>
+            </GroupHeader>
             <ul>
               {section.rows.map((row) => (
-                <li
-                  key={row.id}
-                  className="todou-muted-row flex items-center"
-                  data-loading=""
-                >
-                  <div className="flex-1 space-y-1.5">
-                    <Skeleton className={clsx("h-5", row.width)} />
-                    <Skeleton className="h-3.5 w-1/4" />
-                  </div>
-                  <Skeleton className={clsx(CONTROL, "w-16")} />
-                </li>
+                <ListItem key={row.id} asChild>
+                  <li
+                    className="todou-muted-row flex items-center"
+                    data-loading=""
+                  >
+                    <div className="flex-1 space-y-1">
+                      <Skeleton className={clsx("h-5", row.width)} />
+                      <Skeleton className="h-4.5 w-1/4" />
+                    </div>
+                    <Skeleton className={clsx(CONTROL, "w-16")} />
+                  </li>
+                </ListItem>
               ))}
             </ul>
-          </Card>
+          </List>
         ))}
       </div>
     </Waits>
@@ -1331,26 +1344,21 @@ const TRASH_ROWS: SkeletonLine[] = [
 function TrashSkeleton() {
   return (
     <Waits>
-      <div className="space-y-4" data-testid="page-skeleton" data-kind="trash">
+      <div
+        className="todou-issue-list"
+        data-testid="page-skeleton"
+        data-kind="trash"
+      >
         <TitleRowSkeleton>
           <Skeleton className={clsx(CONTROL, "ml-auto w-32")} />
         </TitleRowSkeleton>
-        <Card className={ISSUE_ROWS_CARD} data-loading="">
+        <IssueRows data-loading="">
           <ul>
-            {/* A row's two bands (T-935), the byline as tall as Restore. */}
             {TRASH_ROWS.map((row) => (
-              <li key={row.id} className="todou-issue-row" data-loading="">
-                <Skeleton className={clsx("h-6", row.width)} />
-                <div
-                  className={clsx(CONTROL_SM, "mt-1 flex items-center gap-2")}
-                >
-                  <Skeleton className="h-4 w-12" />
-                  <Skeleton className={clsx(CONTROL_SM, "ml-auto w-16")} />
-                </div>
-              </li>
+              <IssueListRowSkeleton key={row.id} width={row.width} />
             ))}
           </ul>
-        </Card>
+        </IssueRows>
       </div>
     </Waits>
   );
@@ -1420,7 +1428,7 @@ export function SearchResultsSkeleton() {
     <Waits>
       <ul
         aria-hidden
-        className="@container/hits space-y-4"
+        className="todou-search-results @container/hits"
         data-testid="search-results-skeleton"
       >
         {SEARCH_GROUPS.map((group) => (

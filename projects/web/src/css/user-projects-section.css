@@ -3,15 +3,15 @@
     /* A project that the reader and the person are both in: all of the row is
        the link to it. */
     .todou-user-project {
-      @apply gap-2.5 px-3 py-2;
+      @apply mx-1.5 gap-2.5 rounded-item px-1.5 py-2;
     }
     .todou-user-project:not([data-loading]) {
-      @apply transition-colors hover:bg-accent/50;
+      @apply transition-colors hover:bg-tone-2 active:bg-pressed active:shadow-pressed;
     }
     /* No list of orz's is around a placeholder to draw the lines, which are not
        of a row's height but on top of it. */
     .todou-user-project[data-loading] {
-      @apply box-content h-11 py-0 not-first:border-t;
+      @apply h-11 py-0;
     }
     .todou-user-project-name {
       @apply font-medium;

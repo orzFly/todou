@@ -1,16 +1,49 @@
 @layer components {
   @layer default {
-    /* The page's ground: under everything, under the card that slides in over
-       its collection, and on a page that is one surface to the window's
-       edges. */
+    /* The page's paper: under everything, and under the card that slides in
+       over its collection. Beside the sidebar it is the shell, and the paper
+       lies on it. */
     .todou-page {
       @apply bg-background;
     }
-    .todou-page[data-fills-viewport] {
-      @apply bg-card text-card-foreground [--orz-background:var(--orz-card)];
+    .todou-page[data-shell] {
+      @apply bg-sidebar;
+    }
+    .todou-page-paper {
+      @apply bg-background shadow-seam;
+    }
+    /* The square between the paper's round corner and the sidebar's: the
+       shell, and the seam round the arc. */
+    .todou-page-corner::before {
+      --corner: 0.9375rem;
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -1px;
+      width: var(--corner);
+      height: var(--corner);
+      background-image: radial-gradient(
+        circle at 100% 100%,
+        transparent calc(var(--corner) - 1px),
+        var(--orz-color-seam) calc(var(--corner) - 0.5px) var(--corner),
+        var(--orz-sidebar) calc(var(--corner) + 0.5px)
+      );
+    }
+    /* The seam under the header, which the page's own scrolls away with. */
+    .todou-page-corner::after {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0.875rem;
+      height: 1px;
+      background-color: var(--orz-color-seam);
     }
     .todou-page-main:not([data-fills-viewport]) {
-      @apply px-4 pt-6 pb-6;
+      @apply px-4 pt-3 pb-6;
+    }
+
+    /* A sidebar and its paper, which pad what is on them. */
+    .todou-page-main--own-sidebar:not([data-fills-viewport]) {
+      @apply p-0;
     }
 
     /* A page of its own, or beside the pane: no wider than reads well. */
@@ -19,7 +52,7 @@
     }
 
     .todou-masthead-row {
-      @apply h-11 gap-2 px-4;
+      @apply h-13 gap-2 pr-4 pl-3.5;
     }
     /* The project's own tabs and buttons, on a line of their own where the
        window is too narrow for one. */
@@ -30,7 +63,7 @@
       @apply gap-2 self-center;
     }
     .todou-masthead-brand {
-      @apply gap-2 font-semibold;
+      @apply gap-2 text-title font-semibold;
     }
     .todou-masthead-separator {
       @apply text-muted-foreground/50;
@@ -43,7 +76,7 @@
     }
 
     .todou-account-button-unavailable {
-      @apply h-7 px-2.5 text-sm text-muted-foreground;
+      @apply h-control px-2.5 text-ui text-muted-foreground;
     }
     .todou-account-menu-name {
       @apply text-foreground;
@@ -55,7 +88,7 @@
 
   @layer context {
     .todou-masthead-search {
-      @apply max-w-80;
+      @apply max-w-52;
     }
     /* The inbox's count, on the corner of its button. */
     .todou-masthead-unread {
@@ -68,7 +101,7 @@
     /* As high and as padded as the button, so that the row keeps its place
        when the account comes in. */
     .todou-account-button-loading {
-      @apply h-7 gap-1 px-2.5;
+      @apply h-control gap-1 px-2.5;
     }
     .todou-account-button-loading-avatar {
       @apply size-5 rounded-full;

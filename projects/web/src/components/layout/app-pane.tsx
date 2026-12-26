@@ -1,4 +1,4 @@
-import { Pane } from "@orz/ui/components/pane";
+import { Pane, PaneGroup } from "@orz/ui/components/pane";
 import {
   DelayedSkeleton,
   DelayedSkeletonProvider,
@@ -80,7 +80,7 @@ export function AppPane({
   const fillsViewport =
     layout.collection?.kind === "board" && !coversCollection(layout);
   return (
-    <div
+    <PaneGroup
       data-header-follow=""
       data-pane=""
       data-fills-viewport={fillsViewport ? "" : undefined}
@@ -129,7 +129,7 @@ export function AppPane({
           />
         )}
       </DelayedSkeletonProvider>
-    </div>
+    </PaneGroup>
   );
 }
 

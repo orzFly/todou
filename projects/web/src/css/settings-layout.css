@@ -1,5 +1,17 @@
 @layer components {
   @layer default {
+    /* A button for the categories over the chosen one, on a narrow window. */
+    .todou-settings-layout {
+      @apply gap-4;
+    }
+    /* A project's categories, beside the chosen one. */
+    .todou-settings-layout--on-paper {
+      @apply -ml-2 gap-8 pt-1;
+    }
+    .todou-settings-layout-pane {
+      @apply px-6 pt-4 pb-8;
+    }
+
     /* In the sheet that holds the categories on a narrow window. */
     .todou-settings-layout-sheet-nav {
       @apply px-2 pb-4;
@@ -10,12 +22,9 @@
   }
 
   @layer context {
-    /* From `md` up two panes a hairline apart, below it one sheet. */
-    .todou-settings-layout {
-      @apply gap-6 max-md:p-4 md:gap-px;
-    }
-    .todou-settings-layout-pane {
-      @apply md:p-6;
+    /* The window's own sidebar, its links where the home sidebar has its. */
+    .todou-settings-layout-sidebar {
+      @apply px-1.5 pt-1;
     }
   }
 }

@@ -6,7 +6,7 @@
       @apply px-4 py-1.5;
     }
     .todou-search-bar:not([data-loading]) {
-      @apply sm:bg-background/95 sm:backdrop-blur;
+      @apply sm:bg-background;
     }
 
     /* What the server made of the query. */
@@ -24,32 +24,36 @@
       @apply gap-2;
     }
     .todou-search-count {
-      @apply text-sm text-muted-foreground;
+      @apply text-ui text-muted-foreground;
     }
 
+    /* A groove, with each card found a block in it. */
+    .todou-search-results {
+      @apply space-y-1.5 rounded-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove;
+    }
     /* The first row of a card's hits: the card itself. */
     .todou-search-group {
-      @apply bg-muted/40 px-4 py-2;
+      @apply px-3 py-2.5;
     }
     .todou-search-group:not([data-loading]) {
-      @apply hover:bg-accent;
+      @apply hover:bg-tone-1 active:bg-pressed;
     }
     .todou-search-group-line {
       @apply gap-x-2;
     }
     /* The line its title would make. */
     .todou-search-group-line[data-loading] {
-      @apply h-6;
+      @apply h-5;
     }
     .todou-search-group-title {
-      @apply text-base font-medium;
+      @apply text-ui font-[560];
     }
 
     .todou-search-hit {
-      @apply gap-3 px-4 py-2;
+      @apply gap-3 px-3 py-2;
     }
     .todou-search-hit:not([data-loading]) {
-      @apply hover:bg-accent;
+      @apply hover:bg-tone-1 active:bg-pressed;
     }
     /* On a line of its own where the list is narrow. */
     .todou-search-hit--with-byline {
@@ -57,10 +61,10 @@
     }
     /* Where in the card it is: `title`, `#comment-88`, `design.md · v2`. */
     .todou-search-hit-meta {
-      @apply font-mono text-xs text-muted-foreground;
+      @apply font-mono text-ui-sm text-muted-foreground;
     }
     .todou-search-hit-snippet {
-      @apply text-sm;
+      @apply text-ui;
     }
 
     /* The card, the project or the link that the query names outright. */
@@ -68,20 +72,20 @@
       @apply size-4 text-muted-foreground;
     }
     .todou-search-jump-title {
-      @apply font-medium;
+      @apply font-semibold;
     }
     .todou-search-jump-host {
       @apply text-muted-foreground;
     }
 
     .todou-search-syntax {
-      @apply space-y-4 text-sm text-muted-foreground;
+      @apply space-y-4 text-ui text-muted-foreground;
     }
     .todou-search-syntax-keys {
       @apply gap-x-4 gap-y-1;
     }
     .todou-search-syntax-key {
-      @apply font-mono text-xs text-foreground;
+      @apply font-mono text-ui-sm text-foreground;
     }
   }
 

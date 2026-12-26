@@ -2,7 +2,7 @@
   @layer default {
     /* In the dialog that asks, what still links the file. */
     .todou-attachment-delete-list {
-      @apply text-sm;
+      @apply text-ui;
     }
     .todou-attachment-delete-links {
       @apply gap-x-3;
@@ -11,7 +11,7 @@
 
   @layer context {
     .todou-attachment-delete {
-      @apply text-muted-foreground hover:text-destructive;
+      @apply text-muted-foreground hover:text-destructive-ink;
     }
   }
 }

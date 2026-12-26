@@ -5,12 +5,12 @@
       @apply text-muted-foreground;
     }
     .todou-spec-file-empty {
-      @apply px-3 py-2 text-xs text-muted-foreground italic;
+      @apply px-3 py-2 text-ui-sm text-muted-foreground italic;
     }
 
     /* A file with nothing to compare, folded to the button that opens it. */
     .todou-spec-unchanged {
-      @apply gap-2 px-3 py-2 text-xs text-muted-foreground hover:bg-muted/40;
+      @apply gap-2 px-3 py-2 text-ui-sm text-muted-foreground hover:bg-tone-2;
     }
     .todou-spec-unchanged-chevron {
       @apply size-3.5 transition-transform;
@@ -32,9 +32,8 @@
     .todou-spec-file {
       @apply gap-0 py-0;
     }
-    /* Seen through as the source scrolls by under it. */
     .todou-spec-file-head {
-      @apply gap-3 bg-background/95 py-1.5 font-mono text-xs backdrop-blur;
+      @apply gap-3 bg-card py-1.5 font-mono text-ui-sm;
     }
   }
 }

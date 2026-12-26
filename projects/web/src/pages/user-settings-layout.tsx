@@ -6,7 +6,7 @@ import { SettingsLayout } from "@/components/settings-layout.tsx";
 export function UserSettingsLayout() {
   const categories = useAccountSettings();
   return (
-    <SettingsLayout label="Account settings" categories={categories}>
+    <SettingsLayout ownSidebar label="Account settings" categories={categories}>
       <Outlet />
     </SettingsLayout>
   );

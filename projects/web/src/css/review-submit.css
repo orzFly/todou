@@ -13,11 +13,11 @@
 
   @layer context {
     .todou-review-submit-title {
-      @apply text-sm leading-normal font-medium;
+      @apply text-ui leading-normal font-medium;
     }
     /* The comments that go with the review. */
     .todou-review-submit-drafts {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
     .todou-review-submit-draft {
       @apply px-2 py-1;
@@ -26,7 +26,7 @@
       @apply min-h-16;
     }
     .todou-review-submit-verdict {
-      @apply h-9 px-2 text-xs sm:h-7 sm:px-2.5 sm:text-[0.8rem];
+      @apply h-9 px-2 text-ui-sm sm:h-7 sm:px-2.5 sm:text-[0.8rem];
     }
   }
 }

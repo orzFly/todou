@@ -5,14 +5,14 @@
       @apply space-y-3;
     }
     .todou-metadata-table {
-      @apply text-sm;
+      @apply text-ui;
     }
 
     .todou-metadata-table-namespace {
       @apply pt-3 pb-1 font-mono text-[12.5px] font-semibold;
     }
     .todou-metadata-table-count {
-      @apply font-sans text-xs font-normal text-muted-foreground;
+      @apply font-sans text-ui-sm font-normal text-muted-foreground;
     }
     .todou-metadata-table-namespace-actions {
       @apply gap-1;
@@ -24,7 +24,7 @@
     .todou-metadata-table-value,
     .todou-metadata-table-updated--place-cell,
     .todou-metadata-table-actions {
-      @apply border-t py-1;
+      @apply border-t border-hairline py-1;
     }
     .todou-metadata-table-key,
     .todou-metadata-table-value,
@@ -34,7 +34,7 @@
     /* The column has the type of its keys, for their `ch` to measure it. */
     .todou-metadata-table-key-column,
     .todou-metadata-table-key {
-      @apply font-mono text-xs font-normal text-muted-foreground;
+      @apply font-mono text-ui-sm font-normal text-muted-foreground;
     }
     /* On a phone a value stands under its key, both beside the actions. */
     .todou-metadata-table-key {
@@ -44,12 +44,12 @@
       @apply max-sm:border-t-0 max-sm:pt-0;
     }
     .todou-metadata-table-value-text {
-      @apply font-mono text-xs;
+      @apply font-mono text-ui-sm;
     }
     /* Who wrote the value and when: in the key's row, or below it on a phone,
        as part of the same entry. */
     .todou-metadata-table-updated {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
     .todou-metadata-table-updated--place-below {
       @apply pb-1;
@@ -68,13 +68,13 @@
 
   @layer context {
     .todou-metadata-table-updated-by {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
     .todou-metadata-table-show-all {
-      @apply px-1 py-0.5 text-xs;
+      @apply px-1 py-0.5 text-ui-sm;
     }
     .todou-metadata-browse-add {
-      @apply border-dashed;
+      /* An orz button. */
     }
   }
 }

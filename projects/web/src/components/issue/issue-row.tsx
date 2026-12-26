@@ -1,4 +1,5 @@
 import { Checkbox } from "@orz/ui/components/checkbox";
+import { List, ListItem } from "@orz/ui/components/list";
 import { formatTimestamp, Timestamp } from "@orz/ui/components/timestamp";
 import {
   formatRef,
@@ -27,7 +28,7 @@ import { LabelChips } from "@/components/issue/label-chip.tsx";
 import { LabelPicker } from "@/components/issue/label-picker.tsx";
 import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { StatusPill, statusColor } from "@/components/issue/status-pill.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import {
   ISSUE_REF_WIDTH,
@@ -44,10 +45,34 @@ import type { CardFrom } from "@/lib/card-from.ts";
 import { pendingReminder } from "@/lib/remind-once.ts";
 
 /**
- * The card a list page's group of rows stands in (T-883): the rows run edge to
- * edge under its header.
+ * What a group of rows stands in: orz's framed `List`, a groove with the rows
+ * as blocks laid in it and the group's head cut into its top (T-1085). A
+ * `status`, what the group holds, has its colour mixed into the groove's floor, as a board
+ * column's is into its lane.
+ *
+ * `beside` always: a row is only ever `current` while its card stands beside
+ * the list, and where the card covers the list the list is not drawn.
  */
-export const ISSUE_ROWS_CARD = "todou-issue-rows";
+export function IssueRows({
+  status,
+  className,
+  style,
+  ...props
+}: ComponentProps<"div"> & { status?: Pick<Status, "color"> }) {
+  return (
+    <List
+      variant="listbox"
+      framed
+      beside
+      data-colored={status === undefined ? undefined : ""}
+      className={clsx("todou-issue-rows @container/rows", className)}
+      style={
+        status === undefined ? style : { ...statusColor(status), ...style }
+      }
+      {...props}
+    />
+  );
+}
 
 /**
  * What a row cannot do without. Everything behind an affordance is optional,
@@ -196,148 +221,146 @@ export function IssueRow({
   const aboveRef = useRef<HTMLDivElement>(null);
   useAboveLine(bylineRef, aboveRef);
   return (
-    <li
-      // The anchor a returning reader is put back on (T-407). The database id
-      // rather than the number, because a move rewrites the number and the
-      // remembered anchor would then name a different card — or none.
-      data-return-id={returnAnchor ? String(issue.id) : undefined}
-      data-sweep-key={select ? issue.number : undefined}
-      data-current={current ? "" : undefined}
-      data-selected={select?.checked ? "" : undefined}
-      // For a skin: here the marker at the row's end says it.
-      data-unread={
-        issue.unread || (issue.unread_comments ?? 0) > 0 ? "" : undefined
-      }
-      className="todou-issue-row relative"
-    >
-      {select && (
-        // Hung on the card's left border, so an idle list keeps no column for
-        // a box nobody is using (T-732). The label is the hit area; where it
-        // stands is `issue-row.css`'s.
-        <label
-          htmlFor={`issue-select-${issue.id}`}
-          data-sweep-start=""
-          className="todou-issue-row-select-area flex items-center touch:hidden"
-        >
-          <Checkbox
-            id={`issue-select-${issue.id}`}
-            aria-label={`select ${ref}`}
-            checked={select.checked}
-            // onClick rather than onCheckedChange: only the click carries
-            // shiftKey, and it fires for Space as well.
-            onClick={(e) => select.onToggle(e.shiftKey)}
-            className="todou-issue-row-select"
-          />
-        </label>
-      )}
-      <div className="todou-issue-row-band wrap-anywhere">
-        {/* The clamp's one child, so the float is a child of a plain block
+    <ListItem asChild current={current} selected={select?.checked ?? false}>
+      <li
+        // The anchor a returning reader is put back on (T-407). The database id
+        // rather than the number, because a move rewrites the number and the
+        // remembered anchor would then name a different card — or none.
+        data-return-id={returnAnchor ? String(issue.id) : undefined}
+        data-sweep-key={select ? issue.number : undefined}
+        // For a skin: here the marker at the row's end says it.
+        data-unread={
+          issue.unread || (issue.unread_comments ?? 0) > 0 ? "" : undefined
+        }
+        className="todou-issue-row relative"
+      >
+        {select && (
+          // The label is the hit area; where it stands is `issue-row.css`'s.
+          <label
+            htmlFor={`issue-select-${issue.id}`}
+            data-sweep-start=""
+            className="todou-issue-row-select-area touch:hidden"
+          >
+            <Checkbox
+              id={`issue-select-${issue.id}`}
+              aria-label={`select ${ref}`}
+              checked={select.checked}
+              // onClick rather than onCheckedChange: only the click carries
+              // shiftKey, and it fires for Space as well.
+              onClick={(e) => select.onToggle(e.shiftKey)}
+              className="todou-issue-row-select"
+            />
+          </label>
+        )}
+        <div className="todou-issue-row-band wrap-anywhere">
+          {/* The clamp's one child, so the float is a child of a plain block
             whatever an engine makes of a `-webkit-box`'s children: an
             implementation that lays each of them out as a box of its own
             would give the cluster a line to itself. */}
-        <div className="todou-issue-row-line">
-          {/* Floated, so only the line it stands on gives way to it: the
+          <div className="todou-issue-row-line">
+            {/* Floated, so only the line it stands on gives way to it: the
               title's second line runs on beneath it to the row's edge
               (T-954). A float sits beside the text that follows it, so the
               cluster comes before the title link in the document, and a
               reader or Tab reaches it first. As tall as the title's line,
               whatever text size the list sets, so it centres on that line and
               keeps to it. Empty, it is not drawn at all. */}
-          <span className="todou-issue-row-cluster flex items-center empty:hidden">
-            {badges && (issue.open_questions ?? 0) > 0 && (
-              <QuestionBadge
-                slug={slug}
-                issueNumber={issue.number}
-                count={issue.open_questions ?? 0}
-                from={from}
-                quiet={!acts.answers || issue.questions_reminded}
-              />
-            )}
-            {badges && specAwaitingReview && (
-              <SpecReviewBadge
-                slug={slug}
-                issueNumber={issue.number}
-                version={issue.spec_version ?? null}
-                from={from}
-                quiet={!acts.reviews || issue.spec_review_reminded}
-              />
-            )}
-            {badges && mentionsYou && <MentionBadge />}
-            {readMarker && (
-              <MarkReadButton
-                slug={slug}
-                number={issue.number}
-                unread={issue.unread ?? false}
-                unreadComments={issue.unread_comments ?? 0}
-                muted={issue.muted ?? null}
-                unblocked={issue.unblocked ?? unblocked}
-                reminder={pendingReminder(issue, {
-                  spec: acts.reviews && specAwaitingReview,
-                  questions: acts.answers,
-                })}
-              />
-            )}
-          </span>
-          {/* A plain block, which the float reaches into, so the link still
+            <span className="todou-issue-row-cluster flex items-center empty:hidden">
+              {badges && (issue.open_questions ?? 0) > 0 && (
+                <QuestionBadge
+                  slug={slug}
+                  issueNumber={issue.number}
+                  count={issue.open_questions ?? 0}
+                  from={from}
+                  quiet={!acts.answers || issue.questions_reminded}
+                />
+              )}
+              {badges && specAwaitingReview && (
+                <SpecReviewBadge
+                  slug={slug}
+                  issueNumber={issue.number}
+                  version={issue.spec_version ?? null}
+                  from={from}
+                  quiet={!acts.reviews || issue.spec_review_reminded}
+                />
+              )}
+              {badges && mentionsYou && <MentionBadge />}
+              {readMarker && (
+                <MarkReadButton
+                  slug={slug}
+                  number={issue.number}
+                  unread={issue.unread ?? false}
+                  unreadComments={issue.unread_comments ?? 0}
+                  muted={issue.muted ?? null}
+                  unblocked={issue.unblocked ?? unblocked}
+                  reminder={pendingReminder(issue, {
+                    spec: acts.reviews && specAwaitingReview,
+                    questions: acts.answers,
+                  })}
+                />
+              )}
+            </span>
+            {/* A plain block, which the float reaches into, so the link still
               takes the band's whole width; an untitled card's `truncate`
               makes it a formatting context of its own instead, and its one
               line stops short of the cluster. */}
-          <CardLink
-            slug={slug}
-            number={issue.number}
-            from={from}
-            state={returnState}
-            aria-current={current ? "page" : undefined}
-            className={clsx("todou-issue-row-title", untitledLine(issue))}
-          >
-            {refLeads && (
-              <>
-                <IssueRef
-                  slug={slug}
-                  number={issue.number}
-                  refPrefix={knownPrefix}
-                  className={clsx(
-                    ISSUE_REF_WIDTH,
-                    "inline-block",
-                    REF_IN_TITLE,
-                  )}
-                />{" "}
-              </>
-            )}
-            <IssueTitle item={issue} />
-          </CardLink>
-        </div>
-      </div>
-      <div
-        ref={bylineRef}
-        className="todou-issue-row-byline items-center empty:hidden"
-      >
-        {!refLeads && (
-          <IssueRef
-            slug={slug}
-            number={issue.number}
-            refPrefix={knownPrefix}
-            className={ISSUE_REF_WIDTH}
-          />
-        )}
-        {status}
-        {(blocked || labels !== undefined) && (
-          // After the status in the document, so a status that opens the
-          // byline is still its first child and keeps its pull-back.
-          // `above-line.ts` says when it goes up.
-          <div ref={aboveRef} className="todou-issue-row-above">
-            {blocked && (
-              <>
-                <BlockedBadge slug={slug} blockedBy={issue.blocked_by ?? []} />
-                <BlocksBadge slug={slug} blocks={issue.blocks ?? []} />
-              </>
-            )}
-            {labels}
+            <CardLink
+              slug={slug}
+              number={issue.number}
+              from={from}
+              state={returnState}
+              aria-current={current ? "page" : undefined}
+              className={clsx("todou-issue-row-title", untitledLine(issue))}
+            >
+              {refLeads && (
+                <>
+                  <IssueRef
+                    slug={slug}
+                    number={issue.number}
+                    refPrefix={knownPrefix}
+                    className={clsx(
+                      ISSUE_REF_WIDTH,
+                      "inline-block",
+                      REF_IN_TITLE,
+                    )}
+                  />{" "}
+                </>
+              )}
+              <IssueTitle item={issue} />
+            </CardLink>
           </div>
-        )}
-        {trailing}
-      </div>
-    </li>
+        </div>
+        <div ref={bylineRef} className="todou-issue-row-byline empty:hidden">
+          {!refLeads && (
+            <IssueRef
+              slug={slug}
+              number={issue.number}
+              refPrefix={knownPrefix}
+              className={clsx("todou-issue-row-ref", ISSUE_REF_WIDTH)}
+            />
+          )}
+          {status}
+          {(blocked || labels !== undefined) && (
+            // After the status in the document, so a status that opens the
+            // byline is still its first child and keeps its pull-back.
+            // `above-line.ts` says when it goes up.
+            <div ref={aboveRef} className="todou-issue-row-above">
+              {blocked && (
+                <>
+                  <BlockedBadge
+                    slug={slug}
+                    blockedBy={issue.blocked_by ?? []}
+                  />
+                  <BlocksBadge slug={slug} blocks={issue.blocks ?? []} />
+                </>
+              )}
+              {labels}
+            </div>
+          )}
+          {trailing}
+        </div>
+      </li>
+    </ListItem>
   );
 }
 
@@ -433,7 +456,7 @@ export function IssueRowProjectTrailing({
   activeAt?: string;
 }) {
   return (
-    <span className="todou-issue-row-project ml-auto flex shrink-0 items-center">
+    <span className="todou-issue-row-project flex shrink-0 items-center">
       <span className="todou-issue-row-project-name flex max-w-40 items-center max-sm:hidden">
         <ProjectIcon
           project={project}
@@ -539,7 +562,7 @@ export function IssueRowAssignees({
   return (
     // `ml-auto` rather than a spacer keeps the group on the right edge when
     // it wraps to its own line, as on a board card.
-    <span className="todou-issue-row-assignees ml-auto flex items-center">
+    <span className="todou-issue-row-assignees flex items-center">
       {onToggleAssignee && (
         <AssigneePicker
           members={members ?? []}

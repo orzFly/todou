@@ -1,4 +1,3 @@
-import { Separator } from "@orz/ui/components/separator";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
 import {
   RevealLink,
@@ -19,7 +18,7 @@ import {
  */
 export function TimelineDivider() {
   const { hiddenCount, revealAll } = useRevealedRuns();
-  if (hiddenCount === 0) return <Separator />;
+  if (hiddenCount === 0) return null;
   return (
     <TimelineRule data-testid="timeline-divider">
       <span>

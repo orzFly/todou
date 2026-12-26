@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-board-bar {
-      @apply px-3 pt-3;
+      @apply px-2.5;
     }
 
     .todou-board-loading {
@@ -11,25 +11,32 @@
       @apply text-ui-sm text-muted-foreground tabular-nums;
     }
 
-    /* At the end of the title's first line: what waits on the reader. */
+    /* The ref, and at the other end what waits on the reader and who the card
+       is with; the title under both. */
+    .todou-board-card-head--opens-with-ref {
+      @apply -mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2;
+    }
+    .todou-board-card-head--opens-with-ref > .todou-board-card-cluster {
+      @apply -mr-0.5 justify-end;
+    }
+    .todou-board-card-head--opens-with-ref > .orz-board-card-link {
+      @apply col-span-full;
+    }
+    .todou-board-card-ref {
+      @apply flex h-6.5 items-center;
+    }
+    /* What waits on the reader. */
     .todou-board-card-cluster {
       @apply gap-1;
     }
-    /* The row clips at the edge of its padding: 4px below, which is how far
-       the bot badge hangs out of its avatar (T-361), and 4px above for the
-       live dot with its ring (T-540). The margins are 4px less for them, so
-       the card is no higher. */
+    /* The row clips at the edge of its padding: 4px above for the live dot
+       with its ring (T-540), and below as much. The margins are 4px less for
+       them, so the card is no higher. */
     .todou-board-card-meta {
-      @apply mt-0.5 -mb-1 gap-1.5 py-1;
+      @apply mt-0.75 -mb-1 gap-1 py-1;
     }
     .todou-board-card-assignees {
-      @apply ml-auto gap-1;
-    }
-    /* As far as the bot badge reaches past its avatar on the right. Not on a
-       group without one: empty, it would still take those 6px, which can
-       push a label onto the next line (T-361). */
-    .todou-board-card-assignees--with-avatars {
-      @apply pr-1.5;
+      @apply ml-auto gap-0.5;
     }
   }
 
@@ -50,9 +57,10 @@
     }
 
     /* As tall and as padded as the `SelectionBar` that stands here where the
-       reader may select. */
-    .todou-board-toolbar {
-      @apply min-h-11 px-1.5 py-1.5;
+       reader may select, and as the list's bar. */
+    .todou-board-toolbar,
+    .todou-board-bar > .orz-selection-bar {
+      @apply min-h-12.5 px-1.5 py-1.5;
     }
     /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-board-toolbar[data-loading] {
@@ -62,11 +70,18 @@
     /* The unread marker reaches 8px above a card and the box 6px with its
        focus ring, where orz leaves room for the ring alone. */
     .todou-board-cards {
-      @apply pt-2;
+      @apply pt-1.5;
     }
     /* No column of orz's is around a placeholder to pad it. */
     .todou-board-cards[data-loading] {
-      @apply px-2 pb-2;
+      @apply px-lip pb-lip;
+    }
+    /* A lane has no room for a label's scope beside its value. */
+    .orz-board-card .todou-label-chip-scope {
+      @apply sr-only;
+    }
+    .orz-board-card .todou-user-avatar {
+      @apply size-6;
     }
     .todou-board-failure {
       @apply px-1;

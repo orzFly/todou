@@ -21,10 +21,11 @@ export type SkinShell = {
 };
 
 export const DEFAULT_SHELL: SkinShell = {
-  sidebarWidth: 240,
+  sidebarWidth: 212,
   // As wide as a card opened on its own (`todou-page-main--reading`).
   contentMaxWidth: 1152,
-  cardKeepsSidebar: false,
+  // As the design it is drawn to has it (T-1085).
+  cardKeepsSidebar: true,
 };
 
 /**

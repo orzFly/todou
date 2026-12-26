@@ -10,7 +10,7 @@
 
     /* Under the field, what the move would change. */
     .todou-move-issue-preview {
-      @apply space-y-3 text-sm;
+      @apply space-y-3 text-ui;
     }
     .todou-move-issue-checking {
       @apply text-muted-foreground;
@@ -20,7 +20,7 @@
     }
     /* What the other project has no place for. */
     .todou-move-issue-dropped {
-      @apply text-warning;
+      @apply text-warning-ink;
     }
     .todou-move-issue-dropped--kind-labels {
       @apply gap-1.5;

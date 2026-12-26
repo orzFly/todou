@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-home-sidebar-places {
-      @apply px-2 pt-6 pb-4;
+      @apply px-1.5 pt-1 pb-4;
     }
     /* Clear of the sheet's close button. */
     .todou-home-sidebar-places--host-sheet {
@@ -17,8 +17,13 @@
   }
 
   @layer context {
-    .todou-home-sidebar-place[data-never-visited] {
+    .todou-home-sidebar-place[data-never-visited]:not([data-current]) {
       @apply opacity-60;
+    }
+    /* On the shell the counts stand back; the one on the header's button is
+       the one that calls. */
+    .todou-home-sidebar-place .todou-unread-badge {
+      @apply bg-tone-3 text-foreground;
     }
     .todou-home-sidebar-failure {
       @apply py-4;

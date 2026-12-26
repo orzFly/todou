@@ -210,7 +210,7 @@ export function InsightsPage() {
           retrying={result.isFetching}
         />
       )}
-      <ModuleGrid className="p-0! xl:grid-cols-2">
+      <ModuleGrid className="xl:grid-cols-2">
         {request === null ? null : coldFailure !== null ? (
           <LoadFailure
             orientation="vertical"

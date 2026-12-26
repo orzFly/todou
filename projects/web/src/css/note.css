@@ -5,13 +5,13 @@
       @apply text-muted-foreground;
     }
     .todou-note--size-xs {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
     .todou-note--size-ui-sm {
       @apply text-ui-sm;
     }
     .todou-note--size-sm {
-      @apply text-sm;
+      @apply text-ui;
     }
     .todou-note--size-ui {
       @apply text-ui;

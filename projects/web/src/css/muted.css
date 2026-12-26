@@ -1,5 +1,8 @@
 @layer components {
   @layer default {
+    .todou-muted-rows-title {
+      @apply font-semibold text-foreground;
+    }
     .todou-muted-row-body {
       @apply space-y-1;
     }
@@ -8,13 +11,13 @@
       @apply gap-2;
     }
     .todou-muted-row-name {
-      @apply text-sm underline-offset-2 hover:underline;
+      @apply text-ui underline-offset-2 hover:underline;
     }
     .todou-muted-row--kind-project .todou-muted-row-name {
       @apply gap-2;
     }
     .todou-muted-row-note {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
     .todou-muted-row--kind-issue .todou-muted-row-note {
       @apply gap-x-3 gap-y-1;
@@ -24,14 +27,11 @@
   @layer context {
     /* The card of a section, its rows edge to edge under its header. */
     .todou-muted-rows {
-      @apply gap-0 py-0;
+      /* An orz list in a groove of its own. */
     }
     .todou-muted-row {
       @apply gap-4 px-3 py-2;
     }
     /* No list of orz's is around a placeholder to draw the lines. */
-    .todou-muted-row[data-loading] {
-      @apply border-b last:border-0;
-    }
   }
 }

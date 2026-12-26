@@ -132,7 +132,7 @@
     .orz-markdown .spec-ins-block:where(:not(.orz-markdown-frontmatter)) {
       border-left: 3px solid
         color-mix(in oklab, var(--orz-diff-addition) 60%, transparent);
-      border-radius: var(--radius-sm);
+      border-radius: 0;
       background-color: color-mix(
         in oklab,
         var(--orz-diff-addition) 12%,
@@ -197,7 +197,7 @@
       padding: 0.1rem 0.5rem;
       border-left: 3px solid
         color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
-      border-radius: var(--radius-sm);
+      border-radius: 0;
       background-color: color-mix(
         in oklab,
         var(--orz-diff-deletion) 10%,
@@ -217,7 +217,7 @@
     .orz-markdown .spec-del-img:not(img) {
       border-left: 3px solid
         color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
-      border-radius: var(--radius-sm);
+      border-radius: 0;
       background-color: color-mix(
         in oklab,
         var(--orz-diff-deletion) 10%,
@@ -351,7 +351,7 @@
     .orz-markdown .spec-mark-draft-block {
       border-left: 3px solid transparent;
       padding-left: 0.5rem;
-      border-radius: var(--radius-sm);
+      border-radius: 0;
     }
     .orz-markdown .spec-mark-comment-block {
       border-left-color: color-mix(
@@ -401,26 +401,12 @@
       padding: 0;
       padding-inline-end: 1ch;
       border: 0;
-      border-radius: 6px;
       overflow: hidden;
-      background-color: color-mix(in oklab, var(--orz-background) 96%, black);
-      color: color-mix(
-        in oklab,
-        var(--orz-foreground) 65%,
-        var(--orz-background)
-      );
-      font:
-        13px system-ui,
-        -apple-system,
-        "Segoe UI",
-        Roboto,
-        sans-serif;
+      font-family: var(--orz-font-ui);
       text-align: left;
       cursor: pointer;
       user-select: none;
-    }
-    .dark .orz-markdown .spec-fold {
-      background-color: color-mix(in oklab, var(--orz-background) 85%, white);
+      @apply rounded-control bg-groove text-ui text-muted-foreground shadow-groove;
     }
     /* pierre's `expand-all` glyph, painted through a mask so that it brightens
        with the label on hover instead of needing a second asset. */
@@ -428,7 +414,6 @@
       content: "";
       justify-self: stretch;
       height: 100%;
-      border-right: 2px solid var(--orz-background);
       background-color: currentColor;
       mask:
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.47 9.47a.75.75 0 1 1 1.06 1.06l-4 4a.75.75 0 0 1-1.06 0l-4-4a.75.75 0 1 1 1.06-1.06L8 12.94zM7.526 1.418a.75.75 0 0 1 1.004.052l4 4a.75.75 0 1 1-1.06 1.06L8 3.06 4.53 6.53a.75.75 0 1 1-1.06-1.06l4-4z'/%3E%3C/svg%3E")

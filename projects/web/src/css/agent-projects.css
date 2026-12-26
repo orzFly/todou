@@ -9,11 +9,11 @@
       @apply gap-1;
     }
     .todou-agent-projects-summary-text {
-      @apply text-sm;
+      @apply text-ui;
     }
     /* In its place, where there is none or they could not be read. */
     .todou-agent-projects-summary-note {
-      @apply text-sm text-muted-foreground;
+      @apply text-ui text-muted-foreground;
     }
   }
 }

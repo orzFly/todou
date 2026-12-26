@@ -78,10 +78,11 @@ export function SidebarSection({
 
 /** The value's box, the same whether it opens something or only shows. */
 const FIELD_VALUE =
-  "todou-field-value -mx-2 flex h-auto flex-wrap items-center justify-start text-left whitespace-normal";
+  "todou-field-value flex h-auto flex-wrap items-center justify-start text-left whitespace-normal";
 
-const FIELD_VALUE_WIDTH = "w-[calc(100%+1rem)]";
-const FIELD_VALUE_WIDTH_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
+const FIELD_VALUE_WIDTH = "-mx-2 w-[calc(100%+1rem)]";
+const FIELD_VALUE_WIDTH_BEFORE_CONTROLS =
+  "todou-field-value--kind-status w-fit max-w-full";
 
 /**
  * A sidebar field's value, which is also what opens its picker or menu
@@ -98,8 +99,8 @@ const FIELD_VALUE_WIDTH_BEFORE_CONTROLS = "w-[calc(100%+0.5rem)]";
  * it. A read-only field that holds nothing is the caller's to leave out.
  *
  * `beforeControls` is for a value with controls after it on its row, as
- * Status has the bell and the ⋯: it stops at its own edge on the right rather
- * than reaching under them as a full-width value does.
+ * Status has the bell and the ⋯: a block as wide as what it holds, which
+ * `sidebar-section.css` draws in the status's colour (T-1085).
  *
  * `empty` stands in for a value the field does not hold (T-891): a plus and
  * the field's name, where the heading that would have said it is hidden.

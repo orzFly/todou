@@ -5,7 +5,7 @@
     }
     .todou-project-row-slug,
     .todou-project-row-spelling {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
   }
 }

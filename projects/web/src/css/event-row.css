@@ -4,10 +4,10 @@
       @apply size-3.5;
     }
     .todou-event-icon--tone-success {
-      @apply text-success;
+      @apply text-success-ink;
     }
     .todou-event-icon--tone-destructive {
-      @apply text-destructive;
+      @apply text-destructive-ink;
     }
     .todou-event-icon--tone-muted {
       @apply text-muted-foreground;

@@ -30,7 +30,11 @@ export function DisableAccount({ account }: { account: AdminUser }) {
   });
   return (
     <div>
-      <Button variant="destructive" onClick={() => setConfirming(true)}>
+      <Button
+        variant="outline"
+        intent="danger"
+        onClick={() => setConfirming(true)}
+      >
         Disable…
       </Button>
       <ConfirmDialog

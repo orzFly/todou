@@ -352,7 +352,8 @@ export function ReviewSubmitDialog({
           </Button>
           <Button
             size="sm"
-            variant="destructive"
+            variant="outline"
+            intent="danger"
             className="todou-review-submit-verdict touch:h-field-touch"
             disabled={verdictDisabled}
             title={verdictTitle}

@@ -10,8 +10,9 @@
   @layer context {
     /* As tall and as padded as the `SelectionBar` that holds the same parts
        where the reader may select. */
-    .todou-filter-bar {
-      @apply min-h-11 px-1.5 py-1.5;
+    .todou-filter-bar,
+    .todou-issue-list-bar > .orz-selection-bar {
+      @apply min-h-12.5 px-0 py-1.5;
     }
     /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-filter-bar[data-loading] {

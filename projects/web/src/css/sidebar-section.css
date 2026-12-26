@@ -20,6 +20,16 @@
     .todou-field-value {
       @apply min-h-control-sm gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-ui font-normal;
     }
+    /* The status in its own colour, sunk where it is set (T-1085). */
+    .todou-field-value--kind-status {
+      @apply min-h-control rounded-control bg-[color-mix(in_oklab,var(--todou-status)_18%,var(--orz-background))] pr-3 pl-2.25 shadow-groove;
+    }
+    .dark .todou-field-value--kind-status {
+      @apply bg-[color-mix(in_oklab,oklch(from_var(--todou-status)_calc(l*0.41)_c_h)_30%,var(--orz-color-groove))];
+    }
+    .todou-field-value--kind-status .todou-status-pill {
+      @apply text-ui font-semibold;
+    }
     /* What stands for a value that is not there. */
     .todou-field-value[data-empty] {
       @apply text-muted-foreground;
@@ -36,11 +46,11 @@
     /* A row that opens what it names: a file, a document of the spec, the
        metadata. */
     .todou-sidebar-file {
-      @apply rounded-item px-1.5 py-1 hover:bg-muted;
+      @apply rounded-item px-1.5 py-1 hover:bg-tone-2;
     }
     /* All of the metadata is one button, with a line for each namespace. */
     .todou-sidebar-file--kind-metadata {
-      @apply space-y-1 rounded-md;
+      @apply space-y-1;
     }
     .todou-sidebar-file:not(.todou-sidebar-file--kind-metadata),
     .todou-sidebar-file-line {
@@ -50,13 +60,13 @@
       @apply text-ui-sm;
     }
     .todou-sidebar-file-line .todou-sidebar-file-name {
-      @apply font-mono text-xs;
+      @apply font-mono text-ui-sm;
     }
     .todou-sidebar-file-stat {
       @apply gap-1 text-ui-xs;
     }
     .todou-sidebar-file-count {
-      @apply text-xs text-muted-foreground;
+      @apply text-ui-sm text-muted-foreground;
     }
     .todou-sidebar-file-time {
       @apply text-ui-xs text-muted-foreground;

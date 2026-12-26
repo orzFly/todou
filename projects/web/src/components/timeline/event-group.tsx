@@ -429,7 +429,7 @@ function ListGroup({
       >
         {headline}
       </EventHeadRow>
-      <ul className="todou-event-group-list ml-7">
+      <ul className="todou-event-group-list ml-7 md:ml-10">
         {rows.map((row) => (
           <li
             key={row.key}
@@ -871,7 +871,7 @@ function CollapsedGroup({
         {summary.node}
       </EventHeadRow>
       {open && (
-        <div className="todou-event-group-run ml-7">
+        <div className="todou-event-group-run ml-7 md:ml-10">
           {events.map((event) => (
             <EventRow
               key={event.id}

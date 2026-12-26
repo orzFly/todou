@@ -5,10 +5,10 @@
       @apply border-0 bg-white;
     }
     .todou-attachment-frame-bar {
-      @apply min-h-9 gap-x-3 gap-y-0.5 border-b px-4 py-1.5;
+      @apply min-h-9 gap-x-3 gap-y-0.5 px-4 py-1.5;
     }
     .todou-attachment-frame-bar:not([data-loading]) {
-      @apply bg-card text-ui;
+      @apply bg-sidebar text-ui;
     }
     .todou-attachment-frame-path {
       @apply gap-2;
@@ -34,7 +34,7 @@
       @apply gap-2 font-medium;
     }
     .todou-attachment-frame-warning-icon {
-      @apply size-4 text-warning;
+      @apply size-4 text-warning-ink;
     }
     .todou-attachment-frame-actions {
       @apply gap-1;

@@ -4,13 +4,13 @@
       @apply size-4;
     }
     .todou-spec-entry-count {
-      @apply text-xs;
+      @apply text-ui-sm;
     }
     .todou-spec-entry-stat {
-      @apply space-x-1 font-mono text-xs;
+      @apply space-x-1 font-mono text-ui-sm;
     }
     .todou-spec-entry-jump {
-      @apply gap-1 text-xs;
+      @apply gap-1 text-ui-sm;
     }
     .todou-spec-entry-jump > svg {
       @apply size-3.5;

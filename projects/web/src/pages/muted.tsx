@@ -1,5 +1,4 @@
 import { Button } from "@orz/ui/components/button";
-import { Card, CardHeader, CardTitle } from "@orz/ui/components/card";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure } from "@orz/ui/components/load-failure";
@@ -20,6 +19,7 @@ import { useRefPlacement } from "@/api/prefs.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
+import { GroupHeader } from "@/components/shared/group-header.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -95,9 +95,8 @@ export function MutedPage() {
 }
 
 /**
- * A section of the page's rows, standing on its ground as an orz `Card` under
- * its title: a framed `List` is a frame, which never stands there alone
- * (orz's Surfaces, T-884).
+ * A section of the page's rows in a groove, its title cut into the top, as the
+ * inbox and the list have theirs (T-1085).
  */
 function MutedSection({
   title,
@@ -107,16 +106,12 @@ function MutedSection({
   children: ReactNode;
 }) {
   return (
-    <Card className="todou-muted-rows">
-      <CardHeader>
-        <CardTitle>
-          <h2>{title}</h2>
-        </CardTitle>
-      </CardHeader>
-      <List variant="collection">
-        <ul>{children}</ul>
-      </List>
-    </Card>
+    <List variant="collection" framed className="todou-muted-rows">
+      <GroupHeader>
+        <h2 className="todou-muted-rows-title">{title}</h2>
+      </GroupHeader>
+      <ul>{children}</ul>
+    </List>
   );
 }
 

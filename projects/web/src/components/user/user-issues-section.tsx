@@ -30,6 +30,7 @@ import {
   IssueRow,
   IssueRowProjectTrailing,
   IssueRowStatus,
+  IssueRows,
 } from "@/components/issue/issue-row.tsx";
 import { IssueRowsSkeleton } from "@/components/page-skeleton.tsx";
 import {
@@ -281,34 +282,36 @@ export function UserIssuesSection({
           />
         </CardContent>
       ) : (
-        <>
-          <ul style={refWidthStyle(refWidth)}>
-            {items.map((item) => (
-              <IssueRow
-                key={`${item.project.id}/${item.id}`}
-                slug={item.project.slug}
-                refPrefix={item.project.ref_prefix}
-                viewerRole={item.project.viewer_role}
-                issue={item}
-                status={
-                  <IssueRowStatus
-                    status={item.status}
-                    className="todou-issue-row-status--tone-muted"
-                  />
-                }
-                trailing={
-                  <IssueRowProjectTrailing
-                    project={{
-                      slug: item.project.slug,
-                      name: item.project.name,
-                      prefix: refs.get(item.project.slug)?.prefix ?? null,
-                      icon_url: item.project.icon_url,
-                    }}
-                  />
-                }
-              />
-            ))}
-          </ul>
+        <CardContent className="grid gap-2">
+          <IssueRows>
+            <ul style={refWidthStyle(refWidth)}>
+              {items.map((item) => (
+                <IssueRow
+                  key={`${item.project.id}/${item.id}`}
+                  slug={item.project.slug}
+                  refPrefix={item.project.ref_prefix}
+                  viewerRole={item.project.viewer_role}
+                  issue={item}
+                  status={
+                    <IssueRowStatus
+                      status={item.status}
+                      className="todou-issue-row-status--tone-muted"
+                    />
+                  }
+                  trailing={
+                    <IssueRowProjectTrailing
+                      project={{
+                        slug: item.project.slug,
+                        name: item.project.name,
+                        prefix: refs.get(item.project.slug)?.prefix ?? null,
+                        icon_url: item.project.icon_url,
+                      }}
+                    />
+                  }
+                />
+              ))}
+            </ul>
+          </IssueRows>
           {lastCursor && (
             <LoadMoreFooter
               pending={paged.pending}
@@ -317,7 +320,7 @@ export function UserIssuesSection({
               focusRequested={focusRequested}
             />
           )}
-        </>
+        </CardContent>
       )}
     </Card>
   );

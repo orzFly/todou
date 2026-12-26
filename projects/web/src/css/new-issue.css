@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-new-issue-error {
-      @apply text-ui-sm text-destructive;
+      @apply text-ui-sm text-destructive-ink;
     }
     .todou-new-issue-actions {
       @apply gap-2;

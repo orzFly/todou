@@ -5,7 +5,6 @@ import {
   BoardColumn,
   BoardColumnHeader,
 } from "@orz/ui/components/board";
-import { Card } from "@orz/ui/components/card";
 import {
   QueryClient,
   QueryClientProvider,
@@ -26,7 +25,7 @@ import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "@/api/references.ts";
-import { ISSUE_ROWS_CARD, IssueRow } from "@/components/issue/issue-row.tsx";
+import { IssueRow, IssueRows } from "@/components/issue/issue-row.tsx";
 import {
   StatusHeading,
   statusColumnColor,
@@ -194,9 +193,9 @@ function ListSample() {
   const refWidth = useRefColumnWidth(
     LIST_SAMPLE.map((issue) => ({ slug: SLUG, number: issue.number })),
   );
-  // The list's own card, as a sample shows what it stands for (T-883).
+  // The list's own groove, as a sample shows what it stands for (T-883).
   return (
-    <Card className={ISSUE_ROWS_CARD}>
+    <IssueRows>
       <ul style={refWidthStyle(refWidth)}>
         {LIST_SAMPLE.map((issue) => (
           <IssueRow
@@ -210,7 +209,7 @@ function ListSample() {
           />
         ))}
       </ul>
-    </Card>
+    </IssueRows>
   );
 }
 

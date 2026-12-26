@@ -4,7 +4,7 @@
       @apply h-10 gap-2 px-2;
     }
     .todou-issue-return-row[data-state="shown"] {
-      @apply border-b bg-background/95 backdrop-blur;
+      @apply bg-background;
     }
 
     /* The mirror of the heading, a press on which scrolls to the top. */

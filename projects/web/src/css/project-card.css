@@ -11,7 +11,7 @@
 
   @layer context {
     .todou-project-card {
-      @apply transition-colors hover:bg-accent/50 has-[a:focus-visible]:focus-ring;
+      @apply transition-shadow duration-(--orz-duration-state) hover:shadow-raised-hover has-[a:focus-visible]:focus-ring;
     }
     .todou-project-card-title {
       @apply gap-2;

@@ -1,7 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import { summarizeCommands } from "@orz/query";
 import { Button } from "@orz/ui/components/button";
-import { Card, CardContent, CardFooter } from "@orz/ui/components/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1050,13 +1049,14 @@ export function Composer({
       ref={root}
       // The dock in `issue-detail.tsx` styles itself off this.
       data-collapsed={expanded ? undefined : ""}
+      className="todou-card-gutter"
     >
-      {/* A reply box on the page's ground is a card (orz's Surfaces, T-883).
-        What it reports about the draft sits inside it, over the editor, and
+      {/* A reply box is a groove with the field in it (T-1085). What it
+        reports about the draft sits inside it, over the editor, and
         outside the form: their buttons take no `type`, and in a form they
         would submit it. */}
-      <Card className="todou-composer">
-        <CardContent className="todou-composer-notices empty:hidden">
+      <div className="todou-composer">
+        <div className="todou-composer-notices empty:hidden">
           {failed.map((entry) => (
             <Frame
               key={entry.key}
@@ -1118,7 +1118,7 @@ export function Composer({
             issueNumber={issueNumber}
             watchers={watchers}
           />
-        </CardContent>
+        </div>
         <form
           className="flex flex-col"
           onSubmit={(e) => {
@@ -1126,7 +1126,7 @@ export function Composer({
             void submit();
           }}
         >
-          <CardContent className="todou-composer-field">
+          <div className="todou-composer-field">
             {/* One row in both states, so the editor keeps its place in the
             tree, and its document, when the ⚡ comes and goes. */}
             <div className="todou-composer-field-row flex items-start">
@@ -1241,9 +1241,9 @@ export function Composer({
             the same layout as the issue-body, edit-comment and new-issue
             editors. Not rendered rather than hidden, so an invisible button
             cannot sit in the tab order. */}
-          </CardContent>
+          </div>
           {expanded && (
-            <CardFooter className="todou-composer-actions justify-between">
+            <div className="todou-composer-actions flex items-center justify-between">
               <div className="todou-composer-tools flex items-center">
                 <StagedFileUploadButton
                   onFiles={staging.stage}
@@ -1273,10 +1273,10 @@ export function Composer({
                   {macroItems}
                 </SplitButtonMenu>
               </SplitButton>
-            </CardFooter>
+            </div>
           )}
         </form>
-      </Card>
+      </div>
       {/* Outside the form: React carries a submit up through the portal, and
       the dialog's own would send the comment too. */}
       <SaveDraftDialog
