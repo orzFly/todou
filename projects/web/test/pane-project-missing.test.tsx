@@ -1,5 +1,13 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { clearReturnMemory } from "../src/lib/return-view-history.ts";
 import { router } from "../src/router.tsx";
 import {
@@ -8,6 +16,7 @@ import {
   teardownAppRouter,
 } from "./app-router.tsx";
 import { testQueryClient } from "./render.tsx";
+import { type TodouLook, todouLook } from "./todou-look.ts";
 
 /**
  * A project the reader cannot open, on a window wide enough for the shell's
@@ -15,7 +24,7 @@ import { testQueryClient } from "./render.tsx";
  * project route's own error boundary, and answer as that boundary does.
  * The project's not-found is looked for inside `[data-pane-collection]`:
  * `<main>` draws the route's own copy too, and happy-dom loads no Tailwind
- * to hide it.
+ * to hide it. On a narrower window that copy is the one read.
  */
 
 const ME = {
@@ -31,6 +40,7 @@ const ME = {
 };
 
 const MISSING = "project not found";
+const NOTICE = "This project does not exist, or you do not have access to it";
 const HANG = Symbol("hang");
 type Reply = { status: number; body: unknown } | typeof HANG;
 
@@ -125,9 +135,7 @@ async function missingInThePane() {
   await waitFor(() => {
     const pane = column();
     expect(pane).not.toBeNull();
-    within(pane as HTMLElement).getByText(
-      "This project does not exist, or you do not have access to it",
-    );
+    within(pane as HTMLElement).getByText(NOTICE);
   });
   const pane = column() as HTMLElement;
   const out = within(pane).getByRole("link", { name: "All projects" });
@@ -146,6 +154,68 @@ afterEach(() => {
 });
 
 afterAll(teardownAppRouter);
+
+/**
+ * The board's page has no padding, so that it is one surface to the window's
+ * edges (T-914). The notice that stands in its place is no such surface.
+ */
+describe("a missing project's notice is clear of the edges (T-914)", () => {
+  const SIDES = ["top", "left", "right"] as const;
+  let look: TodouLook;
+
+  beforeAll(async () => {
+    look = await todouLook({ orz: ["empty-state"] });
+  });
+
+  /**
+   * What stands between the ground the notice is drawn on and `edge`, from the
+   * inside out. The notice's own padding is inside that ground: it moves the
+   * words, and leaves the ground at the edge.
+   */
+  function roomAround(notice: Element, edge: Element, width: number) {
+    const room = { top: [], left: [], right: [] } as Record<string, string[]>;
+    const add = (el: Element, box: "margin" | "padding") => {
+      const drawn = look.on(el, { width });
+      for (const side of SIDES) {
+        const declared = drawn[`${box}-${side}`];
+        if (!/^(?:0|0px|auto)$/.test(declared)) room[side].push(declared);
+      }
+    };
+    add(notice, "margin");
+    for (let el = notice.parentElement; el; el = el.parentElement) {
+      add(el, "padding");
+      if (el === edge) return room;
+      add(el, "margin");
+    }
+    throw new Error("the notice is not in what it was measured to");
+  }
+
+  it.each([
+    ["/projects/nope", "the page", 800],
+    ["/projects/nope/board", "the page", 800],
+    ["/projects/nope", "the pane", 1800],
+    ["/projects/nope/board", "the pane", 1800],
+  ])("%s, in %s, by as much as a page's content", async (url, where, width) => {
+    await open(url, { project: "404", reads: "hang" }, width);
+    const edge = await waitFor(() => {
+      const found =
+        where === "the pane" ? column() : document.querySelector("main");
+      within(found as HTMLElement).getByText(NOTICE);
+      return found as HTMLElement;
+    });
+    const notice = within(edge)
+      .getByText(NOTICE)
+      .closest("[data-slot=empty-state]") as Element;
+    expect(look.on(notice, { width })).toMatchObject(look.words("bg-groove"));
+
+    const page = look.of(".todou-page-main", { width });
+    expect(roomAround(notice, edge, width)).toEqual({
+      top: [page["padding-top"]],
+      left: [page["padding-left"]],
+      right: [page["padding-right"]],
+    });
+  });
+});
 
 describe("a missing project's collection in the pane (T-985)", () => {
   it.each([
@@ -179,6 +249,8 @@ describe("a missing project's collection in the pane (T-985)", () => {
     await missingInThePane();
   });
 
+  // Last in the file: the app's one router stays where this leaves it through
+  // the next test's navigation.
   it("leaves a read that failed some other way to the router, as on a narrow window", async () => {
     await open("/projects/nope", { project: "hang", reads: "500" });
     await screen.findByText("Something went wrong!");
