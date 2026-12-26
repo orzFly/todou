@@ -704,9 +704,10 @@ describe("ActivityCardList selection and request states", () => {
     // byline wraps.
     const band = link.parentElement?.parentElement as HTMLElement;
     const two = { container: TWO_BANDS };
-    expect(look.on(band, two)).toMatchObject(
-      look.words("line-clamp-2 wrap-anywhere"),
-    );
+    expect(look.on(band, two)).toMatchObject({
+      ...look.words("line-clamp-2 wrap-anywhere"),
+      ...look.words("overflow-visible"),
+    });
     expect(look.on(link, two)).toMatchObject(look.words("block"));
     const byline = link.closest("li")?.lastElementChild as Element;
     expect(look.on(byline, two)).toMatchObject(look.words("flex flex-wrap"));

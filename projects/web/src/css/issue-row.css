@@ -35,14 +35,27 @@
       @apply cursor-pointer;
     }
 
+    /* The band ends the title at two lines but cuts nothing off: what stands
+       in the cluster is higher than the line, and its focus ring reaches 4px
+       further. The third line is the title's own to hide, by `clip`, which
+       leaves it a block the cluster still floats into. */
     .todou-issue-row-band {
       @apply line-clamp-2;
+      overflow: visible;
     }
     .todou-issue-row-cluster {
       @apply float-right ms-2 h-lh gap-1;
     }
     .todou-issue-row-title {
-      @apply block font-[560] text-foreground;
+      @apply block overflow-y-clip font-[560] text-foreground;
+    }
+    /* In case an engine ends the band at two lines and not the title in it.
+       Firefox ends both, and needs the room of a third: it moves a word too
+       long for the first line under the cluster and leaves that line empty. */
+    @supports not (-moz-appearance: none) {
+      .todou-issue-row-title {
+        @apply max-h-[2lh];
+      }
     }
     .todou-issue-row-title:not([data-loading]) {
       @apply hover:underline;
@@ -128,7 +141,7 @@
         @apply contents;
       }
       .todou-issue-row-title {
-        @apply order-2 line-clamp-2 min-w-0;
+        @apply order-2 line-clamp-2 max-h-none min-w-0;
       }
       .todou-issue-row-cluster:empty + .todou-issue-row-title,
       .todou-issue-row[data-loading] .todou-issue-row-title {

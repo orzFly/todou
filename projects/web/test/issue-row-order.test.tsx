@@ -285,15 +285,29 @@ describe("IssueRow's two bands (T-935)", () => {
   it("clamps the band to two lines, around a title link that is a plain block", async () => {
     const { row, titleBand, link } = await renderRow("after");
     expect(look.on(row, TWO)).not.toHaveProperty("display");
-    expect(look.on(titleBand, TWO)).toMatchObject(
-      look.words("line-clamp-2 wrap-anywhere"),
-    );
+    expect(look.on(titleBand, TWO)).toMatchObject({
+      ...look.words("line-clamp-2 wrap-anywhere"),
+      ...look.words("overflow-visible"),
+    });
     // A block that is no formatting context of its own, so the float reaches
     // into its first line and its hit area stays the band's width.
     expect(look.on(link, TWO)).toMatchObject(look.words("block"));
     for (const property of ["-webkit-line-clamp", "flex", "overflow-x"]) {
       expect(look.on(link, TWO)).not.toHaveProperty(property);
     }
+  });
+
+  it("hides the third line in the title, so the band cuts no focus ring (T-1085)", async () => {
+    const { titleBand, link } = await renderRow("after");
+    expect(look.on(titleBand, TWO)).toMatchObject(
+      look.words("overflow-visible"),
+    );
+    // `clip` and not `hidden`, which would make the title a formatting context
+    // and keep the float out of it.
+    expect(look.on(link, TWO)).toMatchObject(
+      look.words("max-h-[2lh] overflow-y-clip"),
+    );
+    expect(look.on(link, ONE)).toMatchObject(look.words("max-h-none"));
   });
 
   it("writes the title 15px under a finger and 13px under a mouse (T-1085)", async () => {
