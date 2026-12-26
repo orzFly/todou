@@ -324,10 +324,13 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
     // A member event can be the user's own grant or revocation, so the
     // project list goes stale with it (T-122) — as does the agent Projects
     // column, whose rows are memberships of exactly this kind (T-227), and
-    // the declined-request list, which travels under this entity (T-280).
+    // the declined-request list, which travels under this entity (T-280). The
+    // project itself carries `viewer_role`, which is what an open page asks
+    // what it may offer (T-1092).
     expect(
       invalidationsFor({ entity: "member", id: 1, action: "deleted" }, "p"),
     ).toEqual([
+      { key: ["project", "p"], scope: "refetch" },
       { key: ["members", "p"], scope: "refetch" },
       { key: ["access-denials", "p"], scope: "refetch" },
       { key: ["projects"], scope: "refetch" },

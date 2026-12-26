@@ -307,6 +307,9 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
       // value would make a page still open from before a deploy drop the
       // frame it cannot parse.
       return [
+        // The reader's own role is on the project, and what the page offers
+        // is drawn from it (T-1092).
+        refetch(["project", slug]),
         refetch(["members", slug]),
         refetch(["access-denials", slug]),
         refetch(["projects"]),
