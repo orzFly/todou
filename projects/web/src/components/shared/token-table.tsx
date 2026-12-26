@@ -24,6 +24,7 @@ import {
   TooltipTrigger,
 } from "@orz/ui/components/tooltip";
 import type { TokenListItem, TokenScope } from "@todou/shared";
+import { clsx } from "clsx";
 import { KeyRoundIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
@@ -32,15 +33,26 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 const when = (iso: string | null) => (iso ? <Timestamp value={iso} /> : "—");
 
 /*
- * Below @xl the rows restack into entries, as `src/css/token-table.css` lays
- * them out. One DOM for both shapes keeps every row, cell and button name the
- * same; the date cells, whose heads are gone by then, name themselves here.
+ * Where the columns do not fit, the rows restack into entries, as
+ * `src/css/token-table.css` lays them out. One DOM for every shape keeps each
+ * row, cell and button name the same; the date cells, whose heads are gone by
+ * then, name themselves with their `data-label`.
  */
 const CELL = "todou-token-table-cell";
-const CREATED = `${CELL} todou-token-table-date @max-xl:before:content-['Created']`;
-const LAST_USED = `${CELL} todou-token-table-date @max-xl:before:content-['Last_used']`;
-const EXPIRES = `${CELL} todou-token-table-date @max-xl:before:content-['Expires']`;
+const HOLDER = `${CELL} todou-token-table-holder`;
+const NAME = `${CELL} todou-token-table-name`;
+const SCOPES = `${CELL} todou-token-table-scopes`;
+const PREFIX = `${CELL} todou-token-table-prefix`;
+const DATE = `${CELL} todou-token-table-date`;
 const ACTIONS = "todou-token-table-actions text-right";
+
+/** What each optional column costs in width is `src/css/token-table.css`'s to find. */
+const tableClass = (showHolder: boolean, showScopes: boolean) =>
+  clsx(
+    "todou-token-table",
+    showHolder && "todou-token-table--holder",
+    showScopes && "todou-token-table--scopes",
+  );
 
 /** The column heads, shared with the skeleton so the two cannot disagree. */
 function TokenTableHeader({
@@ -87,7 +99,7 @@ export function TokenTableSkeleton({
       aria-hidden
       data-testid="token-table-skeleton"
     >
-      <Table className="todou-token-table">
+      <Table className={tableClass(showHolder, showScopes)}>
         <TokenTableHeader showHolder={showHolder} showScopes={showScopes} />
         <TableBody className="todou-token-table-body">
           {SKELETON_ROWS.map((row) => (
@@ -97,35 +109,35 @@ export function TokenTableSkeleton({
               data-loading=""
             >
               {showHolder && (
-                <TableCell className={CELL}>
+                <TableCell className={HOLDER}>
                   <Skeleton className="h-5 w-24" />
                 </TableCell>
               )}
               {/* Each block in a box as tall as the line it stands for —
                   the name's 20px, the prefix's 16px — so the restacked rows
                   below @xl are as tall as the real ones. */}
-              <TableCell className={CELL}>
+              <TableCell className={NAME}>
                 <div className="flex h-5 items-center">
                   <Skeleton className="h-4 w-16" />
                 </div>
               </TableCell>
               {showScopes && (
-                <TableCell className={CELL}>
+                <TableCell className={SCOPES}>
                   <Skeleton className="h-5 w-20" />
                 </TableCell>
               )}
-              <TableCell className={CELL}>
+              <TableCell className={PREFIX}>
                 <div className="flex h-4 items-center">
                   <Skeleton className="h-3.5 w-28" />
                 </div>
               </TableCell>
-              <TableCell className={CREATED}>
+              <TableCell className={DATE} data-label="Created">
                 <Skeleton className="inline-block h-3.5 w-20 align-middle" />
               </TableCell>
-              <TableCell className={LAST_USED}>
+              <TableCell className={DATE} data-label="Last used">
                 <Skeleton className="inline-block h-3.5 w-16 align-middle" />
               </TableCell>
-              <TableCell className={EXPIRES}>
+              <TableCell className={DATE} data-label="Expires">
                 <Skeleton className="inline-block h-3.5 w-14 align-middle" />
               </TableCell>
               <TableCell className={ACTIONS}>
@@ -250,21 +262,19 @@ export function TokenTable({
   }
   return (
     <div className="@container">
-      <Table className="todou-token-table">
+      <Table className={tableClass(showHolder, showScopes)}>
         <TokenTableHeader showHolder={showHolder} showScopes={showScopes} />
         <TableBody className="todou-token-table-body">
           {tokens.map((token) => (
             <TableRow key={token.id} className="todou-token-table-row">
               {showHolder && (
-                <TableCell className={CELL}>
+                <TableCell className={HOLDER}>
                   <UserChip user={token.holder} />
                 </TableCell>
               )}
-              <TableCell className={`${CELL} todou-token-table-name`}>
-                {token.name}
-              </TableCell>
+              <TableCell className={NAME}>{token.name}</TableCell>
               {showScopes && (
-                <TableCell className={`${CELL} todou-token-table-scopes`}>
+                <TableCell className={SCOPES}>
                   {/* Printed as sent, so a scope this build does not know
                     yet still shows up rather than vanishing. */}
                   {token.scopes.length > 0 && (
@@ -282,22 +292,25 @@ export function TokenTable({
                   )}
                 </TableCell>
               )}
-              <TableCell className={`${CELL} todou-token-table-prefix`}>
-                {token.prefix}…
-              </TableCell>
-              <TableCell className={CREATED}>
+              <TableCell className={PREFIX}>{token.prefix}…</TableCell>
+              <TableCell className={DATE} data-label="Created">
                 {when(token.created_at)}
               </TableCell>
-              <TableCell className={LAST_USED}>
+              <TableCell className={DATE} data-label="Last used">
                 {when(token.last_used_at)}
               </TableCell>
-              <TableCell className={EXPIRES}>
+              <TableCell className={DATE} data-label="Expires">
                 {when(token.expires_at)}
               </TableCell>
               {/* On touch, the room orz's last cell leaves beside a small
-                  button. */}
+                  button, wherever the row is an entry. */}
               <TableCell
-                className={`${ACTIONS} touch:@max-xl:pr-[calc((var(--orz-spacing-touch)-var(--orz-spacing-control-xs))/2)]`}
+                className={clsx(
+                  ACTIONS,
+                  showScopes
+                    ? "touch:@max-[53.75rem]:pr-[calc((var(--orz-spacing-touch)-var(--orz-spacing-control-xs))/2)]"
+                    : "touch:@max-xl:pr-[calc((var(--orz-spacing-touch)-var(--orz-spacing-control-xs))/2)]",
+                )}
               >
                 <div className="todou-token-table-buttons flex items-center justify-end">
                   {onEditScopes && canEditScopes?.(token) && (

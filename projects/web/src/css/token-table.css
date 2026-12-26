@@ -9,34 +9,16 @@
   }
 
   @layer context {
-    /* Below @xl the table cannot fit its columns (a 390px phone showed Name
-       and Prefix, then cut Created in half and hid revoke), so each row
-       restacks into an entry: the cells run down the left, revoke stays top
-       right, and the header row is hidden, so the date cells name themselves.
-       The words for that are on their tags. */
-    .todou-token-table,
-    .todou-token-table-body {
-      @apply @max-xl:block;
+    /* A long name, or a date with its year, takes a second line before it
+       pushes the last columns out of the box. A date without one is 118px at
+       most and keeps to one line where there is room for three of those. The
+       least the columns want is 573px, which @xl has, and 846px with the
+       holder and the scopes: `width < 53.75rem`, below. */
+    .todou-token-table-holder {
+      @apply max-w-32;
     }
-    .todou-token-table-head {
-      @apply @max-xl:hidden;
-    }
-    .todou-token-table-row {
-      @apply @max-xl:grid @max-xl:grid-cols-[1fr_auto] @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2.5;
-    }
-    .todou-token-table-cell {
-      @apply @max-xl:col-start-1 @max-xl:p-0 @max-xl:whitespace-normal;
-    }
-    .todou-token-table-actions {
-      @apply @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0;
-    }
-
     .todou-token-table-name {
-      @apply @max-xl:font-medium;
-    }
-    /* A token without a scope leaves no line. */
-    .todou-token-table-scopes {
-      @apply @max-xl:empty:hidden;
+      @apply min-w-20 whitespace-normal wrap-anywhere;
     }
     .todou-token-table-scope {
       @apply font-mono font-normal;
@@ -45,7 +27,90 @@
       @apply font-mono text-xs;
     }
     .todou-token-table-date {
-      @apply text-xs text-muted-foreground @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70;
+      @apply text-xs text-balance whitespace-normal text-muted-foreground;
+    }
+    .todou-token-table-date:has(time) {
+      @apply min-w-24 @2xl:min-w-[7.375rem];
+    }
+    /* With both, 863px is all there ever is: the scopes stand under one
+       another so that the dates need not break, and a date breaks if they
+       still do not fit. */
+    .todou-token-table--holder .todou-token-table-scopes {
+      @apply max-w-30;
+    }
+    .todou-token-table--holder .todou-token-table-date:has(time) {
+      @apply min-w-24;
+    }
+
+    /* Below @xl no table fits its columns (a 390px phone showed Name and
+       Prefix, then cut Created in half and hid revoke), so each row restacks
+       into an entry: the cells run down the left, revoke stays top right, and
+       the header row is hidden, so the date cells name themselves. */
+    .todou-token-table,
+    .todou-token-table-body {
+      @apply @max-xl:block;
+    }
+    .todou-token-table-head {
+      @apply @max-xl:hidden;
+    }
+    .todou-token-table-row {
+      @apply @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2.5;
+    }
+    .todou-token-table-cell {
+      @apply @max-xl:col-start-1 @max-xl:h-auto @max-xl:min-h-(--orz-spacing-row) @max-xl:max-w-none @max-xl:p-0 @max-xl:whitespace-normal;
+    }
+    .todou-token-table-actions {
+      @apply @max-xl:col-start-2 @max-xl:row-start-1 @max-xl:p-0;
+    }
+    .todou-token-table-name {
+      @apply @max-xl:font-medium;
+    }
+    /* A token without a scope leaves no line. */
+    .todou-token-table-scopes {
+      @apply @max-xl:empty:hidden;
+    }
+    .todou-token-table--holder .todou-token-table-scopes {
+      @apply @max-xl:max-w-none;
+    }
+    .todou-token-table-date {
+      @apply @max-xl:before:mr-1.5 @max-xl:before:text-foreground/70 @max-xl:before:content-[attr(data-label)];
+    }
+
+    /* With the scopes the columns want more than that, and between the two an
+       entry has room for two sides: whose token it is and what it may do, then
+       its prefix and dates. The rows share their columns, so that the second
+       side starts at one place in all of them. */
+    @container (36rem <= width < 53.75rem) {
+      .todou-token-table--scopes {
+        @apply block;
+      }
+      .todou-token-table--scopes .todou-token-table-head {
+        @apply hidden;
+      }
+      .todou-token-table--scopes .todou-token-table-body {
+        @apply grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-6;
+      }
+      .todou-token-table--scopes .todou-token-table-row {
+        @apply col-span-full grid grid-flow-row-dense grid-cols-subgrid items-baseline gap-y-1 px-3 py-2.5;
+      }
+      .todou-token-table--scopes .todou-token-table-cell {
+        @apply col-start-1 h-auto max-w-none p-0 whitespace-normal;
+      }
+      .todou-token-table--scopes .todou-token-table-name {
+        @apply font-medium;
+      }
+      .todou-token-table--scopes .todou-token-table-scopes {
+        @apply row-span-2 max-w-none empty:hidden;
+      }
+      .todou-token-table--scopes .todou-token-table-prefix {
+        @apply col-start-2;
+      }
+      .todou-token-table--scopes .todou-token-table-date {
+        @apply col-start-2 before:mr-1.5 before:text-foreground/70 before:content-[attr(data-label)];
+      }
+      .todou-token-table--scopes .todou-token-table-actions {
+        @apply col-start-3 row-span-4 row-start-1 h-auto self-start p-0;
+      }
     }
 
     .todou-token-table-empty {
