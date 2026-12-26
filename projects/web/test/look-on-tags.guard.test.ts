@@ -240,7 +240,7 @@ describe("looks are drawn by src/css, not on the tag (T-1077)", () => {
           <p className="todou-prat" />
           <p className="space-y-2 p-4" />
           <p className="fade-in-0 slide-out-to-top-2 -translate-y-1" />
-          <Box parts={[{ name: "one of three", box: "shadow-menu" }]} />
+          <Box parts={[{ name: "one of three", box: "shadow-overlay" }]} />
         </>
       );`,
     );
@@ -259,7 +259,7 @@ describe("looks are drawn by src/css, not on the tag (T-1077)", () => {
       "sample.tsx:9 text-sm",
       "sample.tsx:13 fade-in-0",
       "sample.tsx:13 slide-out-to-top-2",
-      "sample.tsx:14 shadow-menu",
+      "sample.tsx:14 shadow-overlay",
     ]);
     expect(found.stray).toEqual([
       "sample.tsx:10 todou-part--size-… is put together: write each class out",

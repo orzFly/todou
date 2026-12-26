@@ -1,5 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { type TodouLook, todouLook } from "./todou-look.ts";
+import {
+  ONE_LINE,
+  type TodouLook,
+  TWO_BANDS,
+  todouLook,
+} from "./todou-look.ts";
 
 /**
  * The reader of `src/css` answers for assertions that used to read a class
@@ -27,7 +32,15 @@ describe("which declaration wins", () => {
             }
             @media (width < 40rem) { .z { order: 1 } }
             @container pane (width >= 30rem) { .z { order: 2 } }
+            @container (20rem <= width < 30rem) { .v { order: 4 } }
+            @media (forced-colors: active) { .x { outline-width: 1px } }
+            @media (forced-colors: none) { .x { outline-width: 2px } }
             .w:has(> i) { order: 3 }
+            .u:has(i:focus-visible) { order: 5 }
+            .r { --near: 1 }
+            .r.s { --near: 0 }
+            @container style(--near: 1) { .t { order: 6 } }
+            @container style(--nowhere: 1) { .q { order: 7 } }
           }
           @layer context { .y { color: context } }
           .skin { color: skin }
@@ -77,6 +90,12 @@ describe("which declaration wins", () => {
     expect(order("<b><i></i></b>")).toBeUndefined();
   });
 
+  it("takes nothing inside a written element for focused or pointed at", () => {
+    expect(look.of(".u").order).toBeUndefined();
+    expect(() => look.of(".u:focus-within")).toThrow("hand it a drawn one");
+    expect(() => look.of(".w")).toThrow("hand it a drawn one");
+  });
+
   it("asks the window, the container and the pointer", () => {
     expect(look.of(".x")["animation-name"]).toBe("spin");
     expect(
@@ -100,14 +119,49 @@ describe("which declaration wins", () => {
     );
   });
 
+  it("asks what comes down from the elements around", () => {
+    expect(look.of(".r i .t").order).toBe("6");
+    expect(look.of(".r .r.s .t").order).toBeUndefined();
+    // Of what is around it, never of the element itself.
+    expect(look.of("i .r.t").order).toBeUndefined();
+    expect(() => look.of(".r .q")).toThrow("which nothing here sets");
+  });
+
+  it("reads a range open at one end or closed at both", () => {
+    const at = (px: number) => look.of(".v", { container: px }).order;
+    expect([319, 320, 479, 480].map(at)).toEqual([
+      undefined,
+      "4",
+      "4",
+      undefined,
+    ]);
+  });
+
+  it("is out of Windows' high contrast unless asked", () => {
+    const line = (forcedColors?: boolean) =>
+      look.of(".x", { forcedColors })["outline-width"];
+    expect([line(), line(false), line(true)]).toEqual(["2px", "2px", "1px"]);
+  });
+
+  it("takes the widths it was made with where a question says none", async () => {
+    const wide = await todouLook({
+      container: { pane: 480, other: 1 },
+      extra: "@container pane (width >= 30rem) { .z { order: 2 } }",
+    });
+    expect(wide.of(".z").order).toBe("2");
+    expect(wide.of(".z", { container: { other: 2 } }).order).toBe("2");
+    expect(wide.of(".z", { container: { pane: 1 } }).order).toBeUndefined();
+    expect(wide.of(".z", { container: 1 }).order).toBeUndefined();
+  });
+
   // What an assertion on a class string would have caught: each of these is
   // off by the one thing that Tailwind keeps in a variable (T-1077).
   it.each([
     ["ring-2 ring-background", "ring-2 ring-destructive"],
     ["ring-2 ring-background", "ring-8 ring-background"],
     ["ring-2 ring-background", "ring-2"],
-    ["shadow-menu", "shadow-overlay"],
-    ["shadow-menu ring-2", "shadow-menu"],
+    ["shadow-raised", "shadow-overlay"],
+    ["shadow-raised ring-2", "shadow-raised"],
     ["tabular-nums", "oldstyle-nums"],
     ["backdrop-blur-sm", "backdrop-blur-lg"],
     ["border border-dashed", "border"],
@@ -183,31 +237,59 @@ describe("the row of a list", () => {
     "[data-selected][data-current]",
   ].flatMap((state) => [state, `${state}:hover`, `${state}:last-child`]);
 
-  it("keeps the ground of the open card, then of a ticked one, under the pointer", async () => {
-    const look = await todouLook();
-    const ground = (state: string) =>
-      look.of(`li.todou-issue-row${state}`)["background-color"];
-    const says = (word: string) => look.words(word)["background-color"];
-    expect(ground("")).toBeUndefined();
-    expect(ground(":hover")).toBe(says("bg-muted/50"));
-    for (const hover of ["", ":hover"]) {
-      expect(ground(`[data-selected]${hover}`)).toBe(says("bg-primary/10"));
-      expect(ground(`[data-current]${hover}`)).toBe(says("bg-accent"));
-      expect(ground(`[data-selected][data-current]${hover}`)).toBe(
-        says("bg-accent"),
-      );
-      // A placeholder answers to no pointer.
-      expect(ground(`[data-loading]${hover}`)).toBeUndefined();
+  /** The second of three rows in orz's framed list, in `state`. */
+  function drawnRow(state: string): Element {
+    const row = (attributes = "") =>
+      `<li class="orz-list-item todou-issue-row" ${attributes}></li>`;
+    const host = document.createElement("div");
+    host.innerHTML = `<div class="orz-list" data-framed="">${row()}${row(
+      state,
+    )}${row()}</div>`;
+    return host.querySelectorAll("li")[1];
+  }
+
+  it("leaves its ground to orz's list in every state and at every width", async () => {
+    const look = await todouLook({ orz: ["list"] });
+    const ours = await todouLook();
+    for (const container of [ONE_LINE, TWO_BANDS]) {
+      for (const state of STATES) {
+        expect(
+          ours.of(`li.todou-issue-row${state}`, { container }),
+          state,
+        ).not.toHaveProperty("background-color");
+      }
+      const ground = (state: string) =>
+        look.on(drawnRow(state), { container })["background-color"];
+      expect(ground("")).toBe("var(--orz-list-row)");
+      expect(ground("data-selected")).toBe("var(--orz-list-row-picked)");
+      // The open row stands on a shape of its own, which has its point.
+      expect(ground("data-current")).toBe("#0000");
+      expect(ground("data-selected data-current")).toBe("#0000");
     }
+  });
+
+  it("is one line in a wide list and two bands in a narrow one", async () => {
+    const look = await todouLook({ container: ONE_LINE });
+    const row = "li.todou-issue-row";
+    expect(look.of(row).display).toBe("flex");
+    expect(look.of(row, { container: TWO_BANDS }).display).not.toBe("flex");
+    const at = (px: number) =>
+      look.of(row, { container: { rows: px } }).display === "flex";
+    expect([671, 672].map(at)).toEqual([false, true]);
   });
 
   it("is a skin's in every state, with one class in `components`", async () => {
     const look = await todouLook({
+      orz: ["list"],
+      container: ONE_LINE,
       extra: "@layer components { .todou-issue-row { background: red } }",
     });
-    for (const state of STATES) {
-      const row = look.of(`li.todou-issue-row${state}`);
-      expect(row["background-color"], state).toBe("red");
+    for (const state of ["", "data-unread", "data-selected", "data-current"]) {
+      const row = drawnRow(state);
+      for (const held of ["", ":hover"]) {
+        const ground = look.on(row, { state: held })["background-color"];
+        expect(ground, `${state}${held}`).toBe("red");
+      }
     }
   });
 });

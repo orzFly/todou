@@ -659,8 +659,8 @@ describe("FieldValue (T-746)", () => {
     ).toBeTruthy();
   });
 
-  it("draws a read-only value in the same box, as no control", () => {
-    render(
+  it("draws a read-only value in the same box, as no control", async () => {
+    const { rerender } = render(
       <SidebarSection name="status" title="Status">
         <FieldValue readOnly>Todo</FieldValue>
       </SidebarSection>,
@@ -668,8 +668,22 @@ describe("FieldValue (T-746)", () => {
     expect(screen.queryByRole("button")).toBeNull();
     const value = screen.getByText("Todo");
     expect(value.hasAttribute("data-field-value")).toBe(true);
-    expect(look.on(value)).toMatchObject(
-      look.words("border border-transparent"),
+    // Weighed with orz's button, whose edge and padding the other one has: a
+    // value starts at one place whether or not it can be changed.
+    const withButton = await todouLook({ orz: ["button"] });
+    const insetOf = (el: Element) =>
+      Object.entries(withButton.on(el)).filter(([name]) =>
+        /^(?:padding-|border-.*-width$)/.test(name),
+      );
+    const still = insetOf(value);
+    expect(still).toContainEqual(["border-left-width", "0"]);
+    rerender(
+      <SidebarSection name="status" title="Status">
+        <FieldValue>Todo</FieldValue>
+      </SidebarSection>,
+    );
+    expect(new Map(insetOf(screen.getByRole("button")))).toEqual(
+      new Map(still),
     );
   });
 

@@ -57,6 +57,46 @@ export async function readSheets(root) {
 }
 
 const STATE = /:(?:hover|focus-visible|focus-within|focus|active)\b/g;
+const hasState = (selector) => selector.search(STATE) >= 0;
+/** A state with no more said of its element: `.x > :hover`. */
+const ALONE_IN_A_STATE = new RegExp(
+  `((?:^|[\\s>+~]))(?:${STATE.source})+(?=$|[\\s>+~])`,
+  "g",
+);
+const STATES_AHEAD = new RegExp(`^(?:${STATE.source})+`);
+
+/**
+ * `selector` for an element in any state. What a state narrows inside of
+ * `:not()` or widens inside of `:is()` is left out with it: taking the state
+ * alone out of `.x:not(:hover, [data-on])` leaves a list that no browser
+ * reads, and out of `.x:not(.y:hover)` one that passes over every `.y`.
+ */
+export function inAnyState(selector) {
+  const bare = (text) =>
+    text.replace(ALONE_IN_A_STATE, "$1*").replace(STATE, "");
+  const open = /:(not|is|where|has)\(/.exec(selector);
+  if (!open) return bare(selector);
+  const from = open.index + open[0].length;
+  let to = from;
+  for (let depth = 1; depth > 0; to++) {
+    if (selector[to] === undefined) throw new Error(`no ) in ${selector}`);
+    if (selector[to] === "\\") to++;
+    else if (selector[to] === "(") depth++;
+    else if (selector[to] === ")") depth--;
+  }
+  const list = splitTop(selector.slice(from, to - 1));
+  const [, name] = open;
+  const kept =
+    name === "not"
+      ? list.filter((one) => !hasState(one))
+      : list.map(inAnyState);
+  const before = bare(selector.slice(0, open.index));
+  const alone = /(?:^|[\s>+~])$/.test(before) ? "*" : "";
+  const inner = kept.length > 0 ? `:${name}(${kept.join(", ")})` : alone;
+  // A state right behind the bracket is of the same element.
+  const rest = selector.slice(to).replace(STATES_AHEAD, "");
+  return `${before}${inner}${inAnyState(rest)}`;
+}
 
 /** orz's names as a build writes them. */
 export const shorten = (css, shortNames) =>
@@ -79,9 +119,9 @@ export function probesOf(rules, shortNames) {
       css:
         `@property --look-compare-${id}{syntax:"*";inherits:false}` +
         `${open}${selector}{--look-compare-${id}:1}${"}".repeat(rule.conditions.length)}`,
-      where: bare.replace(STATE, "") || "*",
+      where: inAnyState(bare) || "*",
       element,
-      state: bare.replace(STATE, "") !== bare,
+      state: hasState(bare),
     };
   });
 }

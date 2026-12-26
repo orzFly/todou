@@ -53,6 +53,10 @@ export type Subject = {
   descendants: (() => Subject[]) | null;
 };
 
+/** States a script holds and no attribute does. */
+export const HELD =
+  /^(hover|active|focus|focus-visible|focus-within|target|visited|active-view-transition.*)$/;
+
 const LISTED = new Set(["is", "where", "not", "has"]);
 /** Pseudo-elements that may be written with one colon. */
 const OLD_ELEMENTS = new Set(["before", "after", "first-line", "first-letter"]);
@@ -260,6 +264,20 @@ function attributeMatches(a: Attribute, subject: Subject): boolean {
   }
 }
 
+/**
+ * Whether `complex` is after something pointed at or focused inside `subject`,
+ * which is said to be in no such state itself: then there is nothing like it
+ * in there, whatever else is.
+ */
+const wantsMore = (complex: Complex, subject: Subject): boolean =>
+  complex.some(({ compound: c }) =>
+    c.pseudos.some(
+      ({ name }) =>
+        HELD.test(name) &&
+        !subject.is(name.startsWith("focus") ? "focus-within" : name),
+    ),
+  );
+
 function pseudoMatches(p: Pseudo, subject: Subject): boolean {
   const list = p.list;
   if (list === undefined) {
@@ -271,6 +289,7 @@ function pseudoMatches(p: Pseudo, subject: Subject): boolean {
   }
   if (p.name === "has") {
     if (subject.descendants === null) {
+      if (list.every((complex) => wantsMore(complex, subject))) return false;
       throw new Error(
         "a rule asks what is inside the element (`:has()`): hand it a drawn one",
       );

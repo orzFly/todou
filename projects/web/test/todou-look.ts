@@ -12,6 +12,7 @@ import {
   type Complex,
   type Compound,
   compareSpecificity,
+  HELD,
   matches,
   parseSelector,
   type Specificity,
@@ -34,6 +35,16 @@ import {
  * look.of(".todou-issue-row:hover .todou-issue-row-select");
  * look.of(".todou-agent-badge::before", { dark: true });
  * look.on(rendered, { touch: true, container: 400 }, "::after");
+ * ```
+ *
+ * A row of cards is drawn on one line or on two by how wide its list is, so a
+ * rule of `issue-row.css` cannot be weighed without a width. Say one where
+ * the look is made, and another where a test is about the other form:
+ *
+ * ```ts
+ * const look = await todouLook({ container: ONE_LINE });
+ * look.of("li.todou-issue-row");
+ * look.of("li.todou-issue-row", { container: TWO_BANDS });
  * ```
  *
  * The answer holds the declaration that wins for each property, taking
@@ -73,18 +84,30 @@ export type Media = {
   dark?: boolean;
   /** `(prefers-reduced-motion: reduce)`. */
   reducedMotion?: boolean;
+  /** Windows' high contrast mode; off unless said, as for most readers. */
+  forcedColors?: boolean;
   /** The window's width in px, 1280 unless said. */
   width?: number;
-  /** The nearest container's width in px; by name where they are named. */
-  container?: number | Record<string, number>;
+  /**
+   * The nearest container's width in px; by name where they are named. What
+   * `todouLook` was given stands for the names that are not said here.
+   */
+  container?: Containers;
 };
+
+export type Containers = number | Record<string, number>;
+
+/** A list of cards wide enough to hold a row on one line, and one that is not. */
+export const ONE_LINE = { rows: 900 };
+export const TWO_BANDS = { rows: 400 };
 
 export type TodouLook = {
   /**
    * The last element of a chain written as a selector, each compound the
    * parent of the next: `[data-selecting] li.todou-issue-row:hover`. A
    * pseudo-class in it is a state the element is in; a structural one that is
-   * not written does not hold.
+   * not written does not hold. What is inside the last one is not known, and a
+   * rule that asks throws, unless it asks for something pointed at or focused.
    */
   of: (chain: string, media?: Media) => Look;
   /**
@@ -128,10 +151,6 @@ function subjectOf(compound: Compound, parent: Subject | null): Subject {
     descendants: null,
   };
 }
-
-/** States a script holds and no attribute does. */
-const HELD =
-  /^(hover|active|focus|focus-visible|focus-within|target|visited|active-view-transition.*)$/;
 
 /**
  * `el` for the matcher. The states in `held` stand on `at`, and `hover`,
@@ -191,6 +210,15 @@ function widthHolds(feature: string, width: number): boolean | null {
     if (range[1] === ">=") return width >= at;
     return width === at;
   }
+  const between =
+    /^(\S+)\s*(<=|<)\s*(?:width|inline-size)\s*(<=|<)\s*(\S+)$/.exec(feature);
+  if (between) {
+    const [, low, above, below, high] = between;
+    return (
+      (above === "<" ? lengthOf(low) < width : lengthOf(low) <= width) &&
+      (below === "<" ? width < lengthOf(high) : width <= lengthOf(high))
+    );
+  }
   const old = /^(min|max)-(?:width|inline-size)\s*:\s*(\S+)$/.exec(feature);
   if (!old) return null;
   return old[1] === "min"
@@ -222,6 +250,10 @@ function mediaHolds(query: string, media: Media): boolean {
         return touch;
       case "pointer:fine":
         return !touch;
+      case "forced-colors:active":
+        return media.forcedColors === true;
+      case "forced-colors:none":
+        return media.forcedColors !== true;
       case "prefers-reduced-motion:reduce":
         return media.reducedMotion === true;
       case "prefers-reduced-motion:no-preference":
@@ -233,7 +265,16 @@ function mediaHolds(query: string, media: Media): boolean {
   }
 }
 
-function containerHolds(query: string, media: Media): boolean {
+/**
+ * `inherited` is what a custom property comes down with from the elements
+ * around, `null` where none of them sets it, and throws for one that no rule
+ * at hand sets anywhere.
+ */
+function containerHolds(
+  query: string,
+  media: Media,
+  inherited: (name: string) => string | null,
+): boolean {
   const m = /^(?:([\w/-]+)\s+)??(not\s+)?(style)?\((.*)\)$/.exec(query.trim());
   if (!m) throw new Error(`cannot read the container query ${query}`);
   const [, name, not, style, feature] = m;
@@ -243,7 +284,9 @@ function containerHolds(query: string, media: Media): boolean {
       if (wanted === "--orz-scheme:dark") return media.dark === true;
       // What `data-pointer` declares; the app has none.
       if (/^--orz-pointer:(coarse|fine)$/.test(wanted)) return false;
-      throw new Error(`cannot read the container query ${query}`);
+      const set = /^(--[\w-]+):(.+)$/.exec(wanted);
+      if (!set) throw new Error(`cannot read the container query ${query}`);
+      return inherited(set[1])?.replace(/\s+/g, "") === set[2];
     }
     const { container } = media;
     const width =
@@ -262,12 +305,22 @@ function containerHolds(query: string, media: Media): boolean {
   return holds() !== (not !== undefined);
 }
 
+/** `asked` over `given`, name by name where both go by names. */
+const widths = (given?: Containers, asked?: Containers) =>
+  typeof given === "object" && typeof asked === "object"
+    ? { ...given, ...asked }
+    : (asked ?? given);
+
 /** Every engine the app is built for has what Tailwind asks after. */
-const conditionHolds = (condition: Condition, media: Media) =>
+const conditionHolds = (
+  condition: Condition,
+  media: Media,
+  inherited: (name: string) => string | null,
+) =>
   condition.kind === "supports" ||
   (condition.kind === "media"
     ? mediaHolds(condition.query, media)
-    : containerHolds(condition.query, media));
+    : containerHolds(condition.query, media, inherited));
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
@@ -415,6 +468,7 @@ export async function todouLook({
   web = process.cwd(),
   orz = [],
   extra = "",
+  container,
 }: {
   /** `projects/web`, where vitest runs. */
   web?: string;
@@ -425,6 +479,8 @@ export async function todouLook({
   orz?: readonly string[];
   /** CSS written after the app's, such as a skin's. */
   extra?: string;
+  /** How wide the containers are where a question does not say. */
+  container?: Containers;
 } = {}): Promise<TodouLook> {
   // Imported rather than read in: a sheet of orz's imports what is beside it.
   const looks = orz.flatMap((name) => {
@@ -475,8 +531,25 @@ export async function todouLook({
     from: ReadRule[],
     subject: Subject,
     pseudoElement: string | null,
-    media: Media,
+    asked: Media,
   ): { look: Look; by: Set<ReadRule> } => {
+    const media = {
+      ...asked,
+      container: widths(container, asked.container),
+    };
+    const inherited = (name: string): string | null => {
+      const setting = from.filter(({ declarations }) =>
+        declarations.some(({ prop }) => prop === name),
+      );
+      if (setting.length === 0) {
+        throw new Error(`a rule asks for ${name}, which nothing here sets`);
+      }
+      for (let up = subject.parent; up !== null; up = up.parent) {
+        const value = winners(setting, up, null, media).look[name];
+        if (value !== undefined && value !== "inherit") return value;
+      }
+      return null;
+    };
     const best = new Map<string, Candidate>();
     for (const rule of from) {
       let specificity: Specificity | null = null;
@@ -494,7 +567,9 @@ export async function todouLook({
         }
       }
       if (specificity === null) continue;
-      if (!rule.conditions.every((c) => conditionHolds(c, media))) continue;
+      if (!rule.conditions.every((c) => conditionHolds(c, media, inherited))) {
+        continue;
+      }
       for (const { prop, value, important } of rule.declarations) {
         for (const [name, part] of longhands(prop, value)) {
           const next: Candidate = {

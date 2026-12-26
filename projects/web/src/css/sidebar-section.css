@@ -15,10 +15,10 @@
       @apply font-mono normal-case;
     }
 
-    /* A pixel short of the 8px the box reaches out by at the sides, which its
-       edge makes up for: a value starts where its heading does (T-746). */
+    /* As much as the box reaches out by at the sides: a value starts where its
+       heading does (T-746). */
     .todou-field-value {
-      @apply min-h-control-sm gap-1.5 px-[calc(--spacing(2)-1px)] py-1 text-ui font-normal;
+      @apply min-h-control-sm gap-1.5 px-2 py-1 text-ui font-normal;
     }
     /* The status in its own colour, sunk where it is set (T-1085). */
     .todou-field-value--kind-status {
@@ -33,11 +33,6 @@
     /* What stands for a value that is not there. */
     .todou-field-value[data-empty] {
       @apply text-muted-foreground;
-    }
-    /* The edge every `Button` has. Said of the box that is none alone: said of
-       the button too, it would outrank the edge orz draws under the pointer. */
-    .todou-field-value[data-readonly] {
-      @apply border border-transparent;
     }
     .todou-field-value:not([data-readonly]) {
       @apply hover:text-foreground aria-expanded:text-foreground;

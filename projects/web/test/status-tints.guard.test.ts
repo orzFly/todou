@@ -14,8 +14,8 @@ import { describe, expect, it } from "vitest";
  * of every sheet in `src/css`, where a tint stands in an `@apply` or a rule.
  * What it cannot see: a class assembled at run time, one passed in from
  * another package, and rules in `styles.css`. Status colour on text alone
- * (`text-warning`) and a solid dot (`bg-success`) are allowed by orz and not
- * matched.
+ * (`text-warning-ink`) and a solid dot (`bg-success`) are allowed by orz and
+ * not matched; `old-look.guard.test.ts` holds words to the `-ink` ones.
  */
 const SRC = resolve(process.cwd(), "src");
 
@@ -53,11 +53,6 @@ const EXEMPT: Array<{ file: string; match: string | null; why: string }> = [
     file: "css/spec-comment-card.css",
     match: "bg-warning/10",
     why: "marks which lines a comment anchors to, as the spec page's annotated blocks do",
-  },
-  {
-    file: "css/questions-card.css",
-    match: "border-destructive/60",
-    why: "a declined option, a row rather than a box; hover-contrast.test.ts holds its contrast (T-889)",
   },
   {
     file: "css/questions-card.css",
@@ -122,9 +117,9 @@ describe("status colours drawn by orz, not by hand (T-910)", () => {
       hits(
         "sample.tsx",
         [
-          '"text-warning text-destructive text-success"',
+          '"text-warning-ink text-destructive-ink text-success-ink"',
           '"size-2 rounded-full bg-success ring-2 ring-background"',
-          '"bg-warning hover:text-destructive"',
+          '"bg-warning hover:text-destructive-ink"',
           '"border-primary/40 bg-primary/10 text-[color-mix(in_oklab,var(--orz-primary),var(--orz-foreground)_65%)]"',
           '"diff-addition-text bg-muted/30 border-border/60"',
         ].join("\n"),
