@@ -515,6 +515,9 @@ async function seed(serverPort) {
     display_name: "Bot One",
   });
   await call("PUT", `/projects/${slug}/members/${bot.id}`, { role: "writer" });
+  const { token } = await call("POST", `/agents/${bot.id}/tokens`, {
+    name: "seed",
+  });
   const issue = await call("POST", `/projects/${slug}/issues`, {
     title: "baseline geometry",
     body: "A real issue body for the author header.",
@@ -645,6 +648,32 @@ async function seed(serverPort) {
       { path: "steady.md", body: steadySpec },
     ],
   });
+  // Asked and taken back by the machine, whose badge then stands on the lid of
+  // the box, in words that are cut to one line (T-416).
+  const asBot = { authorization: `Bearer ${token}` };
+  const questions = await call(
+    "POST",
+    `/projects/${slug}/issues/${issue.number}/comments`,
+    {
+      body: "Questions a machine asks.",
+      component: {
+        type: "questions",
+        questions: [
+          {
+            question: "Which one?",
+            options: [{ label: "This" }, { label: "That" }],
+          },
+        ],
+      },
+    },
+    asBot,
+  );
+  await call(
+    "POST",
+    `/projects/${slug}/issues/${issue.number}/comments/${questions.id}/questions/withdraw`,
+    {},
+    asBot,
+  );
   return {
     slug,
     number: issue.number,

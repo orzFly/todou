@@ -57,18 +57,17 @@ export const USER_BASELINE_FAULT_INTEGRATION = Object.freeze({
     assessment: "assessT416FreshPageRestore",
     preparation: Object.freeze([
       "wait for window.__USER_BASELINE_READY__ and document.fonts.ready",
-      "render one real EventRow whose summary contains a machine UserChip",
-      "keep the target badge horizontally visible inside the truncating summary span",
+      "render one real QuestionsCard that a machine has withdrawn",
+      "keep the target badge horizontally visible inside the words that truncate on its lid",
     ]),
     restore:
       "close the mutated target and evaluate clean mode in a newly loaded target",
-    seed: "seed a short neutral machine member and assignment events; render a bot assignment EventRow from those fetched events (do not recreate the component in probe JSX)",
+    seed: "seed a short neutral machine member that asks questions and withdraws them; render a QuestionsCard from that fetched comment (do not recreate the component in probe JSX)",
   }),
   limitations: Object.freeze([
     "T-359 measures the settled avatar states; request-transition stability remains the main runner's responsibility.",
     "T-416 measures CSS overflow rectangles, not painted-pixel antialiasing.",
-    "A machine chip used only as the row actor is outside the clipped summary and is intentionally not a T-416 sample.",
-    "Responsive T-416 padding is effective only at the desktop breakpoint, so a mobile invocation is invalid rather than a passing sample.",
+    "T-416 samples one box that clips. The board card's bottom row, the other one that makes room for a badge, is badge-clip's in browser-layout-smoke.",
   ]),
 });
 
@@ -471,15 +470,15 @@ export async function probeT359AvatarFault(options = {}) {
 }
 
 /**
- * Run inside Chromium at a desktop viewport. It finds machine badges inside
- * the overflow-clipping summary span of genuine EventRow roots. Actor badges
- * outside that span are not candidates, nor is a collapsed group's sentence
- * that names people: it wraps and clips nothing (T-1097).
+ * Run inside Chromium. It finds the machine badge on the lid of a settled
+ * questions card, whose words are cut to one line and make room for it. Until
+ * T-1099 the sample was the sentence of an event, which now wraps and clips
+ * nothing.
  */
 export async function probeT416BadgeClippingFault(options = {}) {
   const mode = options.mode ?? "fault";
   const epsilon = options.epsilon ?? 0.125;
-  const requiredSurfaces = ["event-row"];
+  const requiredSurfaces = ["questions-lid"];
   const round = (value) => {
     if (!Number.isFinite(value)) return null;
     const rounded = Number(value.toFixed(5));
@@ -504,29 +503,21 @@ export async function probeT416BadgeClippingFault(options = {}) {
   const clipsAxis = (value) =>
     ["auto", "clip", "hidden", "scroll"].includes(value);
   const rootFor = (badge) => {
-    const event = badge.closest('[id^="event-"]');
-    return event && /^event-[0-9]+$/.test(event.id)
-      ? { surface: "event-row", root: event }
-      : null;
+    const root = badge.closest(
+      '#fixture-withdrawn-questions [role="toolbar"][aria-label="Questions"]',
+    );
+    return root ? { surface: "questions-lid", root } : null;
   };
+  // Whatever clips it first, between the badge and the lid.
   const clippingTargetFor = (badge, root) => {
     for (
       let element = badge.parentElement;
-      element;
+      element && element !== root;
       element = element.parentElement
     ) {
       const style = getComputedStyle(element);
-      if (clipsAxis(style.overflowX) || clipsAxis(style.overflowY)) {
-        // Only the direct production summary span is this fault's target.
-        return element.parentElement === root &&
-          element.tagName === "SPAN" &&
-          element.hasAttribute("title") &&
-          element.classList.contains("min-w-0") &&
-          element.classList.contains("sm:truncate")
-          ? element
-          : null;
-      }
-      if (element === root) break;
+      if (clipsAxis(style.overflowX) || clipsAxis(style.overflowY))
+        return element;
     }
     return null;
   };
@@ -600,7 +591,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     let clipLeft = 0;
     let clipRight = innerWidth;
     // Vertical viewport cropping is scrolling, not this CSS-overflow fault.
-    // Every accepted candidate has a summary clipping ancestor, so these
+    // Every accepted candidate has a clipping ancestor on the lid, so these
     // bounds become finite when that ancestor is intersected below.
     let clipTop = -Infinity;
     let clipBottom = Infinity;
@@ -671,7 +662,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     const owner = rootFor(badge);
     if (!owner) {
       rejected.push({
-        reason: "badge is not in a genuine EventRow root",
+        reason: "badge is not on the lid of the withdrawn questions",
       });
       continue;
     }
@@ -679,7 +670,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
     if (!target?.contains(badge)) {
       rejected.push({
         surface: owner.surface,
-        reason: "machine badge is outside the overflow-clipping summary",
+        reason: "nothing on the lid clips the machine badge",
       });
       continue;
     }
@@ -702,7 +693,7 @@ export async function probeT416BadgeClippingFault(options = {}) {
 
   if (mode === "fault") {
     for (const target of targetRecords.keys()) {
-      // This is the exact pre-T-416 absence of both sm:py-1 and sm:-my-1.
+      // The absence of both the padding and the margin that takes it back.
       target.style.paddingTop = "0px";
       target.style.paddingBottom = "0px";
       target.style.marginTop = "0px";
@@ -749,8 +740,8 @@ export async function probeT416BadgeClippingFault(options = {}) {
         ? "badge is not horizontally visible through every clipping ancestor"
         : !confirmed
           ? mode === "fault"
-            ? "removing the py-1/-my-1 allowance was not effective"
-            : "desktop py-1/-my-1 allowance is not effective on the fresh page"
+            ? "removing the padding and margin was not effective"
+            : "the padding and margin are not effective on the fresh page"
           : null,
       rowHeightCssPx: {
         before: round(rootHeights.get(candidate.root)),
@@ -776,9 +767,9 @@ export async function probeT416BadgeClippingFault(options = {}) {
       surface,
       status: missing ? "missing" : invalid ? "invalid" : "measured",
       reason: missing
-        ? "no horizontally-visible machine badge rendered inside the clipping summary"
+        ? "no horizontally-visible machine badge rendered in a box that clips it"
         : invalid
-          ? "effective summary style could not be confirmed"
+          ? "effective style of the clipping box could not be confirmed"
           : null,
       candidateCount: entries.length,
       measuredCount: usable.length,
@@ -939,7 +930,7 @@ export function assessT416FreshPageRestore(fault, restored, epsilon = 0.125) {
   if (!fault?.documentId || fault.documentId === restored?.documentId) {
     reasons.push("restore was not measured in a fresh document");
   }
-  for (const surface of ["event-row"]) {
+  for (const surface of ["questions-lid"]) {
     const faultSamples = (fault?.samples ?? []).filter(
       (sample) => sample.surface === surface && sample.status === "measured",
     );
@@ -963,7 +954,7 @@ export function assessT416FreshPageRestore(fault, restored, epsilon = 0.125) {
       )
     ) {
       reasons.push(
-        `${surface}: py-1 fault did not produce confirmed positive clipping with stable row height`,
+        `${surface}: the fault did not produce confirmed positive clipping with stable row height`,
       );
     }
     if (

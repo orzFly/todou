@@ -262,11 +262,17 @@ export function resolvedAnnotations(
  * statuses as pills, labels as chips, users as chips — resolved against
  * current project metadata rather than the payload snapshot (see
  * use-event-entities).
+ *
+ * `wraps` is set where the sentence names a person, a status or a label. To
+ * the browser each of these is one piece, and in a line that is cut a piece
+ * that does not fit is not drawn at all: "assigned Alice" read as "assigned"
+ * and a face, "moved A → B" as "moved …" (T-1099). Text loses its end alone,
+ * and the tooltip has it.
  */
 export function renderEvent(
   event: TimelineEvent,
   ctx: EventRenderContext,
-): { node: ReactNode; text: string } {
+): { node: ReactNode; text: string; wraps?: boolean } {
   enumValue(event.event_type, "event_type");
   const { payload } = event;
   const { entities } = ctx;
@@ -295,6 +301,7 @@ export function renderEvent(
         ),
         // Parentheses are the plain-text stand-in for the pill's outline.
         text: `${verb} this (${status.name})`,
+        wraps: true,
       };
     }
     case "status_changed": {
@@ -304,12 +311,16 @@ export function renderEvent(
         node: (
           <>
             {"moved "}
-            <StatusPill status={from} />
-            {" → "}
+            {/* Where the line breaks, the arrow stays with the one it leaves. */}
+            <span className="sm:whitespace-nowrap">
+              <StatusPill status={from} />
+              {" →"}
+            </span>{" "}
             <StatusPill status={to} />
           </>
         ),
         text: `moved ${from.name} → ${to.name}`,
+        wraps: true,
       };
     }
     case "title_changed": {
@@ -352,6 +363,7 @@ export function renderEvent(
           </>
         ),
         text: `${verb} label ${label.name}`,
+        wraps: true,
       };
     }
     case "assigned":
@@ -370,6 +382,7 @@ export function renderEvent(
           </>
         ),
         text: `${verb} ${text}`,
+        wraps: true,
       };
     }
     case "referenced":
@@ -571,11 +584,15 @@ export function renderEvent(
           : null,
         dropped.length > 0 ? `dropped labels: ${dropped.join(", ")}` : null,
       ].filter((part): part is string => part !== null);
+      // Text, but the statuses are at its end, so it wraps as `moved` does.
       const suffix = extras.length > 0 ? ` (${extras.join("; ")})` : "";
       // Blanked source = a project this reader has no role in. Naming it
       // "another project" is the whole of what they are entitled to know.
       if (typeof slug !== "string" || typeof number !== "number") {
-        return plain(`moved this in from another project${suffix}`);
+        return {
+          ...plain(`moved this in from another project${suffix}`),
+          wraps: true,
+        };
       }
       return {
         node: (
@@ -592,6 +609,7 @@ export function renderEvent(
           </>
         ),
         text: `moved this in from ${slug}#${number}${suffix}`,
+        wraps: true,
       };
     }
     case "moved_out": {
@@ -942,7 +960,7 @@ export function EventRow({
   hideActor?: boolean;
 }) {
   const ctx = useEventRenderContext(slug, issueNumber);
-  const { node, text } = renderEvent(event, ctx);
+  const { node, text, wraps } = renderEvent(event, ctx);
   return (
     <EventHeadRow
       id={eventAnchor(event.id)}
@@ -950,7 +968,7 @@ export function EventRow({
       actor={
         hideActor ? null : { user: event.actor, context: event.agent_context }
       }
-      summary={text}
+      summary={wraps ? undefined : text}
       time={{
         at: event.created_at,
         link:
@@ -959,7 +977,10 @@ export function EventRow({
             : undefined,
       }}
     >
-      {node}
+      {/* A single item of the box that wraps, so that inside it the sentence
+          is text: a row with room for all of it is as it was, where a pill or
+          a label that is an item itself sits half a pixel off. */}
+      {wraps ? <span className="min-w-0">{node}</span> : node}
     </EventHeadRow>
   );
 }

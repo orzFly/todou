@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Manual real-Chromium layout smoke for board overlay scrollbars, machine
- * badge clipping in a timeline event's sentence, the spec comment composer
+ * badge clipping on a board card's bottom row, the spec comment composer
  * staying above the compare view's stacked file headers, what stands on the
  * window's foot, and the reader's place while a card's timeline fills in
  * (T-977). It is intentionally independent of `pnpm test`/CI.
@@ -36,8 +36,8 @@ const HELP = `browser-layout-smoke — manual real-browser layout assertions
 
 Cases:
   board-scrollbars     Board column overlay scrollbars reveal, hide, and reappear.
-  badge-clip           An event's sentence, cut to one line, does not clip the
-                       badge of the machine it names.
+  badge-clip           The bottom row of a board card, which clips, does not
+                       clip the badge of the machine the card is assigned to.
   spec-composer-cover  No stacked file header paints over the spec composer.
   window-foot          The pane, the board alone, the card's composer and its
                        details column stand on the window's foot; the gutter
@@ -115,11 +115,9 @@ const COVERAGE_FAILURES = new Set([
   "composer-missing",
   "header-never-under-composer",
   "self-test-injection",
-  "event-row-missing",
+  "card-row-missing",
   "expected-clipping-allowance-missing",
   "clipping-ancestor-missing",
-  "641-horizontal-overflow-missing",
-  "641-truncation-contract",
   "foot-pane-missing",
   "foot-main-missing",
   "foot-board-missing",

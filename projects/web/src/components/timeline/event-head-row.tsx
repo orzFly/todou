@@ -107,9 +107,9 @@ export function EventHeadRow({
         </span>
       ) : (
         // The padding/negative-margin pair buys vertical room inside the
-        // clipping box — a UserChip's bot badge is positioned outside its
-        // line box, and truncate's overflow:hidden would shear it off —
-        // while leaving the row exactly as tall as before.
+        // clipping box — a link's focus ring stands outside its line box,
+        // and truncate's overflow:hidden would shear it off — while leaving
+        // the row exactly as tall as before.
         <span
           className="min-w-0 flex-1 wrap-anywhere sm:-my-1 sm:truncate sm:py-1"
           title={summary}

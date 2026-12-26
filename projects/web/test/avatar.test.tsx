@@ -100,9 +100,8 @@ describe("UserChip names (T-149)", () => {
     expect(root?.className).not.toContain("shrink-0");
 
     // The clip belongs to the text and not to the chip, which also holds an
-    // avatar whose badge hangs outside its box on purpose. Moved up to the
-    // chip, T-416's badge check stops at the chip instead of at the event
-    // row's summary and loses every sample it grades.
+    // avatar whose badge hangs outside its box on purpose: moved up to the
+    // chip, it cuts the badge.
     const truncating = root?.querySelector(":scope > span.overflow-x-clip");
     expect(truncating?.className).toContain("text-ellipsis");
     expect(truncating?.textContent).toBe("Spud Farmer");

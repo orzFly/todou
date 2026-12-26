@@ -122,7 +122,9 @@ describe("EventHeadRow", () => {
   it("is the head of a single event and of a collapsed group alike", async () => {
     // A row that drew its own head again would drift from the group's the
     // first time either was edited, which is what three copies of it did.
-    const single = event({ event_type: "closed" });
+    // Both are cut to one line; a sentence that wraps holds its icon to the
+    // first one.
+    const single = event({ event_type: "opened" });
     const view = renderWithProviders(
       <>
         <EventRow event={single} slug="p" issueNumber={1} />

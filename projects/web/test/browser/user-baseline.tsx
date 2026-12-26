@@ -31,6 +31,7 @@ import { SpecVersionMenuRow } from "@/components/spec/spec-version-menu.tsx";
 import { CommentItem } from "@/components/timeline/comment-item.tsx";
 import { EventGroup } from "@/components/timeline/event-group.tsx";
 import { EventRow } from "@/components/timeline/event-row.tsx";
+import { QuestionsCard } from "@/components/timeline/questions-card.tsx";
 import { BodyBlock, Sidebar } from "@/pages/issue-detail.tsx";
 import { MembersSection } from "@/pages/project-settings.tsx";
 import { findUserChipName } from "../../../../scripts/user-chip-name-probe.mjs";
@@ -321,6 +322,8 @@ type Data = {
   agentSessionComment: TimelineComment | undefined;
   /** Same, without a session id: the badge is a plain span (T-435). */
   agentPlainComment: TimelineComment | undefined;
+  /** Questions a machine took back: its badge stands on the box's lid. */
+  withdrawnQuestions: TimelineComment | undefined;
   spec: SpecInfo | null;
   annotation: SpecCommentItem | undefined;
   specBody: string | undefined;
@@ -334,6 +337,7 @@ function Samples({ data }: { data: Data }) {
     comment,
     agentSessionComment,
     agentPlainComment,
+    withdrawnQuestions,
     spec,
     annotation,
     specBody,
@@ -344,13 +348,6 @@ function Samples({ data }: { data: Data }) {
   // The event row the comment header's pill is compared against (T-487).
   const agentEvent = events.find((entry) => entry.agent_context !== null);
   const specVersion = spec?.versions.at(-1);
-  const assignedBot = assigned.find(
-    (event) =>
-      typeof event.payload.user === "object" &&
-      event.payload.user !== null &&
-      "login" in event.payload.user &&
-      event.payload.user.login === "bot-one",
-  );
   const displayedAnnotation: DisplayedAnnotation[] =
     annotation !== undefined &&
     annotation.current_line_start !== null &&
@@ -481,11 +478,6 @@ function Samples({ data }: { data: Data }) {
           />
         </section>
       )}
-      {assignedBot && (
-        <section id="fixture-machine-event-row">
-          <EventRow event={assignedBot} slug={slug} issueNumber={issueNumber} />
-        </section>
-      )}
       <section id="fixture-body-block">
         <BodyBlock slug={slug} issue={issue} readOnly />
       </section>
@@ -611,6 +603,17 @@ function Samples({ data }: { data: Data }) {
           />
         </section>
       )}
+      {withdrawnQuestions?.component?.type === "questions" && (
+        <section id="fixture-withdrawn-questions">
+          <QuestionsCard
+            slug={slug}
+            issueNumber={issueNumber}
+            commentId={withdrawnQuestions.id}
+            component={withdrawnQuestions.component}
+            canAnswer
+          />
+        </section>
+      )}
       {surface === "untouched" && (
         <UntouchedBaselineSamples data={data.untouched} />
       )}
@@ -690,6 +693,10 @@ function Fixture() {
                 item.type === "comment" &&
                 item.agent_context != null &&
                 item.agent_context.session_id === undefined,
+            ),
+            withdrawnQuestions: timeline.items.find(
+              (item): item is TimelineComment =>
+                item.type === "comment" && item.component?.type === "questions",
             ),
             spec,
             annotation,

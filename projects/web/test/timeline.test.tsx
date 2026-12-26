@@ -29,6 +29,7 @@ import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import {
   type EventRenderContext,
   EventRow,
+  ICONS,
   iconForEvent,
   renderEvent,
 } from "../src/components/timeline/event-row.tsx";
@@ -552,7 +553,7 @@ describe("timeline rendering", () => {
   // one case here that renders the row's leading actor chip, and that chip
   // is a link now (T-391).
   it("renders agent actors with their badge in event rows", async () => {
-    const { findByTitle, container } = renderWithRouter(
+    const { findByText, container } = renderWithRouter(
       <EventRow
         event={{
           type: "event",
@@ -565,37 +566,9 @@ describe("timeline rendering", () => {
         }}
       />,
     );
-    expect((await findByTitle("closed this (Done)")).textContent).toBe(
-      "closed this Done",
-    );
+    const pill = await findByText("Done");
+    expect(pill.parentElement?.textContent).toBe("closed this Done");
     expect(container.querySelector('[aria-label="agent"]')).toBeTruthy();
-  });
-
-  /**
-   * The same shape as the collapsed-summary criterion in
-   * timeline-group-render.test.tsx, guarding the twin pair on the event row's
-   * own summary span: the two spans share a skeleton, and this row's
-   * compensation went unguarded until a copy of it was missing next door,
-   * which is how T-416 happened. happy-dom has no layout, so this can only
-   * pin the classes down; the browser reading behind them is on that card.
-   */
-  it("reserves room for the bot badge in the event row summary (T-416)", async () => {
-    const { findByTitle } = renderWithRouter(
-      <EventRow
-        event={{
-          type: "event",
-          id: 1,
-          event_type: "closed",
-          actor: bot,
-          payload: { to: { name: "Done" } },
-          created_at: "2026-08-11T00:00:00Z",
-          agent_context: null,
-        }}
-      />,
-    );
-    const summary = await findByTitle("closed this (Done)");
-    expect(summary.className).toContain("sm:py-1");
-    expect(summary.className).toContain("sm:-my-1");
   });
 });
 
@@ -667,14 +640,88 @@ describe("timeline entities render like the rest of the app (T-171)", () => {
   });
 
   it("renders a status move as a pill on each side", async () => {
-    const { findByTitle, container } = row("status_changed", {
+    const { findByText } = row("status_changed", {
       from: { id: 1, name: "Todo" },
       to: { id: 2, name: "In Progress" },
     });
-    const action = await findByTitle("moved Todo → In Progress");
-    expect(action.textContent).toBe("moved Todo → In Progress");
-    expect(action.querySelectorAll("span[aria-hidden]")).toHaveLength(2);
-    expect(container.textContent).toContain("In Progress");
+    const action = (await findByText("In Progress")).parentElement;
+    expect(action?.textContent).toBe("moved Todo → In Progress");
+    expect(action?.querySelectorAll("span[aria-hidden]")).toHaveLength(2);
+    // Where the line breaks, the arrow stays with the status it leaves.
+    const [, leaves] = action?.childNodes ?? [];
+    expect(leaves?.textContent).toBe("Todo →");
+  });
+
+  /**
+   * In a line that is cut, a face, a status or a label that does not fit is not
+   * drawn at all, and took the name or the arrow with it (T-1099). happy-dom
+   * has no layout, so this holds which sentences are cut, not where.
+   */
+  it("cuts no sentence that names a person, a status or a label", async () => {
+    const wrapping: string[] = [];
+    for (const type of Object.keys(ICONS) as TimelineEvent["event_type"][]) {
+      // Whatever any type reads, so that each draws all it can.
+      const view = row(
+        type,
+        {
+          from: { id: 1, name: "Todo" },
+          to: { id: 2, name: "Next" },
+          label: { id: 1, name: "area:web", color: "#ff0000" },
+          user: { id: bot.id, login: bot.login },
+          from_project: "beacon",
+          from_number: 8,
+          to_project: "beacon",
+          to_number: 8,
+          status_from: "Todo",
+          status_to: "Next",
+          version: 1,
+          verdict: "approve",
+          role: "neither",
+        },
+        { members: [bot] },
+      );
+      const time = await waitFor(() => {
+        const found = view.container.querySelector("time");
+        expect(found).not.toBeNull();
+        return found as HTMLElement;
+      });
+      const head = time.closest("[data-slot='event-head-row']");
+      const cut = head?.querySelector(".sm\\:truncate") ?? null;
+      if (cut === null) {
+        wrapping.push(type);
+        expect(head?.querySelector(":scope > span[title]")).toBeNull();
+      } else {
+        expect(cut.getAttribute("title")).not.toBe("");
+        expect(cut.textContent).not.toContain("→");
+        expect(
+          cut.querySelector(
+            ".todou-user-chip, .todou-status-pill, [data-label-group]",
+          ),
+        ).toBeNull();
+      }
+      view.unmount();
+    }
+    expect(wrapping.sort()).toEqual([
+      "assigned",
+      "closed",
+      "label_added",
+      "label_removed",
+      "moved_in",
+      "reopened",
+      "status_changed",
+      "unassigned",
+    ]);
+  });
+
+  it("cuts no move in from a project the reader cannot see", async () => {
+    const { findByText } = row("moved_in", {
+      status_from: "Todo",
+      status_to: "Next",
+    });
+    const sentence = await findByText(
+      "moved this in from another project (Todo → Next)",
+    );
+    expect(sentence.closest(".sm\\:truncate")).toBeNull();
   });
 
   it("strikes the old title and emphasizes the new one", async () => {

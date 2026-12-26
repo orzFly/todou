@@ -216,10 +216,8 @@ export function UserChip({
         // Everything the chip is willing to lose, in one box that clips
         // (T-486). The clip is here and not on the chip because the chip also
         // holds the avatar, whose badge hangs outside its box on purpose: a
-        // chip that clipped would be clipping that badge, and T-416 grades the
-        // badge against the event row's summary span by walking out from it to
-        // the first box that clips. Nothing hangs out of this one, so it needs
-        // no clip margin either.
+        // chip that clipped would be clipping that badge. Nothing hangs out of
+        // this one, so it needs no clip margin either.
         //
         // Only the inline axis clips. Safari skips a line box inside a block
         // that clips vertically when it looks for an inline-block's baseline,

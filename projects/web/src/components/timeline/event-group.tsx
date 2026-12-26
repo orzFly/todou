@@ -7,7 +7,7 @@ import {
   UserMinusIcon,
   UserPlusIcon,
 } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   AttachmentEventLink,
   attachmentIcon,
@@ -122,6 +122,14 @@ const AssigneeRow = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
+/** What an arrow leaves, and the arrow: one piece where the line breaks, so
+    that the arrow stays with it, and a name as wide as the line is cut. */
+const From = ({ children }: { children: ReactNode }) => (
+  <span className="todou-event-group-from contents sm:inline-flex sm:max-w-full sm:min-w-0 sm:items-baseline">
+    {children}
+  </span>
+);
+
 /** A label toggled twice in one run would otherwise repeat, keys and all. */
 const distinct = (labels: Label[]): Label[] => [
   ...new Map(labels.map((l) => [l.id, l])).values(),
@@ -157,10 +165,10 @@ function summarize(
             <StatusRow>
               {faces.map((face, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: a chain may revisit a status
-                <Fragment key={i}>
-                  {i > 0 && "→"}
+                <From key={i}>
                   <StatusPill status={face} />
-                </Fragment>
+                  {i < faces.length - 1 && "→"}
+                </From>
               ))}
             </StatusRow>
           </>
@@ -234,12 +242,10 @@ function summarize(
               <>
                 {"reassigned "}
                 <AssigneeRow>
-                  {/* One piece where the line breaks, so that a name as wide as
-                      the line is cut and the arrow stays with it. */}
-                  <span className="todou-event-group-from contents sm:inline-flex sm:max-w-full sm:min-w-0 sm:items-baseline">
+                  <From>
                     <UserFace face={from} />
                     {"→"}
-                  </span>
+                  </From>
                   <UserFace face={to} />
                 </AssigneeRow>
               </>

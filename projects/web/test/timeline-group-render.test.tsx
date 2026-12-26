@@ -403,6 +403,14 @@ const sentenceOf = (group: Element) => {
   return copy.textContent;
 };
 
+/** The sentences of the raw rows under an expanded group's header. */
+const rowsUnder = (group: Element) =>
+  [
+    ...group.querySelectorAll(
+      ".todou-event-group-run [data-slot='event-head-row']",
+    ),
+  ].map(sentenceOf);
+
 /**
  * Whether `el` sits in a group drawn as having changed nothing: the group
  * takes its foreground away, so everything in it reads in the muted colour.
@@ -533,37 +541,36 @@ describe("EventGroup", () => {
   // A sub-row is now a sentence around a chip, so its plain-text mirror
   // (the truncation tooltip) is what identifies it, not a single text node.
   it("expands to raw rows without repeating the actor", async () => {
-    const { findByTestId, getByTestId, getAllByText, queryByTitle } =
-      renderWithProviders(
-        <EventGroup
-          family="labels"
-          events={[
-            label("area:infra", "label_added"),
-            label("area:docs", "label_added"),
-          ]}
-          slug="p"
-          issueNumber={1}
-        />,
-      );
-    await findByTestId("event-group");
-    expect(queryByTitle("added label area:infra")).toBeNull();
+    const { findByTestId, getByTestId, getAllByText } = renderWithProviders(
+      <EventGroup
+        family="labels"
+        events={[
+          label("area:infra", "label_added"),
+          label("area:docs", "label_added"),
+        ]}
+        slug="p"
+        issueNumber={1}
+      />,
+    );
+    const group = await findByTestId("event-group");
+    expect(rowsUnder(group)).toEqual([]);
 
     const toggle = getByTestId("event-group-toggle");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
-    await waitFor(() => {
-      expect(queryByTitle("added label area:infra")).toBeTruthy();
-      expect(queryByTitle("added label area:docs")).toBeTruthy();
-    });
+    await waitFor(() =>
+      expect(rowsUnder(group)).toEqual([
+        "added label area:infra",
+        "added label area:docs",
+      ]),
+    );
     // The header names the actor once; expanded sub-rows must not repeat it.
     expect(getAllByText("Bot One")).toHaveLength(1);
 
     fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(queryByTitle("added label area:infra")).toBeNull(),
-    );
+    await waitFor(() => expect(rowsUnder(group)).toEqual([]));
   });
 
   it("mounts expanded when the anchored event is inside", async () => {
@@ -571,7 +578,7 @@ describe("EventGroup", () => {
       label("area:infra", "label_added"),
       label("area:docs", "label_added"),
     ];
-    const { findByTitle } = renderWithProviders(
+    const { findByTestId } = renderWithProviders(
       <EventGroup
         family="labels"
         events={events}
@@ -580,7 +587,9 @@ describe("EventGroup", () => {
         anchorEventId={events[1]?.id}
       />,
     );
-    await findByTitle("added label area:docs");
+    expect(rowsUnder(await findByTestId("event-group"))).toContain(
+      "added label area:docs",
+    );
   });
 
   it("expands when the hash target arrives after mount", async () => {
@@ -611,15 +620,13 @@ describe("EventGroup", () => {
         </>
       );
     }
-    const { findByTestId, getByTestId, queryByTitle } = renderWithProviders(
-      <Harness />,
-    );
-    await findByTestId("event-group");
-    expect(queryByTitle("added label area:docs")).toBeNull();
+    const { findByTestId, getByTestId } = renderWithProviders(<Harness />);
+    const group = await findByTestId("event-group");
+    expect(rowsUnder(group)).toEqual([]);
 
     fireEvent.click(getByTestId("set-anchor"));
     await waitFor(() =>
-      expect(queryByTitle("added label area:docs")).toBeTruthy(),
+      expect(rowsUnder(group)).toContain("added label area:docs"),
     );
   });
 
@@ -1014,7 +1021,7 @@ describe("EventGroup", () => {
   });
 
   it("reads a hand-off as an arrow between the two who net out", async () => {
-    const { findByTestId, getByTestId, queryByTitle } = renderWithProviders(
+    const { findByTestId, getByTestId } = renderWithProviders(
       <EventGroup
         family="assignees"
         events={handOff()}
@@ -1031,8 +1038,8 @@ describe("EventGroup", () => {
 
     fireEvent.click(getByTestId("event-group-toggle"));
     await waitFor(() => {
-      expect(queryByTitle("assigned Claude Agent")).toBeTruthy();
-      expect(queryByTitle("unassigned Claude Agent")).toBeTruthy();
+      expect(rowsUnder(group)).toContain("assigned Claude Agent");
+      expect(rowsUnder(group)).toContain("unassigned Claude Agent");
     });
   });
 
@@ -1073,27 +1080,6 @@ describe("EventGroup", () => {
     );
   });
 
-  /**
-   * happy-dom has no layout, so this can only pin the classes down. The
-   * geometry they produce was measured in a browser: before the fix the badge
-   * was clipped by 4.00px at the bottom and 0.00px on the right at every width
-   * from 641px to 1440px, and both read 0.00 afterwards (T-416).
-   */
-  it("reserves room for the bot badge in a sentence that is cut short (T-416)", async () => {
-    const { findByTitle } = renderWithProviders(
-      <EventRow
-        event={assign("assigned", agent, "2026-08-13T12:00:33.000Z")}
-        slug="p"
-        issueNumber={1}
-      />,
-      memberClient(),
-    );
-    const summary = await findByTitle("assigned Claude Agent");
-    expect(summary.className).toContain("sm:truncate");
-    expect(summary.className).toContain("sm:py-1");
-    expect(summary.className).toContain("sm:-my-1");
-  });
-
   // Cut to one line, it was the arrow and the one it points to that went
   // (T-1097). What wraps has no tooltip, and nothing to say in one.
   it("cuts neither the hand-off nor the move short", async () => {
@@ -1120,6 +1106,10 @@ describe("EventGroup", () => {
       const sentence = group.querySelector(".todou-event-head-row-sentence");
       expect(sentence?.className).toContain("sm:flex-wrap");
       expect(sentence?.textContent).toContain("→");
+      // Where the line breaks, the arrow stays with what it leaves.
+      expect(
+        sentence?.querySelector(".todou-event-group-from")?.textContent,
+      ).toMatch(/→$/);
       expect(group.querySelector(".sm\\:truncate")).toBeNull();
       expect(group.querySelector("span[title]")).toBeNull();
       view.unmount();
