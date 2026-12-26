@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Manual real-browser check that a rich chip's glyph follows the font size it
- * is drawn at (T-495): a reference inside an `# h1` is set at 28px, and a
- * glyph in `rem` stays at the body's 14px beside it.
+ * is drawn at (T-495): a reference inside an `# h1` is set at the heading's
+ * size, and a glyph in `rem` stays at the body's 14px beside it.
  *
  * The reading is a ratio, never a height. The same fixture measured twice
  * eighteen minutes apart has given two different pixel heights (T-445), so
@@ -27,7 +27,7 @@
  * thing it grades (a coverage failure).
  * Limitations: Chromium only, headless, one viewport. Headless browsers
  * measure CSS geometry, not painted pixels — nothing here says the glyph is
- * legible at 28px, only that its box tracks the text.
+ * legible in a heading, only that its box tracks the text.
  */
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -99,7 +99,7 @@ const FAULTS = {
   // at h2 and 3.13px at h3. `margin-block` is the whole of what the fix put
   // there, so zeroing it is the chip as it shipped, not a new defect.
   // T-499's bug in the length its fix replaced: `size-5` is `1.25rem`, which
-  // is no tier's font size — 0.71 of an h1's text and 1.43 of a paragraph's.
+  // is no tier's font size — 0.93 of an h1's text and 1.43 of a paragraph's.
   // Aimed at the avatar alone, so what it reddens names the mention rather
   // than every glyph on the page.
   "avatar-in-rem": {
@@ -116,8 +116,13 @@ const FAULTS = {
 const RATIO_TOLERANCE = 0.02;
 /** T-460's own tolerance for a chip growing the line it sits on. */
 const LINE_TOLERANCE = 0.05;
-/** The largest tier must be at least this many times the smallest. */
-const TIER_SPREAD = 1.8;
+/**
+ * The largest tier must be at least this many times the smallest: from there
+ * on, a glyph pinned at one height drifts by ten times what the ratio check
+ * forgives. Tied to that rather than to orz's heading sizes, which move with
+ * its look; an h1 is 1.54 times the body today.
+ */
+const TIER_SPREAD = 1 / (1 - 10 * RATIO_TOLERANCE);
 
 function failure(name, detail, extra = {}) {
   return { name, detail, ...extra };
@@ -166,7 +171,7 @@ async function seedFixture(serverPort) {
   });
 
   // Short titles on purpose: a tier is only measurable while its row stays on
-  // one line, and an h1 sets the same title at twice the body's width.
+  // one line, and an h1 sets the same title half as wide again as the body.
   const target = await call("POST", `/projects/${slug}/issues`, {
     title: "Target",
     body: "target",
@@ -410,7 +415,7 @@ function checkScale(measured, tiers, kinds) {
     failures.push(
       failure(
         "tiers-do-not-differ",
-        `font sizes ${JSON.stringify(known)} span less than ${TIER_SPREAD}x`,
+        `font sizes ${JSON.stringify(known)} span less than ${TIER_SPREAD.toFixed(2)}x`,
       ),
     );
   }
