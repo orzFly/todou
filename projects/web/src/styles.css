@@ -103,6 +103,14 @@ diffs-container > [slot^="annotation-"] {
     text-decoration-color: var(--orz-diff-deletion) !important;
     text-decoration-thickness: 1px !important;
   }
+  /* What stands on a dark ground of its own, a face's initials and the play
+     button's sign, keeps the ink that goes with it (T-1085). */
+  .orz-markdown
+    :is(.spec-del-structure, .spec-del-img)
+    :is(.orz-avatar, .orz-button--variant-default)
+    :where(*) {
+    color: inherit;
+  }
 }
 
 /* A card opening beside or in place of the collection it was opened from,

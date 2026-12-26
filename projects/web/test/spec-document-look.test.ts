@@ -199,4 +199,17 @@ describe("what marks a spec's document where no page shows it", () => {
       for (const corner of corners(classes))
         expect(corner, classes).toContain("var(--orz-radius-surface)");
   });
+
+  it("leaves the ink of what has a dark ground of its own in a removed file (T-1085)", () => {
+    const host = document.createElement("div");
+    host.className = "orz-markdown";
+    host.innerHTML =
+      '<div class="spec-del-structure"><div class="orz-markdown-embed"><p>words</p><span class="orz-avatar"><span class="orz-avatar-fallback"><span id="initials">A</span></span></span><button class="orz-button orz-button--variant-default"><svg id="play"></svg></button><button class="orz-button orz-button--variant-ghost"><svg id="save"></svg></button></div></div>';
+    const ink = (selector: string) =>
+      look.on(host.querySelector(selector) as Element).color;
+    expect(ink("p")).toContain("var(--orz-diff-deletion)");
+    expect(ink("#save")).toContain("var(--orz-diff-deletion)");
+    expect(ink("#initials")).toBe("inherit");
+    expect(ink("#play")).toBe("inherit");
+  });
 });
