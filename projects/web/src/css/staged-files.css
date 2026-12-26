@@ -9,10 +9,10 @@
 
     /* A picture; any other file is a card with its name and its size. */
     .todou-staged-file-thumb {
-      @apply size-16 rounded-control shadow-raised;
+      @apply size-16 rounded-control shadow-raised forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-staged-file-card {
-      @apply h-16 gap-0.5 rounded-control bg-card px-2.5 text-ui-sm shadow-raised;
+      @apply h-16 gap-0.5 rounded-control bg-card px-2.5 text-ui-sm shadow-raised forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-staged-file-name {
       @apply gap-1 font-medium;

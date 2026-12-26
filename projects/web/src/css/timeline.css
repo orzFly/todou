@@ -30,7 +30,8 @@
         @apply overflow-visible;
       }
       .todou-event-head-row,
-      .todou-action-item {
+      .todou-action-item,
+      .todou-timeline-unknown {
         @apply pl-0;
       }
       .todou-event-head-row-icon,

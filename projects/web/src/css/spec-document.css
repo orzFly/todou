@@ -430,7 +430,7 @@
       text-align: left;
       cursor: pointer;
       user-select: none;
-      @apply rounded-control bg-groove text-ui text-muted-foreground shadow-groove;
+      @apply rounded-control bg-groove text-ui text-muted-foreground shadow-groove forced-colors:not-focus-visible:outline forced-colors:not-focus-visible:-outline-offset-1;
     }
     /* pierre's `expand-all` glyph, painted through a mask so that it brightens
        with the label on hover instead of needing a second asset. */

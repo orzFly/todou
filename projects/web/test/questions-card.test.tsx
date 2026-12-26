@@ -4,6 +4,7 @@ import {
   act,
   fireEvent,
   type RenderResult,
+  render,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -293,6 +294,27 @@ const submitButton = (view: RenderResult) =>
 /** The settled box's toggle, found by its name in either state. */
 const descriptionsToggle = (view: RenderResult) =>
   view.getByRole("button", { name: /^(Show|Hide) option descriptions$/ });
+
+it("keeps a fence inside its option or picked answer on a phone (T-1085)", async () => {
+  const look = await todouLook();
+  const { container } = render(
+    <div className="todou-comment-body">
+      <div className="orz-markdown-fence" />
+      <div className="todou-questions-card-body">
+        <div className="todou-question">
+          <div className="orz-markdown-fence" />
+        </div>
+      </div>
+    </div>,
+  );
+  const [loose, asked] = container.querySelectorAll(".orz-markdown-fence");
+  expect(look.on(loose as Element, { width: 390 })).toMatchObject(
+    look.words("-mx-2"),
+  );
+  expect(look.on(asked as Element, { width: 390 })).toMatchObject(
+    look.words("mx-0"),
+  );
+});
 
 describe("QuestionsCard (unanswered)", () => {
   it("gates submit until every question is resolved", async () => {
@@ -1335,13 +1357,11 @@ describe("QuestionsCard (withdrawn)", () => {
 
   /*
    * happy-dom can only pin the classes down. In a browser, before this the
-   * agent's bot badge was cut 4px at the bottom by the lid's truncating text
-   * and overlapped the time by 2.9px, and the chip's line put the words 0.8px
-   * above the label of the button beside them. Afterwards the badge showed
-   * whole, 1px inside the clip and 3.1px clear of the time, the words sat on
-   * the label's baseline, and the lid kept its 28px (T-889).
+   * lid's truncating text cut the chip and the chip's line put the words 0.8px
+   * above the label of the button beside them; afterwards the words sat on the
+   * label's baseline, and the lid kept its height (T-889).
    */
-  it("reserves room on the lid for an agent's bot badge", async () => {
+  it("keeps an agent's chip on the lid a line tall and inside the clip", async () => {
     const agent = {
       id: 2,
       login: "claude-agent",
@@ -1362,10 +1382,10 @@ describe("QuestionsCard (withdrawn)", () => {
     const chip = words.querySelector('a[href="/users/claude-agent"]');
     const room = chip?.parentElement?.className.split(/\s+/);
     expect(room).toContain("h-lh");
-    expect(room).toContain("me-1.5");
+    expect(room).toContain("me-1");
   });
 
-  it("leaves no gap after a person's chip, which has no badge", async () => {
+  it("leaves as much room after a person's chip as after an agent's (T-1085)", async () => {
     stubFetch(null, component, withdrawal);
     const view = renderCard();
 
@@ -1376,7 +1396,7 @@ describe("QuestionsCard (withdrawn)", () => {
     // Still a line tall, so the words keep the label's baseline.
     const room = chip?.parentElement?.className.split(/\s+/);
     expect(room).toContain("h-lh");
-    expect(room).not.toContain("me-1.5");
+    expect(room).toContain("me-1");
   });
 });
 

@@ -21,6 +21,10 @@
     .todou-home-sidebar-loading-row {
       @apply h-5 gap-2;
     }
+    /* As the account on its way in the header (`shell.css`). */
+    .todou-home-sidebar-loading-row .orz-skeleton {
+      @apply bg-tone-3 shadow-none;
+    }
   }
 
   @layer context {

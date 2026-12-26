@@ -30,7 +30,7 @@
     }
 
     .todou-chart-tooltip {
-      @apply rounded-overlay bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay;
+      @apply rounded-overlay bg-popover px-3 py-2 text-ui-sm text-popover-foreground shadow-overlay [--orz-muted-foreground:var(--orz-muted-foreground-raised)] forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-chart-tooltip-time {
       @apply text-muted-foreground tabular-nums;

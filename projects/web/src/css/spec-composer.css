@@ -8,7 +8,7 @@
     }
     /* The first lines of what is commented on. */
     .todou-spec-composer-quote {
-      @apply mb-lip rounded-control bg-card px-2.5 py-1.5 font-mono shadow-raised text-ui-sm text-muted-foreground;
+      @apply mb-lip rounded-control bg-card px-2.5 py-1.5 font-mono shadow-raised text-ui-sm text-muted-foreground forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-spec-composer-quote-more {
       @apply pt-0.5 text-[11px] italic;

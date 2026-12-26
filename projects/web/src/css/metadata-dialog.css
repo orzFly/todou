@@ -9,7 +9,7 @@
 
     /* What somebody else changed before this could be saved. */
     .todou-metadata-diff {
-      @apply space-y-2 rounded-control bg-groove p-2.5 text-ui shadow-groove;
+      @apply space-y-2 rounded-control bg-groove p-2.5 text-ui shadow-groove forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-metadata-diff-lines {
       @apply space-y-0.5 font-mono text-ui-sm;

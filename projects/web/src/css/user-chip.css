@@ -21,9 +21,11 @@
     .todou-user-chip-name {
       @apply ml-1.5 text-ui;
     }
-    /* For a screen reader and the clipboard, to which a margin is nothing. */
+    /* For a screen reader and the clipboard, to which a margin is nothing. With
+       the line height of the words beside it, it would hang below them, and
+       the line would grow and lift the name off the avatar's middle. */
     .todou-user-chip-space {
-      @apply text-[0px];
+      @apply text-[0px] leading-none;
     }
     .todou-user-chip-login {
       @apply text-ui text-muted-foreground;

@@ -10,7 +10,7 @@
 
     /* A file with nothing to compare, folded to the button that opens it. */
     .todou-spec-unchanged {
-      @apply gap-2 px-3 py-2 text-ui-sm text-muted-foreground hover:bg-tone-2 focus-visible:focus-ring-inset;
+      @apply gap-2 px-3 py-2 text-ui-sm text-muted-foreground [--orz-muted-foreground:var(--orz-muted-foreground-raised)] hover:bg-tone-2 focus-visible:focus-ring-inset;
     }
     .todou-spec-unchanged-chevron {
       @apply size-3.5 transition-transform;

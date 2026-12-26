@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import type { TimelineEvent, UserRef } from "@todou/shared";
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
+import { StatusPill } from "../src/components/issue/status-pill.tsx";
 import { EventGroup } from "../src/components/timeline/event-group.tsx";
 import { EventHeadRow } from "../src/components/timeline/event-head-row.tsx";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
@@ -41,6 +42,20 @@ const review = (verdict: string) =>
     event_type: "spec_review",
     payload: { verdict, version: 2, annotation_count: 0 },
   });
+
+it("lends a status's name to the line's baseline, not the stake before it (T-1085)", () => {
+  const { container } = render(
+    <StatusPill status={{ name: "Next", color: "#06b6d4" }} />,
+  );
+  const pill = container.firstElementChild as HTMLElement;
+  // In a row that aligns baselines a flex box offers that of its one item that
+  // asks for it, and of its first where none does: the stake, whose is its foot.
+  expect(
+    [...pill.children].map((el) =>
+      el.className.split(" ").includes("self-baseline"),
+    ),
+  ).toEqual([false, true]);
+});
 
 /** The `svg` an event row leads with: its classes, and its look. */
 async function iconOf(ev: TimelineEvent) {

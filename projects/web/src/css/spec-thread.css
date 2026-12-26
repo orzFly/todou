@@ -6,7 +6,7 @@
       @apply py-2 text-ui;
     }
     .todou-spec-thread--place-source {
-      @apply bg-groove px-3 shadow-groove;
+      @apply bg-groove px-3 shadow-groove forced-colors:outline forced-colors:-outline-offset-1;
     }
     /* In a list that brings its own padding. */
     .todou-spec-thread--place-popover {

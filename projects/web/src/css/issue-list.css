@@ -51,7 +51,7 @@
     /* Pinned, the groove's own top has scrolled away, so the head draws one
        over it: the same floor, corners and shade. */
     .todou-issue-list-head .todou-group-header {
-      @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove bg-linear-to-b from-pressed to-transparent to-[3px] px-[calc(var(--orz-spacing-lip)+--spacing(3))];
+      @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove bg-linear-to-b from-pressed to-transparent to-[3px] px-[calc(var(--orz-spacing-lip)+--spacing(3))] forced-colors:outline forced-colors:-outline-offset-1;
     }
     /* A further page that failed: a block too, as a first one is. */
     .todou-issue-list-more .orz-load-failure {

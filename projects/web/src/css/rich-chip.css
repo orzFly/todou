@@ -4,7 +4,7 @@
        boxed `LinkChip` is. orz's Markdown underlines every link, and a block
        that says "clickable" on top of an underline says it twice. */
     .todou-rich-chip {
-      @apply rounded-chip bg-card px-[0.36em] py-px no-underline shadow-raised transition-shadow duration-(--orz-duration-state) hover:shadow-raised-hover focus-visible:focus-ring focus-visible:outline-offset-0 active:bg-raised-held active:shadow-raised-held;
+      @apply rounded-chip bg-card px-[0.36em] py-px no-underline shadow-raised transition-shadow duration-(--orz-duration-state) hover:shadow-raised-hover focus-visible:focus-ring focus-visible:outline-offset-0 active:bg-raised-held active:shadow-raised-held forced-colors:not-focus-visible:outline forced-colors:not-focus-visible:-outline-offset-1;
     }
     .dark .todou-rich-chip {
       @apply bg-card-hover;

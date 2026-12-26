@@ -29,18 +29,21 @@
        being sent the pointer changes nothing: the row is no button, and only
        `data-disabled` keeps it still. */
     .todou-question-option {
-      @apply gap-2.25 rounded-control bg-card py-2.25 pr-2.75 pl-2.5 text-ui shadow-raised transition-[box-shadow,background-color] duration-(--orz-duration-state);
+      @apply gap-2.25 rounded-control bg-card py-2.25 pr-2.75 pl-2.5 text-ui shadow-raised transition-[box-shadow,background-color] duration-(--orz-duration-state) forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-question-option:not([data-selected]):not([data-disabled]) {
       @apply hover:shadow-raised-hover active:bg-raised-held active:shadow-raised-held;
     }
     .todou-question-option[data-selected] {
-      @apply bg-background shadow-none ring-2 ring-primary;
+      @apply bg-background shadow-none ring-2 ring-primary forced-colors:outline-3;
     }
     /* Saying no is not one of the answers: a line under them, flat until it is
        pointed at or taken. */
     .todou-question-option--kind-decline {
       @apply col-span-full bg-transparent py-1.25 shadow-none;
+    }
+    .todou-question-option--kind-decline:not([data-selected]) {
+      @apply forced-colors:outline-none;
     }
     .todou-question-option--kind-decline:not([data-selected]):not(
         [data-disabled]
@@ -117,6 +120,11 @@
   }
 
   @layer context {
+    /* A fence reaches out to a comment's edges on a phone. In here what it
+       would reach is the edge of an option or of a picked answer. */
+    .todou-questions-card-body .todou-question .orz-markdown-fence {
+      @apply mx-0;
+    }
     .todou-questions-card {
       /* Drawn by orz's frame. */
     }

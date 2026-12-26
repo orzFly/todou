@@ -527,6 +527,12 @@ describe("search results", () => {
       // and the hit keeps its own signed row.
       const longHead = getByText(long).closest("a");
       expect(longHead?.querySelector("[data-byline]")).toBeNull();
+      // However many lines the title takes, the status stands on the first, as
+      // the number does.
+      expect(longHead?.className).toContain("items-baseline");
+      const place = longHead?.lastElementChild;
+      expect(place?.textContent).toBe(status.name);
+      expect(place?.className).not.toMatch(/\bself-/);
       expect(
         row("99:issue:title").querySelectorAll("[data-byline]"),
       ).toHaveLength(3);

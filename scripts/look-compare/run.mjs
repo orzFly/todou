@@ -558,7 +558,13 @@ async function explain(result, sides, spec, environment, options) {
 function coverageOf({ rules, hits, mine, units, judged }) {
   const asked = rules
     .map((rule, i) => ({ ...rule, hit: hits.has(i) }))
-    .filter(({ sheet }) => mine.has(sheet));
+    .filter(({ sheet }) => mine.has(sheet))
+    // No page here is in forced colours: `forced-colors.guard.test.ts` holds
+    // those, for all of the sheets at once.
+    .filter(
+      ({ conditions }) =>
+        !conditions.some(({ query }) => /forced-colors/.test(query)),
+    );
   const tests = new Map(
     units.flatMap(([, unit]) =>
       (unit.tested ?? []).map(({ rule, test }) => {

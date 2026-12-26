@@ -32,7 +32,7 @@
   @layer context {
     /* A groove, the field sunk in it and its buttons on the groove's floor. */
     .todou-composer {
-      @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove [--orz-background:var(--orz-color-groove)];
+      @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove [--orz-background:var(--orz-color-groove)] forced-colors:outline forced-colors:-outline-offset-1;
     }
 
     /* What the box reports about the draft, over the editor: blocks in the
@@ -44,7 +44,7 @@
       @apply px-1.5;
     }
     .todou-composer-notice {
-      @apply rounded-control bg-card px-2.5 py-1.5 text-ui shadow-raised;
+      @apply rounded-control bg-card px-2.5 py-1.5 text-ui shadow-raised forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-composer-notice--kind-failed {
       @apply gap-2;

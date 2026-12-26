@@ -64,7 +64,7 @@
       @apply gap-y-1;
     }
     .todou-spec-version-card-outdated {
-      @apply rounded-full bg-tone-2 px-2;
+      @apply rounded-full bg-tone-2 px-2 [--orz-muted-foreground:var(--orz-muted-foreground-raised)] text-muted-foreground;
     }
 
     .todou-spec-version-card-review-title {

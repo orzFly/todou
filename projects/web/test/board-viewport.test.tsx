@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -9,6 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import type { Me, ReferenceConfig, Status } from "@todou/shared";
+import postcss from "postcss";
 import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
@@ -225,6 +228,8 @@ describe("the shell's box follows the route", () => {
     const main = paned.container.querySelector("main") as HTMLElement;
     const paper = main.parentElement as HTMLElement;
     expect(look.on(paper)).toMatchObject(look.words("bg-background"));
+    // Over the sticky sidebar, whose last pixel the seam stands on.
+    expect(paper.className.split(" ")).toContain("relative");
     expect(paper.firstElementChild).toBe(corner(paned));
     expect(look.on(corner(paned) as Element, {}, "::before")).toHaveProperty(
       "background-image",
@@ -238,6 +243,33 @@ describe("the shell's box follows the route", () => {
     expect(
       look.on(alone.container.querySelector(".todou-page") as Element),
     ).toMatchObject(look.words("bg-background"));
+  });
+
+  it("leaves the list's paper room for its seam under the header (T-1085)", async () => {
+    const view = renderShell(false, "/");
+    await screen.findByText("page");
+    const pane = view.container.querySelector("[data-pane-collection]");
+    expect(look.on(pane as Element, { width: 1280 })).toMatchObject(
+      look.words("mt-0.5"),
+    );
+  });
+
+  // Chromium paints a colour under a gutter and no image, so with a gradient
+  // the strip beside the page was the browser's own white, or black (T-1085).
+  it("paints the scrollbar's gutter in a colour and no image", () => {
+    const sheet = postcss.parse(
+      readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8"),
+    );
+    const grounds: string[] = [];
+    sheet.walkDecls(/^background(?:-image|-color)?$/, (node) => {
+      const rule = node.parent;
+      if (rule?.type !== "rule") return;
+      const { selector } = rule as postcss.Rule;
+      if (/^(?:html|:root|body)\b(?!.*\s)/.test(selector)) {
+        grounds.push(node.value);
+      }
+    });
+    expect(grounds).toEqual(["var(--orz-background)"]);
   });
 
   it("keeps every other route in the centred column", async () => {

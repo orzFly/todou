@@ -397,7 +397,7 @@ function IssueHits({
       {/* Pushed right by the wide byline where it shows, by itself where not. */}
       <span
         className={clsx(
-          "ml-auto flex shrink-0 self-center",
+          "ml-auto flex shrink-0",
           byline !== null && "@3xl/hits:ml-0",
         )}
       >

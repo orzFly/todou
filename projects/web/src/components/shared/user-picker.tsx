@@ -4,6 +4,7 @@ import {
   type FilterMenuRow,
 } from "@orz/ui/components/filter-menu";
 import type { UserKind } from "@todou/shared";
+import { clsx } from "clsx";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { usePickerOrder } from "@/components/issue/picker-row.ts";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
@@ -26,6 +27,13 @@ export type PickerUser = {
  * leaves the column empty to line up with them.
  */
 export const AVATAR_SLOT = "inline-flex w-6.5 shrink-0";
+
+/**
+ * Gives up all of its width before what stands beside it gives up any. The
+ * factor is that large because the share left for the other has to round to
+ * nothing: a thousandth of a pixel less and `truncate` writes its "…".
+ */
+const YIELDING = "min-w-0 shrink-[1000000] truncate";
 
 /**
  * The one way a person is drawn wherever the reader is choosing one (T-677):
@@ -59,17 +67,22 @@ export function UserOption({
       <span className={AVATAR_SLOT}>
         <UserAvatar user={user} badge={badge} aria-hidden />
       </span>
-      {/* Short of room, the name gives way and the login never does: the
-          login is what tells two people of one name apart. */}
+      {/* Short of room, the name gives way, down to nothing, before the login
+          does: the login is what tells two people of one name apart. Only one
+          longer than the row is cut, rather than let out of it. */}
       {lead === "login" ? (
         <>
-          <span className="shrink-0">{login}</span>
-          <span className="todou-picker-row-note min-w-0 truncate">{name}</span>
+          <span className="min-w-0 truncate">{login}</span>
+          <span className={clsx("todou-picker-row-note", YIELDING)}>
+            {name}
+          </span>
         </>
       ) : (
         <>
-          <span className="min-w-0 truncate">{name}</span>
-          <span className="todou-picker-row-note shrink-0">{login}</span>
+          <span className={YIELDING}>{name}</span>
+          <span className="todou-picker-row-note min-w-0 truncate">
+            {login}
+          </span>
         </>
       )}
       {children}

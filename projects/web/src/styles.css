@@ -32,18 +32,12 @@ html:has([data-chromeless]) {
     scrollbar-gutter: auto !important;
 }
 
-/* The gutter shows the canvas: the shell beside the header, where there is one,
-   and beside the page the paper it lies on, so neither ends short of the
-   window's edge. */
+/* The gutter shows the canvas, which is the paper every page lies on. A colour
+   and nothing else: Chromium paints no background image under a gutter, so a
+   gradient that went on with the header's shell left the whole strip in the
+   browser's own white or black (T-1085). */
 html {
     background: var(--orz-background);
-}
-html:has([data-vt="header"]) {
-    background: linear-gradient(
-            var(--orz-sidebar) 3.25rem,
-            var(--orz-background) 0
-        )
-        fixed;
 }
 
 /* An annotation is light DOM slot content, and slot content inherits from

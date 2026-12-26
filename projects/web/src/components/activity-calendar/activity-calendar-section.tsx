@@ -263,7 +263,7 @@ export function ActivityCalendarSection(props: ActivityCalendarSectionProps) {
     props.day !== undefined && initial.data === undefined && !baseError;
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-1.5">
       <ActivityCalendar
         from={props.from}
         to={props.to}

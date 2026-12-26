@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-timeline-fold {
-      @apply gap-3 rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove;
+      @apply gap-3 rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-timeline-fold-count {
       @apply text-ui text-muted-foreground;

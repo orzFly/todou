@@ -187,7 +187,9 @@ function CollectionColumn({
       data-pane-collection={collection.kind}
       data-vt="collection"
       className={clsx(
-        "todou-app-pane min-w-0 overscroll-contain",
+        // Down by the pixel the group is tucked under the header and by the
+        // one its seam takes, which would be hidden there.
+        "todou-app-pane min-w-0 overscroll-contain md:mt-0.5",
         board
           ? "todou-app-pane--collection-board flex-col overflow-auto"
           : "overflow-y-auto",

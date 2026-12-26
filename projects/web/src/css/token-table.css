@@ -85,6 +85,10 @@
     .todou-token-table-name {
       @apply @max-xl:font-medium;
     }
+    /* In a popover, which leaves a list no more than its lip. */
+    .todou-token-table-scopes-form {
+      @apply gap-3 p-2;
+    }
     /* A token without a scope leaves no line. */
     .todou-token-table-scopes {
       @apply @max-xl:empty:hidden;

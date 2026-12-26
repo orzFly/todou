@@ -587,7 +587,7 @@ export function Timeline({
             )}
           </>
         ) : (
-          <div className="todou-timeline-unknown">
+          <div className="todou-timeline-unknown todou-card-gutter">
             {`Unknown timeline item: ${type}`}
           </div>
         )}

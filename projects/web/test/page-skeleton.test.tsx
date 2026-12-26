@@ -550,6 +550,40 @@ describe("the shared skeletons (T-762)", () => {
     expect(none.getAllByTestId("file-tree-skeleton-row")).toHaveLength(1);
   });
 
+  // orz draws a placeholder in the colour of a groove, so one that lies on a
+  // groove's floor is drawn as nothing at all in the dark (T-1085).
+  it.each(["list", "board", "home", "muted"] as const)(
+    "keeps the bars in the %s page's heads apart from the groove they lie in",
+    (kind) => {
+      const { container } = render(<PageSkeleton kind={kind} />);
+      const bars = container.querySelectorAll(
+        ".todou-group-header [data-slot=skeleton], .todou-page-skeleton-column-head [data-slot=skeleton]",
+      );
+      expect(bars.length).toBeGreaterThan(1);
+      for (const bar of bars) {
+        expect(look.on(bar)).toMatchObject(look.words("bg-tone-3 shadow-none"));
+      }
+    },
+  );
+
+  it("lies the bars of a settings page and of the accounts to pick on blocks (T-1085)", () => {
+    const settings = render(<PageSkeleton kind="sections" />);
+    for (const section of settings.container.querySelectorAll(
+      ".todou-page-skeleton-section",
+    )) {
+      expect(look.on(section)).toMatchObject(
+        look.words("bg-card shadow-raised rounded-surface"),
+      );
+    }
+    settings.unmount();
+    const cli = render(<PageSkeleton kind="cli-auth" />);
+    const accounts = cli.container.querySelectorAll(
+      ".todou-auth-target--kind-account",
+    );
+    expect(accounts.length).toBeGreaterThan(0);
+    for (const row of accounts) partOf(row as HTMLElement, "list-item");
+  });
+
   it("stands the muted page's sections as grooves under their heads and the search page's groups as cards in one, as the pages do (T-884, T-1085)", () => {
     const muted = render(<PageSkeleton kind="muted" />);
     const sections =

@@ -6,6 +6,10 @@
   }
 
   @layer context {
+    /* In the groove itself, its words over those of the cards. */
+    .todou-activity-card-list-hint {
+      @apply px-3 pb-2;
+    }
     .todou-activity-card-list-empty {
       /* In the card that holds the day. */
     }

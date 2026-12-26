@@ -326,7 +326,7 @@ export function QuestionsCard({
       <QuestionsLid>
         {!status.isError && (
           <DelayedSkeleton>
-            <Skeleton className="h-3 w-36" />
+            <Skeleton className="todou-page-skeleton-verdict w-36" />
           </DelayedSkeleton>
         )}
       </QuestionsLid>
@@ -416,23 +416,17 @@ function SettledCard({
           )
         }
       >
-        {/* The words truncate, so they clip, and a compact chip's bot badge
-            hangs 6px right and 4px below it (user-chip.tsx, T-361). The chip
-            sits in a box one line tall, so it cannot stretch the line and
-            lift these words off the baseline of the button label beside
-            them; it overhangs that box by 1px. `py-1.5` moves the clip out
-            past both, `-my-1.5` gives the 6px back so the lid keeps its
-            height, and `me-1.5` keeps the badge off the time. */}
+        {/* The words truncate, so they clip. The chip sits in a box one line
+            tall, so it cannot stretch the line and lift these words off the
+            baseline of the button label beside them; it overhangs that box by
+            1px, and its focus ring by more. `py-1.5` moves the clip out past
+            both, and `-my-1.5` gives the 6px back so the lid keeps its
+            height. */}
         <ToolbarItemText className="-my-1.5 py-1.5">
           <span className="todou-emphasis">
             {settlement.kind === "answered" ? "Answered by" : "Withdrawn by"}
           </span>{" "}
-          <span
-            className={clsx(
-              "inline-flex h-lh items-center align-top",
-              actor.kind === "machine" && "me-1.5",
-            )}
-          >
+          <span className="me-1 inline-flex h-lh items-center align-top">
             <UserChip user={actor} compact />
           </span>{" "}
           <SettledAt at={created_at} />

@@ -192,7 +192,7 @@ function EditScopes({
       </TooltipProvider>
       <PopoverContent align="end" className="w-96">
         <form
-          className="grid gap-3"
+          className="todou-token-table-scopes-form grid"
           onSubmit={(e) => {
             e.preventDefault();
             setPending(true);

@@ -159,7 +159,7 @@
     }
     /* As orz draws a `Label`, over a control that takes none. */
     .todou-setting-row-editor-label {
-      @apply text-ui leading-none font-medium;
+      @apply text-ui font-medium;
     }
     /* A label with its ⓘ. */
     .todou-setting-row-editor-label-line {

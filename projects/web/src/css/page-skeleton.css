@@ -18,13 +18,26 @@
       @apply h-control-lg gap-2 pr-3 pl-3.75;
     }
 
-    /* What a heading of a settings page stands over. */
+    /* What a heading of a settings page stands over: a block, for its bars to
+       be seen on. */
     .todou-page-skeleton-section {
-      @apply space-y-2 rounded-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove p-4 shadow-groove;
+      @apply space-y-2 rounded-surface bg-card p-4 shadow-raised;
     }
   }
 
   @layer context {
+    /* orz draws a placeholder as the floor of a groove. One that lies on that
+       floor, in the head of a group, of a column or of questions, is a tone
+       darker or lighter than it instead. */
+    .todou-page-skeleton-column-head .orz-skeleton,
+    .todou-group-header[data-loading] .orz-skeleton,
+    .orz-skeleton.todou-page-skeleton-verdict {
+      @apply bg-tone-3 shadow-none;
+    }
+    /* What the head of a question card will say: who has answered. */
+    .todou-page-skeleton-verdict {
+      @apply h-3;
+    }
     .todou-page-skeleton-avatar {
       @apply size-5 rounded-full;
     }

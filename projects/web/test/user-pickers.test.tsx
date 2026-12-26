@@ -2,12 +2,21 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { completionRowClass } from "@orz/ui-codemirror/extensions/completion";
 import { QueryClient } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { IssueCounts, Me, Member } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentsQuery, membersQuery, meQuery } from "../src/api/queries.ts";
 import { FilterBar } from "../src/components/issue/filter-bar.tsx";
-import { AVATAR_SLOT } from "../src/components/shared/user-picker.tsx";
+import {
+  AVATAR_SLOT,
+  UserOption,
+} from "../src/components/shared/user-picker.tsx";
 import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
 import {
   userAvatarOption,
@@ -324,4 +333,38 @@ describe("Escape and Enter in the shared picker", () => {
     });
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   });
+});
+
+// A login longer than the row ran out of its card on a phone (T-1085).
+describe("a row short of room", () => {
+  it.each(["name", "login"] as const)(
+    "gives up the name before the login, and cuts both, led by the %s",
+    async (lead) => {
+      renderWithProviders(
+        <UserOption
+          user={{
+            id: 9,
+            login: "bot-one",
+            display_name: "Bot One",
+            kind: "machine",
+            avatar_url: null,
+          }}
+          lead={lead}
+        />,
+      );
+      const words = [
+        await screen.findByText("@bot-one"),
+        screen.getByText("Bot One"),
+      ];
+      for (const el of words) {
+        const classes = el.className.split(" ");
+        expect(classes).toEqual(
+          expect.arrayContaining(["min-w-0", "truncate"]),
+        );
+        expect(classes.includes("shrink-[1000000]")).toBe(
+          el.textContent === "Bot One",
+        );
+      }
+    },
+  );
 });

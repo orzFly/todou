@@ -1594,15 +1594,16 @@ function AuthTargetSkeleton({ rows }: { rows: string[] }) {
       <Skeleton className="h-4.5 w-24" />
       <List variant="listbox" framed>
         {rows.map((row) => (
-          <div
-            key={row}
-            className="todou-auth-target todou-auth-target--kind-account flex items-center"
-            data-loading=""
-          >
-            <Skeleton className="todou-page-skeleton-radio shrink-0" />
-            <Skeleton className="todou-page-skeleton-avatar shrink-0" />
-            <Skeleton className="h-4 w-28 min-w-0" />
-          </div>
+          <ListItem key={row} asChild>
+            <div
+              className="todou-auth-target todou-auth-target--kind-account flex items-center"
+              data-loading=""
+            >
+              <Skeleton className="todou-page-skeleton-radio shrink-0" />
+              <Skeleton className="todou-page-skeleton-avatar shrink-0" />
+              <Skeleton className="h-4 w-28 min-w-0" />
+            </div>
+          </ListItem>
         ))}
       </List>
     </div>

@@ -105,7 +105,9 @@ export function ActivityCardList({
         />
       )}
       {!busy && !hasError && !selection && (
-        <p className="todou-note todou-note--size-sm">Select a day.</p>
+        <p className="todou-activity-card-list-hint todou-note todou-note--size-sm">
+          Select a day.
+        </p>
       )}
       {/* Only with nothing to keep: a refresh over cards already on screen
           leaves them there, and swapping them for bars would take the list

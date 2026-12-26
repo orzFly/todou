@@ -92,7 +92,11 @@ describe("UserChip's accessible name (T-817)", () => {
     const name = await view.findByText("Alice Liddell");
     const space = name.nextElementSibling;
     expect(space?.textContent).toBe(" ");
-    expect(look.on(space as Element)["font-size"]).toBe("0px");
+    // With the line height of the words it would stand below them, and the
+    // line, 4px higher, would carry the name off the avatar's middle.
+    expect(look.on(space as Element)).toMatchObject(
+      look.words("text-[0px] leading-none"),
+    );
     expect(view.getByText("@alice").className).toContain("ml-1.5");
   });
 

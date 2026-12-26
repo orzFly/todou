@@ -12,7 +12,7 @@
       @apply text-muted-foreground;
     }
     .todou-spec-anchor-line[data-target] {
-      @apply bg-warning/10 text-foreground;
+      @apply bg-warning/10 text-foreground [--orz-muted-foreground:var(--orz-muted-foreground-raised)];
     }
     .todou-spec-anchor-number {
       @apply pr-2 text-muted-foreground;
