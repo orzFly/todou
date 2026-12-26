@@ -14,6 +14,7 @@ import { copyToClipboard } from "@orz/ui/lib/clipboard";
 import { rehypeSourceLines } from "@orz/ui-markdown/lib/rehype-source-lines";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { Project } from "@todou/shared";
 import { can } from "@todou/shared";
 import {
   CircleDotIcon,
@@ -31,7 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { projectQuery, projectsQuery } from "@/api/queries.ts";
+import { projectQuery, projectsQuery, useCanIfLoaded } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import type { MarkdownHost } from "@/components/shared/markdown-view.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
@@ -65,16 +66,13 @@ type QuoteSource = {
 };
 
 /**
- * The `…` on a comment and on an issue body: four things any reader may do
- * with the entry, then whatever the caller's capabilities add below a rule.
+ * The `…` on a comment and on an issue body: what the reader may do with the
+ * entry, then whatever the caller's capabilities add below a rule.
  *
- * None of the four is gated, and neither is this project's own row in the
- * Reference submenu. `comment.create` and `issue.create` have no gate anywhere
- * else either — the box at the foot of the page and the navbar's New issue
- * button render for everyone and the server refuses what it must — and
- * `useCan` suspends, which on a timeline would put a boundary on every row.
- * The submenu's other projects are the exception, and they cost no boundary:
- * their role arrives inside the list they are drawn from.
+ * Nothing here asks for a capability: a timeline holds one of these menus per
+ * comment, and each would subscribe to the project for it. Quote reply comes
+ * with a comment box to quote into, and Reference in a new issue asks for
+ * itself, being mounted only while the menu is open (T-1092).
  */
 export function EntryActionsMenu({
   slug,
@@ -115,13 +113,6 @@ export function EntryActionsMenu({
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  // Controlled, because two of the three gestures below have to open or
-  // withhold the submenu by hand.
-  const [targets, setTargets] = useState(false);
-  /** Which device is making the click under way; the click cannot say. */
-  const pointer = useRef<string | null>(null);
-  /** Drops the one submenu-open Radix runs behind a modified click. */
-  const suppressOpen = useRef(false);
   const { available, quote } = useQuoteReply();
   // Memoized because it is a dependency of the submenu's own memo, and a
   // fresh literal per render would rebuild every row on every keystroke.
@@ -247,83 +238,11 @@ export function EntryActionsMenu({
             Quote reply
           </DropdownMenuItem>
         )}
-        <DropdownMenuSub
-          open={targets}
-          onOpenChange={(next) => {
-            if (next && suppressOpen.current) {
-              suppressOpen.current = false;
-              return;
-            }
-            setTargets(next);
-          }}
-        >
-          {/* This row files the card here; the submenu is for filing it
-              somewhere else. Hovering, `→` and a tap all still open it. */}
-          <DropdownMenuSubTrigger
-            asChild
-            onPointerDown={(e) => {
-              pointer.current = e.pointerType;
-            }}
-            onClickCapture={(e) => {
-              // A mouse has already opened the submenu by hovering, so its
-              // click carries nothing and can be spent on filing the card.
-              // Touch has no hover — Radix opens a submenu on pointermove and
-              // only for a mouse — so the tap is the only gesture that can
-              // reach the other projects, and it stays theirs.
-              if (pointer.current !== null && pointer.current !== "mouse") {
-                e.preventDefault();
-                pointer.current = null;
-                setTargets(true);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget) return;
-              // `→` is APG's key for opening a submenu and stays Radix's.
-              if (e.key !== "Enter" && e.key !== " ") return;
-              pointer.current = null;
-              e.currentTarget.click();
-              // Radix reads Enter and Space as "open the submenu" too, and
-              // composeEventHandlers skips its half once this is set.
-              e.preventDefault();
-            }}
-          >
-            <Link
-              to="/projects/$slug/issues/new"
-              params={{ slug }}
-              search={quoteSource}
-              onClick={(e) => {
-                // The capture handler above already spent this one on opening
-                // the submenu.
-                if (e.defaultPrevented) return;
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-                  // The browser is opening a tab in the background, so leave
-                  // the menu standing — and keep Radix from taking this click
-                  // as "open the submenu", which would pull focus into its
-                  // search box out from under the reader.
-                  suppressOpen.current = true;
-                  // Radix only opens what is not open already, so after a
-                  // hover has opened the list this click consumes nothing.
-                  // Cleared once the click is fully dispatched — anything
-                  // later is a new gesture, and a flag left standing would
-                  // eat that reader's next legitimate open.
-                  queueMicrotask(() => {
-                    suppressOpen.current = false;
-                  });
-                  return;
-                }
-                setOpen(false);
-              }}
-            >
-              <CircleDotIcon />
-              Reference in a new issue
-            </Link>
-          </DropdownMenuSubTrigger>
-          {/* Portalled out of the parent content, which scrolls and clips its
-              own overflow. */}
-          <DropdownMenuPortal>
-            <QuoteTargets slug={slug} quoteSource={quoteSource} />
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
+        <ReferenceInNewIssue
+          slug={slug}
+          quoteSource={quoteSource}
+          onLeave={() => setOpen(false)}
+        />
         {children != null && (
           <>
             <DropdownMenuSeparator />
@@ -335,16 +254,153 @@ export function EntryActionsMenu({
   );
 }
 
+/** The projects other than `slug` that take an issue from this reader. */
+const elsewhere = <P extends Project>(projects: readonly P[], slug: string) =>
+  projects.filter(
+    (project) =>
+      project.slug !== slug && can(project.viewer_role ?? null, "issue.create"),
+  );
+
+/** What the row reads, whichever element it is drawn on. */
+const REFERENCE_ROW = (
+  <>
+    <CircleDotIcon />
+    Reference in a new issue
+  </>
+);
+
 /**
- * Where to file the new card: this project first, then everywhere else the
- * reader may open one. Each is a link to that project's new-issue page, so a
- * plain click goes there and closes the menu, and a modified one opens a tab
- * with the menu left standing (`DropdownMenuItem`).
+ * The menu's way to a new issue that quotes the entry: a row that files it in
+ * this project, over a submenu for filing it somewhere else. A reader this
+ * project takes no issue from is left the submenu, and nothing at all where
+ * no other project takes one either (T-1092).
+ *
+ * Its own component because the menu's content is mounted only while the menu
+ * is open: the role it asks for is then read by one open menu, not by every
+ * comment on the card.
+ */
+function ReferenceInNewIssue({
+  slug,
+  quoteSource,
+  onLeave,
+}: {
+  slug: string;
+  quoteSource: QuoteSource;
+  /** The page is about to change, so the whole menu closes. */
+  onLeave: () => void;
+}) {
+  const here = useCanIfLoaded(slug, "issue.create");
+  // Read already for the header's project switcher. Asked for here only where
+  // it decides whether there is a row.
+  const projects = useQuery({ ...projectsQuery, enabled: !here });
+  // Controlled, because two of the three gestures below have to open or
+  // withhold the submenu by hand.
+  const [targets, setTargets] = useState(false);
+  /** Which device is making the click under way; the click cannot say. */
+  const pointer = useRef<string | null>(null);
+  /** Drops the one submenu-open Radix runs behind a modified click. */
+  const suppressOpen = useRef(false);
+
+  if (!here) {
+    if (elsewhere(projects.data ?? [], slug).length === 0) return null;
+    return (
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>{REFERENCE_ROW}</DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <QuoteTargets slug={slug} quoteSource={quoteSource} />
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+    );
+  }
+  return (
+    <DropdownMenuSub
+      open={targets}
+      onOpenChange={(next) => {
+        if (next && suppressOpen.current) {
+          suppressOpen.current = false;
+          return;
+        }
+        setTargets(next);
+      }}
+    >
+      {/* This row files the card here; the submenu is for filing it
+          somewhere else. Hovering, `→` and a tap all still open it. */}
+      <DropdownMenuSubTrigger
+        asChild
+        onPointerDown={(e) => {
+          pointer.current = e.pointerType;
+        }}
+        onClickCapture={(e) => {
+          // A mouse has already opened the submenu by hovering, so its
+          // click carries nothing and can be spent on filing the card.
+          // Touch has no hover — Radix opens a submenu on pointermove and
+          // only for a mouse — so the tap is the only gesture that can
+          // reach the other projects, and it stays theirs.
+          if (pointer.current !== null && pointer.current !== "mouse") {
+            e.preventDefault();
+            pointer.current = null;
+            setTargets(true);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          // `→` is APG's key for opening a submenu and stays Radix's.
+          if (e.key !== "Enter" && e.key !== " ") return;
+          pointer.current = null;
+          e.currentTarget.click();
+          // Radix reads Enter and Space as "open the submenu" too, and
+          // composeEventHandlers skips its half once this is set.
+          e.preventDefault();
+        }}
+      >
+        <Link
+          to="/projects/$slug/issues/new"
+          params={{ slug }}
+          search={quoteSource}
+          onClick={(e) => {
+            // The capture handler above already spent this one on opening
+            // the submenu.
+            if (e.defaultPrevented) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+              // The browser is opening a tab in the background, so leave
+              // the menu standing — and keep Radix from taking this click
+              // as "open the submenu", which would pull focus into its
+              // search box out from under the reader.
+              suppressOpen.current = true;
+              // Radix only opens what is not open already, so after a
+              // hover has opened the list this click consumes nothing.
+              // Cleared once the click is fully dispatched — anything
+              // later is a new gesture, and a flag left standing would
+              // eat that reader's next legitimate open.
+              queueMicrotask(() => {
+                suppressOpen.current = false;
+              });
+              return;
+            }
+            onLeave();
+          }}
+        >
+          {REFERENCE_ROW}
+        </Link>
+      </DropdownMenuSubTrigger>
+      {/* Portalled out of the parent content, which scrolls and clips its
+          own overflow. */}
+      <DropdownMenuPortal>
+        <QuoteTargets slug={slug} quoteSource={quoteSource} />
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
+  );
+}
+
+/**
+ * Where to file the new card: this project first where it takes one, then
+ * everywhere else the reader may open one. Each is a link to that project's
+ * new-issue page, so a plain click goes there and closes the menu, and a
+ * modified one opens a tab with the menu left standing (`DropdownMenuItem`).
  *
  * Its own component because Radix mounts a submenu's content only while it is
- * open, and a timeline holds one of these menus per comment: the project list,
- * the frecency order's `storage` subscription and `meQuery` underneath it then
- * exist once the reader asks for them rather than two hundred times on load.
+ * open, so the frecency order's `storage` subscription and `meQuery` underneath
+ * it exist once the reader asks for them rather than for every menu opened.
  * The parent item's href needs none of it — only the slug it already has.
  */
 function QuoteTargets({
@@ -359,23 +415,20 @@ function QuoteTargets({
   // looked up in the list: the pinned row then does not wait on the list, and
   // survives a server that does not return this project in it.
   const current = useQuery(projectQuery(slug));
+  const here = can(current.data?.viewer_role ?? null, "issue.create");
   const projects = useQuery(projectsQuery);
   const ordered = useProjectOrder(projects.data ?? []);
 
   const targets = useMemo(() => {
-    // The new-issue page gates nothing, so a reader who cannot file here would
-    // meet the 403 only after writing the card. The destination's own role,
-    // like the Move dialog's. Not the current project, which follows the
-    // navbar's New issue button in rendering for every reader.
-    const rest = ordered
-      .map((item) => item.project)
-      .filter(
-        (project) =>
-          project.slug !== slug &&
-          can(project.viewer_role ?? null, "issue.create"),
-      );
-    return [...(current.data === undefined ? [] : [current.data]), ...rest];
-  }, [current.data, ordered, slug]);
+    const rest = elsewhere(
+      ordered.map((item) => item.project),
+      slug,
+    );
+    return [
+      ...(here && current.data !== undefined ? [current.data] : []),
+      ...rest,
+    ];
+  }, [here, current.data, ordered, slug]);
   const refs = useProjectRefs(targets);
 
   const q = query.trim();

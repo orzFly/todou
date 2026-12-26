@@ -9,17 +9,26 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import type { Me } from "@todou/shared";
+import {
+  can,
+  MEMBER_ROLES,
+  type Me,
+  type Project,
+  TodouError,
+} from "@todou/shared";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, projectQuery } from "../src/api/queries.ts";
 import { NewIssueButton, ProjectNav } from "../src/components/project-nav.tsx";
 import { AppShell } from "../src/components/shell.tsx";
+import { mockProjectRole } from "./project-role.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const happyDom = globalThis as unknown as {
@@ -91,11 +100,12 @@ function renderShellAt(url: string, width = 1024) {
   happyDom.happyDOM.setViewport({ width });
   const client = testQueryClient();
   client.setQueryData(["auth-mode"], { mode: "single" });
-  return renderAt(url, () => (
+  const view = renderAt(url, () => (
     <QueryClientProvider client={client}>
       <AppShell me={me}>x</AppShell>
     </QueryClientProvider>
   ));
+  return { ...view, shellClient: client };
 }
 
 const nav = () => screen.getByRole("navigation", { name: "Project" });
@@ -279,6 +289,12 @@ describe("New issue entry (T-104)", () => {
 });
 
 describe("where the create button sits (T-232)", () => {
+  // Read, or the button is not drawn at all (T-1092).
+  beforeEach(() => {
+    mockProjectRole("writer", "x");
+  });
+  afterEach(() => vi.restoreAllMocks());
+
   const row = (view: { container: HTMLElement }, name: string) =>
     view.container.querySelector(`header [data-shell-row="${name}"]`);
 
@@ -308,6 +324,73 @@ describe("where the create button sits (T-232)", () => {
     expect(first.querySelector("nav")).toBeNull();
     expect(within(first).queryByRole("link", { name: "New issue" })).toBeNull();
     expect(view.container.querySelectorAll("input[name='q']")).toHaveLength(0);
+  });
+});
+
+/**
+ * Both headers, by what the reader may do in the project (T-1092). Drawn
+ * until the project has answered, as its tabs are, so that it does not come
+ * in late for everyone who has it.
+ */
+describe.each([
+  ["the one row", 1024],
+  ["the phone's project row", 390],
+])("the create button on %s, by role (T-1092)", (_which, width) => {
+  const create = () => screen.queryByRole("link", { name: "New issue" });
+  const macros = () =>
+    screen.queryByRole("button", { name: "New issue from a macro" });
+  const project = (over: Partial<Project> = {}): Project => ({
+    id: 1,
+    slug: "x",
+    name: "x",
+    description: "",
+    created_at: "2026-01-01T00:00:00Z",
+    ...over,
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(MEMBER_ROLES)("is as the table has it for a %s", async (role) => {
+    vi.spyOn(api, "getProject").mockResolvedValue(
+      project({ viewer_role: role }),
+    );
+    const { shellClient } = renderShellAt("/projects/x", width);
+    await waitFor(() =>
+      expect(shellClient.getQueryData(projectQuery("x").queryKey)).toBeTruthy(),
+    );
+    const may = can(role, "issue.create");
+    await waitFor(() => expect(create() !== null).toBe(may));
+    expect(macros() !== null).toBe(may);
+  });
+
+  it("is there while the project is being read, and on a server that names no role", async () => {
+    let answer: (project: Project) => void = () => {};
+    vi.spyOn(api, "getProject").mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { shellClient } = renderShellAt("/projects/x", width);
+    await screen.findByRole("link", { name: "List" });
+    expect(create()).not.toBeNull();
+    await act(async () => answer(project()));
+    expect(shellClient.getQueryData(projectQuery("x").queryKey)).toBeTruthy();
+    expect(create()).not.toBeNull();
+  });
+
+  it("is gone where the project does not answer this reader, and stays gone while it is asked again", async () => {
+    const read = vi
+      .spyOn(api, "getProject")
+      .mockRejectedValueOnce(new TodouError(404, "not_found", "no"));
+    const { shellClient } = renderShellAt("/projects/x", width);
+    await screen.findByRole("link", { name: "List" });
+    await waitFor(() => expect(create()).toBeNull());
+    expect(macros()).toBeNull();
+    read.mockReturnValue(new Promise(() => {}));
+    act(() => {
+      void shellClient.refetchQueries({ queryKey: projectQuery("x").queryKey });
+    });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(create()).toBeNull();
   });
 });
 

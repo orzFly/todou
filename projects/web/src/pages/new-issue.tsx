@@ -1,6 +1,7 @@
 import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { Button } from "@orz/ui/components/button";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { Separator } from "@orz/ui/components/separator";
@@ -13,7 +14,12 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import type {
   Issue,
   IssueCreateInput,
@@ -23,6 +29,7 @@ import type {
 } from "@todou/shared";
 import { can } from "@todou/shared";
 import { clsx } from "clsx";
+import { CircleSlashIcon } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { issueQuery } from "@/api/issues.ts";
 import { macrosQuery, pickMacros, projectMacrosQuery } from "@/api/macros.ts";
@@ -33,6 +40,7 @@ import {
   membersQuery,
   projectQuery,
   statusesQuery,
+  useCan,
   useViewerRole,
 } from "@/api/queries.ts";
 import { useRefSpelling } from "@/api/references.ts";
@@ -92,6 +100,7 @@ import {
   commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
 import {
@@ -110,16 +119,53 @@ export function pickDefaultStatus(statuses: Status[]): Status | undefined {
   return statuses.find((s) => s.is_default) ?? statuses[0];
 }
 
+/** The form the button row submits from outside it. */
+const FORM_ID = "new-issue-form";
+const TITLE_ERROR_ID = "new-issue-title-error";
+
+/**
+ * The page, for whoever may open an issue here. Asked before anything the
+ * address names is read, so a link that quotes a comment or fills in a macro
+ * asks for neither on behalf of a reader who could not send it (T-1092).
+ *
+ * A form that is open stays open when the role is taken away meanwhile: what
+ * is written in it is kept nowhere else, and the send says what the server
+ * says. By slug, since switching projects keeps this instance.
+ */
+export function NewIssuePage() {
+  const { slug } = useParams({ from: "/authed/projects/$slug/issues/new" });
+  const mayCreate = useCan(slug, "issue.create");
+  const [openedIn, setOpenedIn] = useState(mayCreate ? slug : null);
+  if (mayCreate && openedIn !== slug) setOpenedIn(slug);
+  if (!mayCreate && openedIn !== slug) {
+    return (
+      <EmptyState
+        orientation="vertical"
+        icon={CircleSlashIcon}
+        title="You can't open issues in this project"
+        action={
+          <Button asChild size="sm">
+            <Link
+              to="/projects/$slug"
+              params={{ slug }}
+              activeOptions={NOT_CURRENT}
+            >
+              Issues
+            </Link>
+          </Button>
+        }
+      />
+    );
+  }
+  return <FilledNewIssue />;
+}
+
 /**
  * The form, plus whatever it is opened to quote. Two layers because
  * `MarkdownEditor` reads `initialValue` once at mount and the quoted text
  * arrives from the network: the form may not mount before it is here.
  */
-/** The form the button row submits from outside it. */
-const FORM_ID = "new-issue-form";
-const TITLE_ERROR_ID = "new-issue-title-error";
-
-export function NewIssuePage() {
+function FilledNewIssue() {
   const { slug } = useParams({ from: "/authed/projects/$slug/issues/new" });
   const search = useSearch({ from: "/authed/projects/$slug/issues/new" });
   const { quote_issue: quotedIssue, quote_comment: quotedComment } = search;
@@ -318,9 +364,9 @@ function NewIssueForm({
             ),
             commandMarks(() => registryRef.current),
           ]
-        : // Every command this page offers writes one of the three triage
-          // fields, so without the capability none of them is installed and
-          // a `/label` line stays the prose it looks like.
+        : // Every command this page has writes one of the three triage
+          // fields, so without the capability there is none to complete. The
+          // marks stay, for the line the submit stops at (T-1092).
           [
             editorCompletion(
               [
@@ -329,14 +375,14 @@ function NewIssueForm({
               ],
               queryClient,
             ),
+            commandMarks(() => registryRef.current),
           ],
     [slug, queryClient, canTriage],
   );
 
   const parsed = useMemo(
-    () =>
-      registry === null || !canTriage ? null : parseDraft(draft, registry),
-    [draft, registry, canTriage],
+    () => (registry === null ? null : parseDraft(draft, registry)),
+    [draft, registry],
   );
   // The sidebar shows what Create will send: the form with the description's
   // commands on top, folded the way `submit` folds them (T-865).
@@ -421,8 +467,7 @@ function NewIssueForm({
     // Re-parsed from the document rather than from the onChange mirror: the
     // text at submit time is what gets executed.
     const raw = editor.current?.getValue() ?? "";
-    const current =
-      registry === null || !canTriage ? null : parseDraft(raw, registry);
+    const current = registry === null ? null : parseDraft(raw, registry);
     if (current !== null && current.invalid.length > 0) return;
     const parsedBody = current === null ? raw : current.body;
     // A text whose files go up is sent trimmed at the end, as one with its

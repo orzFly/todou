@@ -91,7 +91,8 @@ export function ProjectNav({
 
 /**
  * Creating an issue, one click from every project module and absent exactly
- * where there is no project to file into (T-104). Labelled on the one row;
+ * where there is no project to file into (T-104), or none that takes an issue
+ * from this reader (T-1092): the shell decides. Labelled on the one row;
  * an icon on the phone's project row, which the tabs and the search share.
  * Its ▾ opens a new issue filled from a macro (T-1002), each one a link.
  */

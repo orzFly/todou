@@ -200,6 +200,14 @@ export function AppShell({
   const maySearch =
     (viewerRole === undefined || can(viewerRole, "search.run")) &&
     !onSearchPage;
+  // Unknown draws the button, as it does the tabs. A project this reader is
+  // not let into never answers with a role: that is a failed read with nothing
+  // from before it, counted rather than read off the status, which goes back
+  // to pending while the project is asked for again.
+  const mayCreate =
+    viewerRole === undefined
+      ? project.data !== undefined || project.errorUpdateCount === 0
+      : can(viewerRole, "issue.create");
   // Outside every project the header's box only jumps (T-810), so it waits
   // for a project to jump to: none readable, or the list not in, and it is
   // left out rather than offered empty. Inside one the switcher reads the
@@ -326,7 +334,7 @@ export function AppShell({
                           (slug != null ? oneRow : jumpOutside) && (
                             <SearchToggle slug={slug} />
                           )}
-                        {slug != null && oneRow && (
+                        {slug != null && oneRow && mayCreate && (
                           <NewIssueButton slug={slug} />
                         )}
                         <InboxButton />
@@ -365,7 +373,7 @@ export function AppShell({
                         <ProjectNav slug={slug} viewerRole={viewerRole} />
                         <div className="todou-masthead-actions ml-auto flex shrink-0 items-center">
                           {maySearch && <SearchToggle slug={slug} />}
-                          <NewIssueButton slug={slug} iconOnly />
+                          {mayCreate && <NewIssueButton slug={slug} iconOnly />}
                         </div>
                       </div>
                     )}

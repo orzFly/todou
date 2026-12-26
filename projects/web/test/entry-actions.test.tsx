@@ -1,5 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type {
   Issue,
   Project,
@@ -102,7 +108,12 @@ function renderComment(
     directory?: ReferenceDirectory;
   } = {},
 ) {
-  return renderWithProviders(
+  const client = clientWith(
+    options.projects ?? [project("p"), project("other")],
+    options.current,
+    options.directory,
+  );
+  const view = renderWithProviders(
     <QuoteReplyProvider>
       {options.onQuote && <Sink onQuote={options.onQuote} />}
       <CommentItem
@@ -112,15 +123,12 @@ function renderComment(
         viewer={options.viewer ?? null}
       />
     </QuoteReplyProvider>,
-    clientWith(
-      options.projects ?? [project("p"), project("other")],
-      options.current,
-      options.directory,
-    ),
+    client,
   );
+  return { ...view, client };
 }
 
-type View = ReturnType<typeof renderComment>;
+type View = ReturnType<typeof renderWithProviders>;
 
 /**
  * Radix opens on pointerdown, which is also when the selection is read.
@@ -563,7 +571,7 @@ describe("Reference in a new issue", () => {
     ]);
   });
 
-  it("offers only the projects the reader may file a card in, plus this one", async () => {
+  it("offers only the projects the reader may file a card in", async () => {
     const view = renderComment({
       projects: [
         project("readable", { viewer_role: "reader" }),
@@ -571,15 +579,80 @@ describe("Reference in a new issue", () => {
         // A server predating the field sends no role at all.
         project("roleless", { viewer_role: undefined }),
       ],
-      // The new-issue page renders for readers here as the navbar's button
-      // does, so this row stays whatever the reader holds.
-      current: project("p", { viewer_role: "reader" }),
     });
     const listbox = await openQuoteTargets(view);
     expect(within(listbox).getAllByRole("option").map(targetSlug)).toEqual([
       "p",
       "reportable",
     ]);
+  });
+});
+
+/** The card's own project takes no card from this reader (T-1092). */
+describe("Reference in a new issue, from a project the reader only reads", () => {
+  const reads = project("p", { viewer_role: "reader" });
+  const names = ["Copy link", "Copy reference", "Copy Markdown", "Quote reply"];
+
+  it("lists the others alone, under a row that goes nowhere itself", async () => {
+    const view = renderComment({
+      onQuote: () => {},
+      projects: [reads, project("other"), project("third")],
+      current: reads,
+    });
+    await openMenu(view);
+    expect(itemNames()).toEqual([...names, "Reference in a new issue"]);
+    const row = referenceRow();
+    expect(row.tagName).not.toBe("A");
+    expect(row.hasAttribute("href")).toBe(false);
+
+    // Every way in opens the list, the mouse's click with it.
+    fireEvent.click(row);
+    const listbox = await waitFor(() =>
+      screen.getByRole("listbox", { name: "Reference in a new issue" }),
+    );
+    expect(view.router.state.location.pathname).toBe("/");
+    const options = within(listbox).getAllByRole("option");
+    expect(options.map(targetSlug).sort()).toEqual(["other", "third"]);
+    expect(listbox.textContent).not.toContain("(current)");
+    expect(quoteParams(options[0] as HTMLElement).get("quote_comment")).toBe(
+      "1234",
+    );
+  });
+
+  it("opens the list on Enter too", async () => {
+    const view = renderComment({
+      projects: [reads, project("other")],
+      current: reads,
+    });
+    await openMenu(view);
+    fireEvent.keyDown(referenceRow(), { key: "Enter" });
+    await waitFor(() =>
+      screen.getByRole("listbox", { name: "Reference in a new issue" }),
+    );
+    expect(view.router.state.location.pathname).toBe("/");
+  });
+
+  it("is gone where no project takes one", async () => {
+    const view = renderComment({
+      onQuote: () => {},
+      projects: [reads, project("readable", { viewer_role: "reader" })],
+      current: reads,
+    });
+    await openMenu(view);
+    expect(itemNames()).toEqual(names);
+  });
+
+  it("comes last, once the list of projects has been read", async () => {
+    const view = renderComment({ onQuote: () => {}, current: reads });
+    view.client.removeQueries({ queryKey: ["projects"] });
+    await openMenu(view);
+    expect(itemNames()).toEqual(names);
+    act(() => {
+      view.client.setQueryData(["projects"], [reads, project("other")]);
+    });
+    await waitFor(() =>
+      expect(itemNames()).toEqual([...names, "Reference in a new issue"]),
+    );
   });
 });
 

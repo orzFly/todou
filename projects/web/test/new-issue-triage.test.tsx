@@ -507,18 +507,33 @@ describe("the new-issue page's slash commands", () => {
     expect(createIssue).not.toHaveBeenCalled();
   });
 
-  it("does not open the panel for a reporter, who holds none of the fields", async () => {
+  it("stops a reporter, who holds none of the fields, at the line (T-1092)", async () => {
     const { view, createIssue } = start("reporter");
     await fillTitle();
     cmSetValue(view.container, "please\n/label bug");
+    // The line is marked as one, and nothing completes it.
+    await waitFor(() =>
+      expect(view.container.querySelector(".cm-command-line")).not.toBeNull(),
+    );
+    expect(document.querySelector(".cm-tooltip-autocomplete")).toBeNull();
+    act(() => cmPressKey(view.container, "Enter", { ctrlKey: true }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "/label: you can't run this command in this project",
+      ),
+    );
+    expect(submitButton().textContent).toBe("Fix the command");
+    expect(submitButton()).toHaveProperty("disabled", true);
+    expect(createIssue).not.toHaveBeenCalled();
+
+    cmSetValue(view.container, "please");
     await waitFor(() =>
       expect(submitButton().textContent).toBe("Create issue"),
     );
-
     submitButton().click();
     await waitFor(() => expect(createIssue).toHaveBeenCalled());
     expect(createIssue.mock.calls[0]?.[1]).toMatchObject({
-      body: "please\n/label bug",
+      body: "please",
       label_ids: [],
     });
   });
