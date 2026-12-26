@@ -330,6 +330,88 @@
         var(--orz-muted)
       );
     }
+    /* A row that changed, is new or is commented on. orz draws a row's cells as
+       blocks, over whatever the row itself is washed in, and keeps borders
+       apart, which leaves a row none to draw a bar with: both marks are the
+       cells'. The bar is painted and not a border, so the words stay in their
+       column. The front matter is no such table (T-1085). */
+    .orz-markdown table:not(.orz-markdown-frontmatter) {
+      /* A head's cells are no blocks but the groove. What washes them ends with
+         its corners. */
+      & thead {
+        --todou-row-ground: transparent;
+      }
+      & th:first-child {
+        border-top-left-radius: calc(var(--orz-radius-surface) + 1px);
+      }
+      & th:last-child {
+        border-top-right-radius: calc(var(--orz-radius-surface) + 1px);
+      }
+      /* A table that came or went whole is a groove in the mark's colour. */
+      &:is(.spec-ins-block, .spec-del-structure) {
+        border-radius: calc(
+          var(--orz-radius-surface) +
+          var(--orz-spacing-lip) +
+          1px
+        );
+      }
+
+      & tr.spec-annotated {
+        --todou-row-bar: color-mix(
+          in oklab,
+          var(--color-amber-500) 60%,
+          transparent
+        );
+        --todou-row-wash: color-mix(
+          in oklab,
+          var(--color-amber-500) 6%,
+          var(--todou-row-ground, var(--orz-card))
+        );
+      }
+      & tr.spec-changed {
+        --todou-row-bar: color-mix(
+          in oklab,
+          var(--orz-diff-addition) 60%,
+          transparent
+        );
+        --todou-row-wash: color-mix(
+          in oklab,
+          var(--orz-diff-addition) 6%,
+          var(--todou-row-ground, var(--orz-card))
+        );
+      }
+      & tr.spec-ins-block {
+        --todou-row-bar: color-mix(
+          in oklab,
+          var(--orz-diff-addition) 60%,
+          transparent
+        );
+        --todou-row-wash: color-mix(
+          in oklab,
+          var(--orz-diff-addition) 12%,
+          var(--todou-row-ground, var(--orz-card))
+        );
+      }
+      & tr.spec-annotated:is(.spec-changed, .spec-ins-block) {
+        --todou-row-bar: color-mix(
+          in oklab,
+          var(--color-amber-500) 60%,
+          var(--orz-diff-addition)
+        );
+      }
+      & tr:is(.spec-annotated, .spec-changed, .spec-ins-block) {
+        background-color: transparent;
+        & > :not(.spec-del-cell) {
+          background-color: var(--todou-row-wash);
+        }
+        & > :first-child {
+          background-image: linear-gradient(var(--todou-row-bar) 0 0);
+          background-size: 3px 100%;
+          background-repeat: no-repeat;
+        }
+      }
+    }
+
     /* An old image the table put back into a cell (T-229). The height cap is the
        whole rule: `.orz-markdown table` is `width: max-content`, so a screenshot
        at its own size stretches the table to that width and pushes the columns to

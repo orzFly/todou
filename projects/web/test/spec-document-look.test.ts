@@ -113,4 +113,79 @@ describe("what marks a spec's document where no page shows it", () => {
       );
     }
   });
+
+  // orz draws the cells as blocks over the row, and leaves the row no border to
+  // draw: a mark on the `<tr>` alone is seen by nobody.
+  it("marks a row that changed, is new or is noted on its cells (T-1085)", () => {
+    const table = (classes: string, inside = "") => {
+      const host = document.createElement("div");
+      host.className = "orz-markdown";
+      host.innerHTML = `<table class="${inside}"><thead><tr class="${classes}"><th>a</th><th>b</th></tr></thead><tbody><tr class="${classes}"><td>1</td><td>2</td><td class="spec-del-cell">3</td></tr></tbody></table>`;
+      return (selector: string) =>
+        look.on(host.querySelector(selector) as Element);
+    };
+    const WASH = "var(--todou-row-wash)";
+    const BAR = "linear-gradient(var(--todou-row-bar) 0 0)";
+    for (const [classes, bar, wash] of [
+      ["spec-annotated", ["amber-500) 60%", "transparent"], "amber-500) 6%"],
+      ["spec-changed", ["addition) 60%", "transparent"], "addition) 6%"],
+      ["spec-ins-block", ["addition) 60%", "transparent"], "addition) 12%"],
+      [
+        "spec-annotated spec-changed",
+        ["amber-500) 60%", "diff-addition"],
+        "addition) 6%",
+      ],
+      [
+        "spec-annotated spec-ins-block",
+        ["amber-500) 60%", "diff-addition"],
+        "addition) 12%",
+      ],
+    ] as const) {
+      const at = table(classes);
+      const row = at("tbody tr");
+      expect(row["background-color"], classes).toBe("transparent");
+      for (const part of bar)
+        expect(row["--todou-row-bar"], classes).toContain(part);
+      expect(row["--todou-row-wash"], classes).toContain(wash);
+      expect(row["--todou-row-wash"], classes).toContain(
+        "var(--todou-row-ground, var(--orz-card))",
+      );
+      expect(at("td")["background-color"], classes).toBe(WASH);
+      expect(at("td")["background-image"], classes).toBe(BAR);
+      expect(at("td")["background-size"], classes).toBe("3px 100%");
+      expect(at("td + td")["background-color"], classes).toBe(WASH);
+      expect(at("td + td")["background-image"], classes).toBeUndefined();
+      // The head's cells are the groove itself.
+      expect(at("thead")["--todou-row-ground"], classes).toBe("transparent");
+      expect(at("th")["background-color"], classes).toBe(WASH);
+      // A cell of a column that went keeps the colour that says so.
+      expect(at(".spec-del-cell")["background-color"], classes).toContain(
+        "var(--orz-diff-deletion)",
+      );
+      // A field of the front matter is a grid, with borders of its own.
+      expect(
+        table(classes, "orz-markdown-frontmatter")("td")["background-image"],
+        classes,
+      ).toBeUndefined();
+    }
+    expect(table("")("td")["background-image"]).toBeUndefined();
+  });
+
+  it("keeps the corners of a table that came or went whole (T-1085)", () => {
+    const corners = (classes: string) => {
+      const host = document.createElement("div");
+      host.className = "orz-markdown";
+      host.innerHTML = `<table class="${classes}"><tbody><tr><td>1</td></tr></tbody></table>`;
+      const of = look.on(host.firstElementChild as Element);
+      return [
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "border-bottom-right-radius",
+        "border-bottom-left-radius",
+      ].map((name) => of[name]?.replace(/\s+/g, " "));
+    };
+    for (const classes of ["spec-ins-block", "spec-del-structure"])
+      for (const corner of corners(classes))
+        expect(corner, classes).toContain("var(--orz-radius-surface)");
+  });
 });
