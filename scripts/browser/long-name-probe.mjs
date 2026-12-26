@@ -101,10 +101,11 @@ export async function probeLongNameOverflow(options = {}) {
     const painted = paintedRight(element);
     // The name inside the chip, which is what ellipsises; a case where it has
     // not been asked to give anything up is a case that graded nothing.
-    const text = element.querySelector("span.ml-1\\.5");
-    const truncating = text?.parentElement ?? null;
+    const truncating =
+      element.querySelector(".todou-user-chip-name")?.parentElement ?? null;
     const ellipsised =
       truncating !== null &&
+      getComputedStyle(truncating).textOverflow === "ellipsis" &&
       truncating.scrollWidth > truncating.clientWidth + 0.5;
     surfaces[name] = {
       width: round(box.width),
@@ -116,7 +117,9 @@ export async function probeLongNameOverflow(options = {}) {
       text: element.textContent.trim().length,
     };
     if (painted > viewport + 0.5) failures.push(`${name}-past-viewport`);
-    if (expectPressure && !ellipsised) {
+    if (truncating === null) {
+      coverageErrors.push(`${name}-name-not-found`);
+    } else if (expectPressure && !ellipsised) {
       coverageErrors.push(`${name}-name-not-under-pressure`);
     }
   };
