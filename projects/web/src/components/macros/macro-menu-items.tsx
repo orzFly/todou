@@ -16,20 +16,26 @@ import { useMacros } from "@/api/macros.ts";
  *
  * A comment macro is a command, picked with `onPick`; an issue macro goes to
  * the new-issue page, so it is a link that a middle-click can open aside.
+ *
+ * `usable` leaves out what this reader could only be refused for (T-1092).
  */
 export function MacroMenuItems({
   slug,
   kind,
   onPick,
+  usable = () => true,
   children,
 }: {
   slug: string;
   kind: MacroKind;
   onPick?: (macro: Macro) => void;
+  usable?: (macro: Macro) => boolean;
   /** The entries under the macros, such as Manage macros…. */
   children?: ReactNode;
 }) {
-  const { mine, shared } = useMacros(slug, kind);
+  const macros = useMacros(slug, kind);
+  const mine = macros.mine.filter(usable);
+  const shared = macros.shared.filter(usable);
   const named = mine.length > 0 && shared.length > 0;
   const projectName = shared[0]?.project?.name ?? slug;
 

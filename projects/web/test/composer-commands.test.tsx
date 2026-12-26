@@ -17,6 +17,7 @@ import type {
   Label,
   Me,
   Member,
+  MemberRole,
   Status,
   TimelineComment,
   TimelineItem,
@@ -34,6 +35,7 @@ import {
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { specQuery } from "../src/api/spec.ts";
 import { allCommentsQuery } from "../src/api/timeline.ts";
+import { VERDICT_DELAY_MS } from "../src/components/shared/command-errors.tsx";
 import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -53,6 +55,7 @@ import {
   cmFocus,
   cmGetValue,
   cmPlaceholder,
+  cmPressKey,
   cmSetValue,
   cmType,
   cmView,
@@ -239,6 +242,8 @@ function mount(
     reference?: string | null;
     /** The card's spec, as the page has it cached; left out, none. */
     spec?: { version: number; pushedBy: number };
+    /** What the reader is here; a writer, unless a case says. */
+    role?: MemberRole;
   } = {},
 ) {
   const client = new QueryClient({
@@ -295,7 +300,7 @@ function mount(
           // router's reused route subtree still gets a fresh composer.
           key={issueNumber}
           slug="todou"
-          viewerRole="writer"
+          viewerRole={handlers.role ?? "writer"}
           issueNumber={issueNumber}
           onSend={onSend}
           onSendWithCommands={onSendWithCommands}
@@ -1423,6 +1428,59 @@ describe("the comment box's report on a broken command (T-805)", () => {
   });
 });
 
+describe("a command the reader's role does not run (T-1092)", () => {
+  const REASON = "/close: you can't run this command in this project";
+  const sends = (view: ReturnType<typeof mount>) =>
+    (view.onSend as ReturnType<typeof vi.fn>).mock.calls.length +
+    (view.onSendWithCommands as ReturnType<typeof vi.fn>).mock.calls.length;
+  afterEach(() => vi.useRealTimers());
+
+  it("is reported once the draft is still, and the button asks for the fix", async () => {
+    const view = mount({ role: "reporter" });
+    await waitFor(() => expect(cmView(view.container)).toBeDefined());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    act(() => cmSetValue(view.container, "Thanks!\n/close"));
+    expect(alerts(view)).toEqual([]);
+    act(() => vi.advanceTimersByTime(VERDICT_DELAY_MS));
+    expect(alerts(view)).toEqual([REASON]);
+    expect(submitButton(view).disabled).toBe(true);
+    expect(labelOf(view)).toBe("Fix the command");
+    // Said nowhere as something the press would do.
+    expect(describedBy(view)).toBeNull();
+  });
+
+  it("stops a send at once, with the words kept, and lets the rest go", async () => {
+    const view = mount({ role: "reporter" });
+    cmSetValue(view.container, "Thanks!\n/close");
+    await waitFor(() => expect(labelOf(view)).toBe("Comment"));
+    act(() => cmPressKey(view.container, "Enter", { ctrlKey: true }));
+    await waitFor(() => expect(alerts(view)).toEqual([REASON]));
+    expect(sends(view)).toBe(0);
+    expect(cmGetValue(view.container)).toBe("Thanks!\n/close");
+
+    cmSetValue(view.container, "Thanks!");
+    await waitFor(() => expect(labelOf(view)).toBe("Comment"));
+    fireEvent.click(submitButton(view));
+    await waitFor(() =>
+      expect(view.onSend).toHaveBeenCalledWith("Thanks!", ON_CARD_7, "comment"),
+    );
+  });
+
+  it("leaves /me, which is a way to comment", async () => {
+    const view = mount({ role: "reporter" });
+    cmSetValue(view.container, "/me is looking");
+    await waitFor(() => expect(labelOf(view)).toBe("Post action"));
+    fireEvent.click(submitButton(view));
+    await waitFor(() =>
+      expect(view.onSend).toHaveBeenCalledWith(
+        "is looking",
+        ON_CARD_7,
+        "action",
+      ),
+    );
+  });
+});
+
 describe("the comment box's placeholder (T-805)", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -1453,6 +1511,14 @@ describe("the comment box's placeholder (T-805)", () => {
     // Still nothing to read a moment later: the wait is the spelling's.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(cmPlaceholder(view.container)).toBe("Write a comment…");
+  });
+
+  it("says no more than Write a comment… to a role that runs no command (T-1092)", async () => {
+    for (const role of ["reporter", "guest"] as const) {
+      const view = mount({ reference: "ALP", role });
+      expect(await openedPlaceholder(view)).toBe("Write a comment…");
+      view.unmount();
+    }
   });
 
   it("says only Write a comment… while folded", () => {

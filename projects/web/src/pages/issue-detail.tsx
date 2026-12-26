@@ -238,6 +238,8 @@ function IssueDetail() {
   const canTriage = can(role, "issue.triage") && !trashed;
   const canEdit = canOver(role, "issue.update", authored) && !trashed;
   const canTrash = canOver(role, "issue.trash", authored);
+  // Without it the timeline ends the page, as it does in the trash (T-1092).
+  const canComment = can(role, "comment.create") && !trashed;
   // Built from the route params, never from `location`: a `#comment-<id>`
   // permalink changes the location, and opening the run it names is exactly
   // what the reveal state is for (T-327).
@@ -433,12 +435,12 @@ function IssueDetail() {
                   mark below that change moves with it, and the taller box
                   swapped in would push the mark off screen and swap itself
                   back out. */}
-                  {!trashed && (
+                  {canComment && (
                     <div ref={setEnd} aria-hidden className="absolute" />
                   )}
                   {/* Floats at the viewport bottom while the timeline scrolls by,
               and settles into flow at the end of the page (GitHub-style). */}
-                  {!trashed && (
+                  {canComment && (
                     <Pane
                       edge="top"
                       ref={composerRef}

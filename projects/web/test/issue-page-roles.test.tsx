@@ -120,6 +120,32 @@ describe("a card's page, by what the reader is (T-1090)", () => {
     },
   );
 
+  // One width for each of the box's two ways in: the box, and the button a
+  // phone floats over the page for it.
+  it.each(
+    cases.flatMap((each) => [1024, 390].map((w) => [...each, w] as const)),
+  )(
+    "gives a %s on %s the comment box where they may comment (T-1092)",
+    async (role, _which, own, width) => {
+      renderIssuePage(width, cardOf(role, own));
+      const actions = await screen.findByLabelText("description actions");
+      const comment = can(role, "comment.create");
+      expect(screen.queryByLabelText("Write a comment") !== null).toBe(comment);
+      expect(document.querySelector(".todou-composer") !== null).toBe(comment);
+      expect(button("Comment") !== null).toBe(comment);
+      expect(button("Macros") !== null).toBe(comment);
+
+      fireEvent.pointerDown(actions, { button: 0, pointerType: "mouse" });
+      const menu = await screen.findByRole("menu");
+      expect(
+        within(menu).getByRole("menuitem", { name: "Copy link" }),
+      ).toBeTruthy();
+      expect(
+        within(menu).queryByRole("menuitem", { name: "Quote reply" }) !== null,
+      ).toBe(comment);
+    },
+  );
+
   it("leaves out a field that is empty and not the reader's to fill", async () => {
     renderIssuePage(1024, { role: "reader" });
     await screen.findByTestId("issue-sidebar");

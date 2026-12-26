@@ -107,6 +107,7 @@ import { blockquote } from "@/lib/quote-markdown.ts";
 import {
   buildCommandRegistry,
   type CommandSet,
+  carriesRefused,
   type DraftCommand,
   type HideAllDraft,
   hidePreview,
@@ -1018,7 +1019,14 @@ export function Composer({
 
   const sendMacro = (macro: Macro) => void submit({ from: "macro", macro });
   const macroItems: ReactNode = (
-    <MacroMenuItems slug={slug} kind="comment" onPick={sendMacro}>
+    <MacroMenuItems
+      slug={slug}
+      kind="comment"
+      onPick={sendMacro}
+      usable={(macro) =>
+        registry === null || !carriesRefused(macro.body, registry)
+      }
+    >
       {expanded && draft.trim() !== "" && (
         <DropdownMenuItem
           onSelect={() =>
@@ -1130,7 +1138,9 @@ export function Composer({
                 initialValue={saved.initial}
                 ariaLabel="Write a comment"
                 placeholder={
-                  expanded && spelling !== null
+                  expanded &&
+                  spelling !== null &&
+                  can(viewerRole, "comment.commands")
                     ? `Write a comment… (${spelling} references other issues, / runs a command)`
                     : "Write a comment…"
                 }

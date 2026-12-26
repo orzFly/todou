@@ -19,6 +19,7 @@ import type {
   Macro,
   Me,
   Member,
+  MemberRole,
   SpecInfo,
   Status,
   TimelineItem,
@@ -162,6 +163,10 @@ function mount(
       target: Target,
     ) => Promise<unknown>;
     macros?: Macro[];
+    /** The project's shared ones. */
+    shared?: Macro[];
+    /** What the reader is here; a writer, unless a case says. */
+    role?: MemberRole;
   } = {},
 ) {
   const client = new QueryClient({
@@ -188,7 +193,10 @@ function mount(
     macrosQuery.queryKey,
     options.macros ?? [APPROVE_NEXT, LOOKS_GOOD],
   );
-  client.setQueryData(projectMacrosQuery("todou").queryKey, []);
+  client.setQueryData(
+    projectMacrosQuery("todou").queryKey,
+    options.shared ?? [],
+  );
   const onSend = options.onSend ?? vi.fn();
   const onSendWithCommands =
     options.onSendWithCommands ?? vi.fn(async () => undefined);
@@ -201,7 +209,7 @@ function mount(
       <QueryClientProvider client={client}>
         <Composer
           slug="todou"
-          viewerRole="writer"
+          viewerRole={options.role ?? "writer"}
           issueNumber={7}
           issueId={70}
           onSend={onSend}
@@ -502,6 +510,59 @@ describe("a macro sent from the submit's ▾", () => {
       within(view.container).getByRole("button", { name: "Macros" }),
     ).toHaveProperty("disabled", true);
     await act(async () => release());
+  });
+});
+
+describe("macros with a command the reader's role does not run (T-1092)", () => {
+  const CLOSE = macro(4, "Close it", "Thanks!\n/close");
+  const WAVE = macro(5, "Wave", "/me waves");
+  // Broken for everyone: said when it is picked, as it is for a writer.
+  const GONE = macro(6, "To a gone status", "/gone");
+  const macros = [APPROVE_NEXT, LOOKS_GOOD, CLOSE, WAVE, GONE];
+  const names = (menu: HTMLElement) =>
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+
+  it("are left out for a reporter, and there for a writer", async () => {
+    for (const [role, offered] of [
+      ["reporter", ["Looks good", "Wave", "To a gone status"]],
+      [
+        "writer",
+        [
+          "Approve and move to Next",
+          "Looks good",
+          "Close it",
+          "Wave",
+          "To a gone status",
+        ],
+      ],
+    ] as const) {
+      const view = mount({ macros, role });
+      const menu = await typeAndOpen(view, "");
+      expect(names(menu)).toEqual([...offered, "Manage macros…"]);
+      view.unmount();
+    }
+  });
+
+  it("are left out of the folded box's ⚡ too, which stays for Manage macros…", async () => {
+    const view = mount({ macros: [CLOSE], role: "reporter" });
+    const menu = await openMenu(
+      within(view.container).getByRole("button", { name: "Macros" }),
+    );
+    expect(names(menu)).toEqual(["Manage macros…"]);
+    // No rule above it with nothing over the rule.
+    expect(within(menu).queryByRole("separator")).toBeNull();
+  });
+
+  it("take the heading of their group with them", async () => {
+    const shared = [
+      { ...CLOSE, id: 7, name: "Close it for everyone", personal: false },
+    ];
+    const view = mount({ macros: [LOOKS_GOOD], shared, role: "reporter" });
+    const menu = await typeAndOpen(view, "");
+    expect(names(menu)).toEqual(["Looks good", "Manage macros…"]);
+    expect(within(menu).queryByText("Yours")).toBeNull();
   });
 });
 
