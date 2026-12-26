@@ -139,7 +139,7 @@ export function statefulParts(rules, shortNames) {
   for (const { selector } of rules) {
     for (const { index } of selector.matchAll(STATE)) {
       let bare = "";
-      let rest = selector.slice(0, index).replace(STATE, "");
+      let rest = upToState(selector.slice(0, index));
       if (/:has\((?:[^()]*,)?\s*$/.test(rest)) rest += FOCUSABLE;
       else if (/[\s>+~]$/.test(rest)) rest += "*";
       // Out of each bracket still open here, the innermost first.
@@ -161,6 +161,14 @@ export function statefulParts(rules, shortNames) {
     }
   }
   return [...found];
+}
+
+/** `inAnyState` of a selector cut off at a state, some of its brackets open. */
+function upToState(text) {
+  const open = unclosed(text);
+  if (open < 0) return inAnyState(text);
+  const name = text.slice(0, open).search(/:[\w-]+$/);
+  return `${upToState(text.slice(0, name))}${text.slice(name, open + 1)}${inAnyState(text.slice(open + 1))}`;
 }
 
 /** Where the last bracket that is opened and not closed stands, or -1. */
