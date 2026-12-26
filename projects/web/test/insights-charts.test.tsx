@@ -41,7 +41,7 @@ import type {
 } from "../src/lib/insights-selection.ts";
 import { InsightsResults } from "../src/pages/insights.tsx";
 import { readoutRows } from "./insights-readout.ts";
-import { todouLook } from "./todou-look.ts";
+import { NO_BORDER, todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -472,11 +472,14 @@ describe("insights charts", () => {
       />,
     );
     fireEvent.focus(getByRole("group", { name: "Burn chart selection" }));
-    expect(look.on(getByRole("tooltip"))).toMatchObject(
+    const readout = look.on(getByRole("tooltip"));
+    expect(readout).toMatchObject(
       look.words(
-        "rounded-overlay border bg-popover text-ui-sm text-popover-foreground shadow-overlay",
+        "rounded-overlay bg-popover text-ui-sm text-popover-foreground shadow-overlay",
       ),
     );
+    // Its shadow is its edge, as every overlay's is (T-1085).
+    expect(readout).toMatchObject(NO_BORDER);
   });
 
   it("sizes chart text in viewBox units that render at the legend's size", () => {

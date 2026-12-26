@@ -13,15 +13,22 @@ import { prefsQuery } from "../src/api/prefs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import {
   IssueRow,
+  IssueRowAssignees,
   IssueRowLabels,
   IssueRowStatus,
+  IssueRows,
 } from "../src/components/issue/issue-row.tsx";
 import { ISSUE_REF_WIDTH } from "../src/components/shared/issue-ref.tsx";
 import { FakeResizeObserver } from "./fake-resize-observer.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { todouLook } from "./todou-look.ts";
+import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
 
-const look = await todouLook();
+/** Every test here says which of the two forms it is about. */
+const look = await todouLook({ orz: ["list"] });
+const TWO = { container: TWO_BANDS };
+const ONE = { container: ONE_LINE };
+/** A finger has no form of its own, only the width does. */
+const FORMS = [TWO, ONE];
 
 const SLUG = "p";
 const TITLE = "issue 1";
@@ -110,16 +117,22 @@ type RowProps = Partial<ComponentProps<typeof IssueRow>>;
  * bands are the row's last two children: a selectable row opens with its
  * hanging box.
  */
-async function renderRow(placement: RefPlacement, props: RowProps = {}) {
+async function renderRow(
+  placement: RefPlacement,
+  props: RowProps = {},
+  group?: Pick<Status, "color">,
+) {
   const { container } = renderWithProviders(
-    <ul>
-      <IssueRow
-        slug={SLUG}
-        issue={issue}
-        trailing={<span>{TRAILING}</span>}
-        {...props}
-      />
-    </ul>,
+    <IssueRows status={group}>
+      <ul>
+        <IssueRow
+          slug={SLUG}
+          issue={issue}
+          trailing={<span>{TRAILING}</span>}
+          {...props}
+        />
+      </ul>
+    </IssueRows>,
     seededClient(placement),
   );
   const view = within(container);
@@ -152,7 +165,10 @@ const bylineParts = (byline: HTMLElement) => [...byline.children];
 const boxOf = (byline: HTMLElement) =>
   byline.querySelector<HTMLElement>(":scope > div");
 
-/** Anything in the row painted a colour inline: a status's dot. */
+/** Not faded: what an element is that nothing says otherwise of. */
+const DRAWN = [undefined, "1", "100%"];
+
+/** Anything in the row painted a colour inline: a status's stake. */
 const painted = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>("span[style]")].filter(
     (span) => span.style.backgroundColor !== "",
@@ -243,7 +259,7 @@ describe("IssueRow's two bands (T-935)", () => {
     const dots = painted(row);
     expect(dots).toHaveLength(1);
     expect(byline.contains(dots[0] as HTMLElement)).toBe(true);
-    expect(dots[0]?.nextSibling?.textContent).toBe(status.name);
+    expect(dots[0]?.nextElementSibling?.textContent).toBe(status.name);
   });
 
   it("draws no status dot of its own: a status is its caller's, whole (T-952)", async () => {
@@ -260,29 +276,187 @@ describe("IssueRow's two bands (T-935)", () => {
     });
     // Floated, one line tall: only the first line gives way to it, with the
     // 8px the band's gap used to keep.
-    expect(look.on(cluster)).toMatchObject(
+    expect(look.on(cluster, TWO)).toMatchObject(
       look.words("float-right ms-2 flex h-lh items-center"),
     );
-    expect(cluster.classList).not.toContain("shrink-0");
+    expect(look.on(cluster, TWO)).not.toHaveProperty("flex-shrink");
   });
 
   it("clamps the band to two lines, around a title link that is a plain block", async () => {
-    const { titleBand, link } = await renderRow("after");
-    expect(look.on(titleBand)).toMatchObject(
+    const { row, titleBand, link } = await renderRow("after");
+    expect(look.on(row, TWO)).not.toHaveProperty("display");
+    expect(look.on(titleBand, TWO)).toMatchObject(
       look.words("line-clamp-2 wrap-anywhere"),
     );
     // A block that is no formatting context of its own, so the float reaches
     // into its first line and its hit area stays the band's width.
-    expect(look.on(link)).toMatchObject(look.words("block"));
+    expect(look.on(link, TWO)).toMatchObject(look.words("block"));
     for (const property of ["-webkit-line-clamp", "flex", "overflow-x"]) {
-      expect(look.on(link)).not.toHaveProperty(property);
+      expect(look.on(link, TWO)).not.toHaveProperty(property);
     }
+  });
+
+  it("writes the title 15px under a finger and 13px under a mouse (T-1085)", async () => {
+    const { link } = await renderRow("after");
+    const size = (media: object) => look.on(link, { ...TWO, ...media });
+    expect(size({ touch: true })).toMatchObject(look.words("text-title"));
+    // Its own size comes from the list it is in.
+    expect(size({})).not.toHaveProperty("font-size");
+    expect(
+      look.on(link.closest(".todou-issue-rows") as Element, TWO),
+    ).toMatchObject(look.words("text-ui"));
   });
 
   it("draws nothing in the cluster for a read row, and no cluster at all", async () => {
     const { cluster } = await renderRow("after");
     expect(cluster.children).toHaveLength(0);
     expect(cluster.classList).toContain("empty:hidden");
+  });
+});
+
+/**
+ * What a list 42rem wide and wider makes of the same elements (T-1085). Their
+ * places in the document are the two bands', so here `order` is what stands
+ * them on the line.
+ */
+describe("IssueRow on one line (T-1085)", () => {
+  const everything: RowProps = {
+    issue: {
+      ...issue,
+      open_questions: 1,
+      blocked_by: [holding],
+    },
+    status: (
+      <IssueRowStatus status={status} statuses={[status]} onStatus={() => {}} />
+    ),
+    labels: (
+      <IssueRowLabels issue={issue} allLabels={[]} onToggleLabel={() => {}} />
+    ),
+    trailing: (
+      <IssueRowAssignees
+        issue={{ assignees: [issue.author] }}
+        onToggleAssignee={() => {}}
+      />
+    ),
+    select: { checked: false, onToggle: () => {} },
+  };
+
+  it("lays the box, ref, title, cluster, status, labels and people on it", async () => {
+    const { row, byline, titleBand, link, cluster, ref, view } =
+      await renderRow("after", everything);
+    expect(look.on(row, ONE)).toMatchObject(
+      look.words("flex min-h-10.5 items-center gap-2"),
+    );
+    // The bands are not boxes here: what they hold stands in the row itself.
+    for (const band of [titleBand, link.parentElement as Element, byline]) {
+      expect(look.on(band, ONE).display).toBe("contents");
+    }
+    const box = view.getByRole("checkbox").closest("label") as Element;
+    const people = view.getByRole("button", { name: "Edit assignees" })
+      .parentElement as Element;
+    const labels = boxOf(byline) as Element;
+    const [statusPart] = bylineParts(byline).slice(1);
+    const line = [box, ref, link, cluster, statusPart, labels, people];
+    const order = line.map((part) =>
+      Number(look.on(part as Element, ONE).order ?? 0),
+    );
+    expect(order).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    // What changes the labels leads them, so they end where the next row's do.
+    const pencil = view.getByRole("button", { name: "Edit labels" });
+    expect(look.on(pencil, ONE)).toMatchObject(look.words("order-first"));
+    expect(look.on(labels, ONE)).toMatchObject(
+      look.words("flex flex-wrap items-center justify-end"),
+    );
+  });
+
+  it("gives the title two lines, and the room after what follows it", async () => {
+    const waiting = await renderRow("after", everything);
+    expect(look.on(waiting.link, ONE)).toMatchObject(
+      look.words("line-clamp-2 min-w-0"),
+    );
+    // Right behind the title, off the float it is on two bands.
+    expect(look.on(waiting.cluster, ONE)).toMatchObject(
+      look.words("float-none mr-auto ml-0 shrink-0"),
+    );
+    expect(look.on(waiting.link, ONE)["margin-right"]).toBe("0");
+    const quiet = await renderRow("after");
+    expect(look.on(quiet.link, ONE)).toMatchObject(look.words("mr-auto"));
+  });
+
+  it("keeps the icons that change a row for the pointer, the keyboard and the open row", async () => {
+    const { row, view } = await renderRow("after", everything);
+    for (const name of ["Edit labels", "Edit assignees"]) {
+      const icon = view.getByRole("button", { name });
+      const shown = (how = {}) => look.on(icon, { ...ONE, ...how }).opacity;
+      expect(shown(), name).toBe("0%");
+      expect(shown({ state: ":hover", at: row }), name).toBeOneOf(DRAWN);
+      expect(shown({ state: ":focus:focus-visible" }), name).toBeOneOf(DRAWN);
+      icon.setAttribute("aria-expanded", "true");
+      expect(shown(), name).toBeOneOf(DRAWN);
+      icon.setAttribute("aria-expanded", "false");
+      row.setAttribute("data-current", "");
+      expect(shown(), name).toBeOneOf(DRAWN);
+      row.removeAttribute("data-current");
+      // Nothing to point with, and on two bands they always show.
+      expect(shown({ touch: true }), name).toBeOneOf(DRAWN);
+      expect(shown(TWO), name).toBeOneOf(DRAWN);
+    }
+  });
+
+  it("makes a stake of the status under a head that has said it, its name still heard", async () => {
+    const grouped = await renderRow("after", everything, status);
+    const parts = (drawn: Awaited<ReturnType<typeof renderRow>>) => {
+      const outer = drawn.byline.children[1] as Element;
+      return {
+        outer,
+        name: outer.querySelector(".todou-status-pill-name") as Element,
+      };
+    };
+    const { outer, name } = parts(grouped);
+    expect(name.textContent).toBe(status.name);
+    expect(look.on(name, ONE)).toMatchObject(look.words("sr-only"));
+    expect(look.on(outer, ONE).opacity).toBe("0%");
+    expect(
+      look.on(outer, { ...ONE, state: ":hover", at: grouped.row }).opacity,
+    ).toBeOneOf(DRAWN);
+    // On two bands, and where no head has said it, the row says it.
+    expect(look.on(name, TWO)).not.toHaveProperty("position");
+    expect(look.on(outer, TWO).opacity).toBeOneOf(DRAWN);
+    const flat = parts(await renderRow("after", everything));
+    expect(look.on(flat.name, ONE)).not.toHaveProperty("position");
+    expect(look.on(flat.outer, ONE).opacity).toBeOneOf(DRAWN);
+  });
+});
+
+describe("IssueRows (T-1085)", () => {
+  it("has the point of the open row on: its card is always beside it", async () => {
+    const { row } = await renderRow("after", { current: true });
+    const list = row.closest(".todou-issue-rows") as Element;
+    expect(row.hasAttribute("data-current")).toBe(true);
+    expect(look.on(list, ONE)).toMatchObject({ "--orz-list-beside": "1" });
+    // A shape the list cuts into the row's end, and no shade into the row:
+    // the open row never sinks.
+    expect(look.on(row, ONE, "::before")["clip-path"]).toContain("polygon(");
+    for (const form of FORMS) {
+      expect(look.on(row, form)["box-shadow"] ?? "").not.toContain("inset ");
+    }
+  });
+
+  it("mixes what the group holds into its floor", async () => {
+    const colored = await renderRow("after", {}, { color: "#8844cc" });
+    const list = colored.row.closest(".todou-issue-rows") as HTMLElement;
+    expect(list.style.getPropertyValue("--todou-status")).toBe("#8844cc");
+    const floor = look.on(list, ONE)["--orz-color-groove"];
+    expect(floor).toContain("var(--todou-status) 12%");
+    expect(
+      look.of(".dark .todou-issue-rows[data-colored]", ONE)[
+        "--orz-color-groove"
+      ],
+    ).toMatch(/calc\(l \* 0\.41\) c h\) 15%/);
+    const plain = await renderRow("after");
+    expect(
+      look.on(plain.row.closest(".todou-issue-rows") as Element, ONE),
+    ).not.toHaveProperty("--orz-color-groove");
   });
 });
 
@@ -307,7 +481,7 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
     expect(statusPart?.textContent).toBe(status.name);
     expect(box).toBe(boxOf(byline));
     expect(box?.tagName).toBe("DIV");
-    expect(look.on(box as Element)).toMatchObject(look.words("contents"));
+    expect(look.on(box as Element, TWO)).toMatchObject(look.words("contents"));
     expect([...(box?.children ?? [])]).toEqual([
       view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
       view.getByRole("img", { name: "blocking 1 other issue(s)" }),
@@ -366,10 +540,10 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
     const { byline } = await renderRow("after", { issue: blocked, labels });
     const box = boxOf(byline) as HTMLElement;
     for (const property of ["order", "flex-basis", "column-gap", "row-gap"]) {
-      expect(look.on(box)).not.toHaveProperty(property);
+      expect(look.on(box, TWO)).not.toHaveProperty(property);
     }
     box.setAttribute("data-above", "");
-    expect(look.on(box)).toMatchObject(
+    expect(look.on(box, TWO)).toMatchObject(
       look.words(
         "order-first flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1",
       ),
@@ -407,7 +581,9 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     expect(link.contains(ref)).toBe(false);
     expect(ref.classList).toContain(ISSUE_REF_WIDTH);
     // The byline centres its items itself; the title's line is not its line.
-    expect(look.on(ref)["line-height"]).not.toBe("1lh");
+    for (const form of FORMS) {
+      expect(look.on(ref, form)["line-height"]).not.toBe("1lh");
+    }
     expect(ref.classList).not.toContain("align-top");
   });
 
@@ -441,7 +617,7 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
   it("sets the ref in IssueRef's monospace face in both orders (T-797)", async () => {
     for (const placement of ["before", "after"] as const) {
       const { ref } = await renderRow(placement);
-      expect(look.on(ref)).toMatchObject({
+      expect(look.on(ref, TWO)).toMatchObject({
         ...look.words("font-mono text-ui-sm"),
         // In the title it takes the title's line.
         ...(placement === "before" && { "line-height": "1lh" }),
@@ -450,7 +626,7 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
   });
 });
 
-describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
+describe("IssueRow's checkbox (T-732, T-952, T-1085)", () => {
   const select = (over: Partial<NonNullable<RowProps["select"]>> = {}) => ({
     checked: false,
     onToggle: vi.fn(),
@@ -473,28 +649,48 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
     expect(titleBand.contains(label)).toBe(false);
     expect(byline.contains(label)).toBe(false);
     expect(row.classList).toContain("relative");
-    // From 12px out past the row's left edge, the card's border, to the end
-    // of its 14px padding, at full height; none on touch.
+    // From 8px out past the row's left edge, over the groove's, to the end of
+    // its 12px padding, at full height; none on touch.
     // Over a status menu that reaches back into the padding (T-981).
-    expect(look.on(label)).toMatchObject(
-      look.words("absolute inset-y-0 -left-3 z-1 w-[26px]"),
+    expect(look.on(label, TWO)).toMatchObject(
+      look.words("absolute inset-y-0 -left-2 z-1 w-5.5"),
     );
-    expect(look.on(label, { touch: true })).toMatchObject(look.words("hidden"));
+    for (const form of FORMS) {
+      expect(look.on(label, { ...form, touch: true })).toMatchObject(
+        look.words("hidden"),
+      );
+    }
+  });
+
+  it("stands the box in a column of its own on one line, at the row's full height", async () => {
+    const { view } = await renderRow("after", { select: select() });
+    const label = view.getByRole("checkbox").closest("label") as Element;
+    // Out over the row's padding on three sides, so that all of it is the box.
+    expect(look.on(label, ONE)).toMatchObject(
+      look.words("static -my-1.25 -ml-3 w-auto self-stretch pl-3"),
+    );
   });
 
   it("shows the box only for the row's hover, the list's selecting, a check or focus", async () => {
     const { view, row } = await renderRow("after", { select: select() });
     const box = view.getByRole("checkbox", { name: `select ${REF}` });
-    const shown = (how = {}) => look.on(box, how).opacity;
-    expect(shown()).toBe("0%");
-    expect(shown({ state: ":hover", at: row })).toBe("100%");
-    expect(shown({ state: ":focus-visible" })).toBe("100%");
     const list = row.parentElement as HTMLElement;
-    list.setAttribute("data-selecting", "");
-    expect(shown()).toBe("100%");
-    list.removeAttribute("data-selecting");
-    box.setAttribute("data-state", "checked");
-    expect(shown()).toBe("100%");
+    // Faint rather than gone where it has a column of its own.
+    for (const [form, rest] of [
+      [TWO, "0%"],
+      [ONE, "55%"],
+    ] as const) {
+      const shown = (how = {}) => look.on(box, { ...form, ...how }).opacity;
+      expect(shown()).toBe(rest);
+      expect(shown({ state: ":hover", at: row })).toBe("100%");
+      expect(shown({ state: ":focus:focus-visible" })).toBe("100%");
+      list.setAttribute("data-selecting", "");
+      expect(shown()).toBe("100%");
+      list.removeAttribute("data-selecting");
+      box.setAttribute("data-state", "checked");
+      expect(shown()).toBe("100%");
+      box.setAttribute("data-state", "unchecked");
+    }
   });
 
   it("checks the box of a selected row", async () => {
@@ -505,7 +701,11 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
       view.getByRole("checkbox", { name: `select ${REF}` }).dataset.state,
     ).toBe("checked");
     expect(row.hasAttribute("data-selected")).toBe(true);
-    expect(look.on(row)).toMatchObject(look.words("bg-primary/10"));
+    for (const form of FORMS) {
+      expect(look.on(row, form)["background-color"]).toBe(
+        "var(--orz-list-row-picked)",
+      );
+    }
   });
 
   it("makes the label the sweep's start, the row its key", async () => {
@@ -535,7 +735,7 @@ describe("IssueRow's checkbox on the card's border (T-732, T-952)", () => {
  * decides it: only the menu reaches back, and only when it leads.
  */
 describe("IssueRowStatus (T-981)", () => {
-  const MENU_LEADS = "first:-ml-[calc(var(--spacing)*2+1px)]";
+  const MENU_LEADS = "first:-ml-2";
   const statuses = [status, { ...status, id: 2, name: "Done" }];
 
   // No router: a status links nowhere.
@@ -571,16 +771,21 @@ describe("IssueRowStatus (T-981)", () => {
     }
   });
 
-  it("never shrinks, and keeps its dot right ahead of its name (T-952)", () => {
+  it("never shrinks, and keeps its stake right ahead of its name (T-952)", () => {
     for (const props of [
       { status },
       { status, statuses, onStatus: vi.fn() },
     ] satisfies ComponentProps<typeof IssueRowStatus>[]) {
       const { outer } = renderStatus(props);
-      expect(look.on(outer)).toMatchObject(look.words("flex shrink-0"));
+      for (const form of FORMS) {
+        expect(look.on(outer, form)).toMatchObject(look.words("flex shrink-0"));
+      }
       const dots = painted(outer);
       expect(dots).toHaveLength(1);
-      expect(dots[0]?.nextSibling?.textContent).toBe(status.name);
+      expect(look.on(dots[0] as Element, TWO)).toMatchObject(
+        look.words("h-3.5 w-1 rounded-full"),
+      );
+      expect(dots[0]?.nextElementSibling?.textContent).toBe(status.name);
     }
   });
 

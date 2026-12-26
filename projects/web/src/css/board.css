@@ -30,13 +30,18 @@
       @apply gap-1;
     }
     /* The row clips at the edge of its padding: 4px above for the live dot
-       with its ring (T-540), and below as much. The margins are 4px less for
-       them, so the card is no higher. */
+       with its ring (T-540), and below as much; at the sides 2px, for the focus
+       ring of what stands there. The margins are as much less for them, so the
+       card is no higher and the row no wider. */
     .todou-board-card-meta {
-      @apply mt-0.75 -mb-1 gap-1 py-1;
+      @apply -mx-0.5 mt-0.75 -mb-1 gap-1 px-0.5 py-1;
     }
     .todou-board-card-assignees {
       @apply ml-auto gap-0.5;
+    }
+    /* Beside what waits, at the end of the ref's line. */
+    .todou-board-card-head--opens-with-ref .todou-board-card-assignees {
+      @apply ml-0;
     }
   }
 
@@ -67,14 +72,16 @@
       @apply gap-2;
     }
 
-    /* The unread marker reaches 8px above a card and the box 6px with its
-       focus ring, where orz leaves room for the ring alone. */
+    /* A card's box reaches 4px over its corner and the box's focus ring 4px
+       more, and this list clips where it ends. So it reaches past the lane by
+       what a lip has too little for them, and pads itself by as much more: a
+       card still stands a lip from the lane's edge. */
     .todou-board-cards {
-      @apply pt-1.5;
+      @apply -mx-0.75 -mt-0.5 px-2 pt-2;
     }
     /* No column of orz's is around a placeholder to pad it. */
     .todou-board-cards[data-loading] {
-      @apply px-lip pb-lip;
+      @apply pb-lip;
     }
     /* A lane has no room for a label's scope beside its value. */
     .orz-board-card .todou-label-chip-scope {
@@ -83,8 +90,11 @@
     .orz-board-card .todou-user-avatar {
       @apply size-6;
     }
-    .todou-board-failure {
-      @apply px-1;
+    /* A block, as the cards it stands for: in red on a lane's floor the words
+       fall under 4.5:1 in several themes. */
+    .todou-board-failure,
+    .todou-board-more .orz-load-failure {
+      @apply rounded-control bg-card px-2.5 py-2;
     }
     .todou-board-more {
       @apply gap-2 py-1;

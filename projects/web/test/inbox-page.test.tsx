@@ -29,7 +29,10 @@ import { api } from "../src/api/queries.ts";
 import { InboxPanel as InboxPage } from "../src/components/inbox/inbox-panel.tsx";
 import { partOf } from "./orz-part.ts";
 import { render, renderWithProviders, testQueryClient } from "./render.tsx";
+import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
+
+const look = await todouLook();
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -173,8 +176,9 @@ function reasonItems(): InboxItem[] {
   ];
 }
 
+/** A project's rows in a groove, the project cut into its top (T-1085). */
 function visibleGroups(container: HTMLElement) {
-  return [...container.querySelectorAll<HTMLElement>("[data-slot=card]")].map(
+  return [...container.querySelectorAll<HTMLElement>("[data-slot=list]")].map(
     (section) => [
       within(section)
         .getByRole("link", { name: /Project / })
@@ -1091,7 +1095,12 @@ describe("InboxPage · row controls (T-561)", () => {
     // last of all (T-962). The status is behind the ref (T-981).
     const byline = row.lastElementChild as HTMLElement;
     const group = byline.lastElementChild as HTMLElement;
-    expect(group.classList).toContain("ml-auto");
+    expect(look.on(group, { container: TWO_BANDS })).toMatchObject(
+      look.words("ml-auto"),
+    );
+    expect(look.on(group, { container: ONE_LINE })).toMatchObject(
+      look.words("order-6 ml-1.5 justify-end"),
+    );
     const children = [...group.children];
     expect(group.contains(assigned)).toBe(true);
     expect(children.at(-2)).toBe(

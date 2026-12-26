@@ -16,6 +16,12 @@
         oklch(from var(--orz-muted) l calc(c * 0.55) h)
       );
     }
+    /* A row stands on that floor and is none of it. In the dark a label's chip
+       is mixed into what the groove is, and over a coloured one its words fall
+       under 4.5:1. */
+    .dark .todou-issue-rows[data-colored] .todou-issue-row {
+      --orz-color-groove: var(--orz-muted);
+    }
 
     /* Two bands, the title over the byline: a list too narrow to hold a row on
        one line, a phone's or the column beside a card. */
@@ -53,6 +59,15 @@
     }
     .todou-issue-row-ref--dense[data-loading] {
       @apply h-5;
+    }
+    /* Under a finger the title's line and the status menu are higher. */
+    @media (pointer: coarse) {
+      .todou-issue-row-title[data-loading] {
+        @apply h-5.5;
+      }
+      .todou-issue-row-ref[data-loading]:not(.todou-issue-row-ref--dense) {
+        @apply h-8;
+      }
     }
     .todou-issue-row-byline:not(:empty) {
       @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1;

@@ -26,10 +26,11 @@
     }
 
     /* A day, a button, and in the legend a sample of each level. A day without
-       activity, or one nothing is known of, is an outline alone. One with
-       activity is filled to its edge, in steps of the theme's first chart
-       colour, as a chart's one series is. Of one before the project existed
-       only the place is kept. */
+       activity, or one nothing is known of, is a faint ground with a hairline
+       round it, and one to come the hairline alone. One with activity is
+       filled to its edge, in steps of the theme's first chart colour, as a
+       chart's one series is. Of one before the project existed only the place
+       is kept. */
     .todou-activity-calendar-cell {
       @apply rounded-xs border border-hairline bg-tone-1;
     }
@@ -37,7 +38,7 @@
       @apply size-3;
     }
     .todou-activity-calendar-cell--level-0 {
-      /* The outline of an empty day. */
+      /* The ground of an empty day. */
     }
     .todou-activity-calendar-cell--level-1 {
       @apply border-transparent bg-chart-1/25;

@@ -18,7 +18,7 @@ import {
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { todouLook } from "./todou-look.ts";
+import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -270,10 +270,17 @@ describe("ActivityCardList cards", () => {
       "Publish the package",
     ]);
     expect(view.getByRole("heading").textContent).toBe("Jul 2");
-    // The list's group head and count, so a day reads as a group (T-755).
-    expect(
-      view.getByRole("heading").closest("[data-slot=group-header]"),
-    ).not.toBeNull();
+    // The day is a card, headed by its name and count (T-755), and its rows
+    // lie in a groove of their own in it, as the other card lists' (T-1085).
+    const header = view
+      .getByRole("heading")
+      .closest("[data-slot=card-header]") as HTMLElement;
+    expect(header.closest("[data-slot=card]")).not.toBeNull();
+    const rows = cards[0].closest("[data-slot=list]") as HTMLElement;
+    partOf(rows, "list");
+    expect(rows.hasAttribute("data-framed")).toBe(true);
+    expect(header.closest("[data-slot=card]")?.contains(rows)).toBe(true);
+    expect(rows.contains(header)).toBe(false);
     expect(dayTotal(view)).toBe("17");
 
     // The title, then the byline: the ref, the status, the project icon's
@@ -362,15 +369,25 @@ describe("ActivityCardList cards", () => {
     ] as const) {
       const byline = card.lastElementChild as HTMLElement;
       const status = within(card).getByText(name);
-      const trailing = card.querySelector("time")?.closest(".ml-auto");
+      const trailing = card
+        .querySelector("time")
+        ?.closest(".todou-issue-row-project") as HTMLElement;
       expect(byline.firstElementChild?.textContent).toBe(ref);
       expect(byline.children[1]?.contains(status)).toBe(true);
       // Grey, as the project and the time are: this list only reports.
-      expect(look.on(byline.children[1])).toMatchObject(
-        look.words("text-muted-foreground"),
+      for (const container of [ONE_LINE, TWO_BANDS]) {
+        expect(look.on(byline.children[1], { container })).toMatchObject(
+          look.words("text-muted-foreground"),
+        );
+      }
+      // At the far edge, pushed there on two bands and last on the one line.
+      expect(look.on(trailing, { container: TWO_BANDS })).toMatchObject(
+        look.words("ml-auto"),
       );
-      expect(trailing).not.toBeNull();
-      expect(trailing?.contains(status)).toBe(false);
+      expect(look.on(trailing, { container: ONE_LINE })).toMatchObject(
+        look.words("order-6 shrink-0"),
+      );
+      expect(trailing.contains(status)).toBe(false);
     }
   });
 
@@ -385,10 +402,10 @@ describe("ActivityCardList cards", () => {
     expect(within(second).getByText("Beta Tools")).not.toBeNull();
     expect(within(second).getByText("#42")).not.toBeNull();
     expect(within(second).queryByText("AX-42")).toBeNull();
-    // The status's colour is its dot's, drawn in the pill beside its name
+    // The status's colour is its stake's, drawn in the pill beside its name
     // (T-952).
     const dotOf = (name: HTMLElement) =>
-      name.querySelector<HTMLElement>("[aria-hidden]")?.style.backgroundColor;
+      (name.previousElementSibling as HTMLElement).style.backgroundColor;
     expect(dotOf(within(first).getByText("In review"))).toBe("#8844cc");
     expect(dotOf(within(second).getByText("Done"))).toBe("#228844");
     expect(within(first).queryByText("Done")).toBeNull();
@@ -572,12 +589,18 @@ describe("ActivityCardList selection and request states", () => {
     for (const bar of skeletons(view.container)) {
       expect(bar.closest("[aria-hidden='true']")).not.toBeNull();
     }
-    // Its header is the real one's band, so the day lands where it stood.
+    // Its header is the real one's band, so the day lands where it stood, and
+    // the rows are in the real rows' groove.
     expect(
       view.container.querySelector(
-        "[aria-hidden='true'] > [data-slot=group-header]",
+        "[aria-hidden='true'] > [data-slot=card-header]",
       ),
     ).not.toBeNull();
+    expect(
+      view.container.querySelectorAll(
+        "[aria-hidden='true'] .todou-issue-rows li.todou-issue-row",
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it("drops the outline rather than the cards it already has", async () => {
@@ -680,12 +703,19 @@ describe("ActivityCardList selection and request states", () => {
     // and breaks a word with no break point anywhere (T-935, T-954); the
     // byline wraps.
     const band = link.parentElement?.parentElement as HTMLElement;
-    expect(look.on(band)).toMatchObject(
+    const two = { container: TWO_BANDS };
+    expect(look.on(band, two)).toMatchObject(
       look.words("line-clamp-2 wrap-anywhere"),
     );
-    expect(look.on(link)).toMatchObject(look.words("block"));
+    expect(look.on(link, two)).toMatchObject(look.words("block"));
     const byline = link.closest("li")?.lastElementChild as Element;
-    expect(look.on(byline)).toMatchObject(look.words("flex flex-wrap"));
+    expect(look.on(byline, two)).toMatchObject(look.words("flex flex-wrap"));
+    // On one line the title clamps itself, and gives way to what follows it.
+    const one = { container: ONE_LINE };
+    expect(look.on(link, one)).toMatchObject(
+      look.words("line-clamp-2 min-w-0"),
+    );
+    expect(look.on(band, one)).toMatchObject(look.words("wrap-anywhere"));
     // The project is capped rather than shrunk. A trailing group that gave way
     // with the title divided the flexible track between them in proportion,
     // and on a long title that cut `Refract Engine` down to `F`. No `min-w-0`

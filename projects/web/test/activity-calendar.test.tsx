@@ -265,10 +265,9 @@ describe("ActivityCalendar dates and counts", () => {
     expect(tile("2024-01-02").getAttribute("aria-label")).toBe(
       "Jan 2, 2024: Future date",
     );
+    // The outline of a day to come, without the ground of a day that was.
     expect(look.on(tile("2024-01-02"))).toMatchObject(
-      look.words(
-        "border border-dashed border-border bg-transparent opacity-50",
-      ),
+      look.words("border border-hairline bg-transparent opacity-50"),
     );
     expect(look.on(tile("2024-01-01"))).not.toEqual(
       look.on(tile("2024-01-02")),
@@ -1226,7 +1225,7 @@ describe("ActivityCalendar as an orz card", () => {
     ).toBe("card-action");
   });
 
-  it("steps active days through chart-1, outlines an empty one and draws nothing before the project", () => {
+  it("steps active days through chart-1, gives an empty one a faint ground and draws nothing before the project", () => {
     const days = daysFor(2024, [
       { date: "2024-01-01", state: "not_applicable", count: null },
       { date: "2024-01-02", state: "recorded", count: 0 },
@@ -1249,7 +1248,7 @@ describe("ActivityCalendar as an orz card", () => {
       );
     }
     expect(look.on(tile("2024-01-02"))).toMatchObject(
-      look.words("border border-border bg-transparent"),
+      look.words("border border-hairline bg-tone-1"),
     );
     expect(look.on(tile("2024-01-01"))).toMatchObject(
       look.words("border border-transparent bg-transparent"),
@@ -1262,7 +1261,7 @@ describe("ActivityCalendar as an orz card", () => {
       .map((item) => look.on(item.querySelector("span")!));
     expect(swatches).toHaveLength(5);
     expect(swatches[0]).toMatchObject(
-      look.words("size-3 rounded-xs border border-border bg-transparent"),
+      look.words("size-3 rounded-xs border border-hairline bg-tone-1"),
     );
     steps.forEach(([, fill], index) => {
       expect(swatches[index + 1]).toMatchObject(

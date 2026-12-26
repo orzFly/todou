@@ -925,7 +925,7 @@ function ColumnCards({
               key="place"
               ref={cards.virtualizer.measureElement}
               data-index={item.index}
-              className="absolute inset-x-lip top-0"
+              className="absolute inset-x-2 top-0"
               style={{ transform: `translateY(${item.start}px)` }}
             />
           );
@@ -1297,8 +1297,7 @@ const IssueCard = memo(function IssueCard({
       onBlur={() => onBlurCard(id)}
     >
       {/* On the card's corner, where the drag's count appears for the same
-          selection (T-732). 6px out plus the focus ring stays inside the
-          list's 8px padding, which clips. */}
+          selection (T-732). */}
       {bulk && <BoardCardSelect id={id} className="absolute -top-1 -left-1" />}
       <BoardCardContent
         slug={slug}

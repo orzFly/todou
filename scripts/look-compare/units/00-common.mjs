@@ -517,7 +517,11 @@ export function pages({ 0: { cards, embeds, pairs, forms, files } }) {
       env: MOUSE,
     },
     opened("fold", `${A}/board`, button(/^(fold|collapse)/i)),
-    opened("list-status", A, { click: /^status/i }),
+    // Where the bar has no room for a filter it is in the ⋯, which is next.
+    {
+      ...opened("list-status", A, { click: /^status/i }),
+      env: [...MOUSE, "touch-820-light"],
+    },
     { ...opened("list-more", A, more), env: PHONE },
     {
       ...opened("list-labels", A, { click: /^label/i }),
@@ -525,7 +529,7 @@ export function pages({ 0: { cards, embeds, pairs, forms, files } }) {
     },
     {
       ...opened("list-sort", A, { click: /^sort/i }),
-      env: [...MOUSE, "touch-820-light"],
+      env: MOUSE,
     },
     opened("switcher", A, { click: /switch project|alpha/i }),
     opened("user", "/", { click: /alice|account|user menu/i }),

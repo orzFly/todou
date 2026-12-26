@@ -101,9 +101,11 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
 
 /**
  * One issue row, worn by every list of cards (T-118, T-935): the project
- * list, the trash, the inbox, a user's page and a day of their calendar. Two
- * bands and no column to the left of them, so every row starts its title at
- * the same edge whatever it carries:
+ * list, the trash, the inbox, a user's page and a day of their calendar. How
+ * wide its list is decides which of two forms `issue-row.css` lays it out in
+ * (T-1085). What is in the document is the narrow one, a phone's and that of
+ * the column beside a card: two bands and nothing to the left of them, so
+ * every row starts its title at the same edge whatever it carries:
  *
  * - The title, up to two lines, and floated at the end of its first line the
  *   cluster: what waits on the reader (a question, a spec review, a mention)
@@ -115,8 +117,13 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  *   the block badges and the labels go up as one onto the byline's first
  *   line, and the status keeps the right-hand group's line (T-990).
  *
- * Where the list can select, the row's box hangs on the card's left border
+ * Where the list can select, the row's box hangs on the row's left edge
  * (T-732, T-952), outside both bands.
+ *
+ * In a list 42rem wide or more the bands are no boxes and their parts stand in
+ * one line: the row's box in a column of its own, the ref, the title with its
+ * cluster right behind it, and at the far edge the status, the blocks and
+ * labels, then `trailing`. What edits a row waits there for the pointer.
  *
  * `slug` comes per row, not from a page-level context: the inbox mixes
  * projects, and every link, ref prefix and mark-read call is project-scoped.
@@ -367,11 +374,10 @@ export function IssueRow({
 /**
  * How far a status menu that opens the byline reaches back into the row's
  * padding, so that its dot stands on the title's left edge as a bare status's
- * does: orz's `xs` button's `px-2` and its 1px border, which this follows.
- * Behind the ref it stays put, where pulling back would lay the button's
- * hover on the ref.
+ * does: orz's `xs` button's `px-2`, which this follows. Behind the ref it stays
+ * put, where pulling back would lay the button's hover on the ref.
  */
-const MENU_LEADS = "first:-ml-[calc(var(--spacing)*2+1px)]";
+const MENU_LEADS = "first:-ml-2";
 
 /**
  * A row's status, for `IssueRow`'s `status`: the status menu where the

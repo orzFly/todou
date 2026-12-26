@@ -142,20 +142,34 @@ describe("BoardCardContent watchers (T-540)", () => {
     return client;
   };
 
-  it("keeps a meta row for a card whose only content is a watcher, padded for the dot", async () => {
+  it("puts the watchers at the end of the ref's line where it has one (T-1085)", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue([])} watchers={[watcher(BOT)]} />,
       ownLine(),
     );
     await view.findByLabelText("Bot One · watching");
-    const meta = view.container.querySelector("[data-card-meta]");
-    expect(meta).not.toBeNull();
-    expect(arrangement(meta as Element)).toEqual(["eye", "bot-one•"]);
-    // The clip room the bot badge needs on the right holds for watchers too.
-    const assignees = meta?.querySelector(
-      ".todou-board-card-assignees",
+    const head = view.container.querySelector(
+      ".todou-board-card-head--opens-with-ref",
     ) as Element;
-    expect(look.on(assignees)).toMatchObject(look.words("pr-1.5"));
+    expect(arrangement(head)).toEqual(["eye", "bot-one•"]);
+    expect(view.container.querySelector("[data-card-meta]")).toBeNull();
+  });
+
+  it("keeps a meta row for a card whose only content is a watcher, padded for the dot", async () => {
+    const client = ownLine();
+    client.setQueryData(prefsQuery.queryKey, {
+      ...MePrefs.parse({}),
+      ref_placement_board: "before",
+    });
+    const view = renderWithProviders(
+      <BoardCardContent slug="p" issue={issue([])} watchers={[watcher(BOT)]} />,
+      client,
+    );
+    await view.findByLabelText("Bot One · watching");
+    const meta = view.container.querySelector("[data-card-meta]") as Element;
+    expect(arrangement(meta)).toEqual(["eye", "bot-one•"]);
+    // The row clips, and the dot with its ring reaches 4px over the avatar.
+    expect(look.on(meta)).toMatchObject(look.words("pt-1"));
   });
 
   it("drops the meta row again with no watchers", async () => {

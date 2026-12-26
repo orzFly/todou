@@ -505,7 +505,7 @@ describe("selecting issues on the list (T-707)", () => {
       screen.queryByRole("button", { name: "Keyword" }),
       screen.queryByRole("button", { name: /^Open/ }),
       screen.queryByLabelText("Mark this project as read"),
-      screen.queryByLabelText("Mute alpha"),
+      screen.queryByRole("button", { name: "More actions" }),
     ];
     expect(idleParts().every(Boolean)).toBe(true);
     // One bar: the select-all box starts the filters' own toolbar.

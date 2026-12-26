@@ -2927,7 +2927,7 @@ describe("the results page · layout (T-796)", () => {
     expect(ref.textContent).toBe("T-141");
     expect(look.on(ref)).toMatchObject(look.words("font-mono text-ui-sm"));
     expect(where.textContent).toBe("#comment-88");
-    expect(look.on(where)).toMatchObject(look.words("font-mono text-xs"));
+    expect(look.on(where)).toMatchObject(look.words("font-mono text-ui-sm"));
   });
 
   it("keeps a windowed title hit on a row of its own", async () => {
@@ -3114,7 +3114,7 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
   // together. A bot hung beside the avatar needed padding that pulled every
   // avatar 3px off the column and still left the bot 3px from the login
   // (T-893).
-  it("puts a member's avatar straight in the icon column, an agent's bot inside it", async () => {
+  it("puts a member's avatar straight in the icon column, an agent's a hexagon that says so", async () => {
     const client = seedPools(seedBox());
     client.setQueryData(membersQuery("todou").queryKey, [
       ...(client.getQueryData(membersQuery("todou").queryKey) ?? []),
@@ -3143,11 +3143,13 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
       const avatar = row(login)?.querySelector('[data-slot="avatar"]');
       expect(avatar?.parentElement?.dataset.slot).toBe("query-value-leading");
     }
-    const bot = row("bot-one")?.querySelector('[data-slot="avatar-badge"]');
-    expect(bot?.parentElement?.dataset.slot).toBe("avatar");
-    expect(
-      row("alice")?.querySelector('[data-slot="avatar-badge"]'),
-    ).toBeNull();
+    const avatarOf = (login: string) =>
+      row(login)?.querySelector('[data-slot="avatar"]') as HTMLElement;
+    expect(partOf(avatarOf("bot-one"), "avatar").shape).toBe("hexagon");
+    expect(partOf(avatarOf("alice"), "avatar").shape).toBe("circle");
+    // The word for the shape stays in the column, which is hidden whole.
+    expect(within(avatarOf("bot-one")).getByLabelText("agent")).toBeTruthy();
+    expect(within(avatarOf("alice")).queryByLabelText("agent")).toBeNull();
   });
 
   it("reads the history a reader kept before the box moved to QueryBox", async () => {

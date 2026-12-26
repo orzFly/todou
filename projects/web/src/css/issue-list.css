@@ -25,8 +25,10 @@
     .todou-issue-list-empty {
       @apply p-3 text-ui text-muted-foreground;
     }
+    /* A block, as the rows it stands for: in red on a floor with a status's
+       colour in it the words fall under 4.5:1 in several themes. */
     .todou-issue-list-failure {
-      @apply p-3;
+      @apply rounded-surface bg-card p-3;
     }
 
     .todou-issue-list-more {
@@ -50,6 +52,10 @@
        over it: the same floor, corners and shade. */
     .todou-issue-list-head .todou-group-header {
       @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-groove bg-linear-to-b from-pressed to-transparent to-[3px] px-[calc(var(--orz-spacing-lip)+--spacing(3))];
+    }
+    /* A further page that failed: a block too, as a first one is. */
+    .todou-issue-list-more .orz-load-failure {
+      @apply rounded-surface bg-card px-3 py-2;
     }
   }
 }

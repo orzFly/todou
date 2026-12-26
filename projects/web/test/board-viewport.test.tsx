@@ -21,10 +21,6 @@ import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
-/** The card's colours, handed on to what draws on the ground it names. */
-const SURFACE =
-  "bg-card text-card-foreground [--orz-background:var(--orz-card)]";
-
 /**
  * happy-dom performs no layout, so nothing here can see a scrollbar. What it
  * can hold is the structural rule the fix rests on: inside `<main>` the board
@@ -208,17 +204,40 @@ describe("the shell's box follows the route", () => {
     expect(look.on(main)).not.toHaveProperty("max-width");
   });
 
-  it("hands a filling route one surface to the window's edges (T-914)", async () => {
+  it("hands a filling route one surface to the window's edges, the paper every page is on (T-914, T-1085)", async () => {
     const view = renderShell(true);
     await screen.findByText("page");
     const main = view.container.querySelector("main") as HTMLElement;
-    expect(look.on(main)).toMatchObject(look.words(SURFACE));
+    expect(look.on(main)).toMatchObject(look.words("bg-background"));
     // What Tailwind's reset leaves an element with.
     for (const side of ["top", "right", "bottom", "left"]) {
       expect(look.on(main)[`padding-${side}`]).toBe("0");
     }
-    // What `styles.css` paints the scrollbar gutter beside it by.
     expect(main.hasAttribute("data-fills-viewport")).toBe(true);
+  });
+
+  it("draws the paper's pinned corner only beside a sidebar (T-1085)", async () => {
+    const corner = (view: { container: HTMLElement }) =>
+      view.container.querySelector(".todou-page-corner");
+    const insights = "/projects/$slug/insights";
+    const paned = renderShell(false, insights);
+    await screen.findByText("page");
+    const main = paned.container.querySelector("main") as HTMLElement;
+    const paper = main.parentElement as HTMLElement;
+    expect(look.on(paper)).toMatchObject(look.words("bg-background"));
+    expect(paper.firstElementChild).toBe(corner(paned));
+    expect(look.on(corner(paned) as Element, {}, "::before")).toHaveProperty(
+      "background-image",
+    );
+    paned.unmount();
+
+    pageOnItsOwn();
+    const alone = renderShell(false, insights);
+    await screen.findByText("page");
+    expect(corner(alone)).toBeNull();
+    expect(
+      look.on(alone.container.querySelector(".todou-page") as Element),
+    ).toMatchObject(look.words("bg-background"));
   });
 
   it("keeps every other route in the centred column", async () => {
@@ -250,9 +269,10 @@ describe("the shell's box follows the route", () => {
     const column = view.container.querySelector(
       '[data-pane] [data-pane-collection="board"]',
     ) as HTMLElement;
-    expect(look.on(column)).toMatchObject(look.words(`${SURFACE} p-0`));
+    expect(look.on(column)).toMatchObject(look.words("p-0"));
+    // No ground of its own: it lies on the pane's paper, as the list does.
+    expect(look.on(column)).not.toHaveProperty("background-color");
     expect(column.className.split(" ")).toContain("flex-1");
-    // What `styles.css` paints the scrollbar gutter beside it by.
     expect(
       view.container
         .querySelector("[data-pane]")

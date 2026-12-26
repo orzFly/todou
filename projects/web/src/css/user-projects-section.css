@@ -8,8 +8,7 @@
     .todou-user-project:not([data-loading]) {
       @apply transition-colors hover:bg-tone-2 active:bg-pressed active:shadow-pressed;
     }
-    /* No list of orz's is around a placeholder to draw the lines, which are not
-       of a row's height but on top of it. */
+    /* As high as a project's icon and the padding make a real one. */
     .todou-user-project[data-loading] {
       @apply h-11 py-0;
     }

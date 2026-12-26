@@ -10,8 +10,14 @@ import type { IssueCounts, Label, Member, Status } from "@todou/shared";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { IssueSearch } from "../src/api/issues.ts";
+import { mutesQuery } from "../src/api/mutes.ts";
+import { api } from "../src/api/queries.ts";
 import { FilterBar } from "../src/components/issue/filter-bar.tsx";
-import { renderWithClient, renderWithProviders } from "./render.tsx";
+import {
+  renderWithClient,
+  renderWithProviders,
+  testQueryClient,
+} from "./render.tsx";
 
 const counts: IssueCounts = { open: 5, closed: 3, by_status: {} };
 
@@ -391,18 +397,22 @@ describe("the project's own commands (T-100, T-797)", () => {
     expect(
       await screen.findByRole("button", { name: "Mark this project as read" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Mute alpha" })).toBeTruthy();
+    // Mute waits in the ⋯, so that the filters keep their words (T-1085).
+    expect(screen.queryByRole("button", { name: "Mute alpha" })).toBeNull();
     // Always in the ⋯, so the ⋯ is there from the start.
     const more = screen.getByRole("button", { name: "More actions" });
     fireEvent.pointerDown(more, { button: 0, pointerType: "mouse" });
     const trash = await screen.findByRole("menuitem", { name: "Trash" });
+    expect(
+      screen.getAllByRole("menuitem").map((entry) => entry.textContent),
+    ).toEqual(["Mute project", "Trash"]);
     expect(trash.tagName).toBe("A");
     expect(trash.getAttribute("href")).toBe("/projects/alpha?deleted=true");
     await act(async () => {});
     expect(router.state.location.pathname).toBe("/");
   });
 
-  it("has no ⋯ of its own for anyone else", async () => {
+  const readersBar = (client = testQueryClient()) =>
     renderWithProviders(
       <FilterBar
         slug="alpha"
@@ -416,8 +426,37 @@ describe("the project's own commands (T-100, T-797)", () => {
         onTyped={() => {}}
         onChange={() => {}}
       />,
+      client,
     );
-    await screen.findByRole("button", { name: "Mute alpha" });
+
+  it("has the mute alone in the ⋯ for anyone else, and mutes from there", async () => {
+    const mute = vi.spyOn(api, "muteProject").mockResolvedValue(undefined);
+    readersBar();
+    const more = await screen.findByRole("button", { name: "More actions" });
+    fireEvent.pointerDown(more, { button: 0, pointerType: "mouse" });
+    const entry = await screen.findByRole("menuitem", { name: "Mute project" });
+    expect(screen.getAllByRole("menuitem")).toEqual([entry]);
+    fireEvent.click(entry);
+    await waitFor(() => expect(mute).toHaveBeenCalledWith("alpha"));
+  });
+
+  it("brings the mute out onto the bar once the project is muted (T-1085)", async () => {
+    const client = testQueryClient();
+    client.setQueryData(mutesQuery.queryKey, {
+      projects: [
+        {
+          slug: "alpha",
+          name: "Alpha",
+          icon_url: null,
+          muted_at: "2026-09-10T00:00:00Z",
+        },
+      ],
+      issues: [],
+    });
+    readersBar(client);
+    const unmute = await screen.findByRole("button", { name: "Unmute alpha" });
+    expect(unmute.closest("[role=toolbar]")).not.toBeNull();
+    // Nothing is left for a ⋯ to hold.
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
 });

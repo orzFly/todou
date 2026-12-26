@@ -21,7 +21,7 @@ import { userActivityCalendarQuery } from "../src/api/activity-calendar.ts";
 import { api, meQuery, queryClient } from "../src/api/queries.ts";
 import { userQuery, userSearchSchema } from "../src/api/users.ts";
 import { router as appRouter } from "../src/router.tsx";
-import { todouLook } from "./todou-look.ts";
+import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -245,7 +245,9 @@ describe("UserProfilePage (T-373)", () => {
     const right = within(skeleton.children[1] as HTMLElement);
     expect(right.getByTestId("activity-calendar-skeleton")).toBeTruthy();
     expect(
-      right.getByTestId("issue-rows-skeleton").querySelectorAll(":scope > div"),
+      within(right.getByTestId("issue-rows-skeleton")).getAllByTestId(
+        "issue-list-row-skeleton",
+      ),
     ).toHaveLength(5);
     // In one column these stand under the projects, and how many of those
     // there are is not known yet: whatever was drawn here would move (T-1093).
@@ -293,12 +295,29 @@ describe("UserProfilePage (T-373)", () => {
     vi.spyOn(api, "listUserIssues").mockReturnValue(new Promise(() => {}));
     const view = renderAt("/users/alice", clientWith(alice));
     const cards = await view.findByRole("region", { name: "Their cards" });
-    const rows = within(cards).getByTestId("issue-rows-skeleton");
-    expect(rows.querySelectorAll(":scope > div")).toHaveLength(5);
-    // Each a real row's two bands (T-935): the title's line, the byline's.
-    for (const row of rows.querySelectorAll(":scope > div")) {
+    const rows = within(
+      within(cards).getByTestId("issue-rows-skeleton"),
+    ).getAllByTestId("issue-list-row-skeleton");
+    expect(rows).toHaveLength(5);
+    // Each a real row, in the real rows' groove (T-1085), with what that holds
+    // in the same two places (T-935): the title, then the ref and the status.
+    for (const row of rows) {
+      expect(row.closest(".todou-issue-rows")).not.toBeNull();
+      expect([...row.classList]).toContain("todou-issue-row");
       expect(row.children).toHaveLength(2);
-      expect(row.firstElementChild?.className).toContain("h-5");
+      const [title, ref] = [
+        row.querySelector(".todou-issue-row-title"),
+        row.querySelector(".todou-issue-row-ref"),
+      ] as Element[];
+      for (const container of [ONE_LINE, TWO_BANDS]) {
+        expect(look.on(title, { container })).toMatchObject(look.words("h-5"));
+        // No menu opens these rows' byline, so it is the shorter of the two.
+        expect(look.on(ref, { container })).toMatchObject(look.words("h-5"));
+        // The title's line is higher under a finger; that status is not.
+        const touch = { container, touch: true };
+        expect(look.on(title, touch)).toMatchObject(look.words("h-5.5"));
+        expect(look.on(ref, touch)).toMatchObject(look.words("h-5"));
+      }
     }
   });
 

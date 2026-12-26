@@ -37,7 +37,7 @@ import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
-const look = await todouLook();
+const look = await todouLook({ orz: ["load-failure"] });
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -360,23 +360,70 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     return { container, view, title, ref: view.getByText("T-1") };
   };
 
-  it("gives the ref a line of its own when set to own_line", async () => {
+  /** What stands over the title where the ref has a line of its own. */
+  const headOf = (title: HTMLElement) =>
+    title.closest("a")?.parentElement as HTMLElement;
+
+  it("opens the card with the ref on a line of its own when set to own_line (T-1085)", async () => {
     const { container, title, ref } = await renderCard("own_line");
     expect(title.contains(ref)).toBe(false);
-    expect(ref.className).toContain("mt-0.5");
-    expect(precedes(title, ref)).toBe(true);
+    expect(precedes(ref, title)).toBe(true);
+    const head = headOf(title);
+    expect(head.firstElementChild).toBe(ref);
+    // Two columns, the ref's and the far end's, and the title under both.
+    expect(look.on(head)).toMatchObject(
+      look.words("grid grid-cols-[auto_minmax(0,1fr)] items-center"),
+    );
+    expect(look.on(title.closest("a") as Element)).toMatchObject(
+      look.words("col-span-full"),
+    );
     // Its own line, so the bare card has no meta row for it to be in.
     expect(container.querySelector("[data-card-meta]")).toBeNull();
   });
 
-  it("keeps that line above the meta row", async () => {
-    const { container, title, ref } = await renderCard("own_line", 2, {
+  it("puts what waits and the people at the end of that line, over the title (T-1085)", async () => {
+    const { container, view, title, ref } = await renderCard("own_line", 2, {
       labels: [BUG],
+      unread: true,
+      unread_comments: 3,
+      assignees: [issue(0).author],
     });
-    const meta = container.querySelector("[data-card-meta]");
-    expect(meta).not.toBeNull();
-    expect(precedes(title, ref)).toBe(true);
-    expect(precedes(ref, meta as Element)).toBe(true);
+    const cluster = headOf(title).children[1] as HTMLElement;
+    expect(precedes(ref, cluster)).toBe(true);
+    expect(precedes(cluster, title)).toBe(true);
+    expect(look.on(cluster)).toMatchObject(look.words("justify-end"));
+    // The people push nothing away here, as they do on the meta row.
+    expect(
+      look.on(cluster.querySelector(".todou-board-card-assignees") as Element),
+    ).toMatchObject(look.words("ml-0"));
+    expect(cluster.classList).not.toContain("float-right");
+    const person = view.getByLabelText("User").closest("a") as Element;
+    const parts = [
+      view.getByTitle("2 unanswered question(s)"),
+      view.getByRole("button", { name: "3 new comments — mark as read" }),
+      person,
+    ];
+    for (const part of parts) expect(cluster.contains(part)).toBe(true);
+    expect(precedes(parts[0] as Element, parts[1] as Element)).toBe(true);
+    expect(precedes(parts[1] as Element, person)).toBe(true);
+    // The labels are all that is left under the title.
+    const meta = container.querySelector("[data-card-meta]") as Element;
+    expect(precedes(title, meta)).toBe(true);
+    expect(meta.textContent).toBe("bug");
+    expect(meta.contains(person)).toBe(false);
+  });
+
+  it("keeps the people on the meta row in the other two places", async () => {
+    for (const placement of ["after", "before"] as const) {
+      const { container, view, title } = await renderCard(placement, 0, {
+        assignees: [issue(0).author],
+      });
+      const person = view.getByLabelText("User");
+      const meta = container.querySelector("[data-card-meta]") as Element;
+      expect(meta.contains(person)).toBe(true);
+      expect(precedes(title, person)).toBe(true);
+      expect(headOf(title).classList).toContain("flow-root");
+    }
   });
 
   it("carries the ref inside the title link when set to before", async () => {
@@ -451,7 +498,9 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     const view = within(container);
     await view.findAllByText("issue 1");
     const [card, row] = view.getAllByText("T-1");
-    expect(card?.className).toContain("mt-0.5");
+    // The board's own line: over the title, outside its link.
+    expect(card?.className).toContain("todou-board-card-ref");
+    expect(card?.closest("a")).toBeNull();
     // The list's before: inside its title link.
     expect(row?.closest("a")).not.toBeNull();
   });
@@ -582,12 +631,12 @@ describe("board contains long tokens (T-303)", () => {
 });
 
 /**
- * As in the block above, happy-dom can only pin the classes down. The geometry
- * they produce was measured in a browser: before the fix the badge was clipped
- * by 6.00px on the right and 2.77px at the bottom, and both read 0.00
- * afterwards (T-361).
+ * As in the block above, happy-dom can only pin the classes down: the meta row
+ * clips, and the live dot with its ring reaches 4px over the avatar (T-540).
+ * An agent is a hexagon inside its own box, so nothing hangs out at the right
+ * for the assignees to make room for, as the bot badge did (T-361, T-1085).
  */
-describe("board reserves room for the bot badge (T-361)", () => {
+describe("board reserves room for the live dot (T-361, T-540, T-1085)", () => {
   const agent = {
     id: 2,
     login: "claude-agent",
@@ -597,7 +646,7 @@ describe("board reserves room for the bot badge (T-361)", () => {
     owner: { id: 1, login: "user" },
   };
 
-  it("pads the meta row and the assignee cell around the badge's overhang", async () => {
+  it("pads the meta row over and under the avatars, and nothing at their right", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={{ ...issue(0), assignees: [agent] }} />,
     );
@@ -607,19 +656,65 @@ describe("board reserves room for the bot badge (T-361)", () => {
     const assignees = meta.querySelector(
       ".todou-board-card-assignees",
     ) as Element;
-    expect(look.on(assignees)).toMatchObject(look.words("pr-1.5"));
+    expect(look.on(assignees)).toMatchObject({ "padding-right": "0" });
+    const face = assignees.querySelector(".todou-user-avatar") as Element;
+    expect(partOf(face, "avatar").shape).toBe("hexagon");
+    expect(assignees.querySelector(".lucide-bot")).toBeNull();
+    expect(
+      within(assignees as HTMLElement).getByLabelText("agent"),
+    ).toBeTruthy();
   });
 
-  it("leaves the empty assignee cell at zero width", async () => {
+  /**
+   * What clips a focus ring, measured in a browser by walking the board with
+   * Tab: a ring reaches 4px out, 2px off what it is round and 2px wide, and the
+   * people's 2px. A card's box hangs 4px over its corner, so the list has to
+   * have 8px around a card, of which the lane's edge is 5px off.
+   */
+  it("leaves room for the focus ring where a lane and the meta row clip (T-1085)", async () => {
+    const lane = look.of("ul.todou-board-cards");
+    expect(lane).toMatchObject(look.words("-mx-0.75 -mt-0.5 px-2 pt-2"));
+    const view = renderWithProviders(
+      <BoardCardContent slug="p" issue={{ ...issue(0), assignees: [agent] }} />,
+    );
+    await view.findByText("issue 1");
+    const meta = view.container.querySelector("[data-card-meta]") as Element;
+    expect(look.on(meta)).toMatchObject(look.words("-mx-0.5 px-0.5"));
+  });
+
+  it("writes a failure on a block, not in red on the lane's floor (T-1085)", () => {
+    for (const failure of [
+      ".todou-board-failure",
+      ".todou-board-more .orz-load-failure",
+    ]) {
+      expect(look.of(failure)).toMatchObject(
+        look.words("rounded-control bg-card"),
+      );
+    }
+  });
+
+  it("draws no assignee cell where nobody is on the card and none can be put on it", async () => {
     const view = renderWithProviders(
       <BoardCardContent slug="p" issue={issue(2)} />,
     );
     await view.findByText("issue 1");
-    const meta = view.container.querySelector("[data-card-meta]") as Element;
-    const assignees = meta.querySelector(
-      ".todou-board-card-assignees",
-    ) as Element;
-    expect(look.on(assignees)).toMatchObject({ "padding-right": "0" });
+    expect(view.container.querySelector("[data-card-meta]")).not.toBeNull();
+    expect(
+      view.container.querySelector(".todou-board-card-assignees"),
+    ).toBeNull();
+  });
+
+  it("cuts a label's scope out of a card, for the eye alone (T-1085)", async () => {
+    const view = renderWithProviders(
+      <div className="orz-board-card">
+        <BoardCardContent
+          slug="p"
+          issue={{ ...issue(0), labels: [{ ...BUG, name: "area:web" }] }}
+        />
+      </div>,
+    );
+    const scope = await view.findByText(/^area/);
+    expect(look.on(scope)).toMatchObject(look.words("sr-only"));
   });
 });
 

@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { LabelChip } from "../src/components/issue/label-chip.tsx";
 import { PRESET_COLORS } from "../src/lib/labels.ts";
 import { partOf } from "./orz-part.ts";
+import { ONE_LINE, todouLook } from "./todou-look.ts";
 
 type Rgb = [number, number, number];
 type Lab = [number, number, number];
@@ -238,20 +239,27 @@ const CHIPS = COLORS.map((color) => {
 });
 
 /**
+ * What a chip's fill is mixed into: the card on a light side, the groove on a
+ * dark one, which is `muted` there, whatever the chip lies on (T-1085). The
+ * first test below holds orz's sheet to it.
+ */
+const GROUND: Record<ColorScheme, string> = { light: "card", dark: "muted" };
+
+/**
  * Text on its fill for every palette and colour. The fill mixes the ink into
- * the page's background, and both are opaque, so the chip reads the same on
- * a page, a card, a popover, a highlighted menu row or a hovered list row:
- * one measurement per palette and colour covers them all.
+ * one ground a scheme, and both are opaque, so the chip reads the same on a
+ * page, a card, a popover, a highlighted menu row or a hovered list row: one
+ * measurement per palette and colour covers them all.
  */
 function failures(
   inkOf: (chip: (typeof CHIPS)[number], tokens: Record<string, string>) => Lab,
 ) {
   const out: string[] = [];
   for (const { label, scheme, tokens } of PALETTES) {
-    const background = parseToken(tokens.background as string);
+    const ground = parseToken(tokens[GROUND[scheme]] as string);
     for (const chip of CHIPS) {
       const ink = inkOf(chip, tokens);
-      const fill = background.map(
+      const fill = ground.map(
         (v, i) => v + ((ink[i] as number) - v) * TAG_FILL[scheme],
       ) as Lab;
       for (const [map, gamut] of Object.entries(GAMUT_MAPS)) {
@@ -272,6 +280,37 @@ describe("label chip text contrast (T-798, T-812)", () => {
       expect(chip.ink, chip.color).not.toBe("");
       expect(chip.inline, chip.color).toEqual([]);
     }
+  });
+
+  it("fills a chip with its colour in the card, or in the groove in the dark", async () => {
+    const look = await todouLook({ orz: ["badge"] });
+    const { container } = render(
+      createElement(LabelChip, {
+        label: { id: 1, name: "chip", color: "#ef4444" },
+      }),
+    );
+    const badge = container.querySelector('[data-slot="badge"]') as Element;
+    const share = (scheme: ColorScheme) => `${TAG_FILL[scheme] * 100}%`;
+    const fill = (dark: boolean) =>
+      look.on(badge, { dark })["--orz-badge-fill"].replace(/\s+/g, " ");
+    expect(fill(false)).toBe(
+      `color-mix(in oklab, var(--orz-badge-ink) ${share("light")}, var(--orz-card))`,
+    );
+    expect(fill(true)).toBe(
+      `color-mix(in oklab, var(--orz-badge-ink) ${share("dark")}, var(--orz-color-groove))`,
+    );
+    expect(look.on(badge)["background-color"]).toBe("var(--orz-badge-fill)");
+  });
+
+  it("keeps the colour of a group's floor out of the chips on its rows", async () => {
+    // With a status's colour in it, 441 pairs of a chip and a status fell
+    // under 4.5:1 in the dark palettes, the lowest at 4.31:1.
+    const look = await todouLook({ container: ONE_LINE });
+    const rows = ".dark .todou-issue-rows[data-colored]";
+    expect(look.of(rows)["--orz-color-groove"]).toContain("--todou-status");
+    expect(look.of(`${rows} .todou-issue-row`)["--orz-color-groove"]).toBe(
+      "var(--orz-muted)",
+    );
   });
 
   it("measures every default-style palette, each with all nine tag colours", () => {

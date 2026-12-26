@@ -49,13 +49,16 @@ Checks, wherever they apply:
                        once it has the block's whole width
   scope-on-first-line  a scope's name, as text, is one line tall and level
                        with the first chip
+  scope-unseen         on the board, where a lane has no room for it, a
+                       scope's name is there for a screen reader alone, and
+                       everywhere else it is drawn
   hanging-indent       every wrapped line of a scope's chips starts where
                        its first chip does
   assignee-truncated   the long display name is cut short inside the
                        measured box (issue-1280 on the card with every
                        label, sheet-390, new-issue-1280)
 
-Then four fault runs each put back one part of the old layout as an injected
+Then five fault runs each put back one part of the old layout as an injected
 stylesheet and must turn the checks that part answers for red, so a pass is
 evidence the checks can fail.
 
@@ -177,15 +180,18 @@ const SAMPLES = {
  * the document is parsed, and runs only the samples that can see it.
  */
 const FAULTS = {
-  // The chips in one unbreakable row, as before: they squeeze, then spill.
+  // The chips in one unbreakable row, as before: they squeeze.
   "values-nowrap": {
     css: "[data-label-values]{flex-wrap:nowrap!important}",
     samples: ["issue-1280:many", "board-1280"],
-    red: [
-      "no-sideways:issue-1280:many",
-      "chips-whole:issue-1280:many",
-      "chips-whole:board-1280",
-    ],
+    red: ["chips-whole:issue-1280:many", "chips-whole:board-1280"],
+  },
+  // And with no give in them they spill, where eleven squeezed flat would just
+  // fit the details column as wide as it is now (T-1085).
+  "values-rigid": {
+    css: "[data-label-values]{flex-wrap:nowrap!important}[data-label-values]>*{flex-shrink:0!important}",
+    samples: ["issue-1280:many", "board-1280"],
+    red: ["no-sideways:issue-1280:many", "no-sideways:board-1280"],
   },
   // The scope's name gives way to the chips, as it did in a sentence.
   "scope-shrinks": {
@@ -324,6 +330,10 @@ function probe({ kind, titles, overlong }) {
       if (scope) range.selectNodeContents(scope);
       return {
         scope: scope && { ...rect(range), text: scope.textContent },
+        unseen:
+          scope !== null &&
+          getComputedStyle(scope).clipPath !== "none" &&
+          scope.getBoundingClientRect().width <= 1,
         values: values && rect(values),
         chips: [...group.querySelectorAll('[data-slot="badge"]')].map(
           (chip) => ({
@@ -794,7 +804,8 @@ function checks(results) {
     });
 
     const scoped = groups.filter((group) => group.scope);
-    const adrift = scoped.filter(({ scope, chips: [first] }) => {
+    const drawn = scoped.filter((group) => !group.unseen);
+    const adrift = drawn.filter(({ scope, chips: [first] }) => {
       const middle = (scope.top + scope.bottom) / 2;
       return !(
         first &&
@@ -807,10 +818,21 @@ function checks(results) {
       name: `scope-on-first-line:${name}`,
       ok: adrift.length === 0,
       detail: {
-        scopes: scoped.length,
+        scopes: drawn.length,
         wrong: adrift
           .slice(0, 3)
           .map(({ scope, chips: [first] }) => ({ scope, first })),
+      },
+    });
+
+    const onBoard = name.startsWith("board-");
+    const mistaken = scoped.filter((group) => group.unseen !== onBoard);
+    out.push({
+      name: `scope-unseen:${name}`,
+      ok: mistaken.length === 0,
+      detail: {
+        scopes: scoped.length,
+        wrong: mistaken.slice(0, 3).map(({ scope }) => scope),
       },
     });
 

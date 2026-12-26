@@ -8,9 +8,9 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GroupedIssueList, groupStatuses } from "../src/pages/issue-list.tsx";
 import { renderWithProviders } from "./render.tsx";
-import { todouLook } from "./todou-look.ts";
+import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
 
-const look = await todouLook();
+const look = await todouLook({ orz: ["load-failure"] });
 
 const backlog: Status = {
   id: 1,
@@ -313,7 +313,7 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("draws one list row in the real rows' two bands (T-935)", async () => {
+  it("draws one list row in the real rows' own boxes, whichever form they take (T-935, T-1085)", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -346,19 +346,70 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     await view.findByText("todo one");
     const rows = view.getAllByTestId("issue-list-row-skeleton");
     expect(rows).toHaveLength(1);
-    const [title, byline] = [...(rows[0]?.children ?? [])];
-    expect(title?.className).toContain("h-6");
-    expect(byline?.className).toContain("mt-1");
-    // The byline opens with the ref's bar, as a real row opens with the ref
-    // (T-952).
-    expect(byline?.firstElementChild?.className).toContain("w-12");
-    expect(rows[0]?.closest("ul")?.textContent).toBe("");
+    const row = rows[0] as HTMLElement;
+    const real = view.getByText("todo one").closest("li") as HTMLElement;
+    // The boxes that set a row's height are the real row's, by class, so the
+    // two cannot part: the row, the title's band, the byline.
+    expect([...row.classList]).toContain("todou-issue-row");
+    const [band, byline] = [...row.children] as HTMLElement[];
+    const [realBand, realByline] = [...real.children].slice(-2);
+    for (const [bar, box] of [
+      [band, realBand],
+      [byline, realByline],
+    ] as const) {
+      const own = [...bar.classList].filter((name) => /^todou-/.test(name));
+      expect(own).not.toEqual([]);
+      for (const name of own) expect([...box.classList]).toContain(name);
+    }
+    for (const container of [ONE_LINE, TWO_BANDS]) {
+      const at = { container };
+      expect(look.on(row, at)["min-height"]).toBe(
+        look.on(real, at)["min-height"],
+      );
+      expect(look.on(byline, at).display).toBe(
+        look.on(realByline as Element, at).display,
+      );
+    }
+    // What stands in them: the title a line high, and the byline opened by the
+    // ref (T-952), as high as the status menu that makes a real one's height.
+    const two = { container: TWO_BANDS };
+    expect(look.on(band.firstElementChild as Element, two)).toMatchObject(
+      look.words("h-5"),
+    );
+    expect(look.on(byline.firstElementChild as Element, two)).toMatchObject(
+      look.words("h-6"),
+    );
+    expect(byline.firstElementChild?.classList).toContain(
+      "todou-issue-row-ref",
+    );
+    // Both are higher under a finger, the title's line and that menu.
+    const touch = { ...two, touch: true };
+    expect(look.on(band.firstElementChild as Element, touch)).toMatchObject(
+      look.words("h-5.5"),
+    );
+    expect(look.on(byline.firstElementChild as Element, touch)).toMatchObject(
+      look.words("h-8"),
+    );
+    expect(row.closest("ul")?.textContent).toBe("");
   });
 });
 
 describe("GroupedIssueList · group load failure (T-376)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("writes a failure on a block, not in red on the group's floor (T-1085)", () => {
+    // On a floor with a status's colour in it the red falls to 4.2:1 in
+    // several light themes, measured in a browser.
+    for (const failure of [
+      "li.todou-issue-list-failure",
+      ".todou-issue-list-more .orz-load-failure",
+    ]) {
+      expect(look.of(failure)).toMatchObject(
+        look.words("rounded-surface bg-card"),
+      );
+    }
   });
 
   it("retries only the group that failed", async () => {
