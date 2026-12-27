@@ -146,9 +146,6 @@
     --orz-color-card-hover: var(--hot-wash);
     --orz-color-chosen: var(--pick);
     --orz-color-pressed: var(--face-dark);
-    /* Read on a blue heading as well as on white. */
-    --orz-diff-addition-ink: var(--g-deep);
-    --orz-diff-deletion-ink: var(--r-edge);
   }
 
   /* ---- the ground ---- */
@@ -160,6 +157,10 @@
     scrollbar-width: auto;
   }
   body {
+    /* Read on a blue heading as well as on white. Here and not above: the
+       theme's store writes its own on the root's tag. */
+    --orz-diff-addition-ink: var(--g-deep);
+    --orz-diff-deletion-ink: var(--r-edge);
     font-size: 13px;
     line-height: 18px;
     background-color: transparent;

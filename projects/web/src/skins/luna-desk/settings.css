@@ -393,6 +393,30 @@
     }
   }
 
+  /* What each role can do: a sentence that wraps before the table is wider
+     than its frame, and on a phone stands over its marks. */
+  @container (width < 48rem) {
+    .todou-role-permissions-row .todou-role-permissions-can {
+      white-space: normal;
+    }
+  }
+  @container (width < 36rem) {
+    .todou-role-permissions-row:not(:first-child) {
+      border-top: 1px solid var(--face-dark);
+    }
+    .todou-role-permissions-row .todou-role-permissions-can {
+      height: auto;
+      padding: 5px 9px 0;
+    }
+    .todou-role-permissions-row .todou-role-permissions-mark {
+      height: auto;
+      padding: 0 0 5px;
+    }
+    .todou-role-permissions .todou-role-permissions-role {
+      padding-inline: 0;
+    }
+  }
+
   /* ---- signing in, and letting something in ---- */
   /* Before anybody is in there is no desk yet: the blue it stands on, between
      two dark bands, and one sheet on it. */
@@ -545,6 +569,17 @@
   }
 
   /* ---- insights, and a person ---- */
+  /* a day without activity, and one nothing is known of yet */
+  .todou-activity-calendar-cell:not(
+    .todou-activity-calendar-cell--level-1,
+    .todou-activity-calendar-cell--level-2,
+    .todou-activity-calendar-cell--level-3,
+    .todou-activity-calendar-cell--level-4,
+    [data-state="not_applicable"]
+  ) {
+    border-color: var(--rule);
+    background: var(--paper);
+  }
   /* the bar of the page, to the window's edges as every page's is */
   .todou-page-main--reading:has(.todou-insights-bar) {
     padding-top: 0;

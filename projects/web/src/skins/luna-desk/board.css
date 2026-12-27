@@ -208,12 +208,29 @@
     + .todou-board-card-assignees {
     margin-left: 0;
   }
+  /* The number on a line of its own opens the card, and what waits on you and
+     who has it stand at the other end: on two lines where one has no room. */
+  .todou-board-card-head--opens-with-ref {
+    margin-top: -2px;
+    align-items: start;
+    gap: 3px 6px;
+  }
+  .todou-board-card-ref {
+    height: 24px;
+  }
+  .todou-board-card-head--opens-with-ref > .todou-board-card-cluster {
+    flex-wrap: wrap;
+    min-height: 24px;
+    margin-right: 0;
+    gap: 2px 4px;
+  }
   /* badges enough to leave the title no room beside them have a line above it */
   .orz-board-cards {
     container: lane / inline-size;
   }
   @container lane (max-width: 230px) {
-    .todou-board-card-cluster:has(
+    :not(.todou-board-card-head--opens-with-ref)
+      > .todou-board-card-cluster:has(
         > .orz-badge + .orz-badge,
         > .orz-badge[href$="/spec"]
       ) {
@@ -247,6 +264,7 @@
   }
   .todou-board-loading > .orz-skeleton {
     border: 1px solid var(--rule);
+    box-shadow: none;
     border-radius: 3px;
     background: color-mix(in oklab, var(--paper) 72%, var(--pane));
   }
@@ -255,20 +273,22 @@
   }
   /* The tag gives a lane more room than a lane takes here: it is drawn as wide
      as one, and the next is pulled in beside it. */
+  .todou-page-skeleton-board {
+    gap: 9px;
+    padding: 11px;
+  }
   .todou-page-skeleton-column {
     --lane: 200px;
     position: relative;
     isolation: isolate;
-    margin: 11px calc(var(--lane) + 8px - 85%) 11px 0;
+    margin-right: calc(var(--lane) - 85%);
     background: none;
+    box-shadow: none;
   }
   @media (min-width: 48rem) {
     .todou-page-skeleton-column {
-      margin-right: calc(var(--lane) + 8px - 14rem);
+      margin-right: calc(var(--lane) - 20rem);
     }
-  }
-  .todou-page-skeleton-column:first-child {
-    margin-left: 11px;
   }
   .todou-page-skeleton-column:last-child {
     margin-right: 200vw;
@@ -308,6 +328,7 @@
     }
   }
   .todou-board-cards[data-loading] {
+    margin: 0;
     padding: 7px 8px;
   }
 
