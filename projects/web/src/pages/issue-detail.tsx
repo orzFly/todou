@@ -366,7 +366,11 @@ function IssueDetail() {
                       />
                     )}
                     <div className="todou-issue-header-body min-w-0 flex-1">
+                      {/* Keyed, as the body below is: one route draws every
+                      card, and an edit left open would go on to the next one
+                      with this card's words in it. */}
                       <TitleBlock
+                        key={issue.data.id}
                         slug={slug}
                         issue={issue.data}
                         readOnly={!canEdit}
@@ -397,6 +401,7 @@ function IssueDetail() {
                     )}
                   </div>
                   <BodyBlock
+                    key={issue.data.id}
                     slug={slug}
                     issue={issue.data}
                     readOnly={!canEdit}

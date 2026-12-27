@@ -260,6 +260,41 @@ async function warmBothCards(view: View) {
   await goToCard(view, 7);
 }
 
+describe("the issue page's own title and description, keyed by card", () => {
+  // Unkeyed, the form stays open over card 8 with card 7's words, and saving
+  // it writes them there (T-1126).
+  it("leaves an open title form behind", async () => {
+    stubPage();
+    const view = renderAt("/projects/p/issues/7");
+    await waitFor(() => expect(view.getByLabelText("edit title")).toBeTruthy());
+    await warmBothCards(view);
+    fireEvent.click(view.getByLabelText("edit title"));
+    expect(view.getByDisplayValue("Card 7")).toBeTruthy();
+
+    await goToCard(view, 8);
+
+    expect(view.queryByLabelText("save title")).toBeNull();
+    fireEvent.click(view.getByLabelText("edit title"));
+    expect(view.getByDisplayValue("Card 8")).toBeTruthy();
+  });
+
+  it("leaves an open description editor behind", async () => {
+    stubPage();
+    const view = renderAt("/projects/p/issues/7");
+    await waitFor(() => expect(view.getByLabelText("edit body")).toBeTruthy());
+    await warmBothCards(view);
+    const composerEditors = cmCount(view.container);
+    fireEvent.click(view.getByLabelText("edit body"));
+    await waitFor(() =>
+      expect(cmCount(view.container)).toBe(composerEditors + 1),
+    );
+
+    await goToCard(view, 8);
+
+    expect(cmCount(view.container)).toBe(composerEditors);
+  });
+});
+
 describe("the issue page's timeline, keyed by card", () => {
   it("does not carry an open editor across to the next card", async () => {
     stubPage();
