@@ -558,7 +558,9 @@ export function CommentSkeleton({
               )}
             >
               <Skeleton className="h-5 w-28 min-w-0 shrink" />
-              <Skeleton className="ms-auto h-4 w-20 shrink-0" />
+              {/* As far from the edge as the last button's icon is in its box,
+                  which the grid's gap does below sm. */}
+              <Skeleton className="ms-auto h-4 w-20 shrink-0 sm:me-2" />
             </div>
           </CardHeader>
           {/* A markdown paragraph's line: 14px type on a 22.4px line (measured

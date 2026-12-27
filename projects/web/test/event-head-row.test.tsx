@@ -183,6 +183,13 @@ describe("EventHeadRow", () => {
     expect(shape(row).length).toBeGreaterThanOrEqual(4);
     expect(shape(row)[0]).toBe(shape(group)[0]);
     expect(shape(row).at(-1)).toBe(shape(group).at(-1));
+    // Below sm the toggle starts a line, under the actor (T-1104): the break
+    // is there and nowhere else, and from sm up it is none.
+    const toggle = group.querySelector("[data-testid='event-group-toggle']");
+    const before = toggle?.parentElement?.previousElementSibling;
+    expect(before?.tagName).toBe("BR");
+    expect(before?.className).toBe("sm:hidden");
+    expect(row.querySelector("br")).toBeNull();
   });
 });
 

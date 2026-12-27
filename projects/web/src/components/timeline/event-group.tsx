@@ -1,6 +1,7 @@
 import { Button } from "@orz/ui/components/button";
 import { formatTimestamp } from "@orz/ui/components/timestamp";
 import { type Label, sortLabels, type TimelineEvent } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -77,6 +78,9 @@ function GroupToggle({
     </Button>
   );
 }
+
+/** What a group holds starts where the avatar over it does, at every width. */
+const UNDER_AVATAR = "ml-6.5 max-sm:ml-5.5 md:ml-10";
 
 type ListRow = {
   key: string | number;
@@ -429,7 +433,7 @@ function ListGroup({
       >
         {headline}
       </EventHeadRow>
-      <ul className="todou-event-group-list ml-7 md:ml-10">
+      <ul className={clsx("todou-event-group-list", UNDER_AVATAR)}>
         {rows.map((row) => (
           <li
             key={row.key}
@@ -871,7 +875,7 @@ function CollapsedGroup({
         {summary.node}
       </EventHeadRow>
       {open && (
-        <div className="todou-event-group-run ml-7 md:ml-10">
+        <div className={clsx("todou-event-group-run", UNDER_AVATAR)}>
           {events.map((event) => (
             <EventRow
               key={event.id}

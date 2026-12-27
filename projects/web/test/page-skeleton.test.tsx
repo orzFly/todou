@@ -73,6 +73,20 @@ describe("PageSkeleton", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("draws the file page's bar on the ground the real one has (T-1104)", () => {
+    const view = render(<PageSkeleton kind="attachment-frame" />);
+    const bar = view.getByTestId("page-skeleton");
+    const ground = look.on(bar)["background-color"];
+    expect(ground).toBe(look.words("bg-sidebar")["background-color"]);
+    expect(ground).toBe(
+      look.of(".todou-attachment-frame-bar")["background-color"],
+    );
+    // Which is all but the groove's own, that a placeholder is drawn as.
+    for (const bone of bar.querySelectorAll("[data-slot=skeleton]")) {
+      expect(look.on(bone)).toMatchObject(look.words("bg-tone-3 shadow-none"));
+    }
+  });
+
   it("gives the board a fixed set of columns — the real count is in the data still loading", () => {
     const view = render(<PageSkeleton kind="board" />);
     expect(view.getAllByTestId("board-skeleton-column")).toHaveLength(4);

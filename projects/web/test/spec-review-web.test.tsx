@@ -461,6 +461,17 @@ describe("chipTop", () => {
     expect(chipTop({ top: 36 }, block(617, 36))).toBe(581);
   });
 
+  it("stands beside a row's words, which its cells' padding puts lower (T-1104)", () => {
+    const table = document.createElement("table");
+    table.innerHTML =
+      '<tbody><tr><td style="padding-top: 8px">1</td></tr></tbody>';
+    document.body.append(table);
+    const row = table.querySelector("tr") as HTMLElement;
+    row.getBoundingClientRect = () => ({ top: 617 }) as DOMRect;
+    expect(chipTop({ top: 36 }, row)).toBe(589);
+    table.remove();
+  });
+
   it("is unmoved by scrolling, both rects shifting together", () => {
     expect(chipTop({ top: -200 }, block(381, 36))).toBe(581);
   });

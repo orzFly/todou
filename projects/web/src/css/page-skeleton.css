@@ -27,8 +27,9 @@
 
   @layer context {
     /* orz draws a placeholder as the floor of a groove. One that lies on that
-       floor, in the head of a group, of a column or of questions, is a tone
-       darker or lighter than it instead. */
+       floor, in the head of a group, of a column or of questions, or on a
+       bar as grey as it, is a tone darker or lighter than it instead. */
+    .todou-attachment-frame-bar .orz-skeleton,
     .todou-page-skeleton-column-head .orz-skeleton,
     .todou-group-header[data-loading] .orz-skeleton,
     .orz-skeleton.todou-page-skeleton-verdict {

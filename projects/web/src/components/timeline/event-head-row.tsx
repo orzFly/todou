@@ -126,7 +126,11 @@ export function EventHeadRow({
       )}{" "}
       {toggle !== undefined && (
         <>
-          <span className={clsx("max-sm:contents", beside)}>{toggle}</span>{" "}
+          {/* Below sm a line of its own, its words under the avatar and over
+              what the group holds: wrapped where the sentence happened to
+              end, it stood in line with neither (T-1104). */}
+          <br className="sm:hidden" />
+          <span className={clsx("max-sm:ms-2.5", beside)}>{toggle}</span>{" "}
         </>
       )}
       {time.link === undefined ? (

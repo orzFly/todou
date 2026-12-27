@@ -148,6 +148,19 @@
     .orz-markdown .spec-ins-block:not(ul, ol) {
       padding-left: 0.5rem;
     }
+    /* What was removed starts where what is new in its place does (T-1104).
+       What has an inset of its own keeps it. */
+    .orz-markdown
+      :is(.spec-del-structure, .spec-del-img):not(
+        ul,
+        ol,
+        pre,
+        blockquote,
+        table,
+        img
+      ) {
+      padding-left: 0.5rem;
+    }
     .orz-markdown .spec-annotated.spec-ins-block {
       border-left-color: color-mix(
         in oklab,
@@ -159,7 +172,12 @@
     /* A task's box hangs in the item's own padding, where another item has its
        words: the bar's room is added to it, or the two touch (T-1085). */
     .orz-markdown
-      li.task-list-item:is(.spec-annotated, .spec-changed, .spec-ins-block) {
+      li.task-list-item:is(
+        .spec-annotated,
+        .spec-changed,
+        .spec-ins-block,
+        .spec-del-structure
+      ) {
       padding-left: calc(1.7em + 0.5rem);
     }
 
@@ -266,9 +284,10 @@
     /* A swapped embed outside a table (T-722, T-1037). What it is drawn as
        already says in red and green which is old and which new, so neither the
        12% wash it would wear as `.spec-ins-block` nor the paragraph's 6% wash
-       is drawn — the same reasoning as `.spec-fence-diff` above. The classes
-       stay for the fold pass and the ↑/↓ nav; an annotation's amber still
-       shows. */
+       is drawn — the same reasoning as `.spec-fence-diff` above. With no bar to
+       keep clear of, the paragraph starts where its neighbours do (T-1104).
+       The classes stay for the fold pass and the ↑/↓ nav; an annotation's
+       amber still shows. */
     .orz-markdown .spec-ins-block.spec-img-compare {
       background: none;
       border-left: 0;
@@ -279,14 +298,19 @@
         > :is(.spec-img-compare, span.spec-ins-block)
       ) {
       background-color: transparent;
-      border-left-color: transparent;
+      border-left: 0;
+      padding-left: 0;
+      /* Where its box hangs. */
+      &.task-list-item {
+        padding-left: 1.7em;
+      }
     }
     /* An author's pair that is new as a whole (T-767): the paragraph rather
        than the `<img>` is the range's outermost element. */
     .orz-markdown
       .spec-ins-block:not(.spec-annotated):has(> .spec-img-compare) {
       background-color: transparent;
-      border-left-color: transparent;
+      border-left: 0;
       padding-left: 0;
     }
 

@@ -62,22 +62,57 @@ describe("what marks a spec's document where no page shows it", () => {
       return said(
         look.on(host.firstElementChild as Element),
         "background-color",
+        "border-left-width",
         "border-left-color",
         "padding-left",
       );
     };
-    expect(around("spec-ins-block")).toEqual({
+    // With no bar and no inset it starts where its neighbours do (T-1104).
+    const none = {
       "background-color": "transparent",
-      "border-left-color": "transparent",
+      "border-left-width": "0",
       "padding-left": "0",
+    };
+    expect(around("spec-ins-block")).toMatchObject(none);
+    expect(around("spec-changed")).toMatchObject(none);
+    // A task's box hangs in the item's own inset, and has to keep it.
+    expect(around("task-list-item spec-changed")).toMatchObject({
+      ...none,
+      "padding-left": "1.7em",
     });
     expect(around("spec-ins-block spec-annotated")).toEqual({
       "background-color":
         "color-mix(in oklab, var(--orz-diff-addition) 12%, transparent)",
+      "border-left-width": "3px",
       "border-left-color":
         "color-mix(in oklab, var(--color-amber-500) 60%, var(--orz-diff-addition))",
       "padding-left": "0.5rem",
     });
+  });
+
+  it("starts what was removed where what is new does (T-1104)", () => {
+    const inset = (tag: string, classes: string) => {
+      const host = document.createElement("div");
+      host.className = "orz-markdown";
+      host.append(document.createElement(tag));
+      const block = host.firstElementChild as Element;
+      block.className = classes;
+      return look.on(block)["padding-left"];
+    };
+    for (const [tag, gone] of [
+      ["p", "spec-del-structure"],
+      ["div", "spec-del-structure"],
+      ["li", "spec-del-structure"],
+      ["h2", "spec-del-structure"],
+      ["span", "spec-del-img"],
+    ] as const) {
+      expect(inset(tag, gone), tag).toBe("0.5rem");
+      expect(inset(tag, gone), tag).toBe(inset(tag, "spec-ins-block"));
+    }
+    // These have an inset of their own.
+    for (const tag of ["pre", "blockquote", "ul", "ol", "table"]) {
+      expect(inset(tag, "spec-del-structure"), tag).not.toBe("0.5rem");
+    }
   });
 
   it("marks a frame that came or went with the bar alone, outside it (T-1085)", () => {
@@ -222,7 +257,12 @@ describe("what marks a spec's document where no page shows it", () => {
       host.innerHTML = `<ul class="contains-task-list"><li class="task-list-item ${classes}"><input type="checkbox">a task</li></ul>`;
       return look.on(host.querySelector("li") as Element)["padding-left"];
     };
-    for (const classes of ["spec-changed", "spec-annotated", "spec-ins-block"])
+    for (const classes of [
+      "spec-changed",
+      "spec-annotated",
+      "spec-ins-block",
+      "spec-del-structure",
+    ])
       expect(pad(classes), classes).toBe("calc(1.7em + 0.5rem)");
     expect(pad("")).not.toContain("0.5rem");
   });

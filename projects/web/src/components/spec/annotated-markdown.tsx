@@ -542,9 +542,16 @@ export function blockForLine(
  * table/td/th, so a row reports its offset inside its own table — 36px for
  * a row sitting 581px down the page. Rects have no such blind spot, and the
  * two of them move together under scroll.
+ *
+ * A row's words start below its top by the padding of its cells, where any
+ * other block's start at the top, and the chip stands beside the words
+ * (T-1104).
  */
 export function chipTop(containerRect: { top: number }, el: Element): number {
-  return el.getBoundingClientRect().top - containerRect.top;
+  const cell = el.tagName === "TR" ? el.firstElementChild : null;
+  const inset =
+    cell === null ? 0 : Number.parseFloat(getComputedStyle(cell).paddingTop);
+  return el.getBoundingClientRect().top - containerRect.top + (inset || 0);
 }
 
 /**
@@ -1050,7 +1057,9 @@ const AnnotationChip = memo(function AnnotationChip({
       >
         <PopoverTrigger
           data-annotation-ui=""
-          className="todou-block-comment-trigger absolute right-0"
+          // Out over the document's own padding, or it touches a line that
+          // fills the column (T-1104).
+          className="todou-block-comment-trigger absolute -right-2"
           style={{ top: chip.top }}
           aria-label={`${chip.items.length} comment(s) on this block`}
         >

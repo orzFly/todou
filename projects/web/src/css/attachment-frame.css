@@ -5,10 +5,7 @@
       @apply border-0 bg-white;
     }
     .todou-attachment-frame-bar {
-      @apply min-h-9 gap-x-3 gap-y-0.5 px-4 py-1.5;
-    }
-    .todou-attachment-frame-bar:not([data-loading]) {
-      @apply bg-sidebar text-ui;
+      @apply min-h-9 gap-x-3 gap-y-0.5 bg-sidebar px-4 py-1.5 text-ui;
     }
     .todou-attachment-frame-path {
       @apply gap-2;
