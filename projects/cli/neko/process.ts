@@ -76,26 +76,30 @@ class Emitter {
  * stdout or stderr. Writes are queued on the stream's one writer, in order,
  * so `write` can return at once the way Node's does; `flushed` is what the
  * entry point awaits before it exits.
+ *
+ * neko has no stream for a descriptor that was closed when the process
+ * started (`todou … >&-`). Node opens /dev/null in its place, so here too
+ * what is written then goes nowhere, and stdin is at its end.
  */
 class Output extends Emitter {
-  readonly #stream: typeof neko.stdout;
-  readonly #writer: WritableStreamDefaultWriter<Uint8Array>;
+  readonly #stream: typeof neko.stdout | undefined;
+  readonly #writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
   #last: Promise<void> = Promise.resolve();
   readonly isTTY: boolean;
 
-  constructor(stream: typeof neko.stdout) {
+  constructor(stream: typeof neko.stdout | undefined) {
     super();
     this.#stream = stream;
-    this.#writer = stream.getWriter();
-    this.isTTY = stream.isTerminal;
+    this.#writer = stream?.getWriter();
+    this.isTTY = stream?.isTerminal ?? false;
   }
 
   get columns(): number | undefined {
-    return this.isTTY ? this.#stream.width : undefined;
+    return this.isTTY ? this.#stream?.width : undefined;
   }
 
   get rows(): number | undefined {
-    return this.isTTY ? this.#stream.height : undefined;
+    return this.isTTY ? this.#stream?.height : undefined;
   }
 
   write(
@@ -106,7 +110,10 @@ class Output extends Emitter {
     const done =
       typeof encodingOrCallback === "function" ? encodingOrCallback : callback;
     const bytes = typeof chunk === "string" ? encoder.encode(chunk) : chunk;
-    const written = bytes.length === 0 ? this.#last : this.#writer.write(bytes);
+    const written =
+      bytes.length === 0 || this.#writer === undefined
+        ? this.#last
+        : this.#writer.write(bytes);
     // A closed pipe (`todou … | head`) rejects every write after it; the
     // output is unwanted by then, and Node's own answer is to stop writing.
     this.#last = written.catch(() => {});
@@ -137,22 +144,24 @@ class Output extends Emitter {
  * read from the same stream without fighting over its lock.
  */
 class Input extends Emitter {
+  readonly #stream: typeof neko.stdin | undefined = neko.stdin;
   #reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   readonly isTTY: boolean;
 
   constructor() {
     super();
-    this.isTTY = neko.stdin.isTerminal;
+    this.isTTY = this.#stream?.isTerminal ?? false;
   }
 
   setRawMode(enable: boolean): this {
-    neko.stdin.setRawMode(enable);
+    this.#stream?.setRawMode(enable);
     return this;
   }
 
   /** The next chunk, or null at end of input. */
   async read(): Promise<Buffer | null> {
-    this.#reader ??= neko.stdin.getReader();
+    if (this.#stream === undefined) return null;
+    this.#reader ??= this.#stream.getReader();
     const { done, value } = await this.#reader.read();
     return done || value === undefined ? null : Buffer.from(value);
   }

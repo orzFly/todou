@@ -91,6 +91,93 @@
         touch $out
       '';
 
+      # A program can be started with stdin, stdout or stderr closed (T-1125).
+      # Node opens /dev/null in their place, and the executable has to do as the
+      # bundle does: say the same on the streams that are left, and end.
+      closed-streams = runCommand "todou-cli-test-closed-streams" { } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        cat > run.mjs <<'EOF'
+        import { spawn } from "node:child_process";
+        import { mkdtempSync, readFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        const [executable, bundle] = process.argv.slice(2);
+        const fail = (what, got) => {
+          console.error("FAIL: " + what + ": " + JSON.stringify(got));
+          process.exitCode = 1;
+        };
+
+        const answers = {
+          "/api/me": { id: 1, login: "user", display_name: "User", kind: "human" },
+          "/api/projects": [{ id: 1, slug: "x", name: "X", viewer_role: "admin", viewer_is_member: true }],
+          "/api/projects/x/references/config": { format: { prefix: null, history: [] }, autolinks: [] },
+          "/api/projects/x/activity": { items: [], next_cursor: "3:a.1.1", has_more: false },
+        };
+        const server = createServer(async (req, res) => {
+          let body = "";
+          for await (const chunk of req) body += chunk;
+          const { pathname } = new URL(req.url, "http://localhost");
+          if (pathname === "/api/events") {
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            return res.write("event: hello\ndata: {}\n\n");
+          }
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify(answers[pathname] ?? { received: body }));
+        });
+        await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+        const origin = "http://127.0.0.1:" + server.address().port;
+
+        /** What a command says, and how it ends, with those descriptors closed. */
+        const run = async (command, args, closed) => {
+          const dir = mkdtempSync("run-");
+          const redirect = ["< " + dir + "/../in.txt", "> " + dir + "/out", "2> " + dir + "/err"];
+          for (const fd of closed) redirect[fd] = ["<&-", ">&-", "2>&-"][fd];
+          const child = spawn("bash", ["-c", '"$@" ' + redirect.join(" "), "-", ...command, ...args], {
+            env: { ...process.env, TODOU_SERVER: origin, TODOU_TOKEN: "todou_pat_fallback", TMPDIR: dir },
+            stdio: "ignore",
+            timeout: 20000,
+          });
+          const code = await new Promise((resolve) => child.on("close", (code, signal) => resolve(signal ?? code)));
+          const said = (fd, name) => (closed.includes(fd) ? "" : readFileSync(dir + "/" + name, "utf8"));
+          return { code, out: said(1, "out"), err: said(2, "err") };
+        };
+
+        // What each prints with every stream open, so that no case compares nothing.
+        const commands = {
+          "one that only prints": [["--version"], /\d\.\d/],
+          "one that fails": [["nope"], /unknown command 'nope'/],
+          "one that reads stdin": [["api", "POST", "/thing", "--body", "-"], /"received": "\{\}"/],
+          "one that asks": [["comment", "delete", "1", "1", "-p", "x"], /without a confirmation/],
+          "one that waits": [["watch", "-p", "x", "--timeout", "1"], /no new activity within 1s/],
+        };
+        const sets = [[], [0], [1], [2], [0, 1], [0, 2], [1, 2], [0, 1, 2]];
+        await Promise.all(
+          Object.entries(commands).map(async ([what, [args, says]]) => {
+            for (const closed of sets) {
+              const got = await run([executable], args, closed);
+              const want = await run([process.execPath, bundle], args, closed);
+              if (JSON.stringify(got) !== JSON.stringify(want)) {
+                fail(what + ", without " + (closed.join(" and ") || "nothing"), { got, want });
+              }
+              if (closed.length === 0 && !says.test(want.out + want.err)) fail(what, want);
+            }
+          }),
+        );
+        // Under Node a prompt that cannot be answered ends the process without a
+        // word (T-1125); here it has to say so.
+        for (const closed of [[0], [0, 1]]) {
+          const got = await run([executable], ["login", origin, "--manual"], closed);
+          if (got.code !== 1 || !got.err.includes("no token given")) fail("a prompt without " + closed, got);
+        }
+        process.exit();
+        EOF
+        echo '{}' > in.txt
+        ${common.nodejs}/bin/node run.mjs ${todou} ${todou-cli-cjs}/lib/todou/todou.cjs
+        touch $out
+      '';
+
       # The executable trusts a private CA from NODE_EXTRA_CA_CERTS or
       # DENO_CERT on top of its built-in roots, and from SSL_CERT_FILE in place
       # of them, and a file it cannot use does not cost it the rest (T-999).
