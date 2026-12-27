@@ -14,6 +14,21 @@
   .todou-spec-toolbar--layout-wide {
     padding: 6px 0;
   }
+  /* on its way: as high, with bars of another height in it */
+  .todou-spec-toolbar[data-loading] {
+    padding-block: 5px;
+  }
+  .todou-spec-toolbar--layout-wide[data-loading] {
+    padding-block: 9px;
+  }
+  @media (pointer: coarse) {
+    .todou-spec-toolbar[data-loading] {
+      padding-block: 4px;
+    }
+    .todou-spec-toolbar--layout-wide[data-loading] {
+      padding-block: 5px;
+    }
+  }
   /* The bar holds 72px free for the arrow, the number and the title, less than
      the first two take here. Its row starts further in and the title reaches
      back out, so that it puts a command away before it cuts the title off. */

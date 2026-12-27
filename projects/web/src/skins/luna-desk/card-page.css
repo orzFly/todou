@@ -1224,20 +1224,17 @@
   }
 
   /* ---- before any of it is there: the same bar, heads as high, the same pane ---- */
-  [data-kind="detail"] > :first-child > :first-child {
-    min-height: 38px;
-    padding: 5px 0 1px;
-    border: 0 solid;
-    border-image: var(--titlebar) 0 fill / 0 / 0 100vw 4px;
-  }
-  [data-kind="detail"]
-    > :first-child
-    > :first-child
-    > :first-child:not(:last-child) {
+  .todou-issue-header[data-loading] > :first-child:not(:last-child) {
     max-height: 22px;
   }
-  [data-kind="detail"] > :first-child > :first-child > :nth-child(2) {
-    max-height: 26px;
+  /* what is under the title as high, and as near to it, as the real one's */
+  .todou-issue-header[data-loading]
+    .todou-issue-header-body
+    > :not(:last-child) {
+    margin-block-end: 2px;
+  }
+  .todou-issue-header[data-loading] .todou-issue-header-controls {
+    height: 26px;
   }
   .todou-comment-head[data-loading] > * {
     max-height: 18px;

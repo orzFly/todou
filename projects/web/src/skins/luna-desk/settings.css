@@ -556,6 +556,21 @@
   .todou-search-group-line[data-loading] {
     height: 18px;
   }
+  /* on its way, line for line where the page that comes has it */
+  .todou-search-group[data-loading] {
+    max-height: 50px;
+  }
+  .todou-search-bar[data-loading] {
+    height: 36px;
+  }
+  .todou-search-bar[data-loading] + div {
+    min-height: 24px;
+  }
+  @media (pointer: coarse) {
+    .todou-search-bar[data-loading] + div {
+      min-height: 38px;
+    }
+  }
   .todou-search-group-title {
     font-size: 13px;
     line-height: 18px;

@@ -727,6 +727,9 @@
   .todou-muted-row {
     padding-block: 7px;
   }
+  .todou-muted-row[data-loading] {
+    padding-block: 6px;
+  }
   @container (min-width: 700px) {
     .todou-status-heading
       + ul
@@ -741,7 +744,18 @@
   }
   @media not (pointer: coarse) {
     :is(.todou-filter-bar, .todou-board-toolbar)[data-loading] {
-      padding-block: 5px;
+      padding-block: 5px 6px;
+    }
+    @media (width >= 64rem) {
+      .todou-filter-bar[data-loading] {
+        height: 38px;
+      }
+    }
+  }
+  /* its tabs are there from this width on, and no field a finger's height */
+  @media (width >= 40rem) {
+    .todou-inbox-bar[data-loading] {
+      height: 39px;
     }
   }
   /* the bar of the trash, which has no class of its own while it loads */
