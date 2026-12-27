@@ -449,13 +449,13 @@ function tildeAll(text: string, env: Env): string {
 }
 
 /**
- * Which runtime this is: node for the source run and todou.cjs, txiki.js for
+ * Which runtime this is: node for the source run and todou.cjs, neko.js for
  * the single-file executables (T-792), whose `process` has no `version`.
  */
 function runtimeLabel(): string {
-  const { node, tjs } = process.versions;
-  return node === undefined && tjs !== undefined
-    ? `txiki.js v${tjs}`
+  const { node, neko } = process.versions;
+  return node === undefined && neko !== undefined
+    ? `neko.js v${neko}`
     : `node ${process.version}`;
 }
 

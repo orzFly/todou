@@ -4,13 +4,13 @@
 # edits one side gets no error from the other, and nix keeps shipping a bundle
 # built to the old flags.
 #
-#   bundle-cli.sh [--runtime node|tjs] <tree> <version> <outfile>
-#   bundle-cli.sh --tjs-flags <tree>
+#   bundle-cli.sh [--runtime node|neko] <tree> <version> <outfile>
+#   bundle-cli.sh --neko-flags <tree>
 #
-# `--runtime node`, the default, is todou.cjs. `--runtime tjs` is the ESM
+# `--runtime node`, the default, is todou.cjs. `--runtime neko` is the ESM
 # bundle the single-file executables are compiled from (T-792).
-# `--tjs-flags` prints the tjs flags one per line, for scripts that bundle a
-# different entry with the same configuration (scripts/tjs-conformance.mjs).
+# `--neko-flags` prints the neko flags one per line, for scripts that bundle a
+# different entry with the same configuration (scripts/neko-conformance.mjs).
 #
 # `esbuild` is resolved from PATH rather than through `pnpm exec`, because the
 # caller decides which copy runs — the lockfile's for release artifacts,
@@ -18,49 +18,49 @@
 set -euo pipefail
 
 # Every node module the CLI process may use is listed in design.md's subset
-# table of T-792 and has a shim of the same name under tjs/node/; `tty` is the
+# table of T-792 and has a shim of the same name under neko/node/; `tty` is the
 # one clipanion imports. A shim exports only the subset's names, so code that
 # reaches past the subset fails this build with esbuild's "No matching export"
 # naming the import. `--platform=neutral` is what makes any other node module
 # fail to resolve at all, rather than being left for a runtime that has none.
-# The `tjs` condition selects the tjs side of the package.json `imports`
+# The `neko` condition selects the neko side of the package.json `imports`
 # entries (#git-describe). process and Buffer come from the injected prelude.
 # async_hooks is left external: clipanion requires it only when a command's
 # output is captured into another stream, which the CLI never asks for, and
 # esbuild would otherwise fail on it.
-tjs_flags() { # <tree>
-  local tjs="$1/projects/cli/tjs"
+neko_flags() { # <tree>
+  local neko="$1/projects/cli/neko"
   # esbuild reads an alias target without a leading `./` or `/` as a package.
-  case "$tjs" in
+  case "$neko" in
     /* | ./*) ;;
-    *) tjs="./$tjs" ;;
+    *) neko="./$neko" ;;
   esac
-  TJS_FLAGS=(
+  NEKO_FLAGS=(
     --bundle --platform=neutral --format=esm --target=es2024
-    --main-fields=module,main --conditions=tjs
-    --external:'tjs:*' --external:async_hooks
-    "--inject:$tjs/prelude.ts"
-    "--alias:node:fs/promises=$tjs/node/fs-promises.ts"
-    "--alias:node:fs=$tjs/node/fs.ts"
-    "--alias:node:child_process=$tjs/node/child-process.ts"
-    "--alias:node:path=$tjs/node/path.ts"
-    "--alias:node:os=$tjs/node/os.ts"
-    "--alias:node:crypto=$tjs/node/crypto.ts"
-    "--alias:node:util=$tjs/node/util.ts"
-    "--alias:node:net=$tjs/node/net.ts"
-    "--alias:node:http=$tjs/node/http.ts"
-    "--alias:node:readline=$tjs/node/readline.ts"
-    "--alias:tty=$tjs/node/tty.ts"
+    --main-fields=module,main --conditions=neko
+    --external:'neko:*' --external:async_hooks
+    "--inject:$neko/prelude.ts"
+    "--alias:node:fs/promises=$neko/node/fs-promises.ts"
+    "--alias:node:fs=$neko/node/fs.ts"
+    "--alias:node:child_process=$neko/node/child-process.ts"
+    "--alias:node:path=$neko/node/path.ts"
+    "--alias:node:os=$neko/node/os.ts"
+    "--alias:node:crypto=$neko/node/crypto.ts"
+    "--alias:node:util=$neko/node/util.ts"
+    "--alias:node:net=$neko/node/net.ts"
+    "--alias:node:http=$neko/node/http.ts"
+    "--alias:node:readline=$neko/node/readline.ts"
+    "--alias:tty=$neko/node/tty.ts"
   )
 }
 
-if [ "${1-}" = --tjs-flags ]; then
+if [ "${1-}" = --neko-flags ]; then
   if [ $# -ne 2 ]; then
-    echo "usage: bundle-cli.sh --tjs-flags <tree>" >&2
+    echo "usage: bundle-cli.sh --neko-flags <tree>" >&2
     exit 2
   fi
-  tjs_flags "$2"
-  printf '%s\n' "${TJS_FLAGS[@]}"
+  neko_flags "$2"
+  printf '%s\n' "${NEKO_FLAGS[@]}"
   exit 0
 fi
 
@@ -75,8 +75,8 @@ case "${1-}" in
     shift
     ;;
 esac
-if [ $# -ne 3 ] || { [ "$RUNTIME" != node ] && [ "$RUNTIME" != tjs ]; }; then
-  echo "usage: bundle-cli.sh [--runtime node|tjs] <tree> <version> <outfile>" >&2
+if [ $# -ne 3 ] || { [ "$RUNTIME" != node ] && [ "$RUNTIME" != neko ]; }; then
+  echo "usage: bundle-cli.sh [--runtime node|neko] <tree> <version> <outfile>" >&2
   exit 2
 fi
 TREE="$1"
@@ -90,10 +90,10 @@ echo "==> esbuild $(esbuild --version) from $(command -v esbuild) ($RUNTIME)"
 printf 'export const BUILD_VERSION: string | null = "%s";\n' "$VERSION" \
   > "$TREE/projects/shared/src/build-info.ts"
 
-if [ "$RUNTIME" = tjs ]; then
-  tjs_flags "$TREE"
-  MSYS_NO_PATHCONV=1 esbuild "$TREE/projects/cli/tjs/main.ts" \
-    "${TJS_FLAGS[@]}" \
+if [ "$RUNTIME" = neko ]; then
+  neko_flags "$TREE"
+  MSYS_NO_PATHCONV=1 esbuild "$TREE/projects/cli/neko/main.ts" \
+    "${NEKO_FLAGS[@]}" \
     --outfile="$OUT"
   exit 0
 fi

@@ -191,7 +191,7 @@ directory config of a checkout names: name it with `--server` or
 `TODOU_SERVER`, or log in to it once. Release tags built by the docker
 image, or by `push-cli.sh` on a Linux machine, are byte-identical to the
 GitHub release: every one of them assembles its executables from the
-txiki.js runtimes `.nix/txiki.nix` builds.
+neko.js runtimes `.nix/` pins.
 
 The docker image ships all seven builds and enables this by default. A
 checkout deployment is handed them from a development machine instead:

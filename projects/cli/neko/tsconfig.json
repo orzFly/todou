@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["@neko.js/types", "node"],
+    "customConditions": ["neko"]
+  },
+  "include": ["."],
+  "exclude": ["compile.js"]
+}

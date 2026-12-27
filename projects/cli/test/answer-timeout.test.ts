@@ -114,7 +114,7 @@ describe("withAnswerTimeout (T-1018)", () => {
   });
 
   it("keeps its own reason where aborting fails the request on the spot", async () => {
-    // As txiki does: its abort runs the failure before it returns.
+    // As a runtime may: the abort runs the failure before it returns.
     const headers = track(
       withAnswerTimeout(
         (_input, init) =>

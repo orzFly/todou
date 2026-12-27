@@ -73,8 +73,8 @@ pnpm build      # build the web app to projects/web/dist
 ```
 
 Nix and direnv are optional but supported: `.envrc` loads the devshell in
-`.nix/`, which carries node, pnpm, `tjs` (txiki.js) and `fix-hash`. The root `flake.nix`
-builds the packages described under [Nix](#nix) and follows `.nix/`'s pin, so
+`.nix/`, which carries node, pnpm, `neko` ([neko.js](https://github.com/NekoProject/neko.js))
+and `fix-hash`. The root `flake.nix` builds the packages described under [Nix](#nix) and follows `.nix/`'s pin, so
 the devshell and the package build can never land on different toolchain
 versions.
 
@@ -85,6 +85,17 @@ first leaves the package flake on the old revision, and nothing reports it:
 nix flake update nixpkgs --flake ./.nix
 nix flake update dev
 nix/lock-revs-match.sh   # asserts both lock files pin the same revision; CI runs it
+```
+
+neko.js, the runtime of the single-file CLI, is pinned by commit in `.nix/flake.nix`
+and takes the same two steps. Its types are an npm package published from every push
+there, and the two move together:
+
+```bash
+# put the new commit into nekojs.url in .nix/flake.nix, then
+nix flake lock ./.nix
+nix flake update dev
+pnpm --filter @todou/cli add -D --save-exact @neko.js/types@<the version ending in that commit>
 ```
 
 Nix reads git-tracked files only, so a newly created `.nix` file has to be
@@ -262,14 +273,14 @@ repo):
 
 | File | Runtime needed | Size |
 | --- | --- | --- |
-| `todou-linux-amd64` / `todou-linux-arm64` | none (static, musl) | ~8 MB |
-| `todou-macos-arm64` / `todou-macos-amd64` | none | ~8 MB |
-| `todou-windows-amd64.exe` / `todou-windows-arm64.exe` | none | ~8 MB |
+| `todou-linux-amd64` / `todou-linux-arm64` | none (static, musl) | ~9 MB |
+| `todou-macos-arm64` / `todou-macos-amd64` | none | ~9 MB |
+| `todou-windows-amd64.exe` / `todou-windows-arm64.exe` | none | ~9 MB |
 | `todou.cjs` | Node ≥ 20.12 on `PATH` | ~2.9 MB |
 
-Each executable is a [txiki.js](https://github.com/saghul/txiki.js) runtime
+Each executable is a [neko.js](https://github.com/NekoProject/neko.js) runtime
 with the CLI appended as QuickJS bytecode. All six are cross-compiled from a
-single Linux machine: the runtimes come from `nix build .#tjs-runtimes`,
+single machine: the runtimes come from `nix build .#neko-runtimes`,
 which builds them with zig, so `nix` and `pnpm` are the only build
 prerequisites. `todou.cjs` is an esbuild bundle for users who already have
 Node: copy that one file anywhere and run it, either as `node todou.cjs …` or
@@ -314,8 +325,9 @@ nix run github:orzFly/todou -- --help         # runs it without installing
 ```
 
 `todou-cli` is the supported package: `bin/todou` is a single-file
-executable like the release ones, assembled from the txiki.js runtime built
-for your system and the CLI's bytecode.
+executable like the release ones, assembled from the neko.js runtime built
+for your system and the CLI's bytecode. There is none for Intel Macs, which
+neko.js does not build on; `todou-macos-amd64` from a release runs there.
 
 `todou-cli-cjs` is the bundle alone, at `$out/lib/todou/todou.cjs`. It has no
 `bin/`, and the caller supplies a node-compatible runtime — the behaviour of

@@ -111,8 +111,9 @@ async function within<T>(
         const start = () => {
           clearTimeout(timer);
           timer = setTimeout(() => {
-            // In this order: txiki's abort fails the request before it returns,
-            // and the first of the two to fail is the one the caller hears of.
+            // In this order: a runtime may fail the request before its abort
+            // returns, and the first of the two to fail is the one the caller
+            // hears of.
             reject(failure());
             abort.abort();
           }, ms);

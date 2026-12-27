@@ -5,7 +5,7 @@ import {
   TodouNetworkError,
 } from "@todou/shared";
 import { type Clock, systemClock } from "./clock.ts";
-import { CliError, RetriesExhaustedError } from "./errors.ts";
+import { CliError, networkDetail, RetriesExhaustedError } from "./errors.ts";
 import { formatDuration, inline } from "./format.ts";
 import type { LiveSession } from "./harness/types.ts";
 import { parseSeconds } from "./parse.ts";
@@ -50,16 +50,7 @@ export function describeError(error: unknown): string {
       : `HTTP ${error.status} — ${inline(error.message)}`;
   }
   if (error instanceof TodouNetworkError || error instanceof TypeError) {
-    const cause = error.cause;
-    const said =
-      cause instanceof Error
-        ? cause.cause instanceof Error
-          ? cause.cause.message
-          : cause.message
-        : error.message;
-    // txiki's reason ends in a newline, and holds one line per certificate
-    // check that failed.
-    return said.trim().replace(/\s*\n\s*/g, " ");
+    return networkDetail(error);
   }
   return String(error);
 }

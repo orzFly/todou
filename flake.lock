@@ -5,7 +5,8 @@
         "devshell": "devshell",
         "fix-hash": "fix-hash",
         "flake-utils": "flake-utils",
-        "nixpkgs": "nixpkgs"
+        "nekojs": "nekojs",
+        "nixpkgs": "nixpkgs_2"
       },
       "locked": {
         "path": "./.nix",
@@ -98,18 +99,130 @@
         "type": "github"
       }
     },
+    "libuv": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793442866,
+        "narHash": "sha256-OrY4M0tAusF4hl1IjM54b2sZ413hVKTX50rO9+Z4Tn4=",
+        "owner": "libuv",
+        "repo": "libuv",
+        "rev": "dd9f081cc55a4d83e2a976848d074f28ee5f34eb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "libuv",
+        "repo": "libuv",
+        "rev": "dd9f081cc55a4d83e2a976848d074f28ee5f34eb",
+        "type": "github"
+      }
+    },
+    "libwebsockets": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798366304,
+        "narHash": "sha256-akZYk4Ri3EWyIejXJ1md5Zn4UaGV9uokhFO0teBsZhM=",
+        "owner": "orz-forks",
+        "repo": "libwebsockets",
+        "rev": "ff58a34ddaff446b9115c540cc00c63a897e4227",
+        "type": "github"
+      },
+      "original": {
+        "owner": "orz-forks",
+        "repo": "libwebsockets",
+        "rev": "ff58a34ddaff446b9115c540cc00c63a897e4227",
+        "type": "github"
+      }
+    },
+    "mbedtls": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1782903821,
+        "narHash": "sha256-gTl1U6tPHTEl8JrKNPbggvkNzXRJqjk14QtIdvpfDV8=",
+        "owner": "Mbed-TLS",
+        "repo": "mbedtls",
+        "rev": "068ff080b369adfac81509f9b57b2afabaf82dc5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mbed-TLS",
+        "repo": "mbedtls",
+        "rev": "068ff080b369adfac81509f9b57b2afabaf82dc5",
+        "type": "github"
+      }
+    },
+    "mbedtls-framework": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1782297312,
+        "narHash": "sha256-gHaPbnu2HXnSk52DR438mFt4kCb8MAsHebbNKTflwXQ=",
+        "owner": "Mbed-TLS",
+        "repo": "mbedtls-framework",
+        "rev": "dde0c4a0e448a0552f18817dcea633bb851fd288",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mbed-TLS",
+        "repo": "mbedtls-framework",
+        "rev": "dde0c4a0e448a0552f18817dcea633bb851fd288",
+        "type": "github"
+      }
+    },
+    "mimalloc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1768525506,
+        "narHash": "sha256-/Ugu1SDxNGfd+mF3HlH7DKUmSfbnJNYoyQeuD0C7xuQ=",
+        "owner": "microsoft",
+        "repo": "mimalloc",
+        "rev": "a5969c54000f44cd45968e830f6482592373cb0e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "microsoft",
+        "repo": "mimalloc",
+        "rev": "a5969c54000f44cd45968e830f6482592373cb0e",
+        "type": "github"
+      }
+    },
+    "nekojs": {
+      "inputs": {
+        "libuv": "libuv",
+        "libwebsockets": "libwebsockets",
+        "mbedtls": "mbedtls",
+        "mbedtls-framework": "mbedtls-framework",
+        "mimalloc": "mimalloc",
+        "nixpkgs": "nixpkgs",
+        "quickjs": "quickjs",
+        "simde": "simde",
+        "wamr": "wamr"
+      },
+      "locked": {
+        "lastModified": 1798367526,
+        "narHash": "sha256-6Dvet33qAJQH+7FAsX+z0PJqHh+g2NIUoBTklV7dFFU=",
+        "owner": "NekoProject",
+        "repo": "neko.js",
+        "rev": "fed4f9eb6084ff21423ffc554d635628f448a7da",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NekoProject",
+        "repo": "neko.js",
+        "rev": "fed4f9eb6084ff21423ffc554d635628f448a7da",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1792615934,
-        "narHash": "sha256-MlvRfa1O5Cqc2/a+gG+l9TSuowEoCKCmrJ1d9oAVm0I=",
+        "lastModified": 1797992934,
+        "narHash": "sha256-87L3IbZXHiTMm++tTFFuX8MmiGxnsxYRj16TOZ4z6iw=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "da6dc0e7b26060f2f71ce3ef7088fb56ee44fa36",
+        "rev": "a70507a5bf7d2cf17e49402ec3da4471a4d2867d",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-26.05",
+        "ref": "nixos-26.11",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -126,6 +239,39 @@
       "original": {
         "owner": "nix-community",
         "repo": "nixpkgs.lib",
+        "type": "github"
+      }
+    },
+    "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1792615934,
+        "narHash": "sha256-MlvRfa1O5Cqc2/a+gG+l9TSuowEoCKCmrJ1d9oAVm0I=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "da6dc0e7b26060f2f71ce3ef7088fb56ee44fa36",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "quickjs": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793391402,
+        "narHash": "sha256-WYMKqY+Rnzo0dFhMaboSijVzlgBhN8hnHqSQTXwdiN0=",
+        "owner": "quickjs-ng",
+        "repo": "quickjs",
+        "rev": "7b5f588e0f9b643e2996f291bfc861abeaceddc2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "quickjs-ng",
+        "repo": "quickjs",
+        "rev": "7b5f588e0f9b643e2996f291bfc861abeaceddc2",
         "type": "github"
       }
     },
@@ -151,6 +297,23 @@
       "original": {
         "owner": "DeterminateSystems",
         "repo": "flake-schemas",
+        "type": "github"
+      }
+    },
+    "simde": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1714494950,
+        "narHash": "sha256-igjDHCpKXy6EbA9Mf6peL4OTVRPYTV0Y2jbgYQuWMT4=",
+        "owner": "simd-everywhere",
+        "repo": "simde",
+        "rev": "71fd833d9666141edcd1d3c109a80e228303d8d7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "simd-everywhere",
+        "ref": "v0.8.2",
+        "repo": "simde",
         "type": "github"
       }
     },
@@ -209,6 +372,23 @@
       "original": {
         "owner": "spotdemo4",
         "repo": "trevpkgs",
+        "type": "github"
+      }
+    },
+    "wamr": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1764025868,
+        "narHash": "sha256-pNudBKnhdR/Ye0m2tVZB/wSfJZYK8+gdCpCp0rDp0o4=",
+        "owner": "bytecodealliance",
+        "repo": "wasm-micro-runtime",
+        "rev": "8c18e3f68b16c4bcaf05996b2636f6ed2b4cf629",
+        "type": "github"
+      },
+      "original": {
+        "owner": "bytecodealliance",
+        "repo": "wasm-micro-runtime",
+        "rev": "8c18e3f68b16c4bcaf05996b2636f6ed2b4cf629",
         "type": "github"
       }
     }

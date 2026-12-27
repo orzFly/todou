@@ -20,7 +20,10 @@
 
       perSystem = { config, pkgs, ... }:
         let
-          common = import ./.nix/common.nix { inherit pkgs; };
+          common = import ./.nix/common.nix {
+            inherit pkgs;
+            inherit (inputs.dev.inputs) nekojs;
+          };
 
           # `git describe` needs tags, which a flake does not carry, so
           # package.json's version is the base. The result — 0.3.1-g76a0a88c4 —
@@ -55,26 +58,27 @@
           };
         in
         {
-          packages.todou-cli-cjs = pkgs.callPackage ./nix/todou-cli-cjs.nix {
-            inherit common version src;
+          packages = {
+            todou-cli-cjs = pkgs.callPackage ./nix/todou-cli-cjs.nix {
+              inherit common version src;
+            };
+          } // pkgs.lib.optionalAttrs (common.neko != null) {
+            todou-cli = pkgs.callPackage ./nix/todou-cli.nix {
+              inherit common version;
+              todou-cli-cjs = config.packages.todou-cli-cjs;
+            };
+
+            default = config.packages.todou-cli;
+
+            neko = common.neko.host;
+            neko-runtimes = common.neko.runtimes;
           };
-
-          packages.todou-cli = pkgs.callPackage ./nix/todou-cli.nix {
-            inherit common version;
-            todou-cli-cjs = config.packages.todou-cli-cjs;
-          };
-
-          packages.default = config.packages.todou-cli;
-
-          packages.tjs = common.txiki.host;
-          packages.tjs-runtimes = common.txiki.runtimes;
 
           checks = pkgs.lib.mapAttrs' (name: pkgs.lib.nameValuePair "cjs-${name}")
             config.packages.todou-cli-cjs.passthru.tests
-          // pkgs.lib.mapAttrs' (name: pkgs.lib.nameValuePair "cli-${name}")
-            config.packages.todou-cli.passthru.tests
-          // pkgs.lib.mapAttrs' (name: pkgs.lib.nameValuePair "tjs-${name}")
-            common.txiki.tests;
+          // pkgs.lib.optionalAttrs (common.neko != null)
+            (pkgs.lib.mapAttrs' (name: pkgs.lib.nameValuePair "cli-${name}")
+              config.packages.todou-cli.passthru.tests);
         };
     };
 }

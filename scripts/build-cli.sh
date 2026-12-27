@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Build standalone `todou` CLI artifacts (T-22): six single-file executables
-# on txiki.js (T-792) plus one esbuild-bundled .cjs for users who bring their
+# on neko.js (T-1111) plus one esbuild-bundled .cjs for users who bring their
 # own Node runtime. Everything lands in dist/, which is git-ignored.
 #
-# The txiki.js runtimes come from $TODOU_TJS_RUNTIMES when it is set (the
+# The neko.js runtimes come from $TODOU_NEKO_RUNTIMES when it is set (the
 # docker image builds them in a stage of their own), and from
-# `nix build path:./.nix#tjs-runtimes` otherwise.
+# `nix build path:./.nix#neko-runtimes` otherwise.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -38,7 +38,7 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
-trap 'rm -rf "$STAGE" "$OUT/.tjs-runtimes"' EXIT
+trap 'rm -rf "$STAGE" "$OUT/.neko-runtimes"' EXIT
 
 # The scratch copy exists so the version injection below can overwrite a
 # tracked file without dirtying the developer's checkout; `--prod --filter`
@@ -71,19 +71,19 @@ fi
 echo "==> bundling todou.cjs at version $VERSION (bring-your-own-Node)"
 pnpm exec scripts/bundle-cli.sh "$STAGE" "$VERSION" "$OUT/todou.cjs"
 
-# Each executable is a txiki.js runtime with the CLI's QuickJS bytecode
+# Each executable is a neko.js runtime with the CLI's QuickJS bytecode
 # appended, all six compiled on this host. They have to come out
 # byte-identical wherever this runs: `todou upgrade` trusts a server's build
 # without asking only when it matches the GitHub release (T-570).
-RUNTIMES="${TODOU_TJS_RUNTIMES:-}"
+RUNTIMES="${TODOU_NEKO_RUNTIMES:-}"
 if [ -z "$RUNTIMES" ]; then
-  echo "==> nix build path:./.nix#tjs-runtimes"
+  echo "==> nix build path:./.nix#neko-runtimes"
   nix --extra-experimental-features 'nix-command flakes' build \
-    path:./.nix#tjs-runtimes --out-link "$OUT/.tjs-runtimes"
-  RUNTIMES="$OUT/.tjs-runtimes"
+    path:./.nix#neko-runtimes --out-link "$OUT/.neko-runtimes"
+  RUNTIMES="$OUT/.neko-runtimes"
 fi
-pnpm exec scripts/build-cli-tjs.sh "$STAGE" "$VERSION" "$RUNTIMES" "$OUT"
-rm -rf "$STAGE" "$OUT/.tjs-runtimes"
+pnpm exec scripts/build-cli-neko.sh "$STAGE" "$VERSION" "$RUNTIMES" "$OUT"
+rm -rf "$STAGE" "$OUT/.neko-runtimes"
 
 # sha256 proves the bytes, not that they start: T-204 shipped four executables
 # that compiled without a single warning and then died on every invocation.

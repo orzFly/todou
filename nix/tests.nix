@@ -78,14 +78,14 @@
         touch $out
       '';
 
-      # The executable is txiki.js running the CLI's bytecode, and an
-      # unpatched txiki creates ~/.tjs on every start (T-792).
-      no-tjs-home = runCommand "todou-cli-test-no-tjs-home" { } ''
+      # The runtime's own command line keeps a home in ~/.neko and creates it on
+      # every start. What it compiles must leave nothing behind (T-792).
+      no-neko-home = runCommand "todou-cli-test-no-neko-home" { } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         ${todou} --version > /dev/null
         ${todou} config show > /dev/null
-        if [ -e "$HOME/.tjs" ]; then
-          echo "todou created $HOME/.tjs" >&2
+        if [ -e "$HOME/.neko" ]; then
+          echo "todou created $HOME/.neko" >&2
           exit 1
         fi
         touch $out
@@ -193,12 +193,12 @@
           ${todou} upgrade --check --from server --server "https://$host:$portA" \
             > check.txt 2> stderr.txt || true
           if [ "$(wc -l < check.txt)" != 4 ] \
-            || ! grep -qx "server   - (unreachable (Network request failed:   ! .*))  https://$host:$portA" check.txt; then
+            || ! grep -qx "server   - (unreachable (Network request failed: The certificate .*))  https://$host:$portA" check.txt; then
             fail "upgrade --check $host: the server is not reported on one line of its own"
             sed 's/^/  stdout: /' check.txt >&2
           fi
           if [ "$host" = 127.0.0.1 ] \
-            && ! grep -q 'expected CN ! The certificate is not correctly signed' check.txt; then
+            && ! grep -q 'expected CN; The certificate is not correctly signed' check.txt; then
             fail "upgrade --check $host: the two failed checks are not joined on one line"
             sed 's/^/  stdout: /' check.txt >&2
           fi
@@ -249,9 +249,9 @@
           || fail "SSL_CERT_FILE=<A + bad> NODE_EXTRA_CA_CERTS=B: A failed, but not on its certificate"
 
         # Certificates failing several checks at once (T-1011). 127.0.0.1 is not
-        # the name on A's or C's certificate, and C's expired in 2020. mbedtls
-        # lists every failed check on a line of its own, and the hint follows when
-        # the untrusted CA is one of them.
+        # the name on A's or C's certificate, and C's expired in 2020. Every
+        # failed check is named, and the hint follows when the untrusted CA is one
+        # of them.
         # several LABEL PORT [VAR=value ...]: whoami at 127.0.0.1:PORT has to exit
         # 1 with exactly expected.txt on stderr.
         several() {
@@ -270,23 +270,19 @@
         }
 
         cat > expected.txt <<EOF
-        error: cannot reach https://127.0.0.1:$portA — Network request failed:   ! The certificate Common Name (CN) does not match with the expected CN
-          ! The certificate is not correctly signed by the trusted CA
+        error: cannot reach https://127.0.0.1:$portA — Network request failed: The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA
         hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file
         EOF
         several "127.0.0.1:A" "$portA"
 
         cat > expected.txt <<EOF
-        error: cannot reach https://127.0.0.1:$portC — Network request failed:   ! The certificate validity has expired
-          ! The certificate Common Name (CN) does not match with the expected CN
-          ! The certificate is not correctly signed by the trusted CA
+        error: cannot reach https://127.0.0.1:$portC — Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA
         hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file
         EOF
         several "127.0.0.1:C" "$portC"
 
         cat > expected.txt <<EOF
-        error: cannot reach https://127.0.0.1:$portC — Network request failed:   ! The certificate validity has expired
-          ! The certificate Common Name (CN) does not match with the expected CN
+        error: cannot reach https://127.0.0.1:$portC — Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN
         EOF
         several "127.0.0.1:C NODE_EXTRA_CA_CERTS=A" "$portC" NODE_EXTRA_CA_CERTS="$PWD/A-ca.pem"
 
@@ -698,11 +694,9 @@
       '';
 
       # A server need not wait for the whole body before it says something
-      # (T-1072). Without txiki-lws-client-early-answers.patch the first four
-      # uploads below use a CPU for as long as the server makes them wait, and
-      # the refusals hang or lose their reason. Without
-      # txiki-lws-h3-blocked-upload.patch the two over HTTP/3 use one, and the
-      # upload they are compared with does not get through.
+      # (T-1072). Where the runtime gets this wrong, an upload uses a CPU for as
+      # long as the server makes it wait, over HTTP/2 and over HTTP/3, and a
+      # refusal hangs or loses its reason.
       #
       # How much CPU a wait takes is measured against a thread that does nothing
       # but use it: the wait lasts until that thread has had `WAIT`, and what the
@@ -928,12 +922,14 @@
               server.on("session", (session) => session.on("close", resolve));
             });
             server.on("stream", (stream) => {
+              // Taken now: a stream that has ended no longer names its session.
+              const { session } = stream;
               stream.on("error", () => {});
               stream.resume();
               stream.on("end", () => {
                 stream.respond({ ":status": 200, "alt-svc": 'h3=":' + store.port + '"; ma=600' });
                 stream.end("{}");
-                setTimeout(() => stream.session?.destroy(), 50);
+                setTimeout(() => session.destroy(), 50);
               });
             });
             return store;
@@ -1098,7 +1094,7 @@
       # A server that is about to close a connection says up to which request it
       # answers (T-1071). Those are waited for, further ones go elsewhere, and what
       # it did not take is sent again; anything else that goes unanswered is sent
-      # once only. Without txiki-lws-goaway.patch most of the cases fail.
+      # once only.
       goaway = runCommand "todou-cli-test-goaway"
         { nativeBuildInputs = [ openssl nginxMainline (python3.withPackages (ps: [ ps.aioquic ])) ]; } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
@@ -1291,7 +1287,7 @@
           return { items: [], next_cursor: "3:a.1.1", has_more: false };
         };
         const opened = "event: hello\ndata: {}\n\n";
-        const closed = "the connection closed before the reply was complete";
+        const closed = (why) => "connection closed (" + why + ")";
         const untaken = "the server did not take the request";
         const stored = { id: 1, filename: "f", content_type: "text/plain", url: "/f" };
         const here = { error: { code: "direct_upload_unavailable", message: "stub" } };
@@ -1322,15 +1318,15 @@
               },
             },
             1,
-            closed,
+            closed("peer closed tls"),
           ],
           "answered in part, and then not taken": [
             { whole: (r) => r.write(headers(r.id, 200), goaway(0)) },
             1,
-            closed,
+            closed("not processed by the server"),
           ],
-          "ended by a GOAWAY with an error": [{ whole: (r) => r.write(goaway(0, 2)) }, 1, closed],
-          "reset for another reason": [{ whole: (r) => r.write(reset(r.id, 8)) }, 1, closed],
+          "ended by a GOAWAY with an error": [{ whole: (r) => r.write(goaway(0, 2)) }, 1, closed("peer GOAWAY, error 2")],
+          "reset for another reason": [{ whole: (r) => r.write(reset(r.id, 8)) }, 1, closed("peer RST_STREAM, error 8")],
           "not taken": [
             { whole: (r) => r.write(...(r.connection === 1 ? [goaway(0)] : [answer(r.id, 200, done)])) },
             2,
@@ -1390,7 +1386,9 @@
         // The ways to end an HTTP/3 connection, and how often the file is sent then. It is
         // the second one of an `attach` to a store: the first goes there over TCP, which
         // advertises HTTP/3 and closes. A file the store fails to take comes to the server.
-        const kinds = { answered: 1, refused: 2, rejected: 2, closed: 1 };
+        // A rejection leaves the connection open, so the file is tried on it once more
+        // before it gets a connection of its own.
+        const kinds = { answered: 1, refused: 2, rejected: 3, closed: 1 };
         const stores = await Promise.all(
           Object.keys(kinds).map(async (kind) => {
             const server = createSecureServer(tls);
@@ -1546,8 +1544,8 @@
 
       # A request says why its connection failed when it was not the request
       # opening it (T-1006). `issue view` sends several at once and reports one
-      # of the others, so without the patch the first three cases end at "Network
-      # request failed". The last one died with a stack trace. It is the only
+      # of the others, so a runtime that tells only the first one leaves the first
+      # three cases at "Network request failed". The last one died with a stack trace. It is the only
       # DNS failure the sandbox can show, having no nameserver to ask.
       failure-reasons = runCommand "todou-cli-test-failure-reasons" { nativeBuildInputs = [ openssl ]; } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
@@ -1609,12 +1607,12 @@
         }
 
         says "Network request failed: conn fail: ECONNREFUSED" "http://localhost:$refused"
-        says "Network request failed:   ! The certificate is not correctly signed by the trusted CA" \
+        says "Network request failed: The certificate is not correctly signed by the trusted CA" \
           "https://localhost:$untrusted"
-        says "Network request failed: the connection closed before the reply was complete" \
+        says "Network request failed: connection closed (peer closed tls)" \
           "https://localhost:$closing" NODE_EXTRA_CA_CERTS="$PWD/cert.pem"
         if [ ! -e /etc/resolv.conf ]; then
-          says "Network request failed: the connection could not be started (is a DNS server configured?)" \
+          says "Network request failed: dns lookup could not start (is a nameserver configured?)" \
             http://nope.invalid
         fi
 
@@ -1625,8 +1623,8 @@
       # Over h2 a connection stays while the server is only slow or quiet, and
       # goes when nothing uses it (T-1060); a server that does not answer is
       # reported after the CLI's own minute. Each case is a command against a stub
-      # of its own, all at once. Most run for 40 s: lws gives a connection 15 s,
-      # and the point is what happens past that.
+      # of its own, all at once. Most run for 40 s: lws gives a connection 15 s
+      # unless told otherwise, and the point is what happens past that.
       h2-timeouts = runCommand "todou-cli-test-h2-timeouts" { nativeBuildInputs = [ openssl ]; } ''
         export HOME="$PWD/home" && mkdir -p "$HOME"
         # stdenv sets it to /no-cert-file.crt.
@@ -1754,7 +1752,7 @@
           [ "$(grep -c '^events$' $name.log)" = 1 ] || fail $name "the event stream was opened again"
         done
         # The connection of the first request has nothing to do after it.
-        grep -qE '^closed 1 1[0-9]$' quiet.log || fail quiet "the idle connection was kept open"
+        grep -qE '^closed 1 1?[0-9]$' quiet.log || fail quiet "the idle connection was kept open"
 
         grep -q 'transient failure 1 (no answer from the server in 1m)' silent.txt \
           || fail silent "a server that does not answer was not reported in 1m"
@@ -1907,9 +1905,9 @@
           commands="$commands $!"
         }
 
-        # lws timed the body and the answer at 15 s each. Over h2 it also sends a
-        # PING after 40 s and gives the answer 10 s, which here is behind 1 MB of
-        # the upload, or behind the 40 s of the download the client lets come.
+        # Left alone, lws times the body and the answer at 15 s each. Over h2 it also
+        # sends a PING after 40 s and gives the answer 10 s, which here is behind 1 MB
+        # of the upload, or behind the 40 s of the download the client lets come.
         start upload-h1 h1 40000 0 attach 1 -p x 1m.bin
         start upload-h2 h2 50000 0 attach 1 -p x 3m.bin
         start download h2 6000 0 api GET "/file?bytes=360000"
@@ -1950,8 +1948,9 @@
           grep -q 'broke off: nothing more in 1m$' $name.err || fail $name "it was not reported in 1m"
         done
 
-        # The drain on the dead connection fails, and the next one is not sent there.
-        grep -A 1 'transient failure 1 (no answer from the server in 1m)' died.err \
+        # The dead connection is given up when it leaves a PING unanswered, before the
+        # CLI's own minute is over, and the next drain is not sent there.
+        grep -A 1 'transient failure 1 (.*connection closed (no reply to validity ping))' died.err \
           | tail -n 1 | grep -q 'still watching' || fail died "it did not go on over a new connection"
 
         [ "$failed" = 0 ]

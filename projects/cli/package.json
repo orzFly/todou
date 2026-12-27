@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node src/index.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p neko",
     "test": "vitest run"
   },
   "dependencies": {
@@ -26,7 +26,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@txikijs/types": "26.11.0",
+    "@neko.js/types": "26.11.1-master.20261227103206.gfed4f9e",
     "@types/node": "^26.2.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10",

@@ -149,26 +149,6 @@ describe("retryTransient", () => {
     ]);
   });
 
-  it("keeps the executables' many-line reason on the one line (T-1018)", async () => {
-    const notes: string[] = [];
-    let calls = 0;
-    await retryTransient(
-      async () => {
-        calls += 1;
-        if (calls > 1) return;
-        throw new TodouNetworkError(
-          new TypeError(
-            "Network request failed:   ! The certificate validity has expired\n  ! The certificate is not correctly signed by the trusted CA\n",
-          ),
-        );
-      },
-      fastRetry({ onRetry: (line) => notes.push(line) }),
-    );
-    expect(notes[0]).toContain(
-      "has expired ! The certificate is not correctly signed by the trusted CA); retrying",
-    );
-  });
-
   it("gives up after maxAttempts consecutive failures with exit code 4", async () => {
     let calls = 0;
     const error: unknown = await retryTransient(async () => {

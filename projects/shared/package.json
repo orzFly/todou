@@ -13,7 +13,7 @@
   },
   "imports": {
     "#git-describe": {
-      "tjs": "./src/git-describe-unavailable.ts",
+      "neko": "./src/git-describe-unavailable.ts",
       "default": "./src/git-describe.ts"
     }
   },

@@ -13,6 +13,12 @@
       # it, which is the whole reason the two flakes are split.
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The runtime of the single-file executables. Pinned by commit: every byte
+    # of it ends up in what users download.
+    #
+    # No `follows` here, unlike the others: its own nixpkgs decides which zig
+    # and which libffi it is compiled with, and that is the build neko.js tests.
+    nekojs.url = "github:NekoProject/neko.js/fed4f9eb6084ff21423ffc554d635628f448a7da";
   };
 
   outputs = inputs@{ self, ... }:
@@ -22,26 +28,27 @@
           inherit system;
           overlays = [ inputs.devshell.overlays.default ];
         };
-        common = import ./common.nix { inherit pkgs; };
+        common = import ./common.nix { inherit pkgs; inherit (inputs) nekojs; };
       in
       {
         # Exported here as well as from the root flake so that a build context
         # holding only `.nix/`, as the docker image's runtime stage does, can
         # build them.
-        packages.tjs = common.txiki.host;
-        packages.tjs-runtimes = common.txiki.runtimes;
+        packages = pkgs.lib.optionalAttrs (common.neko != null) {
+          neko = common.neko.host;
+          neko-runtimes = common.neko.runtimes;
+        };
 
         devShell = pkgs.devshell.mkShell {
           imports = [{
             name = "devshell";
             packages = [
               common.nodejs
-              common.txiki.host
               common.pnpm
               inputs.fix-hash.packages."${system}".default
               pkgs.nixpkgs-fmt
               pkgs.typescript-language-server
-            ];
+            ] ++ pkgs.lib.optional (common.neko != null) common.neko.host;
             commands = [
               {
                 name = "todou";

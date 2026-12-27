@@ -112,14 +112,11 @@ function renderError(
 /** What went wrong, from under the runtime's own "fetch failed". */
 export function networkDetail(error: Error): string {
   const cause = error.cause;
-  const detail =
-    cause instanceof Error
-      ? cause.cause instanceof Error
-        ? cause.cause.message
-        : cause.message
-      : error.message;
-  // txiki's messages end in a newline of their own.
-  return detail.trim();
+  return cause instanceof Error
+    ? cause.cause instanceof Error
+      ? cause.cause.message
+      : cause.message
+    : error.message;
 }
 
 /**

@@ -115,11 +115,11 @@ describe("detectInstall", () => {
     }
   });
 
-  it("a tjs executable replaces its own file, named by platform and arch", async () => {
-    const tjs = (platform: NodeJS.Platform, arch: string) =>
+  it("a neko executable replaces its own file, named by platform and arch", async () => {
+    const neko = (platform: NodeJS.Platform, arch: string) =>
       detectInstall({
         deno: undefined,
-        tjs: { exePath: "/opt/todou/todou" },
+        neko: { exePath: "/opt/todou/todou" },
         buildVersion: "v0.7.0",
         script: "/opt/todou/todou",
         execPath: "/opt/todou/todou",
@@ -127,27 +127,27 @@ describe("detectInstall", () => {
         arch,
         realpath: id,
       });
-    expect(await tjs("linux", "x64")).toEqual({
+    expect(await neko("linux", "x64")).toEqual({
       kind: "binary",
       path: "/opt/todou/todou",
       artifact: "todou-linux-amd64",
       platform: "linux",
     });
-    expect(await tjs("darwin", "arm64")).toMatchObject({
+    expect(await neko("darwin", "arm64")).toMatchObject({
       kind: "binary",
       artifact: "todou-macos-arm64",
     });
-    expect(await tjs("win32", "x64")).toMatchObject({
+    expect(await neko("win32", "x64")).toMatchObject({
       kind: "binary",
       artifact: "todou-windows-amd64.exe",
     });
-    expect(await tjs("freebsd", "x64")).toMatchObject({
+    expect(await neko("freebsd", "x64")).toMatchObject({
       kind: "binary",
       artifact: null,
     });
   });
 
-  it("names the artifacts build-cli-tjs.sh builds, and nothing it does not", () => {
+  it("names the artifacts build-cli-neko.sh builds, and nothing it does not", () => {
     expect(binaryArtifact("linux", "x86_64")).toBe("todou-linux-amd64");
     expect(binaryArtifact("linux", "arm64")).toBe("todou-linux-arm64");
     expect(binaryArtifact("darwin", "aarch64")).toBe("todou-macos-arm64");

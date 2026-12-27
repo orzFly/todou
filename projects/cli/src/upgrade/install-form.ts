@@ -30,24 +30,24 @@ type DenoGlobal = {
   build: { os: string; arch: string; standalone?: boolean };
 };
 
-/** The single-file executables' runtime, txiki.js (T-792). */
-type TjsGlobal = { exePath: string };
+/** The single-file executables' runtime, neko.js (T-1111). */
+type NekoGlobal = { exePath: string };
 
 export type InstallProbe = {
   deno: DenoGlobal | undefined;
-  tjs?: TjsGlobal | undefined;
+  neko?: NekoGlobal | undefined;
   buildVersion: string | null;
   /** process.argv[1]: the script a runtime was handed. */
   script: string | undefined;
   execPath: string;
   platform: NodeJS.Platform;
-  /** process.arch; only a tjs executable needs it to name its artifact. */
+  /** process.arch; only a neko executable needs it to name its artifact. */
   arch?: string;
   realpath?: (path: string) => Promise<string>;
 };
 
 /**
- * Names as scripts/build-cli-tjs.sh writes them; null where it builds
+ * Names as scripts/build-cli-neko.sh writes them; null where it builds
  * nothing. `os` and `arch` are given the way deno spells them (`windows`,
  * `x86_64`) or the way Node does (`win32`, `x64`).
  */
@@ -83,10 +83,10 @@ export async function detectInstall(probe: InstallProbe): Promise<InstallForm> {
   }
 
   let form: InstallForm;
-  if (probe.tjs !== undefined) {
+  if (probe.neko !== undefined) {
     form = {
       kind: "binary",
-      path: await real(probe.tjs.exePath),
+      path: await real(probe.neko.exePath),
       artifact: binaryArtifact(probe.platform, probe.arch ?? ""),
       platform: probe.platform,
     };
@@ -133,7 +133,7 @@ export async function detectInstall(probe: InstallProbe): Promise<InstallForm> {
 export function currentInstall(): Promise<InstallForm> {
   return detectInstall({
     deno: (globalThis as { Deno?: DenoGlobal }).Deno,
-    tjs: (globalThis as { tjs?: TjsGlobal }).tjs,
+    neko: (globalThis as { neko?: NekoGlobal }).neko,
     buildVersion: BUILD_VERSION,
     script: process.argv[1],
     execPath: process.execPath,

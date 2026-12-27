@@ -450,25 +450,24 @@ describe("--check", () => {
     expect(record.plan.kind).toBe("install");
   });
 
-  it("an executable's network error keeps each source on one line, without its class name (T-1009)", async () => {
-    // Shaped as txiki throws them: no `cause`, and one `\n`-terminated line
-    // per certificate check that failed.
+  it("an executable's network error is given without its class name (T-1009)", async () => {
+    // Shaped as neko.js throws them, with no `cause`.
     const routes = {
       [`${GITHUB_REPO}/releases/latest`]: () => {
         throw new TypeError(
-          "Network request failed:   ! The certificate is not correctly signed by the trusted CA\n",
+          "Network request failed: The certificate is not correctly signed by the trusted CA",
         );
       },
       [`${SRV}/api/cli`]: () => {
         throw new TypeError(
-          "Network request failed:   ! The certificate Common Name (CN) does not match with the expected CN\n  ! The certificate is not correctly signed by the trusted CA\n",
+          "Network request failed: The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA",
         );
       },
     };
     const githubReason =
-      "unreachable (Network request failed:   ! The certificate is not correctly signed by the trusted CA)";
+      "unreachable (Network request failed: The certificate is not correctly signed by the trusted CA)";
     const serverReason =
-      "unreachable (Network request failed:   ! The certificate Common Name (CN) does not match with the expected CN ! The certificate is not correctly signed by the trusted CA)";
+      "unreachable (Network request failed: The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA)";
 
     const r = await upgrade(["--check"], routes);
     expect(r.stdout.split("\n")).toEqual([

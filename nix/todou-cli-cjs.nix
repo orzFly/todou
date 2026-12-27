@@ -1,6 +1,6 @@
 # The esbuild bundle on its own, for callers who bring their own node-compatible
-# runtime. The same build also bundles the CLI for txiki.js, at
-# $out/lib/todou/todou.tjs.mjs, which nix/todou-cli.nix compiles into the
+# runtime. The same build also bundles the CLI for neko.js, at
+# $out/lib/todou/todou.neko.mjs, which nix/todou-cli.nix compiles into the
 # single-file executable (T-792).
 { lib
 , stdenvNoCC
@@ -50,14 +50,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
     bash scripts/bundle-cli.sh . "${version}" todou.cjs
-    bash scripts/bundle-cli.sh --runtime tjs . "${version}" todou.tjs.mjs
+    bash scripts/bundle-cli.sh --runtime neko . "${version}" todou.neko.mjs
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
     install -Dm755 todou.cjs "$out/lib/todou/todou.cjs"
-    install -Dm644 todou.tjs.mjs "$out/lib/todou/todou.tjs.mjs"
+    install -Dm644 todou.neko.mjs "$out/lib/todou/todou.neko.mjs"
     runHook postInstall
   '';
 

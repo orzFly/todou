@@ -30,16 +30,16 @@ function nodeTlsError(code: string, message: string): TodouNetworkError {
 }
 
 describe("reportError on a network failure", () => {
-  it("adds the CA hint to the executables' untrusted-chain error, without its trailing newline", () => {
+  it("adds the CA hint to the executables' untrusted-chain error", () => {
     const lines = report(
       new TodouNetworkError(
         new TypeError(
-          "Network request failed:   ! The certificate is not correctly signed by the trusted CA\n",
+          "Network request failed: The certificate is not correctly signed by the trusted CA",
         ),
       ),
     );
     expect(lines).toEqual([
-      "error: cannot reach https://todou.example — Network request failed:   ! The certificate is not correctly signed by the trusted CA",
+      "error: cannot reach https://todou.example — Network request failed: The certificate is not correctly signed by the trusted CA",
       HINT,
     ]);
   });
@@ -48,14 +48,12 @@ describe("reportError on a network failure", () => {
     const lines = report(
       new TodouNetworkError(
         new TypeError(
-          "Network request failed:   ! The certificate validity has expired\n  ! The certificate Common Name (CN) does not match with the expected CN\n  ! The certificate is not correctly signed by the trusted CA\n",
+          "Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA",
         ),
       ),
     );
     expect(lines).toEqual([
-      "error: cannot reach https://todou.example — Network request failed:   ! The certificate validity has expired",
-      "  ! The certificate Common Name (CN) does not match with the expected CN",
-      "  ! The certificate is not correctly signed by the trusted CA",
+      "error: cannot reach https://todou.example — Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA",
       HINT,
     ]);
   });
@@ -64,13 +62,12 @@ describe("reportError on a network failure", () => {
     const lines = report(
       new TodouNetworkError(
         new TypeError(
-          "Network request failed:   ! The certificate validity has expired\n  ! The certificate Common Name (CN) does not match with the expected CN\n",
+          "Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN",
         ),
       ),
     );
     expect(lines).toEqual([
-      "error: cannot reach https://todou.example — Network request failed:   ! The certificate validity has expired",
-      "  ! The certificate Common Name (CN) does not match with the expected CN",
+      "error: cannot reach https://todou.example — Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN",
     ]);
   });
 
