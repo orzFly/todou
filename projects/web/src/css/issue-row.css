@@ -128,7 +128,7 @@
     /* One line: the box, the ref, the title and what waits, then at the far
        edge the status, the labels and the people. A long title still takes a
        second line, and the row grows by it. */
-    @container rows (width >= 42rem) {
+    @container rows (width >= 56rem) {
       .todou-issue-row {
         @apply flex min-h-10.5 items-center gap-2 py-1.25;
       }
@@ -179,7 +179,7 @@
         @apply sr-only;
       }
     }
-    @container rows (width >= 42rem) {
+    @container rows (width >= 56rem) {
       @media (hover: hover) {
         .todou-issue-row:not(:hover, :focus-within, [data-current])
           :is(
@@ -217,7 +217,7 @@
     }
     /* On one line the box has a column of its own: faint until the pointer or
        a selection asks for it. */
-    @container rows (width >= 42rem) {
+    @container rows (width >= 56rem) {
       .todou-issue-row:not(:hover, :focus-within, [data-current])
         .todou-issue-row-select:not([data-state="checked"]) {
         @apply opacity-55 in-data-selecting:opacity-100;

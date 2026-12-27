@@ -120,7 +120,7 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  * Where the list can select, the row's box hangs on the row's left edge
  * (T-732, T-952), outside both bands.
  *
- * In a list 42rem wide or more the bands are no boxes and their parts stand in
+ * In a list 56rem wide or more the bands are no boxes and their parts stand in
  * one line: the row's box in a column of its own, the ref, the title with its
  * cluster right behind it, and at the far edge the status, the blocks and
  * labels, then `trailing`. What edits a row waits there for the pointer.

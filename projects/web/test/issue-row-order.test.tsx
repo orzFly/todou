@@ -329,7 +329,7 @@ describe("IssueRow's two bands (T-935)", () => {
 });
 
 /**
- * What a list 42rem wide and wider makes of the same elements (T-1085). Their
+ * What a list 56rem wide and wider makes of the same elements (T-1085). Their
  * places in the document are the two bands', so here `order` is what stands
  * them on the line.
  */

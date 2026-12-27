@@ -276,7 +276,7 @@ describe("the row of a list", () => {
     expect(look.of(row, { container: TWO_BANDS }).display).not.toBe("flex");
     const at = (px: number) =>
       look.of(row, { container: { rows: px } }).display === "flex";
-    expect([671, 672].map(at)).toEqual([false, true]);
+    expect([895, 896].map(at)).toEqual([false, true]);
   });
 
   it("is a skin's in every state, with one class in `components`", async () => {
