@@ -130,6 +130,13 @@ function renderComment(
 
 type View = ReturnType<typeof renderWithProviders>;
 
+/** A whole one: a menu closed by a press waits for its end to take the next. */
+function press(element: Element) {
+  const mouse = { button: 0, pointerType: "mouse" };
+  fireEvent.pointerDown(element, mouse);
+  fireEvent.pointerUp(element, mouse);
+}
+
 /**
  * Radix opens on pointerdown, which is also when the selection is read.
  *
@@ -142,7 +149,7 @@ async function openMenu(view: View, { collapseSelection = false } = {}) {
   const trigger = await waitFor(() =>
     within(view.container).getByRole("button", { name: "comment actions" }),
   );
-  fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+  press(trigger);
   if (collapseSelection) window.getSelection()?.removeAllRanges();
   await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
   return trigger;
@@ -769,9 +776,9 @@ describe("the Reference row itself", () => {
     );
     fireEvent.click(referenceRow(), { metaKey: true });
 
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    press(trigger);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    press(trigger);
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
 
@@ -790,9 +797,9 @@ describe("the Reference row itself", () => {
       screen.getByRole("listbox", { name: "Reference in a new issue" }),
     );
 
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    press(trigger);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
+    press(trigger);
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
 
     expect(

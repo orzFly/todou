@@ -28,29 +28,16 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { Attachment } from "@todou/shared";
 import { FileIcon, Maximize2Icon, PaperclipIcon, XIcon } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useReducer,
-  useRef,
-} from "react";
+import { useCallback, useEffect, useId, useReducer, useRef } from "react";
 import { api } from "@/api/queries.ts";
-import type {
-  EditorFileStaging,
-  StagingSurface,
-} from "@/components/shared/markdown-editor.tsx";
 import { opensInBrowserTab } from "@/lib/attachment-refs.ts";
 import {
   BLANK_PICTURE,
-  blankPicture,
   inertType,
   isSvgFile,
   retyped,
   SAVED,
   svgAddress,
-  svgPicture,
 } from "@/lib/inert-address.ts";
 import { stagedFiles, stagedTabHref } from "@/lib/staged-preview.ts";
 import { useViewerHistory } from "@/lib/use-viewer-history.ts";
@@ -186,68 +173,9 @@ export function useStagedFiles(): StagedFiles {
 
   return {
     ...staging,
-    editor: useInertChips(staging),
     resolve,
     keepUploaded,
   };
-}
-
-/** What each file's chip is drawn from, where that is not the file itself. */
-const chipFiles = new WeakMap<File, File>();
-/** Those of them that stand for an SVG not read yet. */
-const blanks = new WeakSet<File>();
-
-function chipFile(file: File): File {
-  const known = chipFiles.get(file);
-  if (known !== undefined) return known;
-  const { name, type } = file;
-  const svg = isSvgFile({ name, mime: type });
-  const drawn = svg
-    ? blankPicture(name)
-    : inertType(type) === type
-      ? file
-      : new File([file], name, { type: inertType(type) });
-  if (svg) blanks.add(drawn);
-  chipFiles.set(file, drawn);
-  return drawn;
-}
-
-/**
- * The staging as the editor is given it. orz's chip for an image makes an
- * object URL of the file it is told of, so it is told of one that runs nothing
- * when that is opened as a page (T-1130).
- */
-function useInertChips({
-  staged,
-  editor,
-}: OrzStagedFiles<TodouUpload>): EditorFileStaging {
-  const surface = useRef<StagingSurface | null>(null);
-  useEffect(() => {
-    for (const { file } of staged) {
-      if (!blanks.has(chipFile(file))) continue;
-      void svgPicture(file)
-        // Gone from the disk since it was picked: a send says so.
-        .catch(() => new File([], file.name, { type: SAVED }))
-        .then((picture) => {
-          chipFiles.set(file, picture);
-          surface.current?.refresh();
-        });
-    }
-  }, [staged]);
-  return useMemo(
-    () => ({
-      ...editor,
-      bind: (next) => {
-        surface.current = next;
-        editor.bind(next);
-      },
-      entry: (key) => {
-        const item = editor.entry(key);
-        return item && { ...item, file: chipFile(item.file) };
-      },
-    }),
-    [editor],
-  );
 }
 
 /**

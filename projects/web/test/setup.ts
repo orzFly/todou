@@ -42,18 +42,6 @@ beforeEach(() => {
 // cancels its running ones on every height change.
 Element.prototype.getAnimations ??= () => [];
 
-// happy-dom's styles have no `translate`, which the Toaster reads as a toast
-// comes, to stand clear of an open overlay: it threw, uncaught.
-Object.defineProperty(CSSStyleDeclaration.prototype, "translate", {
-  configurable: true,
-  get(this: CSSStyleDeclaration) {
-    return this.getPropertyValue("translate");
-  },
-  set(this: CSSStyleDeclaration, value: string) {
-    this.setProperty("translate", value);
-  },
-});
-
 // happy-dom's IntersectionObserver never reports, and a code block waits for
 // one to say it is near before it is drawn (T-1033). With none at all it is
 // drawn as it mounts, and our own uses do nothing, as they did under one that

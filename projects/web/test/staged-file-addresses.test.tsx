@@ -1,6 +1,6 @@
 import { resolveObjectURL } from "node:buffer";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import {
   type StagedFiles,
@@ -10,10 +10,8 @@ import {
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { readStagedTab, stagedFiles } from "../src/lib/staged-preview.ts";
 import { cmGetValue } from "./cm.ts";
-import { drawingImages } from "./drawing-images.ts";
 import { renderWithClient } from "./render.tsx";
 
-beforeEach(() => drawingImages());
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -135,7 +133,6 @@ describe("no address of a file not sent yet opens as a page of todou's (T-1130)"
   });
 
   it("leaves an SVG the browser cannot draw a broken picture", async () => {
-    drawingImages(false);
     await compose(new File(["<svg"], "pic.svg", { type: "image/svg+xml" }));
     await waitFor(async () => {
       // The tray's, which the open viewer hides from the roles, and its own.
@@ -157,12 +154,13 @@ describe("no address of a file not sent yet opens as a page of todou's (T-1130)"
       '<animate attributeName="width" to="9" dur="1s"/></rect></svg>';
     await compose(new File([moving], "pic.svg", { type: "image/svg+xml" }));
     await waitFor(async () => {
-      const drawn = [...document.querySelectorAll('img[alt="pic.svg"]')];
-      expect(drawn).toHaveLength(2);
-      for (const img of drawn) {
-        const src = img.getAttribute("src") ?? "";
-        expect(src).toMatch(/^data:/);
-        expect(await opened(src)).toEqual({
+      const drawn = addresses().filter(
+        ({ element }) => element.tagName === "IMG",
+      );
+      expect(drawn).toHaveLength(3);
+      for (const { url } of drawn) {
+        expect(url).toMatch(/^data:/);
+        expect(await opened(url)).toEqual({
           type: "image/svg+xml",
           text: moving,
         });

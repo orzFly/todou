@@ -724,27 +724,32 @@ describe("the inbox beside an open card (T-904)", () => {
     expect(homeNav()).toBeTruthy();
   });
 
-  it("steps the rows of every project back from the open one (T-1112)", async () => {
+  it("draws the rows of the other projects as before when one is open (T-1135)", async () => {
     const { router } = renderHome({
       projects: [project("alpha"), project("beta")],
       inbox: page({ alpha: 3, beta: 1 }, [...rows, inboxItem("beta", 4)]),
     });
     const look = await todouLook({ orz: ["list"] });
-    // What the lists together say their rows are drawn on, for each of them
-    // to take unless it says otherwise itself.
-    const back = () => {
-      const other = screen
-        .getByRole("link", { name: "beta 4" })
-        .closest(".orz-list");
-      expect(look.on(other as Element)).not.toHaveProperty("--orz-list-back");
-      return look.on(other?.closest(".orz-list-set") as Element)[
-        "--orz-list-back"
-      ];
+    const drawn = () => {
+      const link = screen.getByRole("link", { name: "beta 4" });
+      return [".orz-list-item", ".orz-list", ".orz-list-set"].map((part) => {
+        const element = link.closest(part);
+        if (element === null) throw new Error(`no ${part} around the row`);
+        return look.on(element);
+      });
     };
     await screen.findByRole("link", { name: "beta 4" });
-    expect(back()).toBeUndefined();
+    const before = drawn();
     await openRow(router, "alpha 2");
-    await waitFor(() => expect(back()).toContain("var(--orz-card) 34%"));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("link", { name: "alpha 2" })
+          .closest("li")
+          ?.hasAttribute("data-current"),
+      ).toBe(true),
+    );
+    expect(drawn()).toEqual(before);
   });
 
   it.each([

@@ -1,6 +1,5 @@
 import { isImageFile } from "@orz/ui-content";
 import { mailPartFile } from "@orz/ui-mail";
-import { htmlText } from "@/lib/staged-preview.ts";
 
 /**
  * A browser's own menu opens the address of an image, a link or a frame as a
@@ -41,74 +40,9 @@ export function isSvgFile({ name, mime }: Named): boolean {
   );
 }
 
-/** What a browser takes an SVG image's own size and shape from. */
-const SIZING = [
-  "width",
-  "height",
-  "viewBox",
-  "preserveAspectRatio",
-  "font-size",
-];
-
-/** One clear pixel. */
-const BLANK = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
-
-/** What stands for an SVG until it has been read. */
-export const BLANK_PICTURE = `data:image/gif;base64,${BLANK}`;
-
-/** The same, as a file. */
-export const blankPicture = (name: string): File =>
-  new File([Uint8Array.from(atob(BLANK), (c) => c.charCodeAt(0))], name, {
-    type: "image/gif",
-  });
-
-/**
- * Whether this browser draws the picture at `url`. They differ over an SVG that
- * is not in UTF-8.
- */
-function draws(url: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(true);
-    image.onerror = () => resolve(false);
-    image.src = url;
-  });
-}
-
-/**
- * An SVG of todou's, as large as the one in `file` and with nothing in it but
- * that one for a background; null for a file this browser draws nothing of. As
- * a page of its own it runs and loads nothing, since the other is still an
- * image there. An animated one stands still. The second background keeps
- * Firefox's menu from offering to open the first by itself.
- */
-async function svgPage(file: Blob): Promise<string | null> {
-  const held = await dataUrl(retyped(file, SVG));
-  if (!(await draws(held))) return null;
-  const { documentElement: sent } = new DOMParser().parseFromString(
-    await htmlText(file, "utf-8"),
-    SVG,
-  );
-  const own = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  for (const name of SIZING) {
-    const value = sent.getAttribute(name);
-    if (value !== null) own.setAttribute(name, value);
-  }
-  own.setAttribute(
-    "style",
-    `background:url(${held}) 0 0/100% 100% no-repeat,url(${BLANK_PICTURE})`,
-  );
-  return new XMLSerializer().serializeToString(own);
-}
-
-function dataUrl(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
+/** What stands for an SVG until it has been read: one clear pixel. */
+export const BLANK_PICTURE =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /**
  * The address to draw an SVG from, as a mail draws the ones in it; undefined
@@ -124,15 +58,4 @@ export async function svgAddress(file: File): Promise<string | undefined> {
   // it in a tab, are not for a file not sent yet.
   revoke();
   return url;
-}
-
-/**
- * An SVG as a file to hand to what makes an object URL of its own from it: the
- * page of that one is todou's, but `svgPage` runs nothing there.
- */
-export async function svgPicture(file: File): Promise<File> {
-  const page = await svgPage(file);
-  return new File([page ?? ""], file.name, {
-    type: page === null ? SAVED : SVG,
-  });
 }
