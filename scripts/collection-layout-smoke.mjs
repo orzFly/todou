@@ -1256,13 +1256,16 @@ function visibleRow(scope, skip) {
     // Across too: a board scrolled sideways leaves a lane's cards half out.
     if (r.left < box.left || x > box.right) continue;
     if (r.top > top + 60 && r.bottom < bottom - 60) {
+      const y = r.top + r.height / 2;
+      // Under the pinned head of its group, which would take the click (T-1118).
+      if (!link.contains(document.elementFromPoint(x, y))) continue;
       if (found++ < skip) continue;
       return {
         id: row.dataset.returnId,
         href: link.getAttribute("href"),
         top: row.getBoundingClientRect().top,
         x,
-        y: r.top + r.height / 2,
+        y,
       };
     }
   }
