@@ -28,7 +28,8 @@ const ME = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-const PAGE = new Blob(["<p>hi</p>"], { type: "text/html" });
+/** As the composer keeps it: the type is in the tab's address (T-1130). */
+const PAGE = new Blob(["<p>hi</p>"], { type: "application/octet-stream" });
 
 const mounted: Array<() => void> = [];
 afterEach(() => {
@@ -68,7 +69,9 @@ const frame = () => document.querySelector("iframe");
 describe("the tab a file not sent yet opens in (T-1080)", () => {
   it("frames the file, sandboxed, and hands it over when asked", async () => {
     const url = "blob:http://localhost:3000/11111111-aaaa";
-    const fetch = open(stagedTabHref("a & b #1.html", url), { [url]: PAGE });
+    const fetch = open(stagedTabHref("a & b #1.html", "text/html", url), {
+      [url]: PAGE,
+    });
     await waitFor(() => expect(frame()).not.toBeNull());
     const iframe = frame() as HTMLIFrameElement;
     expect(iframe.getAttribute("src")).toBe(`${PREVIEW_FRAME_PATH}#${url}`);
@@ -102,7 +105,7 @@ describe("the tab a file not sent yet opens in (T-1080)", () => {
   it("frames a PDF at its own URL, out of the sandbox no PDF viewer loads in (T-1083)", async () => {
     const url = "blob:http://localhost:3000/33333333";
     const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
-    open(stagedTabHref("a.pdf", url), { [url]: file });
+    open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: file });
     await waitFor(() => expect(frame()).not.toBeNull());
     expect(frame()?.getAttribute("src")).toBe(url);
     expect(frame()?.hasAttribute("sandbox")).toBe(false);
@@ -116,15 +119,32 @@ describe("the tab a file not sent yet opens in (T-1080)", () => {
   ])(
     "keeps the sandbox on a file of %j named like a PDF (T-1083)",
     async (type, url) => {
-      open(stagedTabHref("a.pdf", url), { [url]: new Blob(["x"], { type }) });
+      open(stagedTabHref("a.pdf", type, url), {
+        [url]: new Blob(["x"], { type }),
+      });
       await waitFor(() => expect(frame()).not.toBeNull());
       expect(frame()?.getAttribute("src")).toBe(`${PREVIEW_FRAME_PATH}#${url}`);
       expect(frame()?.hasAttribute("sandbox")).toBe(true);
     },
   );
 
+  it("keeps the sandbox on a file only its address calls a PDF (T-1130)", async () => {
+    const url = "blob:http://localhost:3000/55555555";
+    open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: PAGE });
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("src")).toBe(`${PREVIEW_FRAME_PATH}#${url}`);
+    expect(frame()?.hasAttribute("sandbox")).toBe(true);
+  });
+
   it("says so once the composer has let go of the file", async () => {
-    open(stagedTabHref("a.html", "blob:http://localhost:3000/22222222"), {});
+    open(
+      stagedTabHref(
+        "a.html",
+        "text/html",
+        "blob:http://localhost:3000/22222222",
+      ),
+      {},
+    );
     await screen.findByText("Couldn't load this file");
     expect(frame()).toBeNull();
   });

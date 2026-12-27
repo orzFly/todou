@@ -111,10 +111,11 @@ export function usePreviewFrame(
 
 /**
  * Where a new tab shows a file not sent yet. All of it stands after the `#`,
- * so that neither the file nor its name reaches the server.
+ * so that neither the file nor its name reaches the server. The type is there
+ * because the file at the object URL is often under another (`inertType`).
  */
-export function stagedTabHref(name: string, url: string): string {
-  return `/staged-file#${new URLSearchParams({ name, url })}`;
+export function stagedTabHref(name: string, mime: string, url: string): string {
+  return `/staged-file#${new URLSearchParams({ name, type: mime, url })}`;
 }
 
 /**
@@ -123,10 +124,14 @@ export function stagedTabHref(name: string, url: string): string {
  */
 export function readStagedTab(
   hash: string,
-): { name: string; url: string } | null {
+): { name: string; mime: string; url: string } | null {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const url = params.get("url");
   // Read with `fetch`, which would take any address.
   if (url === null || !url.startsWith("blob:")) return null;
-  return { name: params.get("name") ?? "", url };
+  return {
+    name: params.get("name") ?? "",
+    mime: params.get("type") ?? "",
+    url,
+  };
 }

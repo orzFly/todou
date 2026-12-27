@@ -606,7 +606,7 @@ describe("the tray opens what the viewer can show", () => {
       }) as HTMLAnchorElement;
       // The object URL bare would run the file as todou's own page.
       expect(pathname).toBe("/staged-file");
-      expect(readStagedTab(hash)).toEqual({ name, url: urlOf(name) });
+      expect(readStagedTab(hash)).toMatchObject({ name, url: urlOf(name) });
       fireEvent.click(
         within(dialog).getByRole("button", { name: "Next attachment" }),
       );

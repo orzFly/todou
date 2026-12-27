@@ -181,7 +181,8 @@ that text came from:
 - **Previewing a file that has not been sent yet keeps the same promise, on the same terms.** The
   file a reader picks in a composer may have been written by somebody else, and it is held to this in
   the viewer and in a new tab. An HTML, XML or SVG file runs there without network access, and the
-  preview has no control that allows it.
+  preview has no control that allows it. The picture a composer draws of a file, and the file's
+  Download link, run no script and reach no host when opened by themselves.
 - **Opening a mail, an HTML page attached to one, or a picture in either by itself, runs no script
   and reaches no host the sender chose, not even to connect to it.** No control allows any of this.
 - **The server sends no request to an address a user supplied**, with one exception that is off by

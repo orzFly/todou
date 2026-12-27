@@ -13,6 +13,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mailPartHref } from "../src/lib/mail-part.ts";
 import { router } from "../src/router.tsx";
 import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
+import { drawingImages } from "./drawing-images.ts";
 import { AppContent, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
@@ -38,6 +39,7 @@ afterAll(teardownAppRouter);
 
 /** The app at `href`, in a browser that answers object URLs. */
 function open(href: string) {
+  drawingImages();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {

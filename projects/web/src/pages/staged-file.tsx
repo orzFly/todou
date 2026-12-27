@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { isPdfType } from "@/lib/attachment-refs.ts";
+import { retyped } from "@/lib/inert-address.ts";
 import {
   previewFrameSrc,
   readStagedTab,
@@ -16,27 +17,30 @@ import { FileLoadFailure } from "@/pages/attachment-frame.tsx";
  * file.
  *
  * A PDF is framed at its object URL, without a sandbox, as the viewer frames
- * it: Chromium's PDF viewer never loads in a sandbox (T-1083). Its type is
- * read off the file itself, so nothing else is ever framed that way.
+ * it: Chromium's PDF viewer never loads in a sandbox (T-1083). That is
+ * decided by the type the object URL answers with and not by the one in the
+ * address, so nothing else is ever framed that way.
  */
 export function StagedFilePage() {
   const hash = useRouterState({ select: (s) => s.location.hash });
   const staged = readStagedTab(hash);
   const url = staged?.url;
+  const mime = staged?.mime ?? "";
   const file = useQuery({
-    queryKey: ["staged-file", url],
+    queryKey: ["staged-file", url, mime],
     queryFn: async () => {
       if (url === undefined) throw new Error("no file in the address");
-      return (await fetch(url)).blob();
+      const held = await (await fetch(url)).blob();
+      return { pdf: isPdfType(held.type), handed: retyped(held, mime) };
     },
     retry: false,
     // The file never changes under its URL, and the URL dies before the tab.
     staleTime: Number.POSITIVE_INFINITY,
   });
-  usePreviewFrame(url, file.data);
+  usePreviewFrame(url, file.data?.handed);
   if (file.isError) return <FileLoadFailure query={file} />;
   if (staged === null || file.data === undefined) return null;
-  const pdf = isPdfType(file.data.type);
+  const { pdf } = file.data;
   const src = pdf ? staged.url : previewFrameSrc(staged.url);
   return (
     <iframe

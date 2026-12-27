@@ -38,11 +38,4 @@ export function mailPartHref({ name, mime = "", rawUrl = "" }: FileSource) {
 }
 
 /** What `mailPartHref` wrote after the `#`, or null for another address. */
-export function readMailPart(
-  hash: string,
-): { name: string; mime: string; url: string } | null {
-  const at = readStagedTab(hash);
-  if (at === null) return null;
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
-  return { ...at, mime: params.get("type") ?? "" };
-}
+export const readMailPart = readStagedTab;
