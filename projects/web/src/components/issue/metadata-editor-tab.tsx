@@ -8,14 +8,7 @@ import {
   type CodeEditorHandle,
 } from "@orz/ui-codemirror/components/code-editor";
 import type { IssueMetadataWriteEntry } from "@todou/shared";
-import { type RefObject, useState } from "react";
-import {
-  conflictsOf,
-  type MetadataConflict,
-  type MetadataWriteVars,
-  useWriteIssueMetadata,
-} from "@/api/metadata.ts";
-import { ActionFailure } from "@/components/shared/action-failure.tsx";
+import { type ReactNode, type RefObject, useState } from "react";
 import { codeSpans } from "@/lib/code-spans.ts";
 import {
   diffMetadata,
@@ -36,17 +29,11 @@ function ErrorMessage({ message }: { message: string }) {
   );
 }
 
-/** What a 409 hands up to the shell: the refused write and the server's report. */
-export type WriteConflict = {
-  refused: IssueMetadataWriteEntry[];
-  conflicts: MetadataConflict[];
-};
-
 /**
  * One editable tab of the metadata dialog (Bulk or JSON). The panel is
  * generic — the tab supplies how to turn text back into entries (`parse`)
  * and the editor's language — because both tabs share the whole save
- * pipeline: parse, precheck, diff against the snapshot, write.
+ * pipeline: parse, precheck, diff against the snapshot.
  *
  * The draft and the snapshot no longer live here: the shell owns the edit
  * session (one document, two spellings) and hands down the text to open
@@ -54,14 +41,10 @@ export type WriteConflict = {
  * holds the text between keystrokes, via the editor handle the shell gave
  * back.
  *
- * Errors split in two: a 409 goes to `onConflict` so the shell can pair the
- * refused entries with the server's report and offer the retry; everything
- * else (network, 500) renders right here, next to the Save the reader
- * pressed.
+ * The write is the shell's too: a tab switch or a closed dialog takes the
+ * panel away while its save is still on its way (T-1123).
  */
 export function MetadataEditorTab({
-  slug,
-  issueNumber,
   canWrite,
   readOnly,
   language,
@@ -72,14 +55,13 @@ export function MetadataEditorTab({
   snapshot,
   editorRef,
   gate,
+  writing,
+  failure,
   onDirty,
   onDiscard,
   onView,
-  onSaved,
-  onConflict,
+  onSave,
 }: {
-  slug: string;
-  issueNumber: number;
   canWrite: boolean;
   readOnly: boolean;
   language: Extension;
@@ -98,19 +80,19 @@ export function MetadataEditorTab({
   editorRef: RefObject<CodeEditorHandle | null>;
   /** The tab-switch gate's rejection, rendered above the panel's own errors. */
   gate: { message: string; errors: ParseError[] } | null;
+  /** A write is on its way, and what the snapshot says is about to change. */
+  writing: boolean;
+  /** What the shell has to say about a write that failed. */
+  failure: ReactNode;
   /** A keystroke landed; the shell clears a stale gate rejection. */
   onDirty: () => void;
   /** Drop the draft and reopen the session from the server's current values. */
   onDiscard: () => void;
   /** The mounted EditorView, once it exists; null after unmount. */
   onView?: (view: EditorView | null) => void;
-  onSaved?: (written: IssueMetadataWriteEntry[]) => void;
-  /** A 409 arrived: the shell renders the conflict notice from it. */
-  onConflict?: (payload: WriteConflict) => void;
+  onSave: (diff: IssueMetadataWriteEntry[]) => void;
 }) {
   const [errors, setErrors] = useState<ParseError[]>([]);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const write = useWriteIssueMetadata();
 
   const doSave = () => {
     const current = editorRef.current?.getValue() ?? initialText;
@@ -135,29 +117,7 @@ export function MetadataEditorTab({
       return;
     }
     setErrors([]);
-    setSaveError(null);
-    write.mutate(
-      { slug, issueNumber, entries: diff } satisfies MetadataWriteVars,
-      {
-        onSuccess: () => {
-          onSaved?.(diff);
-        },
-        onError: (error) => {
-          // A 409 is fully explained by the shell's conflict notice, and
-          // the retry is the shell's to run — reporting it here too would
-          // duplicate the message and survive the retry, since the retry
-          // goes through the shell's mutation, which cannot clear this
-          // panel's error. Everything else (network, 500) shows here,
-          // next to the Save the reader pressed.
-          const conflicts = conflictsOf(error);
-          if (conflicts !== null && onConflict !== undefined) {
-            onConflict({ refused: diff, conflicts });
-            return;
-          }
-          setSaveError((error as Error).message);
-        },
-      },
-    );
+    onSave(diff);
   };
 
   return (
@@ -186,12 +146,7 @@ export function MetadataEditorTab({
           ))}
         </div>
       )}
-      {saveError !== null && write.isError && (
-        <ActionFailure
-          message="Couldn't save the metadata."
-          detail={saveError}
-        />
-      )}
+      {failure}
       <CodeEditor
         ref={editorRef}
         initialValue={initialText}
@@ -212,7 +167,7 @@ export function MetadataEditorTab({
             <Button size="sm" variant="outline" onClick={onDiscard}>
               Discard
             </Button>
-            <Button size="sm" onClick={doSave} disabled={write.isPending}>
+            <Button size="sm" onClick={doSave} disabled={writing}>
               Save
             </Button>
           </span>

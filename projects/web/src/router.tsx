@@ -106,7 +106,8 @@ const rootRoute = createRootRoute({
     <>
       <TitleController />
       <Outlet />
-      <Toaster position="bottom-right" />
+      {/* sonner hides all but the newest three, and an Undo with them (T-1123). */}
+      <Toaster position="bottom-right" visibleToasts={Infinity} />
     </>
   ),
 });

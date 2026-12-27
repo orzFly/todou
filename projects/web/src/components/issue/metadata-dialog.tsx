@@ -18,13 +18,14 @@ import type { CodeEditorHandle } from "@orz/ui-codemirror/components/code-editor
 import { jsonSupport } from "@orz/ui-codemirror/extensions/json";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueMetadataWriteEntry } from "@todou/shared";
-import { type ComponentProps, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   conflictsOf,
   groupMetadata,
   issueMetadataQuery,
-  type MetadataWriteVars,
+  isWritten,
+  type MetadataConflict,
   useWriteIssueMetadata,
 } from "@/api/metadata.ts";
 import { useCan } from "@/api/queries.ts";
@@ -37,11 +38,10 @@ import {
   metadataBulkSupport,
   selectValueOf,
 } from "@/lib/editor/metadata-bulk-lang.ts";
-import { toastFailure } from "@/lib/failure-toast.ts";
+import { detailText, toastFailure } from "@/lib/failure-toast.ts";
 import { parseBulk, serializeBulk } from "@/lib/metadata-bulk.ts";
 import {
   applyWrite,
-  type ConflictLine,
   conflictLines,
   diffMetadata,
   docRows,
@@ -53,7 +53,10 @@ import { parseJsonDoc, serializeJsonDoc } from "@/lib/metadata-json.ts";
 type TabName = "browse" | "bulk" | "json";
 
 type EditSession = {
-  /** The server's shape when the session opened; every if_match reads from here. */
+  /**
+   * What the server holds: its values when the session opened, and what the
+   * card's own writes have made of them since. Every if_match reads from here.
+   */
   snapshot: Map<string, string>;
   /** The draft carried across tab switches; panels render their text from it. */
   doc: Map<string, string>;
@@ -66,6 +69,27 @@ type EditSession = {
    */
   edited: boolean;
 };
+
+/** A write the server refused, less the keys sent again since. */
+type Refused = {
+  entries: IssueMetadataWriteEntry[];
+  /** What it holds instead, when that is why; null for any other failure. */
+  conflicts: MetadataConflict[] | null;
+  detail: string;
+};
+
+/** What is left to say of `refused` once `sent` is on its way. */
+const without = (
+  refused: Refused[],
+  sent: IssueMetadataWriteEntry[],
+): Refused[] =>
+  refused
+    .map(({ entries, conflicts, detail }) => ({
+      entries: entries.filter((entry) => !isWritten(entry, sent)),
+      conflicts: conflicts?.filter((c) => !isWritten(c, sent)) ?? null,
+      detail,
+    }))
+    .filter(({ entries, conflicts }) => (conflicts ?? entries).length > 0);
 
 /**
  * The session-bearing props both panel wrappers forward; the wrappers pin
@@ -118,11 +142,9 @@ export function MetadataDialog({
   const [session, setSession] = useState<EditSession | null>(null);
   /** Bumped on Discard so the panel remounts and re-reads its initial text. */
   const [sessionSeq, setSessionSeq] = useState(0);
-  /** The write a 409 refused, kept so it can be re-sent against what is there now. */
-  const [refused, setRefused] = useState<IssueMetadataWriteEntry[] | null>(
-    null,
-  );
-  const [conflictNotice, setConflictNotice] = useState<ConflictLine[]>([]);
+  /** The writes not yet answered, in the order they were made. */
+  const [underWay, setUnderWay] = useState<IssueMetadataWriteEntry[][]>([]);
+  const [refused, setRefused] = useState<Refused[]>([]);
   /** The tab-switch gate's rejection; cleared by an edit, a switch, or a save. */
   const [gate, setGate] = useState<{
     message: string;
@@ -155,127 +177,121 @@ export function MetadataDialog({
     return !read.ok || diffMetadata(s.snapshot, read.doc).length > 0;
   });
 
-  const conflicts = conflictsOf(write.error) ?? [];
+  // An answer outlives the dialog it was asked from, and the card's page.
+  const shown = useRef(open);
+  useEffect(() => {
+    shown.current = open;
+    return () => {
+      shown.current = false;
+    };
+  }, [open]);
+
+  const onServer = new Map(
+    entries.map((e) => [`${e.namespace}/${e.key}`, e.value]),
+  );
+  /** What the server will hold once every write under way has landed. */
+  const expected = underWay.reduce(applyWrite, onServer);
 
   const reset = () => {
-    setRefused(null);
-    setConflictNotice([]);
+    setRefused([]);
     setGate(null);
     setSession(null);
     setTab("browse");
-    write.reset();
   };
 
   /**
-   * Every successful write lands here — panel saves, Browse deletes, the
-   * 409 retry. Folding the written entries back into the session snapshot
-   * is what lets the next save expect the values this one just put there;
-   * with no session (Browse deletes) there is nothing to fold into.
+   * Every write leaves here — panel saves, Browse deletes, the 409 retry —
+   * and is answered for itself: several can be under way at once, and the
+   * tab or the dialog they were made in can be gone by then.
    */
-  const onWriteSucceeded = (
-    written: IssueMetadataWriteEntry[],
+  const send = (
+    sent: IssueMetadataWriteEntry[],
     announce: () => void = () =>
       toast.success(
-        `Saved ${written.length} ${written.length === 1 ? "entry" : "entries"}`,
+        `Saved ${sent.length} ${sent.length === 1 ? "entry" : "entries"}`,
       ),
   ) => {
-    setSession((s) =>
-      s === null ? s : { ...s, snapshot: applyWrite(s.snapshot, written) },
-    );
-    setRefused(null);
-    setConflictNotice([]);
-    setGate(null);
-    announce();
-  };
-
-  const submit = (
-    writeEntries: IssueMetadataWriteEntry[],
-    announce?: () => void,
-  ) => {
-    setRefused(writeEntries);
-    write.mutate(
-      { slug, issueNumber, entries: writeEntries } satisfies MetadataWriteVars,
-      {
-        onSuccess: () => {
-          onWriteSucceeded(writeEntries, announce);
-        },
-        onError: (error) => {
-          // A refused write is explained by pairing what the user was
-          // trying to do with what the server says is there now — from
-          // whichever panel the write came (Browse delete, Bulk save…).
-          const failed = conflictsOf(error);
-          if (failed !== null) {
-            setConflictNotice(conflictLines(writeEntries, failed, entries));
-          }
-        },
+    setRefused((all) => without(all, sent));
+    setUnderWay((all) => [...all, sent]);
+    const answered = () => setUnderWay((all) => all.filter((w) => w !== sent));
+    write.mutateAsync({ slug, issueNumber, entries: sent }).then(
+      () => {
+        answered();
+        // The next save has to expect the values this one just put there.
+        setSession((s) =>
+          s === null ? s : { ...s, snapshot: applyWrite(s.snapshot, sent) },
+        );
+        setGate(null);
+        announce();
+      },
+      (error) => {
+        answered();
+        if (!shown.current) {
+          toastFailure("Couldn't save the metadata", error);
+          return;
+        }
+        setRefused((all) => [
+          ...without(all, sent),
+          {
+            entries: sent,
+            conflicts: conflictsOf(error),
+            detail: detailText(error),
+          },
+        ]);
       },
     );
   };
 
   /** Re-send what was refused, expecting what the server says is there now. */
-  const retryAgainstCurrent = () => {
-    if (refused === null) return;
-    // The 409's report of "what is there now" travels on the notice lines,
-    // whatever panel the refused write came from — the dialog's own
-    // mutation only knows about Browse-path writes.
-    const now = new Map(
-      conflictNotice.map((line) => [
-        `${line.namespace}/${line.key}`,
-        line.current,
-      ]),
-    );
-    submit(
-      refused.map((entry) => {
-        const current = now.get(`${entry.namespace}/${entry.key}`);
-        return current === undefined ? entry : { ...entry, if_match: current };
-      }),
-    );
+  const writeOver = () => {
+    for (const { entries: again, conflicts } of refused) {
+      if (conflicts === null) continue;
+      send(
+        again.map((entry) => {
+          const now = conflicts.find((c) => isWritten(c, [entry]));
+          return now === undefined
+            ? entry
+            : { ...entry, if_match: now.current };
+        }),
+      );
+    }
+  };
+
+  /** The delete of one key; none for a key whose delete is under way. */
+  const removalOf = (namespace: string, key: string) => {
+    const value = expected.get(`${namespace}/${key}`);
+    return value === undefined
+      ? []
+      : [{ namespace, key, value: null, if_match: value }];
   };
 
   /** Run a bulk-delete of every key in one namespace, after Browse's confirm. */
   const deleteNamespace = (namespace: string) => {
-    const group = groups.find((g) => g.namespace === namespace);
-    if (group === undefined) return;
-    submit(
-      group.entries.map((entry) => ({
-        namespace: entry.namespace,
-        key: entry.key,
-        value: null,
-        if_match: entry.value,
-      })),
-    );
+    const removals = entries
+      .filter((entry) => entry.namespace === namespace)
+      .flatMap((entry) => removalOf(namespace, entry.key));
+    if (removals.length > 0) send(removals);
   };
 
   const deleteKey = (namespace: string, key: string) => {
-    const entry = entries.find(
-      (e) => e.namespace === namespace && e.key === key,
-    );
-    if (entry === undefined) return;
-    submit(
-      [
-        {
-          namespace,
-          key,
-          value: null,
-          if_match: entry.value,
+    const [removal] = removalOf(namespace, key);
+    if (removal === undefined) return;
+    send([removal], () =>
+      toast(`${namespace}/${key} deleted`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            restore.mutate({
+              slug,
+              issueNumber,
+              // Expects the key still gone: a value someone wrote since
+              // is theirs, and Undo must not write over it.
+              entries: [
+                { namespace, key, value: removal.if_match, if_match: null },
+              ],
+            }),
         },
-      ],
-      () =>
-        toast(`${namespace}/${key} deleted`, {
-          action: {
-            label: "Undo",
-            onClick: () =>
-              restore.mutate({
-                slug,
-                issueNumber,
-                // Expects the key still gone: a value someone wrote since
-                // is theirs, and Undo must not write over it.
-                entries: [
-                  { namespace, key, value: entry.value, if_match: null },
-                ],
-              }),
-          },
-        }),
+      }),
     );
   };
 
@@ -352,40 +368,37 @@ export function MetadataDialog({
         setSession({ ...session, doc: session.snapshot });
       }
     } else if (next !== "browse") {
-      const base = new Map(
-        entries.map((e) => [`${e.namespace}/${e.key}`, e.value]),
-      );
-      setSession({ snapshot: base, doc: base, edited: false });
+      openSession();
     }
     setGate(null);
-    write.reset();
-    setConflictNotice([]);
+    setRefused([]);
     setTab(next);
   };
 
+  /**
+   * The text shows a write under way as done, and the snapshot follows once
+   * it is: should it be refused, the text still differs, and Save sends it.
+   */
+  const openSession = () =>
+    setSession({ snapshot: onServer, doc: expected, edited: false });
+
   /** Drop the draft and reopen the session from what the server has now. */
   const onDiscard = () => {
-    const base = new Map(
-      entries.map((e) => [`${e.namespace}/${e.key}`, e.value]),
-    );
-    setSession({ snapshot: base, doc: base, edited: false });
+    openSession();
     setSessionSeq((n) => n + 1);
     setGate(null);
-    setRefused(null);
-    setConflictNotice([]);
+    setRefused([]);
   };
 
-  const openSessionAtBulk = () => {
-    const base = new Map(
-      entries.map((e) => [`${e.namespace}/${e.key}`, e.value]),
-    );
-    setSession({ snapshot: base, doc: base, edited: false });
+  /** A document is saved whole, and answers for whatever failed before it. */
+  const onSave = (diff: IssueMetadataWriteEntry[]) => {
+    setRefused([]);
+    send(diff);
   };
 
   const jumpToBulk = (jump: (view: EditorView) => void) => {
-    write.reset();
-    setConflictNotice([]);
-    openSessionAtBulk();
+    setRefused([]);
+    openSession();
     setTab("bulk");
     pendingJump.current = jump;
     // A view may already be live (the tab was open before this click);
@@ -433,6 +446,23 @@ export function MetadataDialog({
   // never produced, and the empty-card sentence is a claim it never made.
   // Same query as the sidebar, so one Retry turns both faces back over.
   const failed = metadata.isError && entries.length === 0;
+  // Worded against the entries as they are read now, which is where the name
+  // of whoever made the other write comes from.
+  const conflictNotice = refused.flatMap((write) =>
+    write.conflicts === null
+      ? []
+      : conflictLines(write.entries, write.conflicts, entries),
+  );
+  const failures = new Set(
+    refused.filter((w) => w.conflicts === null).map((w) => w.detail),
+  );
+  const failure = [...failures].map((detail) => (
+    <ActionFailure
+      key={detail}
+      message="Couldn't save the metadata."
+      detail={detail}
+    />
+  ));
   return (
     <Dialog
       open={open}
@@ -499,11 +529,7 @@ export function MetadataDialog({
                 {/* Never retried automatically: whether the edit still means
                     what it meant is the reader's call, and only they can
                     make it. */}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={retryAgainstCurrent}
-                >
+                <Button size="sm" variant="outline" onClick={writeOver}>
                   Write over the new value
                 </Button>
               </div>
@@ -539,9 +565,9 @@ export function MetadataDialog({
               <>
                 <TabsContent value="bulk" className="mt-3">
                   <BulkPanel
-                    slug={slug}
-                    issueNumber={issueNumber}
                     canWrite={canWrite}
+                    writing={underWay.length > 0}
+                    failure={failure}
                     key={`bulk-${sessionSeq}`}
                     initialText={serializeBulk(docRows(session.doc))}
                     snapshot={session.snapshot}
@@ -550,25 +576,15 @@ export function MetadataDialog({
                     onDirty={clearGate}
                     onDiscard={onDiscard}
                     onView={onBulkView}
-                    onConflict={(payload) => {
-                      setRefused(payload.refused);
-                      setConflictNotice(
-                        conflictLines(
-                          payload.refused,
-                          payload.conflicts,
-                          entries,
-                        ),
-                      );
-                    }}
-                    onSaved={onWriteSucceeded}
+                    onSave={onSave}
                   />
                 </TabsContent>
 
                 <TabsContent value="json" className="mt-3">
                   <JsonPanel
-                    slug={slug}
-                    issueNumber={issueNumber}
                     canWrite={canWrite}
+                    writing={underWay.length > 0}
+                    failure={failure}
                     key={`json-${sessionSeq}`}
                     initialText={serializeJsonDoc(docRows(session.doc))}
                     snapshot={session.snapshot}
@@ -576,17 +592,7 @@ export function MetadataDialog({
                     onDirty={clearGate}
                     gate={gate}
                     onDiscard={onDiscard}
-                    onConflict={(payload) => {
-                      setRefused(payload.refused);
-                      setConflictNotice(
-                        conflictLines(
-                          payload.refused,
-                          payload.conflicts,
-                          entries,
-                        ),
-                      );
-                    }}
-                    onSaved={onWriteSucceeded}
+                    onSave={onSave}
                   />
                 </TabsContent>
               </>
@@ -594,12 +600,7 @@ export function MetadataDialog({
           </Tabs>
         </div>
 
-        {write.isError && conflicts.length === 0 && (
-          <ActionFailure
-            message="Couldn't save the metadata."
-            detail={write.error}
-          />
-        )}
+        {tab === "browse" && failure}
       </DialogContent>
     </Dialog>
   );

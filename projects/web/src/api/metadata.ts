@@ -7,6 +7,7 @@ import type {
   IssueMetadataEntry,
   IssueMetadataWriteEntry,
 } from "@todou/shared";
+import { afterEarlier } from "@/api/drawn-changes.ts";
 import { api } from "@/api/queries.ts";
 
 /**
@@ -75,20 +76,52 @@ export type MetadataWriteVars = {
   entries: IssueMetadataWriteEntry[];
 };
 
+/** Whether an entry and one of `written` name the same key. */
+export const isWritten = (
+  entry: { namespace: string; key: string },
+  written: readonly IssueMetadataWriteEntry[],
+): boolean =>
+  written.some((w) => w.namespace === entry.namespace && w.key === entry.key);
+
+/**
+ * A caller follows its own write by `mutateAsync`'s promise, or by the
+ * `onError` given here. The callbacks of `mutate()` fire for the last write
+ * alone, and for none once the component is gone (T-1123).
+ */
 export function useWriteIssueMetadata(options?: {
-  /**
-   * For a write that may outlive its component, such as a toast's Undo:
-   * `mutate()`'s own callbacks stop firing once the component unmounts.
-   */
   onError?: (error: Error, vars: MetadataWriteVars) => void;
 }) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: MetadataWriteVars) =>
-      api.writeIssueMetadata(vars.slug, vars.issueNumber, {
-        entries: vars.entries,
-      }),
+    mutationFn: ({ slug, issueNumber, entries }: MetadataWriteVars) =>
+      afterEarlier(
+        queryClient,
+        entries.map(
+          ({ namespace, key }) =>
+            `metadata ${slug}/${issueNumber} ${namespace}/${key}`,
+        ),
+        () => api.writeIssueMetadata(slug, issueNumber, { entries }),
+      ),
     onError: options?.onError,
+    // Only the keys written: the answer holds the whole namespace as it was
+    // then, and another write's answer may have arrived since.
+    onSuccess: (answer, { slug, issueNumber, entries }) => {
+      queryClient.setQueryData(
+        issueMetadataQuery(slug, issueNumber).queryKey,
+        (data) =>
+          data && {
+            ...data,
+            entries: [
+              ...data.entries.filter((entry) => !isWritten(entry, entries)),
+              ...answer.entries.filter((entry) => isWritten(entry, entries)),
+            ].sort(
+              (a, b) =>
+                a.namespace.localeCompare(b.namespace) ||
+                a.key.localeCompare(b.key),
+            ),
+          },
+      );
+    },
     onSettled: (_data, _error, vars) => {
       queryClient.invalidateQueries({
         queryKey: ["issue-metadata", vars.slug, vars.issueNumber],
