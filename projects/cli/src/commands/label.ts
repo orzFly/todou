@@ -8,7 +8,8 @@ import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
 import { inline, table } from "../format.ts";
 import { parseColor } from "../parse.ts";
-import { labelColorFor, resolveLabel, shellArg } from "../resolve.ts";
+import { labelColorFor, resolveLabel } from "../resolve.ts";
+import { shellArg } from "../shell-arg.ts";
 
 export class LabelListCommand extends ProjectCommand {
   static paths = [["label", "list"]];
@@ -57,7 +58,7 @@ export class LabelCreateCommand extends ProjectCommand {
     if (this.color === undefined) {
       this.note(
         `color derived from the name · recolor: todou label edit ` +
-          `${shellArg(label.name)} -p ${project} --color '#rrggbb'`,
+          `${shellArg(label.name)} -p ${shellArg(project)} --color '#rrggbb'`,
       );
     }
   }

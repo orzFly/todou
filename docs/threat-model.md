@@ -242,6 +242,9 @@ These hold against anyone below instance admin, the anonymous visitor included:
   that is another one.
 - A server's response cannot make the CLI run code, write a file outside the directory it was told
   to write to, or send this server's token to another host, by a redirect or any other way.
+- A command the CLI suggests can be pasted as it is printed. Every value in it is quoted for the
+  shell, wherever the value came from: a checked-out directory, a server, the text of a card, or the
+  person's own configuration and command line. Pasting it runs `todou` and nothing else.
 - A token from a browser login reaches only the server whose page approved it. The page tells the CLI
   its own address, and the CLI sends neither the code nor a token to the server it was asked to log
   in to unless that address is the server's own, or the person's configuration or command line names
@@ -375,7 +378,7 @@ Adjustments:
 - A finding that needs its victim to take a deliberate step, such as allowing, running or
   approving, drops one level. Opening a card is not such a step, and neither is running `todou`
   inside a directory that somebody else wrote. Running `todou login` for the server such a directory
-  names is one.
+  names is one, and so is pasting a command the CLI suggests.
 - A finding only an instance admin can carry out counts only where it reaches the host, a
   configuration secret or a credential in plaintext, and is Medium.
 - What is left over from an instance admin role since revoked is rated in the "Needs an account"

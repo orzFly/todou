@@ -67,8 +67,8 @@ import {
   resolveLabels,
   resolveStatus,
   resolveStatuses,
-  shellArg,
 } from "../resolve.ts";
+import { shellArg } from "../shell-arg.ts";
 import {
   BARE_SUMMARY_CHARS,
   commentRef,
@@ -1327,8 +1327,8 @@ export class IssueWatchCommand extends ProjectCommand {
         throw new CliError(
           `this issue moved to ${slug}/${landed}`,
           cursor === null
-            ? `re-open the watch there: todou issue watch ${slug}/${landed} --poll --print-cursor`
-            : `re-anchor with: todou issue watch ${slug}/${landed} --since ${cursor}`,
+            ? `re-open the watch there: todou issue watch ${shellArg(`${slug}/${landed}`)} --poll --print-cursor`
+            : `re-anchor with: todou issue watch ${shellArg(`${slug}/${landed}`)} --since ${shellArg(cursor)}`,
         );
       }
       this.output({ moved_to: error.movedTo, cursor }, () =>
@@ -1337,7 +1337,7 @@ export class IssueWatchCommand extends ProjectCommand {
           ...(cursor === null
             ? []
             : [
-                `re-anchor with: todou issue watch ${slug}/${landed} --since ${cursor}`,
+                `re-anchor with: todou issue watch ${shellArg(`${slug}/${landed}`)} --since ${shellArg(cursor)}`,
               ]),
         ].join("\n"),
       );
@@ -1433,7 +1433,7 @@ export class IssueWatchCommand extends ProjectCommand {
         transport,
         // The header is there to be re-run by hand, and that form names no
         // project and needs quoting to survive a shell.
-        label: `todou issue watch ${issueRef}`,
+        label: `todou issue watch ${shellArg(issueRef)}`,
         // An identifier, not a ref: `slug-number` is already unique and
         // short, and the ref spelling has a job of its own in the label.
         subject: `${project}-${number}`,
@@ -2117,7 +2117,7 @@ export class IssueEditCommand extends ProjectCommand {
             .join(", ")}`,
         );
         this.note(
-          `to add without replacing: todou issue edit ${spelling} -p ${plan.project} ` +
+          `to add without replacing: todou issue edit ${shellArg(spelling)} -p ${shellArg(plan.project)} ` +
             `--add-label ${shellArg(dropped[0]?.name ?? "<name>")}`,
         );
       }
@@ -2239,7 +2239,7 @@ export class IssueDeleteCommand extends ProjectCommand {
       if (!isTTY(this.context.stdin)) {
         throw new CliError(
           "refusing to delete without a confirmation",
-          `pass -y/--yes: todou issue delete ${this.number} -y`,
+          `pass -y/--yes: todou issue delete ${shellArg(this.number)} -y`,
         );
       }
       const ok = await confirm(
@@ -2302,7 +2302,7 @@ export class IssueTransferCommand extends ProjectCommand {
       if (!isTTY(this.context.stdin)) {
         throw new CliError(
           "refusing to move without a confirmation",
-          `pass -y/--yes: todou issue transfer ${this.number} --to ${this.to} -y`,
+          `pass -y/--yes: todou issue transfer ${shellArg(this.number)} --to ${shellArg(this.to)} -y`,
         );
       }
       // The preview costs one request and is the same computation the move

@@ -1,5 +1,6 @@
 import type { CommandClass } from "clipanion";
 import type { CliContext } from "./api-command.ts";
+import { shellArg } from "./shell-arg.ts";
 
 /** What may follow one first word: nothing, a set of verbs, or either. */
 export type CommandGroup = {
@@ -185,7 +186,7 @@ export function guardUnknownCommand(
     return [
       `error: '${first}' needs a subcommand`,
       subcommandList(first, group),
-      `run 'todou ${first} <subcommand> --help' for details`,
+      `run 'todou ${shellArg(first)} <subcommand> --help' for details`,
     ];
   }
   const second = argv[1];
@@ -196,7 +197,9 @@ export function guardUnknownCommand(
     `error: unknown command '${first} ${second}'`,
     ...(matches.length === 0
       ? [subcommandList(first, group)]
-      : didYouMean(matches.map((verb) => `todou ${first} ${verb}`))),
+      : didYouMean(
+          matches.map((verb) => `todou ${shellArg(first)} ${shellArg(verb)}`),
+        )),
   ];
 }
 
@@ -254,14 +257,18 @@ function unknownFirstWord(first: string, table: CommandTable): string[] {
   const shared: string[] = [];
   for (const [name, group] of table) {
     for (const verb of group.verbs) {
-      if (normalizeToken(verb) === needle) shared.push(`todou ${name} ${verb}`);
+      if (normalizeToken(verb) === needle)
+        shared.push(`todou ${shellArg(name)} ${shellArg(verb)}`);
     }
   }
   if (shared.length > 0) return [head, ...didYouMean(shared)];
 
   const matches = suggestVerbs(first, [...table.keys()]);
   if (matches.length > 0) {
-    return [head, ...didYouMean(matches.map((name) => `todou ${name}`))];
+    return [
+      head,
+      ...didYouMean(matches.map((name) => `todou ${shellArg(name)}`)),
+    ];
   }
   return [
     head,

@@ -1,5 +1,5 @@
 import { CliError } from "./errors.ts";
-import { shellArg } from "./resolve.ts";
+import { shellArg } from "./shell-arg.ts";
 
 /** What the Fetch standard follows; any other 3xx is an answer. */
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);

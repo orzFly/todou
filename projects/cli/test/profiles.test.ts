@@ -433,7 +433,7 @@ describe("act-as profiles", () => {
     expect(err?.message).toBe(
       'profile "harness" acts as "bot-one" with the default token, but none is stored',
     );
-    expect(err?.hint).toBe("run `todou login http://stub.test`");
+    expect(err?.hint).toBe("run `todou login 'http://stub.test'`");
   });
 
   describe("on disk", () => {

@@ -40,6 +40,7 @@ import {
   renderAnswerRecords,
   renderQuestions,
 } from "./questions.ts";
+import { shellArg } from "./shell-arg.ts";
 import type { SelfFilter } from "./watch-loop.ts";
 
 // Read-side copies only: added event metadata must not hide structured detail
@@ -298,7 +299,7 @@ export function renderTimelineItem(
     // an indented line is the author's text, never the CLI's advice.
     const asked = paint(
       "dim",
-      `[questions ×${item.component.questions.length}, answer on the web or with \`todou question answer ${ctx.issueNumber} ${item.id}\`]`,
+      `[questions ×${item.component.questions.length}, answer on the web or with \`todou question answer ${shellArg(ctx.issueNumber)} ${shellArg(item.id)}\`]`,
     );
     return [
       `${head} ${asked}:`,
@@ -660,7 +661,7 @@ function eventDetail(event: TimelineEvent, ctx: TimelineRenderContext): string {
         verdict === "approve" ||
         (verdict === "comment" && annotation_count === 0)
           ? specPullHint(ctx, version)
-          : `use \`todou spec comments ${ctx.issueNumber} --unresolved\` to view`;
+          : `use \`todou spec comments ${shellArg(ctx.issueNumber)} --unresolved\` to view`;
       return `v${version} ${outcome}${notes} · ${hint}`;
     }
     case "spec_comments_resolved": {
@@ -755,7 +756,7 @@ export function referenceTarget(
  * --prune deletes them, and a hint should not suggest either hazard.
  */
 function specPullHint(ctx: TimelineRenderContext, version: number): string {
-  return `use \`todou spec pull ${ctx.issueNumber} --version ${version} <empty-dir>\` to view`;
+  return `use \`todou spec pull ${shellArg(ctx.issueNumber)} --version ${shellArg(version)} <empty-dir>\` to view`;
 }
 
 /** A string field off a nested payload object; "?" mirrors the web's fallback. */

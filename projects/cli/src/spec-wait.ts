@@ -17,6 +17,7 @@ import type { Clock } from "./clock.ts";
 import { type Painter, plural } from "./format.ts";
 import { refFormat } from "./refs.ts";
 import { fetchRefSpelling } from "./resolve.ts";
+import { shellArg } from "./shell-arg.ts";
 import { drainTimeline, renderActivityLine, tailCursor } from "./timeline.ts";
 import {
   quietNote,
@@ -232,7 +233,7 @@ export async function waitForSpecReview(args: {
   // The one cursor line of the whole gate — `spec push --wait` leaves its own
   // out — so it names the card. A prefix-less project spells refs `#23`,
   // which a shell reads as a comment: the bare number is what pastes back.
-  const resumeHint = `spec wait ${refPrefix === null ? number : formatRef(refPrefix, number)} --since <cursor>`;
+  const resumeHint = `spec wait ${shellArg(refPrefix === null ? number : formatRef(refPrefix, number))} --since <cursor>`;
   const emit = (
     items: TimelineItem[],
     cursor: string | undefined,

@@ -11,6 +11,7 @@ import { ProjectCommand } from "../api-command.ts";
 import { CliError } from "../errors.ts";
 import { inline, table } from "../format.ts";
 import { byName, resolveStatus } from "../resolve.ts";
+import { shellArg } from "../shell-arg.ts";
 
 /** The board order the server uses everywhere: (position, id). */
 function boardOrder(statuses: Status[]): Status[] {
@@ -258,7 +259,7 @@ export class StatusDeleteCommand extends ProjectCommand {
       if (error instanceof TodouError && error.status === 409) {
         throw new CliError(
           inline(error.message),
-          `find them with \`todou issue list --status "${inline(target.name)}"\`, then \`todou issue edit <n> --status <other>\``,
+          `find them with \`todou issue list --status ${shellArg(target.name)}\`, then \`todou issue edit <n> --status <other>\``,
         );
       }
       throw error;

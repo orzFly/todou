@@ -7,6 +7,7 @@ import type {
 } from "@todou/shared";
 import { formatRef, resolveClaim } from "@todou/shared";
 import { CliError, NoAccessError } from "./errors.ts";
+import { shellArg } from "./shell-arg.ts";
 import { suggestVerbs } from "./suggest.ts";
 
 /**
@@ -115,8 +116,8 @@ function orList(items: string[]): string {
 
 function didYouMean(candidates: string[]): string {
   return candidates.length === 1
-    ? `did you mean '${candidates[0]}'?`
-    : `did you mean one of: ${candidates.map((c) => `'${c}'`).join(", ")}?`;
+    ? `did you mean ${shellArg(candidates[0])}?`
+    : `did you mean one of: ${candidates.map((c) => shellArg(c)).join(", ")}?`;
 }
 
 /** The `no project selected` wording, verbatim, so both paths read alike. */
@@ -200,7 +201,7 @@ export function resolvePrefixedRef(
   );
   const qualified = [...new Set(holders.map((h) => h.slug))]
     .sort()
-    .map((slug) => `${slug}/${digits}`);
+    .map((slug) => shellArg(`${slug}/${digits}`));
 
   if (qualified.length >= 2) {
     throw new CliError(
@@ -263,7 +264,7 @@ export function resolvePrefixedRef(
     .map((row) => `${row.prefix}- (${row.slug})`);
   if (reach.length > MAX_LISTED) listed.push("…");
   const parts = [
-    `write this project's own card as "${own}" or "${project}/${digits}"`,
+    `write this project's own card as ${shellArg(own)} or ${shellArg(`${project}/${digits}`)}`,
     ...(listed.length > 0 ? [`prefixes in reach: ${listed.join(", ")}`] : []),
   ];
   throw new NoAccessError(raw, head, parts.join("; "));
@@ -294,6 +295,6 @@ export function checkQualifiedPrefix(
   const own = formatRef(config.format.prefix, Number(digits));
   throw new CliError(
     `"${raw}" says prefix "${prefix}", but project "${slug}" writes its issues as "${own}"`,
-    `write "${slug}/${own}" or "${slug}/${digits}"`,
+    `write ${shellArg(`${slug}/${own}`)} or ${shellArg(`${slug}/${digits}`)}`,
   );
 }

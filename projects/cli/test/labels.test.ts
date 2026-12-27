@@ -206,7 +206,7 @@ describe("label auto-creation (T-135)", () => {
     expect(result.stderr).toContain(
       `needs the ${minRoleOf("label.create")} role`,
     );
-    expect(result.stderr).toContain("todou label create 'needs-triage'");
+    expect(result.stderr).toContain("todou label create needs-triage");
   });
 
   it("keeps list filters strict — an unknown label there is a typo", async () => {
@@ -324,7 +324,7 @@ describe("issue edit --labels replaces the set (T-135)", () => {
       "--label/--labels replaces the whole label set — removed bug",
     );
     expect(result.stderr).toContain(
-      "to add without replacing: todou issue edit 3 -p todou --add-label 'bug'",
+      "to add without replacing: todou issue edit 3 -p todou --add-label bug",
     );
   });
 
@@ -741,7 +741,7 @@ describe("label order in human output (T-996)", () => {
     );
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toContain("removed urgent, area:web");
-    expect(result.stderr).toContain("--add-label 'urgent'");
+    expect(result.stderr).toContain("--add-label urgent");
   });
 
   it("sorts a card's labels in issue view and issue list", async () => {

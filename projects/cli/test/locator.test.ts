@@ -206,7 +206,7 @@ describe("resolvePrefixedRef, rung 5: nobody holds it", () => {
     expect(error.message).toBe(
       'no project uses the prefix "FOO" (from "FOO-76")',
     );
-    expect(error.hint).toBe("did you mean 'FOOBAR-76'?");
+    expect(error.hint).toBe("did you mean FOOBAR-76?");
   });
 
   it("otherwise names this project's own spelling and what is in reach", () => {
@@ -215,7 +215,7 @@ describe("resolvePrefixedRef, rung 5: nobody holds it", () => {
       'no project uses the prefix "FOO" (from "FOO-76")',
     );
     expect(error.hint).toBe(
-      'write this project\'s own card as "T-76" or "main/76"; ' +
+      "write this project's own card as T-76 or main/76; " +
         "prefixes in reach: M- (mirror), MU- (muon), T- (main)",
     );
   });
@@ -331,7 +331,7 @@ describe("resolvePrefixedRef, rung 4: the server resolves what we cannot", () =>
       'no project uses the prefix "FOO" (from "FOO-76")',
     );
     expect(error.hint).toBe(
-      'write this project\'s own card as "T-76" or "main/76"; ' +
+      "write this project's own card as T-76 or main/76; " +
         "prefixes in reach: M- (mirror), MU- (muon), T- (main)",
     );
   });
@@ -438,7 +438,7 @@ describe("checkQualifiedPrefix", () => {
     expect(error.message).toBe(
       '"main/FOO-76" says prefix "FOO", but project "main" writes its issues as "T-76"',
     );
-    expect(error.hint).toBe('write "main/T-76" or "main/76"');
+    expect(error.hint).toBe("write main/T-76 or main/76");
   });
 
   it("spells the refusal in `#N` for a project with no prefix", () => {
@@ -453,7 +453,7 @@ describe("checkQualifiedPrefix", () => {
     expect(error.message).toBe(
       '"sandbox/FOO-1" says prefix "FOO", but project "sandbox" writes its issues as "#1"',
     );
-    expect(error.hint).toBe('write "sandbox/#1" or "sandbox/1"');
+    expect(error.hint).toBe("write 'sandbox/#1' or sandbox/1");
   });
 
   it("checks nothing when the config cannot be read", () => {

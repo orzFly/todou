@@ -23,6 +23,7 @@ import {
 } from "../dir-config.ts";
 import { CliError, reportError } from "../errors.ts";
 import { inline, makePainter, plural, table, writeText } from "../format.ts";
+import { shellArg } from "../shell-arg.ts";
 
 async function statOrNull(path: string) {
   try {
@@ -227,7 +228,7 @@ export class ProjectEditCommand extends ProjectCommand {
         ? `updated project ${project.slug} — ${inline(project.name)}`
         : `renamed ${slug} → ${project.slug}\n` +
           `"${slug}" keeps redirecting here; other machines bound to it ` +
-          `still work — run \`todou project link ${project.slug}\` on each ` +
+          `still work — run \`todou project link ${shellArg(project.slug)}\` on each ` +
           "when convenient",
     );
   }

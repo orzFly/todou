@@ -508,7 +508,7 @@ describe("status delete", () => {
     });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("status is used by existing issues");
-    expect(result.stderr).toContain('todou issue list --status "Done"');
+    expect(result.stderr).toContain("todou issue list --status Done");
   });
 });
 

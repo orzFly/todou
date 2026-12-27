@@ -6,6 +6,7 @@ import type { Painter } from "./format.ts";
 import { findMermaidFences } from "./mermaid/fences.ts";
 import { loadDiagramParser } from "./mermaid/parser.ts";
 import type { DiagramParser } from "./mermaid/types.ts";
+import { shellArg } from "./shell-arg.ts";
 
 /**
  * Where a checked text can be fixed. `file` is the user's own `--body-file`,
@@ -123,7 +124,7 @@ export async function reportDiagramProblems(args: {
     args.note("  the spec is pushed; fix the diagrams and push again");
   } else {
     // A comment or an issue body is one document.
-    const path = shellQuote(await pathOf(failures[0].doc));
+    const path = await pathOf(failures[0].doc);
     args.note(
       fix.kind === "comment"
         ? "  the comment is posted; fix the file and update it:"
@@ -131,8 +132,8 @@ export async function reportDiagramProblems(args: {
     );
     args.note(
       fix.kind === "comment"
-        ? `    todou comment edit ${fix.number} ${fix.commentId} -p ${fix.project} --body-file ${path}`
-        : `    todou issue edit ${fix.number} -p ${fix.project} --body-file ${path}`,
+        ? `    todou comment edit ${shellArg(fix.number)} ${shellArg(fix.commentId)} -p ${shellArg(fix.project)} --body-file ${shellArg(path)}`
+        : `    todou issue edit ${shellArg(fix.number)} -p ${shellArg(fix.project)} --body-file ${shellArg(path)}`,
     );
   }
   return { broken };
@@ -145,10 +146,4 @@ export async function reportDiagramProblems(args: {
  */
 function scratchName(name: string): string {
   return /^[\w-]{1,64}\.md$/.test(name) ? name : "body.md";
-}
-
-function shellQuote(value: string): string {
-  return /^[\w@%+=:,./-]+$/.test(value)
-    ? value
-    : `'${value.replaceAll("'", "'\\''")}'`;
 }

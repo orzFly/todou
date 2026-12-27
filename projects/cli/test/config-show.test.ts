@@ -377,7 +377,7 @@ describe("config show", () => {
 
     expect(human).toContain("  server: https://todou.example (TODOU_SERVER)");
     expect(human).toContain(
-      "  token: none (run `todou login https://todou.example`)",
+      "  token: none (run `todou login 'https://todou.example'`)",
     );
     expect(report.context.token_source).toBeNull();
   });

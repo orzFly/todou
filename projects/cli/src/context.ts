@@ -16,6 +16,7 @@ import {
   buildNameTable,
   resolveServerInput,
 } from "./server-alias.ts";
+import { shellArg } from "./shell-arg.ts";
 
 async function git(
   cwd: string,
@@ -134,6 +135,10 @@ async function pickToken(
   entry: ServerEntry | undefined,
   envTokenFits: boolean,
 ): Promise<PickedToken> {
+  // A profile lookup is meaningless without a server; let the missing-server
+  // error surface first instead of a confusing profile complaint.
+  if (server === undefined) return { token: undefined, tokenSource: null };
+
   /**
    * A stored profile as the token it sends. An act-as profile without a
    * token of its own borrows the default one, so the owner's single login
@@ -151,7 +156,7 @@ async function pickToken(
     if (!token) {
       throw new CliError(
         `profile "${name}" acts as "${value.act_as}" with the default token, but none is stored`,
-        `run \`todou login ${server}\``,
+        `run \`todou login ${shellArg(server)}\``,
       );
     }
     return { token, tokenSource, tokenProfile: name, actAs: value.act_as };
@@ -172,15 +177,12 @@ async function pickToken(
         `unknown profile "${name}" for ${server}`,
         available.length > 0
           ? `available: ${available.join(", ")} (or "default")`
-          : `no profiles stored; run \`todou login ${server} --profile ${name}\``,
+          : `no profiles stored; run \`todou login ${shellArg(server)} --profile ${shellArg(name)}\``,
       );
     }
     return fromProfile(name, value, tokenSource);
   };
 
-  // A profile lookup is meaningless without a server; let the missing-server
-  // error surface first instead of a confusing profile complaint.
-  if (server === undefined) return { token: undefined, tokenSource: null };
   if (flagProfile) return lookup(flagProfile, "flag-profile");
   if (env.TODOU_TOKEN) {
     // Refused rather than skipped: falling through to a stored token would

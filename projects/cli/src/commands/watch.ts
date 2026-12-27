@@ -22,6 +22,7 @@ import {
   NO_REF_SPELLING,
   type RefSpelling,
 } from "../resolve.ts";
+import { shellArg } from "../shell-arg.ts";
 import { BARE_SUMMARY_CHARS, renderActivityLine } from "../timeline.ts";
 import {
   batchingWindows,
@@ -638,7 +639,7 @@ export class WatchCommand extends ProjectCommand {
 
       const follow = await openFollow<ActivityItem>({
         transport: opts.transport,
-        label: `todou watch -p ${project}`,
+        label: `todou watch -p ${shellArg(project)}`,
         subject: project,
         following: project,
         baseline,
@@ -807,7 +808,7 @@ export class WatchCommand extends ProjectCommand {
 
     const follow = await openFollow<CrossActivityItem>({
       transport: opts.transport,
-      label: `todou watch ${projects === undefined ? "--all-projects" : `-p ${projects}`}`,
+      label: `todou watch ${projects === undefined ? "--all-projects" : `-p ${shellArg(projects)}`}`,
       // The slug list is already de-duplicated, and joining it whole rather
       // than truncating keeps six watched projects merely long-named.
       subject: slugs === null ? "all" : slugs.join("-"),

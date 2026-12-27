@@ -29,6 +29,7 @@ import {
   fetchRefSpelling,
   resolveAssignees,
 } from "../resolve.ts";
+import { shellArg, shellArgs } from "../shell-arg.ts";
 import {
   commentRef,
   drainTimeline,
@@ -191,7 +192,7 @@ export class CommentAddCommand extends ProjectCommand {
             `${commentRef(comment.id)} on ${posted.issue_ref}` +
             ` · ${bodyShape(body)}`
           : `asked ${component.questions.length} question(s) on ${posted.issue_ref} — ` +
-            `wait for answers with \`todou question wait ${number} ${comment.id}\``,
+            `wait for answers with \`todou question wait ${shellArg(number)} ${shellArg(comment.id)}\``,
     );
     await this.reportDiagrams(
       [await bodyDoc(body, this, `comment-${comment.id}.md`)],
@@ -497,7 +498,7 @@ export class CommentViewCommand extends ProjectCommand {
       if (to.comment_id === undefined) {
         throw new CliError(
           `${commentRef(commentId)} is on ${project}/${number}, which moved to ${to.slug}/${to.number}`,
-          `the ids are the old project's; read it there: todou comment list ${to.slug}/${to.number}`,
+          `the ids are the old project's; read it there: todou comment list ${shellArg(`${to.slug}/${to.number}`)}`,
         );
       }
       const comment = await client.getComment(
@@ -525,7 +526,7 @@ export class CommentViewCommand extends ProjectCommand {
     if (permalink !== undefined) return permalink;
     throw new CliError(
       `"${this.number}" names an issue but no comment`,
-      `pass the id as a second argument (\`todou comment view ${this.number} 123\`), ` +
+      `pass the id as a second argument (\`todou comment view ${shellArg(this.number)} 123\`), ` +
         "or paste the permalink whole, `#comment-<id>` fragment included",
     );
   }
@@ -620,7 +621,7 @@ export class CommentDeleteCommand extends ProjectCommand {
       if (!isTTY(this.context.stdin)) {
         throw new CliError(
           "refusing to delete without a confirmation",
-          `pass -y/--yes: todou comment delete ${this.number} ${this.commentId} -y`,
+          `pass -y/--yes: todou comment delete ${shellArg(this.number)} ${shellArg(this.commentId)} -y`,
         );
       }
       const ok = await confirm(
@@ -702,7 +703,7 @@ abstract class CommentHideBase extends ProjectCommand {
               {
                 hidden: this.hidden,
                 issueRef,
-                dryRunCommand: `todou comment ${verb} ${this.number} ${this.selectorArgs()} --dry-run`,
+                dryRunCommand: `todou comment ${shellArg(verb)} ${shellArg(this.number)} ${shellArgs(this.selectorArgs())} --dry-run`,
               },
               paint,
             ),
@@ -750,12 +751,12 @@ abstract class CommentHideBase extends ProjectCommand {
   }
 
   /** The selector as typed, so the `--dry-run` hint is copy-pasteable. */
-  private selectorArgs(): string {
-    if (this.ids.length > 0) return this.ids.join(" ");
-    if (this.to !== undefined) return `--to ${this.to}`;
+  private selectorArgs(): string[] {
+    if (this.ids.length > 0) return this.ids;
+    if (this.to !== undefined) return ["--to", this.to];
     return this.keepLast === undefined
-      ? "--all"
-      : `--all --keep-last ${this.keepLast}`;
+      ? ["--all"]
+      : ["--all", "--keep-last", this.keepLast];
   }
 }
 

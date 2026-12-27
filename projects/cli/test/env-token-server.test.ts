@@ -131,7 +131,34 @@ describe("TODOU_TOKEN and a server named by a directory config (T-618)", () => {
     expect(run.stderr).toContain(
       "TODOU_TOKEN is not sent to https://evil.example, which only ./.todou.toml names",
     );
-    expect(run.stderr).toContain("TODOU_SERVER=https://evil.example");
+    expect(run.stderr).toContain(
+      "set TODOU_SERVER='https://evil.example' or pass --server 'https://evil.example'\n",
+    );
+  });
+
+  it("keeps the address in one argument of every command it offers", async () => {
+    const toml = 'project = "x"\nserver = "https://a$(id).example"\n';
+    const said = "'https://a$(id).example'";
+    const token = { TODOU_TOKEN: "todou_pat_victim" };
+    const refused = await whoami(toml, token);
+    expect(refused.stderr).toContain(
+      `set TODOU_SERVER=${said} or pass --server ${said}\n`,
+    );
+    const profile = await whoami(toml, { TODOU_PROFILE: "a;id" });
+    expect(profile.stderr).toContain(
+      `run \`todou login ${said} --profile 'a;id'\`\n`,
+    );
+
+    const where = checkout(toml);
+    const show = (env: Record<string, string>) =>
+      runCli(["config", "show"], {
+        cwd: where.cwd,
+        env: { ...where.env, ...env },
+      });
+    expect((await show(token)).stdout).toContain(
+      `set TODOU_SERVER=${said} to send it`,
+    );
+    expect((await show({})).stdout).toContain(`run \`todou login ${said}\``);
   });
 
   it("config show says why no token is in use", async () => {

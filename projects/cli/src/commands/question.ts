@@ -35,6 +35,7 @@ import {
   withdrawalOf,
 } from "../questions.ts";
 import { fetchRefPrefix } from "../resolve.ts";
+import { shellArg } from "../shell-arg.ts";
 import { commentRef, drainTimeline } from "../timeline.ts";
 import {
   quietNote,
@@ -90,7 +91,7 @@ async function findQuestionComment(
     // spend a round trip on the reference config just to phrase itself.
     throw new CliError(
       `${commentRef(commentId)} on issue ${number} carries no questions`,
-      `list question comments with \`todou question list ${number}\``,
+      `list question comments with \`todou question list ${shellArg(number)}\``,
     );
   }
   return item;

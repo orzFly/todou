@@ -3,8 +3,9 @@ import { CliError } from "./errors.ts";
 import { inline } from "./format.ts";
 import { NotLoggedIn } from "./login-flow.ts";
 import { escapeHtml } from "./redirect-page.ts";
-import { isBareOrigin, shellArg } from "./resolve.ts";
+import { isBareOrigin } from "./resolve.ts";
 import { buildAliasTable } from "./server-alias.ts";
+import { shellArg } from "./shell-arg.ts";
 
 /**
  * Which addresses a login takes for the server it is for (T-1041).

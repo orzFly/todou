@@ -209,7 +209,7 @@ describe("the access hint on a prefix nothing in reach holds", () => {
 
   it("stays silent when a prefix in reach is one keystroke away", async () => {
     const result = await viewRef("FOOBA-1");
-    expect(result.stderr).toContain("did you mean 'FOOBAR-1'?");
+    expect(result.stderr).toContain("did you mean FOOBAR-1?");
     expect(result.stderr).not.toContain("grant-access");
     expect(result.calls.map((c) => new URL(c.url).pathname)).not.toContain(
       "/api/me/access-hint",

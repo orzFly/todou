@@ -19,6 +19,7 @@ import { gitRemoteUrl, resolveContext } from "../context.ts";
 import { discoverDirConfig, displayPath } from "../dir-config.ts";
 import { reportError } from "../errors.ts";
 import { printableJson, writeText } from "../format.ts";
+import { shellArg } from "../shell-arg.ts";
 
 /**
  * Everything `config show` is allowed to know — and the whole of T-185's
@@ -296,11 +297,13 @@ export function tokenLine(report: ConfigReport): string {
     case "env-token":
       return "TODOU_TOKEN (env)";
     case "env-token-withheld":
-      return `none (TODOU_TOKEN is not sent to a server only a directory config names; set TODOU_SERVER=${server} to send it)`;
+      return `none (TODOU_TOKEN is not sent to a server only a directory config names; set TODOU_SERVER=${shellArg(server as string)} to send it)`;
     case "default":
       return "default token";
     default:
-      return server === null ? "none" : `none (run \`todou login ${server}\`)`;
+      return server === null
+        ? "none"
+        : `none (run \`todou login ${shellArg(server)}\`)`;
   }
 }
 

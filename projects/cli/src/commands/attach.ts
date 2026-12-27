@@ -13,6 +13,7 @@ import { CliError } from "../errors.ts";
 import { formatBytes, inline, makePainter, table } from "../format.ts";
 import { confirm } from "../prompt.ts";
 import { windowsNameProblem } from "../server-paths.ts";
+import { shellArg } from "../shell-arg.ts";
 import { pipeWebStream } from "../web-stream-sink.ts";
 
 // openAsBlob never fills in a type, and the server stores whatever it gets —
@@ -238,7 +239,7 @@ export class AttachDeleteCommand extends ProjectCommand {
       if (!isTTY(this.context.stdin)) {
         throw new CliError(
           "refusing to delete without a confirmation",
-          `pass -y/--yes: todou attach delete ${this.number} ${this.target} -y`,
+          `pass -y/--yes: todou attach delete ${shellArg(this.number)} ${shellArg(this.target)} -y`,
         );
       }
       const linked =

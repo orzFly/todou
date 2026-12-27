@@ -16,6 +16,7 @@ import {
 } from "@todou/shared";
 import { CliError } from "./errors.ts";
 import { inline } from "./format.ts";
+import { shellArg } from "./shell-arg.ts";
 
 /**
  * Reference reads memoized per client instance, which is per command: one is
@@ -472,7 +473,7 @@ async function createLabel(
     });
     note(
       `created label ${shellArg(label.name)} (${label.color}) · recolor: ` +
-        `todou label edit ${shellArg(label.name)} -p ${project} --color '#rrggbb'`,
+        `todou label edit ${shellArg(label.name)} -p ${shellArg(project)} --color '#rrggbb'`,
     );
     return label;
   } catch (error) {
@@ -488,17 +489,12 @@ async function createLabel(
       const role = minRoleOf("label.create");
       throw new CliError(
         `label "${name}" does not exist here, and creating one needs the ${role} role`,
-        `ask a project ${role} for \`todou label create ${shellArg(name)} -p ${project}\`, ` +
-          `or pick an existing one from \`todou label list -p ${project}\``,
+        `ask a project ${role} for \`todou label create ${shellArg(name)} -p ${shellArg(project)}\`, ` +
+          `or pick an existing one from \`todou label list -p ${shellArg(project)}\``,
       );
     }
     throw error;
   }
-}
-
-/** Single-quoted so a copy-pasted hint survives spaces and `:` in a name. */
-export function shellArg(value: string): string {
-  return `'${inline(value).replaceAll("'", `'\\''`)}'`;
 }
 
 /** gh spells the self-reference `@me`; both forms mean the current token. */

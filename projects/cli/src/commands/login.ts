@@ -39,13 +39,14 @@ import {
   notCompleted,
   webAddress,
 } from "../login-trust.ts";
-import { declaredPublicOrigin, shellArg } from "../resolve.ts";
+import { declaredPublicOrigin } from "../resolve.ts";
 import {
   buildAliasTable,
   buildNameTable,
   resolveServerInput,
   unknownServerError,
 } from "../server-alias.ts";
+import { shellArg } from "../shell-arg.ts";
 
 /**
  * The server `default_server` stands for, or undefined when there is none.
@@ -307,7 +308,7 @@ export class LoginCommand extends Command<CliContext> {
     if (!token) {
       throw new CliError(
         `no default token stored for ${origin}`,
-        `run \`todou login ${origin}\` first`,
+        `run \`todou login ${shellArg(origin)}\` first`,
       );
     }
     const agentContext = await detectAgentContext(this.context.env);

@@ -35,6 +35,7 @@ import { parseChoice, parseCommentId, parseSeconds } from "../parse.ts";
 import { refFormat, withRef } from "../refs.ts";
 import { fetchRefPrefix } from "../resolve.ts";
 import { targetsUnder } from "../server-paths.ts";
+import { shellArg, shellArgs } from "../shell-arg.ts";
 import { waitForSpecReview } from "../spec-wait.ts";
 import { commentRef } from "../timeline.ts";
 import { watchTimeoutSec } from "../watch-loop.ts";
@@ -337,7 +338,7 @@ export class SpecPushCommand extends ProjectCommand {
               : [
                   paint(
                     "dim",
-                    `cursor: ${outcome.cursor} (spec wait ${ref} --since <cursor>)`,
+                    `cursor: ${outcome.cursor} (spec wait ${shellArg(ref)} --since <cursor>)`,
                   ),
                 ]),
             `not waiting: ${broken} diagram(s) do not parse — fix and push again`,
@@ -753,10 +754,10 @@ export class SpecReviewCommand extends ProjectCommand {
       );
     }
     if (verdict === "approve" && asked === undefined) {
-      const project = this.project === undefined ? "" : ` -p ${this.project}`;
+      const project = this.project === undefined ? [] : ["-p", this.project];
       throw new CliError(
         "--approve needs --version: the version you read, or latest",
-        `todou spec review ${this.number}${project} --approve --version <N>`,
+        `todou spec review ${shellArgs([this.number, ...project])} --approve --version <N>`,
       );
     }
     const { project, number } = await this.resolveIssueRef(client, this.number);

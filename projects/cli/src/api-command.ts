@@ -46,7 +46,6 @@ import {
   fetchReferenceDirectory,
   fetchResolvedRef,
   fetchWebOrigin,
-  shellArg,
 } from "./resolve.ts";
 import {
   type AliasRow,
@@ -56,6 +55,7 @@ import {
   localizeIssueUrl,
   unknownServerError,
 } from "./server-alias.ts";
+import { shellArg } from "./shell-arg.ts";
 import type { PushFrame } from "./watch-follow.ts";
 import { openWatchLifetime, type WatchLifetime } from "./watch-lifetime.ts";
 import type { SessionSource } from "./watch-loop.ts";
@@ -274,7 +274,7 @@ export abstract class ApiCommand extends Command<CliContext> {
       if (this.ctx.tokenSource === "env-token-withheld") {
         throw new CliError(
           `TODOU_TOKEN is not sent to ${this.ctx.server}, which only ${dirFile} names`,
-          `if that server is the one TODOU_TOKEN belongs to, set TODOU_SERVER=${this.ctx.server} or pass --server ${this.ctx.server}`,
+          `if that server is the one TODOU_TOKEN belongs to, set TODOU_SERVER=${shellArg(this.ctx.server)} or pass --server ${shellArg(this.ctx.server)}`,
         );
       }
       if (!this.ctx.token && this.ctx.serverOnlyInDirConfig) {
@@ -293,7 +293,7 @@ export abstract class ApiCommand extends Command<CliContext> {
         const said = this.nameOfServer(this.ctx.server) ?? this.ctx.server;
         throw new CliError(
           `not logged in to ${said}`,
-          `run \`todou login ${said}\` or set TODOU_TOKEN; ` +
+          `run \`todou login ${shellArg(said)}\` or set TODOU_TOKEN; ` +
             "run `todou config show` to see what is configured",
         );
       }
@@ -351,7 +351,7 @@ export abstract class ApiCommand extends Command<CliContext> {
           // the user's file to change.
           this.note(
             `note: project "${requested ?? this.ctx.project ?? "?"}" is now ` +
-              `"${canonical}" — run \`todou project link ${canonical}\` ` +
+              `"${canonical}" — run \`todou project link ${shellArg(canonical)}\` ` +
               "to update this machine",
           );
         },
@@ -625,8 +625,8 @@ export abstract class ProjectCommand extends ApiCommand {
         `"${raw}" resolves to project "${landed}" (prefix ${ref.prefix}), ` +
           `but -p/--project says "${this.project}"`,
         at === undefined
-          ? `write "${this.project}/${ref.number}" for this project, or drop -p/--project`
-          : `write "${at.slug}/${at.number}" for that card, or drop -p/--project`,
+          ? `write ${shellArg(`${this.project}/${ref.number}`)} for this project, or drop -p/--project`
+          : `write ${shellArg(`${at.slug}/${at.number}`)} for that card, or drop -p/--project`,
       );
     }
     return {
@@ -731,7 +731,7 @@ export abstract class ProjectCommand extends ApiCommand {
       const said = this.nameOfServer(covered) ?? covered;
       return new CliError(
         `"${raw}" points at ${covered}, which is configured but not active`,
-        `run it with --server ${said}`,
+        `run it with --server ${shellArg(said)}`,
       );
     }
     const origin = new URL(raw).origin;
@@ -792,7 +792,7 @@ export abstract class ProjectCommand extends ApiCommand {
           `"${owner}" says project "${project}" but "${raw}" says "${ref.project}"`,
           ref.at === undefined
             ? "one call reads one project — split them into two"
-            : `one call reads one project — write "${ref.at.slug}/${ref.at.number}", or split them into two`,
+            : `one call reads one project — write ${shellArg(`${ref.at.slug}/${ref.at.number}`)}, or split them into two`,
         );
       }
       if (numbers.includes(ref.number)) {

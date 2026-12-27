@@ -789,7 +789,7 @@ describe("issue view", () => {
     expect(result.stderr).toContain(
       "points at https://elsewhere.test, which is configured but not active",
     );
-    expect(result.stderr).toContain("--server https://elsewhere.test");
+    expect(result.stderr).toContain("--server 'https://elsewhere.test'");
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -821,7 +821,7 @@ describe("issue view", () => {
     expect(result.stderr).toContain(
       "points at http://elsewhere.test/todou, which is configured but not active",
     );
-    expect(result.stderr).toContain("--server http://elsewhere.test/todou");
+    expect(result.stderr).toContain("--server 'http://elsewhere.test/todou'");
     // The advice must not be the alias one: that is the cross-deployment
     // rewrite the whole segment-wise match exists to prevent.
     expect(result.stderr).not.toContain("instead_of");
@@ -860,7 +860,7 @@ describe("issue view", () => {
     expect(result.stderr).toContain(
       "points at http://elsewhere.test/staging, which is configured but not active",
     );
-    expect(result.stderr).toContain("--server http://elsewhere.test/staging");
+    expect(result.stderr).toContain("--server 'http://elsewhere.test/staging'");
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -3069,7 +3069,7 @@ describe("positional prefix resolution (T-214)", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe(
       'error: no project uses the prefix "FOO" (from "FOO-1")\n' +
-        'write this project\'s own card as "#1" or "acme/1"; ' +
+        "write this project's own card as '#1' or acme/1; " +
         "prefixes in reach: CH- (homelab), T- (todou)\n",
     );
     // The refusal has to land before the read: a command that already
@@ -3092,7 +3092,7 @@ describe("positional prefix resolution (T-214)", () => {
     expect(result.stderr).toBe(
       'error: "CH-5" resolves to project "homelab" (prefix CH), ' +
         'but -p/--project says "todou"\n' +
-        'write "todou/5" for this project, or drop -p/--project\n',
+        "write todou/5 for this project, or drop -p/--project\n",
     );
     expect(hit(calls, "/issues/5")).toBe(0);
   });
@@ -3130,7 +3130,7 @@ describe("positional prefix resolution (T-214)", () => {
     expect(result.stderr).toBe(
       'error: "todou/FOO-76" says prefix "FOO", but project "todou" ' +
         'writes its issues as "T-76"\n' +
-        'write "todou/T-76" or "todou/76"\n',
+        "write todou/T-76 or todou/76\n",
     );
     expect(hit(calls, "/issues/76")).toBe(0);
   });
@@ -3250,7 +3250,7 @@ describe("positional prefix resolution (T-214)", () => {
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toBe(
         'error: no project uses the prefix "FOO" (from "FOO-1")\n' +
-          'write this project\'s own card as "#1" or "acme/1"; ' +
+          "write this project's own card as '#1' or acme/1; " +
           "prefixes in reach: CH- (homelab), T- (todou)\n",
       );
       // The read is best-effort, so stdout alone cannot tell "asked and
@@ -3272,7 +3272,7 @@ describe("positional prefix resolution (T-214)", () => {
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toBe(
         'error: no project uses the prefix "FOO" (from "FOO-1")\n' +
-          'write this project\'s own card as "#1" or "acme/1"; ' +
+          "write this project's own card as '#1' or acme/1; " +
           "prefixes in reach: CH- (homelab), T- (todou)\n",
       );
     });
@@ -3310,7 +3310,7 @@ describe("positional prefix resolution (T-214)", () => {
       expect(result.stderr).toBe(
         'error: "CH-158" resolves to project "beta" (prefix CH), ' +
           'but -p/--project says "todou"\n' +
-          'write "beta/94" for that card, or drop -p/--project\n',
+          "write beta/94 for that card, or drop -p/--project\n",
       );
       // The old hint invented `todou/158` — a card number that in the
       // deployment this was found on named a real, unrelated card.
