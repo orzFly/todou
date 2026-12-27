@@ -547,6 +547,30 @@ describe("the way back (T-407, T-461)", () => {
     expect(controls.hasAttribute("inert")).toBe(false);
   });
 
+  it("takes the pointer only as the page does (T-1128)", async () => {
+    const { container } = renderWithProviders(
+      <Harness controls={<button type="button">Details</button>} />,
+      seededClient(),
+    );
+    const view = within(container);
+    const bar = await view.findByTestId("floating-title-bar");
+    const row = view.getByTestId("issue-return-row");
+    const own = () =>
+      [row, ...row.querySelectorAll("*")].flatMap((element) =>
+        [...element.classList].filter((name) =>
+          name.startsWith("pointer-events-"),
+        ),
+      );
+    // Hidden, the row lies over the page and lets presses through to it.
+    expect(own()).toEqual(["pointer-events-none"]);
+    // Shown, nothing of its own: an open menu takes the page off the pointer
+    // by what the body hands down, and a part that set `auto` would go on
+    // scrolling to the top at the tap that was to close the menu.
+    setIntersecting(false);
+    expect(bar.dataset.state).toBe("shown");
+    expect(own()).toEqual([]);
+  });
+
   it("keeps its controls out of the heading's aria-hidden copy (T-800)", async () => {
     const { container } = renderWithProviders(
       <Harness

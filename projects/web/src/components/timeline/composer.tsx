@@ -1198,22 +1198,22 @@ export function Composer({
             out while that box is on screen instead of turning into it — two
             looks swapped in one spot flickered as the page scrolled past the
             spot (T-585). Centred, not in a corner: the bottom corners are
-            where a phone's edge swipes start. */}
+            where a phone's edge swipes start. The layer is no wider than the
+            button, so that it need not let taps through and the button take
+            them back: `pointer-events: auto` would keep the button live under
+            an open menu (T-1128). */}
             {!expanded && (
               <div
                 inert={openerHidden}
                 data-state={openerHidden ? "hidden" : "shown"}
                 data-vv-follow=""
-                className="todou-composer-opener-layer pointer-events-none fixed inset-x-0 z-20 flex justify-center sm:hidden"
+                className="todou-composer-opener-layer fixed inset-x-0 z-20 mx-auto flex w-fit sm:hidden"
                 style={{ bottom: "calc(var(--orz-vv-bottom, 0px) + 1rem)" }}
               >
                 <Button
                   type="button"
                   data-composer-opener=""
-                  className={clsx(
-                    "todou-composer-opener",
-                    !openerHidden && "pointer-events-auto",
-                  )}
+                  className="todou-composer-opener"
                   onClick={open}
                   aria-label={
                     watchers.length > 0 ? openerLabel(watchers) : undefined

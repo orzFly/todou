@@ -16,6 +16,12 @@
  * the sheet body's `scrollTop` instead, and "the page" I1 and I3 hold still
  * is the window and that body together.
  *
+ * I3 is also held where the tap that closes a menu lands on the floating title
+ * bar (T-1128): a press on that bar scrolls the page to its top, and the bar
+ * went on taking presses under an open menu, which takes the page off the
+ * pointer. The scan cannot be relied on to come by it, as `outsidePoint()`
+ * picks its own points, so `title-bar-close` aims there.
+ *
  * The metadata dialog is held to I3 alone, because its focus restore is code
  * of its own rather than the shared overlay one (T-430) while its size is
  * deliberately nothing I2 would accept.
@@ -122,6 +128,8 @@ const MIN_CHECKS = {
   // this 2 as a shortfall rather than a ceiling: displace past the anchoring
   // and a third sample is there to be had, at which point raise this number.
   "displaced-close": 2,
+  // One per viewport, and no margin, as for the metadata dialog.
+  "title-bar-close": 3,
 };
 
 /** Each `mobile: true`, each a width the card's screenshots could have come from. */
@@ -613,8 +621,10 @@ function pageHelpers() {
      * so the eight points 16px out from it, straight and diagonally, have to
      * be clear as well. And `cursor: pointer` counts as acting on a tap: it
      * is the only mark a non-semantic element with an `onClick` leaves, such
-     * as the floating title bar on a phone, which stays tappable under a
-     * modal menu and scrolls the page to its top.
+     * as the floating title bar. Under a menu none of this sees anything: orz
+     * lays a cover over the page, and every point answers with the root. The
+     * tap there reaches nothing but the cover either, which is what
+     * `title-bar-close` is there to check.
      */
     outsidePoint() {
       const boxes = [...document.querySelectorAll(OVERLAYS)].map((element) =>
@@ -704,6 +714,24 @@ function pageHelpers() {
         if (lifted) open.style.pointerEvents = "none";
       }
     },
+
+    /**
+     * The middle of the title bar that floats over a scrolled page, while
+     * nothing covers it, and whether an open overlay does.
+     */
+    titleBarPoint: () =>
+      pointOn(
+        document.querySelector(
+          '[data-testid="floating-title-bar"][data-state="shown"]',
+        ),
+      ),
+    underOverlay: ({ x, y }) =>
+      [...document.querySelectorAll(OVERLAYS)].some((element) => {
+        const box = element.getBoundingClientRect();
+        return (
+          x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+        );
+      }),
 
     here: () => location.href,
 
@@ -820,6 +848,25 @@ const FAULTS = {
       HTMLElement.prototype.focus = function () {
         return focus.call(this);
       };
+    },
+  },
+  "title-bar-live": {
+    invariant: "I3",
+    // The scan's own taps meet the bar at some positions, and they are not
+    // what this fault is there to grade.
+    stops: (failure) => failure.key.includes("title-bar-close"),
+    // An arrow, not a method: this is stringified into the page, and
+    // `inject() {…}` is a method shorthand rather than an expression there.
+    inject: () => {
+      const style = document.createElement("style");
+      // As the bar was before T-1128: a row that lets presses through, and two
+      // halves in it that take them back.
+      style.textContent =
+        '[data-testid="issue-return-row"]{pointer-events:none !important}' +
+        '[data-testid="floating-title-bar"],' +
+        '[data-testid="issue-return-row-controls"]' +
+        "{pointer-events:auto !important}";
+      document.head.append(style);
     },
   },
   geometry: {
@@ -1373,7 +1420,51 @@ async function probeDisplacedClose(page, viewport, how) {
 }
 
 /**
- * The same shape for the metadata dialog, whose restore is its own code rather
+ * Close a comment's menu by a tap on the title bar that floats over the page.
+ * The tap is to close the menu and do nothing else: what the bar does with a
+ * press is to scroll the page to its top, smoothly, so the position is read
+ * once it has stopped changing rather than on the way there.
+ */
+async function probeTitleBarClose(page, viewport) {
+  const where = `${viewport.width}×${viewport.height} title-bar-close`;
+  await closeSheet(page);
+  await evaluate(page, () => window.__smoke.scrollTo(window.__smoke.bottom()));
+  const bar = await evaluate(page, () => window.__smoke.titleBarPoint());
+  if (bar === null) return { inert: "no title bar within reach", where };
+  const point = await evaluate(page, () => window.__smoke.tapPoint("comment"));
+  if (point === null) return { skipped: "no comment menu in reach", where };
+
+  const before = await evaluate(page, () => window.__smoke.position());
+  await tap(page, point);
+  if ((await settleOverlays(page, 1)).length === 0) {
+    return { inert: "comment menu did not open", where };
+  }
+  if (await evaluate(page, (at) => window.__smoke.underOverlay(at), bar)) {
+    await pressEscape(page);
+    await positionAfterClose(page);
+    return { skipped: "the menu covers the title bar", where };
+  }
+  await tap(page, bar);
+  let after = await positionAfterClose(page);
+  if (!(await evaluate(page, () => window.__smoke.settled()))) {
+    await pressEscape(page);
+    return { inert: "the tap on the title bar closed nothing", where };
+  }
+  for (let still = 0; still < 3; ) {
+    await sleep(100);
+    const now = await evaluate(page, () => window.__smoke.position());
+    still = now === after ? still + 1 : 0;
+    after = now;
+  }
+  return {
+    where,
+    failures:
+      after === before ? [] : [moved("I3", where, "close", before, after)],
+  };
+}
+
+/**
+ * The same shape as the displaced close for the metadata dialog, whose restore is its own code rather
  * than the shared overlay one (T-430): the opener is displaced out of the
  * viewport while the dialog is up, so only a restore that scrolls can move the
  * page. A modal is graded on I3 alone — `clipped()` measures a popper against
@@ -1587,6 +1678,9 @@ async function runPass(
       "displaced-close",
       await probeDisplacedClose(page, viewport, opts.close),
     );
+    if (done()) return tally;
+
+    record("title-bar-close", await probeTitleBarClose(page, viewport));
     if (done()) return tally;
 
     // Last in the viewport, because it navigates away from the scanned card.
@@ -1886,6 +1980,13 @@ async function run() {
         faulted["restore-scrolls"].failures.some(
           (failure) =>
             isNew("I3")(failure) && failure.key.includes("metadata-close"),
+        ),
+      ],
+      [
+        "fault:title-bar-live breaks I3 at the title bar anew",
+        faulted["title-bar-live"].failures.some(
+          (failure) =>
+            isNew("I3")(failure) && failure.key.includes("title-bar-close"),
         ),
       ],
       [

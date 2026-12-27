@@ -56,9 +56,7 @@ export function ComposerWatchersLine({
         }
         watchers={watchers}
         container={host}
-        // Opaque to clicks over the see-through dock a folded phone composer
-        // leaves behind, like the failed-send rows.
-        className="todou-composer-watchers pointer-events-auto min-w-0"
+        className="todou-composer-watchers min-w-0"
       >
         <WatcherStack watchers={watchers} size={16} pulse aria-hidden />
         <span className="min-w-0 truncate">

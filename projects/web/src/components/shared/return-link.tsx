@@ -103,7 +103,7 @@ function BackButton({
       size={BOX[scale]}
       variant="ghost"
       className={clsx(
-        "todou-return-link pointer-events-auto shrink-0",
+        "todou-return-link shrink-0",
         floating && "absolute right-full mr-2",
         gutter && "todou-return-link--in-gutter",
       )}

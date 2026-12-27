@@ -104,17 +104,25 @@ export function IssueReturnRow({
         ref={rowRef}
         data-testid="issue-return-row"
         data-state={state}
-        className="todou-issue-return-row pointer-events-none relative flex items-center"
+        // Shown, the row and all in it take the pointer as the page does, and
+        // set nothing of their own: `pointer-events: auto` in here would keep
+        // them live under an open menu, whose layer takes the page off the
+        // pointer by what `<body>` hands down. A tap on the title that was
+        // only to close the menu then scrolled the page to its top (T-1128).
+        className={clsx(
+          "todou-issue-return-row relative flex items-center",
+          !shown && "pointer-events-none",
+        )}
       >
         <div
           aria-hidden
-          // Opacity and `pointer-events` leave a button tabbable: without this
-          // the reveal eye and the back copy would sit in the tab order of a
-          // bar nobody can see. Fading rather than unmounting is what makes
-          // the attribute necessary. What `aria-hidden` costs is nothing here:
-          // everything in this bar is a copy of something the document still
-          // holds further up the page, reachable by tab and by screen reader
-          // whether or not it is in view.
+          // Opacity leaves a button tabbable: without this the reveal eye and
+          // the back copy would sit in the tab order of a bar nobody can see.
+          // Fading rather than unmounting is what makes the attribute
+          // necessary. What `aria-hidden` costs is nothing here: everything in
+          // this bar is a copy of something the document still holds further
+          // up the page, reachable by tab and by screen reader whether or not
+          // it is in view.
           inert={!shown}
           data-testid="floating-title-bar"
           data-state={state}
@@ -125,10 +133,7 @@ export function IssueReturnRow({
           // padding. Hidden, the half is moved up, which makes a containing
           // block of its own, so without this the arrow would measure from a
           // different box in each of the two states.
-          className={clsx(
-            "todou-issue-return-row-title relative flex min-w-0 flex-1 items-center",
-            shown ? "pointer-events-auto" : "pointer-events-none",
-          )}
+          className="todou-issue-return-row-title relative flex min-w-0 flex-1 items-center"
           // On the half, never on the row: scroll-to-top is what this mirror
           // offers in place of the heading it replaced. The two controls it
           // carries go somewhere else entirely and stop the click here
@@ -165,10 +170,7 @@ export function IssueReturnRow({
             data-testid="issue-return-row-controls"
             data-state={state}
             data-vt-instant=""
-            className={clsx(
-              "todou-issue-return-row-controls flex shrink-0 items-center",
-              shown ? "pointer-events-auto" : "pointer-events-none",
-            )}
+            className="todou-issue-return-row-controls flex shrink-0 items-center"
           >
             {mirror}
             {controls}
