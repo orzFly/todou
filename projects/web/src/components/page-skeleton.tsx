@@ -24,8 +24,12 @@ import {
   COMMENT_SURFACE,
 } from "@/components/shared/comment-header-meta.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
-import { LG_UP, MD_UP, SM_UP } from "@/lib/breakpoints.ts";
+import { LG_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
+import {
+  type SpecToolbarLayout,
+  useSpecToolbarLayout,
+} from "@/lib/spec-toolbar-layout.ts";
 
 /** Which shape the shell draws in `<main>` while a route's data is in flight. */
 export type PageSkeletonKind =
@@ -764,8 +768,33 @@ const SPEC_TOOLBAR_ROWS: SpecToolbarRow[] = [
 ];
 
 /**
- * The same toolbar below md: one row, what does not fit it in its `⋯`
- * (T-801).
+ * The same on a phone: two rows, what does not fit the second in its `⋯`
+ * (T-1101).
+ */
+const SPEC_TOOLBAR_PHONE_ROWS: SpecToolbarRow[] = [
+  {
+    id: "a",
+    className: "todou-spec-toolbar-row flex items-center",
+    control: CONTROL_SM,
+    left: [{ id: "title", className: "min-w-0 flex-1" }],
+    right: [{ id: "finish-review", className: "w-[94px]" }],
+  },
+  {
+    id: "b",
+    className: "flex items-center gap-2 py-1",
+    control: CONTROL_SM,
+    left: [
+      { id: "files", className: "w-[63px]" },
+      { id: "version", className: "w-[106px] min-w-0 shrink" },
+      { id: "more-controls", className: "w-7" },
+    ],
+    right: SPEC_TOOLBAR_CHANGE_NAV,
+  },
+];
+
+/**
+ * The same toolbar between a phone and md: one row, what does not fit it in
+ * its `⋯` (T-801).
  */
 const SPEC_TOOLBAR_ONE_ROW: SpecToolbarRow = {
   id: "one",
@@ -778,6 +807,11 @@ const SPEC_TOOLBAR_ONE_ROW: SpecToolbarRow = {
     { id: "finish-review", className: "w-[100px]" },
   ],
 };
+
+function specToolbarRows(layout: SpecToolbarLayout): SpecToolbarRow[] {
+  if (layout === "wide") return SPEC_TOOLBAR_ROWS;
+  return layout === "row" ? [SPEC_TOOLBAR_ONE_ROW] : SPEC_TOOLBAR_PHONE_ROWS;
+}
 
 function SpecToolbarRows({ rows }: { rows: SpecToolbarRow[] }) {
   return rows.map((row) => (
@@ -859,7 +893,7 @@ const SPEC_DOC_LINES: SkeletonLine[] = [
 function SpecSkeleton() {
   // The spec page's own questions, for its rail (T-904) and for its toolbar.
   const rail = useWidthQuery(LG_UP);
-  const twoRows = useWidthQuery(MD_UP);
+  const toolbar = useSpecToolbarLayout();
   return (
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="spec">
@@ -867,21 +901,19 @@ function SpecSkeleton() {
           behind it, a sticky element occupies its in-flow space either way, and
           the real bar's `top` is a measured header height that this display-only
           component would otherwise have to go and measure. */}
-        {/* From md up the real bar is two rows 4px apart in `py-1.5`, 81px
-          with its border and 89px under a finger; below that it is one, 37px
-          and 41px (measured 2026-12-25). The rail and the document start
-          under it. */}
+        {/* The real bar is two rows 4px apart in `py-1.5`, 81px with its border
+          and 89px under a finger; between a phone and md it is one, 37px and
+          41px (measured 2026-12-25). The rail and the document start under
+          it. */}
         <div
           className={clsx(
             "todou-spec-toolbar relative -mx-2",
-            twoRows && "todou-spec-toolbar--layout-wide",
+            toolbar !== "row" && "todou-spec-toolbar--layout-wide",
           )}
           data-loading=""
           data-testid="spec-skeleton-toolbar"
         >
-          <SpecToolbarRows
-            rows={twoRows ? SPEC_TOOLBAR_ROWS : [SPEC_TOOLBAR_ONE_ROW]}
-          />
+          <SpecToolbarRows rows={specToolbarRows(toolbar)} />
         </div>
         <div className={clsx("grid gap-6", rail && "grid-cols-[260px_1fr]")}>
           {rail && (

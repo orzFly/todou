@@ -976,17 +976,46 @@ describe("the rail and the Files sheet (T-801)", () => {
   });
 });
 
-describe("the toolbar's two layouts (T-801)", () => {
+describe("the toolbar's layouts (T-801, T-1101)", () => {
   it("keeps two rows from md up, Files leading the second below lg", async () => {
     const view = await toolbarAt(900, "?v=2&file=design.md");
     expect(controls(view)).toEqual([...ROW_A, "files", ...ROW_B("fold")]);
   });
 
-  it("pins one row below md: the card, everything else, ↑↓, then Finish review", async () => {
+  it("gives a phone the card and Finish review a row of their own (T-1101)", async () => {
     const view = await toolbarAt(390, "?v=2&file=design.md");
     // The header's nav carries the way back below sm, and the issue page
     // carries the status.
     expect(controls(view)).toEqual([
+      "title",
+      "finish",
+      "files",
+      "rendered",
+      "source",
+      "version",
+      "compare",
+      "against",
+      "fold",
+      "comment-file",
+      "prev",
+      "count",
+      "next",
+    ]);
+    const bar = view.getByText(TITLE).closest<HTMLElement>(".sticky");
+    if (bar === null) throw new Error("no sticky bar");
+    // The commands are in the pinned bar and no longer beside the title,
+    // which they left 32px of a phone's 390.
+    const commands = within(bar).getByRole("toolbar", { name: "Spec" });
+    expect(within(commands).queryByText(TITLE)).toBeNull();
+    expect(
+      within(commands).queryByRole("button", { name: /^Finish review/ }),
+    ).toBeNull();
+  });
+
+  it("pins one row between a phone and md: the card, everything else, ↑↓, then Finish review", async () => {
+    const view = await toolbarAt(700, "?v=2&file=design.md");
+    expect(controls(view)).toEqual([
+      "back",
       "title",
       "files",
       "rendered",
@@ -1014,8 +1043,8 @@ describe("the toolbar's two layouts (T-801)", () => {
     ).toBeNull();
   });
 
-  it("paints the ground above the pinned bar in either layout, under the see-through header (T-904)", async () => {
-    for (const width of [390, 1024]) {
+  it("paints the ground above the pinned bar in every layout, under the see-through header (T-904)", async () => {
+    for (const width of [390, 700, 1024]) {
       const view = await toolbarAt(width, "?v=2&file=design.md");
       const bar = view.getByText(TITLE).closest<HTMLElement>(".sticky");
       if (bar === null) throw new Error("no sticky bar");
@@ -1027,8 +1056,8 @@ describe("the toolbar's two layouts (T-801)", () => {
     }
   });
 
-  it("draws Finish review as the one filled button in either layout", async () => {
-    for (const width of [390, 1024]) {
+  it("draws Finish review as the one filled button in every layout", async () => {
+    for (const width of [390, 700, 1024]) {
       const view = await toolbarAt(width, "?v=2&file=design.md");
       const bar = view.getByText(TITLE).closest<HTMLElement>(".sticky");
       if (bar === null) throw new Error("no sticky bar");

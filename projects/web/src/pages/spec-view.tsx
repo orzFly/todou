@@ -122,7 +122,7 @@ import {
 } from "@/components/spec/spec-toolbar.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { StatNumbers } from "@/components/timeline/spec-version-card.tsx";
-import { LG_UP, MD_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
+import { LG_UP, SM_UP, XL_UP } from "@/lib/breakpoints.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import type { ImageText } from "@/lib/external-content.ts";
@@ -155,6 +155,7 @@ import {
   specMode,
   specSearchFor,
 } from "@/lib/spec-search.ts";
+import { useSpecToolbarLayout } from "@/lib/spec-toolbar-layout.ts";
 import { shownMessage } from "@/lib/spec-version-message.ts";
 import {
   computeVersionStats,
@@ -236,7 +237,7 @@ const BOTTOM_SLACK = 8;
  */
 type BottomWalk = { index: number; arrived: boolean };
 
-/** Two toolbar rows from md up, one below it, until the measurement lands. */
+/** Two toolbar rows, or one, until the measurement lands. */
 const TOOLBAR_FALLBACK_HEIGHT = { rows: 78, row: 52 };
 
 export function SpecViewPage() {
@@ -424,9 +425,7 @@ function SpecViewBody({
   // and the next are asked of the box the page is in, which beside the pane
   // is not the window (T-904).
   const rail = useWidthQuery(LG_UP);
-  // Where the toolbar can keep two rows pinned without costing a third of the
-  // screen (T-593, T-801).
-  const twoRows = useWidthQuery(MD_UP);
+  const toolbarLayout = useSpecToolbarLayout();
   // Back and the ref are the same destination here, so they are one button —
   // but only while the ref leads. Placed after the title the two are not
   // adjacent, and one button reaching across would put the whole title inside
@@ -504,7 +503,9 @@ function SpecViewBody({
   const headerHeight = useHeaderHeight();
   const toolbarHeight = useElementHeight(
     () => toolbarRef.current,
-    twoRows ? TOOLBAR_FALLBACK_HEIGHT.rows : TOOLBAR_FALLBACK_HEIGHT.row,
+    toolbarLayout === "row"
+      ? TOOLBAR_FALLBACK_HEIGHT.row
+      : TOOLBAR_FALLBACK_HEIGHT.rows,
   );
   const stickyTop = headerHeight + toolbarHeight;
 
@@ -1313,10 +1314,9 @@ function SpecViewBody({
       {/* Sticky rather than in-flow: version switching, the change toggles
           and Finish review are all mid-read actions, and a document long
           enough to need them is long enough to have scrolled them away
-          (T-178). One row below md, where two pinned rows took a third of a
-          phone's screen (T-593, T-801). */}
+          (T-178). */}
       <SpecToolbar
-        wide={twoRows}
+        layout={toolbarLayout}
         rail={rail}
         barRef={toolbarRef}
         top={belowHeader(headerHeight)}

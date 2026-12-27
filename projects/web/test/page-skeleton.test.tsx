@@ -103,8 +103,8 @@ describe("PageSkeleton", () => {
   it("draws the spec page's own envelope: toolbar band, file rail, one document", () => {
     const view = render(<PageSkeleton kind="spec" />);
     expect(view.getByTestId("spec-skeleton-toolbar")).toBeTruthy();
-    // Two rows from md up and one below it (T-801), picked by the width the
-    // page is laid out in, as the page's own rail is (T-904).
+    // Two rows from md up (T-801), picked by the width the page is laid out
+    // in, as the page's own rail is (T-904).
     expect(view.getAllByTestId("spec-skeleton-toolbar-row")).toHaveLength(2);
     expect(view.getAllByTestId("spec-skeleton-rail-file")).toHaveLength(4);
     expect(view.getAllByTestId("spec-skeleton-doc")).toHaveLength(1);
@@ -119,10 +119,11 @@ describe("PageSkeleton", () => {
   });
 
   it.each([
-    [560, 1],
+    [390, 2],
+    [700, 1],
     [800, 2],
   ])(
-    "draws the spec page's envelope without its rail %dpx wide, under a toolbar of %d (T-904, T-1084)",
+    "draws the spec page's envelope without its rail %dpx wide, under a toolbar of %d (T-904, T-1084, T-1101)",
     (width, rows) => {
       const view = render(
         <ContentWidthContext.Provider value={width}>

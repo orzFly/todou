@@ -47,6 +47,7 @@ import {
 } from "@/components/spec/spec-version-menu.tsx";
 import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
 import type { SpecSearch, SpecView } from "@/lib/spec-search.ts";
+import type { SpecToolbarLayout } from "@/lib/spec-toolbar-layout.ts";
 
 /** Where the reader stands among what ↑↓ steps over, 1-based (T-224). */
 export type ChangePosition = { index: number; total: number };
@@ -153,13 +154,14 @@ export type DisplayToggle =
   | { kind: "wrap"; pressed: boolean; onToggle: () => void };
 
 /**
- * The spec page's controls (T-801). From md up two rows stay pinned: who and
- * what with the review's actions, then how the document is read. Below md one
- * row does: the card, ↑↓, the ⋯ and Finish review, everything else moving
- * into the ⋯ in the order the bar gives it.
+ * The spec page's controls (T-801). In two rows, both pinned: who and what
+ * with the review's actions, then how the document is read. A phone has the
+ * two as well, or its title is three letters beside ↑↓ and Finish review
+ * (T-1101). Between a phone and md one row does. What does not fit a row of
+ * commands moves into its ⋯ in the order the bar gives it.
  */
 export function SpecToolbar({
-  wide,
+  layout,
   rail,
   barRef,
   top,
@@ -182,8 +184,7 @@ export function SpecToolbar({
   commentFile,
   finish,
 }: {
-  /** md and up: two rows. */
-  wide: boolean;
+  layout: SpecToolbarLayout;
   /** lg and up, where the file rail stands beside the document. */
   rail: boolean;
   barRef: RefObject<HTMLDivElement | null>;
@@ -193,7 +194,10 @@ export function SpecToolbar({
   /** The ✕ of a spec beside its card's collection (T-936). */
   close?: ReactElement;
   identity: ReactNode;
-  /** The current version's; null beside an older one. */
+  /**
+   * The current version's; null beside an older one. In the `wide` layout
+   * alone: below it the title needs the room.
+   */
   reviewStatus: ReactNode;
   /** The files in the sheet below lg, handed what closes the sheet. */
   fileTree: (onNavigate: () => void) => ReactNode;
@@ -325,6 +329,15 @@ export function SpecToolbar({
       </ToolbarButton>
     </ToolbarGroup>
   );
+  const commentCommand = commentFile !== undefined && (
+    <ToolbarButton
+      priority={1}
+      disabled={commentFile.disabled}
+      onClick={commentFile.onClick}
+    >
+      Comment file
+    </ToolbarButton>
+  );
   const staged = finish?.staged ?? 0;
   const finishLabel =
     staged > 0 ? `Finish review (${staged} staged)` : "Finish review";
@@ -357,7 +370,8 @@ export function SpecToolbar({
     </Sheet>
   );
 
-  if (wide) {
+  if (layout !== "row") {
+    const wide = layout === "wide";
     return (
       <>
         <Pane
@@ -377,9 +391,9 @@ export function SpecToolbar({
           <div className="todou-spec-toolbar-row relative flex items-center">
             {back}
             {identity}
-            {reviewStatus}
+            {wide && reviewStatus}
             <span className="ml-auto" />
-            {commentFile !== undefined && (
+            {wide && commentFile !== undefined && (
               <Button
                 size="sm"
                 variant="outline"
@@ -407,7 +421,7 @@ export function SpecToolbar({
             {files}
             {viewToggle}
             {versionMenu}
-            {message !== null && (
+            {wide && message !== null && (
               // Its own width while it fits, rather than all the room the
               // row has: Compare belongs beside the version it compares.
               <ToolbarItem
@@ -423,6 +437,7 @@ export function SpecToolbar({
             {comparison}
             <ToolbarSpacer />
             {displayToggle}
+            {!wide && commentCommand}
             {changeNavigation}
           </Toolbar>
         </Pane>
@@ -453,15 +468,7 @@ export function SpecToolbar({
         {versionMenu}
         {comparison}
         {displayToggle}
-        {commentFile !== undefined && (
-          <ToolbarButton
-            priority={1}
-            disabled={commentFile.disabled}
-            onClick={commentFile.onClick}
-          >
-            Comment file
-          </ToolbarButton>
-        )}
+        {commentCommand}
         {/* No spacer: the title takes the room the commands leave, and a
             spacer beside it would split that room with it. */}
         {changeNavigation}
@@ -488,5 +495,8 @@ export function SpecToolbar({
   );
 }
 
-/** Enough of the card's ref and title to tell which card this is. */
-const TITLE_MIN_WIDTH = 72;
+/**
+ * The least the way back, the card's ref and its title take of the one row:
+ * about 160px of it for the title, which says which card this is (T-1101).
+ */
+const TITLE_MIN_WIDTH = 240;
