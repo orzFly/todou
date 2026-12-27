@@ -5,21 +5,14 @@
 @layer components {
   @layer default {
     /* Diff statistics share the code palette. Review verdicts and neutral cells
-       are separate roles. The counts are mixed toward the foreground, as orz's
-       `PatchCounts` draws its own, so small text stays legible. */
+       are separate roles. The counts are in the ink of each colour, as orz's
+       `PatchCounts` draws its own: on a light theme the colour itself falls
+       short of 4.5:1. */
     .diff-addition-text {
-      color: color-mix(
-        in oklab,
-        var(--orz-foreground) 75%,
-        var(--orz-diff-addition)
-      );
+      color: var(--orz-diff-addition-ink);
     }
     .diff-deletion-text {
-      color: color-mix(
-        in oklab,
-        var(--orz-foreground) 75%,
-        var(--orz-diff-deletion)
-      );
+      color: var(--orz-diff-deletion-ink);
     }
     .diff-addition-cell {
       background-color: var(--orz-diff-addition);

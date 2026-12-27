@@ -19,6 +19,7 @@ import { useElementHeight } from "@orz/ui/hooks/use-element-height";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import {
+  PIERRE_DIFF_CSS,
   PIERRE_HIGHLIGHTER,
   PIERRE_THEME_TYPE,
   redrawOnRemount,
@@ -2227,6 +2228,7 @@ function AnnotatedFileDiff({
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       preferredHighlighter: PIERRE_HIGHLIGHTER,
       onPostRender: redrawOnRemount,
+      unsafeCSS: PIERRE_DIFF_CSS,
       enableLineSelection: onStage !== undefined,
       onLineSelectionEnd:
         onStage &&

@@ -2,6 +2,7 @@ import { stripAnsi } from "@orz/ui-ansi/parse";
 import {
   FENCE_COLLAPSE_LINES,
   LARGE_DIFF_LINES,
+  PIERRE_DIFF_CSS,
   PIERRE_HIGHLIGHTER,
   PIERRE_THEME_TYPE,
   redrawOnRemount,
@@ -444,6 +445,7 @@ function ChangedLines({
       overflow: "wrap" as const,
       preferredHighlighter: PIERRE_HIGHLIGHTER,
       onPostRender: redrawOnRemount,
+      unsafeCSS: PIERRE_DIFF_CSS,
       expandUnchanged: short,
     }),
     [theme, short],
