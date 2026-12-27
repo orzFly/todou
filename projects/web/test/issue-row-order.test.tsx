@@ -321,6 +321,25 @@ describe("IssueRow's two bands (T-935)", () => {
     ).toMatchObject(look.words("text-ui"));
   });
 
+  it("is as high with nobody on the card as with somebody (T-1085)", async () => {
+    const heights = [];
+    for (const assignees of [[], [issue.author]]) {
+      const { byline } = await renderRow("after", {
+        trailing: <IssueRowAssignees issue={{ assignees }} />,
+      });
+      heights.push(look.on(byline, TWO)["min-height"]);
+      const avatar = byline.querySelector(".todou-user-avatar");
+      expect(avatar !== null).toBe(assignees.length > 0);
+      if (avatar) heights.push(look.on(avatar, TWO).height);
+    }
+    // The avatar is the highest thing a mouse finds on that line.
+    const { height } = look.words("h-6");
+    expect(heights).toEqual([height, height, height]);
+    // The lists that only report have no room for one, and stay lower.
+    const { byline } = await renderRow("after");
+    expect(look.on(byline, TWO)).not.toHaveProperty("min-height");
+  });
+
   it("draws nothing in the cluster for a read row, and no cluster at all", async () => {
     const { cluster } = await renderRow("after");
     expect(cluster.children).toHaveLength(0);

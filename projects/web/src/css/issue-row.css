@@ -91,6 +91,11 @@
     .todou-issue-row-byline:not(:empty) {
       @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1;
     }
+    /* As high as the avatars it has room for, so that a card nobody is on is
+       no lower than the next one, or than the row drawn while it loads. */
+    .todou-issue-row-byline:has(> .todou-issue-row-assignees) {
+      @apply min-h-6;
+    }
     .todou-issue-row-above:not([data-above]) {
       @apply contents;
     }
