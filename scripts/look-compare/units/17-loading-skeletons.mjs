@@ -75,12 +75,10 @@ export function pages({ 0: { cards } }) {
       [held(/\/spec\/files\?(.*&)?version=1(&|$)/)],
       {
         acts: [
-          { click: /^more actions$/i, among: "button", in: PHONE },
-          { click: /^files$/i, among: "[role^=menuitem]", in: PHONE },
           {
             click: /^files$/i,
             among: "button",
-            in: ["mouse-700-dark", "touch-820-light"],
+            in: [...PHONE, "mouse-700-dark", "touch-820-light"],
           },
         ],
       },

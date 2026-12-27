@@ -171,7 +171,7 @@
   }
 
   /* back to the list this one came from: the green round of a card's page */
-  :is(.todou-settings-layout-pane, .todou-settings-layout--on-paper)
+  :is(.todou-settings-layout-pane, .todou-settings-layout)
     a.orz-button--variant-ghost
     > svg:first-child {
     width: 20px;
@@ -356,6 +356,7 @@
     .todou-token-table-row
       :is(.todou-token-table-cell, .todou-token-table-actions).orz-table-cell {
       height: auto;
+      min-height: 0;
       padding: 0;
       border: 0;
       white-space: normal;
@@ -527,6 +528,15 @@
   }
 
   /* ---- what a search finds: a group of rows for each card ---- */
+  .todou-search-results {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .todou-search-results > :not(:last-child) {
+    margin-block-end: 12px;
+  }
   .todou-search-group {
     padding: 5px 10px;
     border-radius: 6px 6px 0 0;

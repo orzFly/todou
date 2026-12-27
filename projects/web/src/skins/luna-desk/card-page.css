@@ -1200,6 +1200,16 @@
   .todou-metadata-table .todou-metadata-table-actions {
     padding-right: 5px;
   }
+  /* and the value stands under its key */
+  @media (width < 40rem) {
+    .todou-metadata-table .todou-metadata-table-key {
+      padding-bottom: 0;
+    }
+    .todou-metadata-table .todou-metadata-table-value {
+      padding-top: 0;
+      padding-left: 9px;
+    }
+  }
   .todou-metadata-table .orz-button svg {
     color: var(--b);
   }

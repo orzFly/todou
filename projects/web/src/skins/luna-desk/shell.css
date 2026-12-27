@@ -1067,7 +1067,7 @@
     align-self: start;
     padding: 10px 10px 12px;
   }
-  .todou-new-issue-side > .orz-separator + * {
+  .todou-new-issue-side:not([data-loading]) > :not(:first-child) {
     margin-top: 12px;
   }
   .todou-new-issue-side-fields > * {

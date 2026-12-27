@@ -342,6 +342,12 @@
     .todou-issue-row-byline:not(:empty) {
       margin-top: 1px;
     }
+    /* two lines and that room */
+    @supports not (-moz-appearance: none) {
+      .todou-issue-row-title {
+        max-height: calc(2lh + 6px);
+      }
+    }
   }
   .todou-issue-row[data-unread] .todou-issue-row-title {
     font-weight: 700;
@@ -751,9 +757,14 @@
   .todou-app-pane--joined {
     border-right: 1px solid var(--rule);
   }
-  .todou-app-pane--joined
-    :is(.todou-filter-bar, .orz-selection-bar, .todou-inbox-bar) {
-    min-height: 42px;
+  /* its bar ends where the card's does: the pane begins a pixel lower, and the
+     line under the bar is outside the first two */
+  .todou-app-pane--joined :is(.todou-filter-bar, .orz-selection-bar) {
+    min-height: 40px;
+    padding-block: 5px;
+  }
+  .todou-app-pane--joined .todou-inbox-bar {
+    min-height: 41px;
   }
 
   /* ---- tables: the report view ---- */
