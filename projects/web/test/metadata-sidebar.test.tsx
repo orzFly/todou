@@ -447,11 +447,10 @@ describe("the metadata dialog", () => {
     const first = screen.getByTestId("metadata-group-aa").closest("table");
     expect(first).toBeTruthy();
     const keyCol = first?.querySelector("col");
-    expect(keyCol?.getAttribute("style") ?? "").toMatch(/width:/);
     // 23ch = longest key ("a-remarkably-long-key", 21 chars) + 2 padding —
     // proves the width came from the card-wide longest key, not group
     // "aa"'s own longest ("short", which would give 8ch).
-    expect(keyCol?.getAttribute("style")).toContain("23ch");
+    expect(keyCol?.style.getPropertyValue("--longest-key")).toBe("23ch");
   });
 
   it("deletes a key without a second confirmation", async () => {

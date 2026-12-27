@@ -31,8 +31,17 @@
     .todou-metadata-table-updated--place-cell {
       @apply pr-2;
     }
+    /* The column has the type of its keys, for their `ch` to measure it. */
+    .todou-metadata-table-key-column,
     .todou-metadata-table-key {
       @apply font-mono text-xs font-normal text-muted-foreground;
+    }
+    /* On a phone a value stands under its key, both beside the actions. */
+    .todou-metadata-table-key {
+      @apply max-sm:pb-0;
+    }
+    .todou-metadata-table-value {
+      @apply max-sm:border-t-0 max-sm:pt-0;
     }
     .todou-metadata-table-value-text {
       @apply font-mono text-xs;

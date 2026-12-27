@@ -44,10 +44,11 @@ const entry = (
 async function mount(
   entries: IssueMetadataEntry[],
   canWrite: boolean,
+  namespace = "ns",
 ): Promise<HTMLElement> {
   const view = renderWithProviders(
     <MetadataBrowse
-      groups={[{ namespace: "ns", entries }]}
+      groups={[{ namespace, entries }]}
       canWrite={canWrite}
       onAddKey={() => {}}
       onDeleteNamespace={() => {}}
@@ -56,7 +57,7 @@ async function mount(
       onAdd={() => {}}
     />,
   );
-  await within(view.container).findByTestId("metadata-group-ns");
+  await within(view.container).findByTestId(`metadata-group-${namespace}`);
   return view.container;
 }
 
@@ -180,15 +181,37 @@ describe("the metadata browse table", () => {
     expect(tbody?.querySelectorAll("tr")).toHaveLength(2);
   });
 
-  it("folds a long key with a title instead of breaking it", async () => {
-    // R6. Falsifies by: the current key cell uses break-all and carries no
-    // title, so both assertions fail on the current markup.
-    const longKey = "a".repeat(48);
-    const row = dataRow(await mount([entry("ns", longKey)], true));
-    const keyCell = row.cells[0];
-    expect(keyCell.getAttribute("title")).toBe(longKey);
-    expect(keyCell.className).toContain("truncate");
-    expect(keyCell.className).not.toContain("break-all");
+  it("shows a long key whole, broken after its separators (T-1103)", async () => {
+    // Falsifies by: `truncate` on the key's cell with the rest of the name in
+    // a `title`, which a phone has no way to read.
+    const key = "last_successful.deployment-id";
+    const cell = dataRow(await mount([entry("ns", key)], true)).cells[0];
+    expect(cell.textContent).toBe(key);
+    expect(cell.className).not.toContain("truncate");
+    expect(cell.hasAttribute("title")).toBe(false);
+    expect(cell.innerHTML).toBe("last_<wbr>successful.<wbr>deployment-<wbr>id");
+  });
+
+  it("caps the key column at a share of the table (T-1103)", async () => {
+    // Falsifies by: a width of `ch` alone, which left 36px to the values at
+    // 700px. What a share comes to in pixels is for a real browser.
+    const container = await mount([entry("ns", "a".repeat(128))], true);
+    const table = within(container).getByTestId("metadata-browse-table");
+    const column = table.querySelector("col");
+    expect(column?.style.getPropertyValue("--longest-key")).toBe("130ch");
+    expect(column?.classList).toContain("w-[min(var(--longest-key),30cqi)]");
+    // `cqi` is a share of the nearest container, so there has to be one here.
+    expect(table.parentElement?.classList).toContain("@container");
+  });
+
+  it("breaks a long namespace as it does a key", async () => {
+    const container = await mount(
+      [entry("ns.of-tools", "key")],
+      true,
+      "ns.of-tools",
+    );
+    const head = container.querySelector("th[scope=colgroup]");
+    expect(head?.innerHTML).toContain("[ns.<wbr>of-<wbr>tools]");
   });
 
   it("puts the separator on data rows, not the namespace heading", async () => {

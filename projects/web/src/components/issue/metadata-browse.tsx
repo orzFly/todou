@@ -6,8 +6,8 @@ import { Timestamp } from "@orz/ui/components/timestamp";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import type { IssueMetadataEntry } from "@todou/shared";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import type { ReactNode } from "react";
-import { useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Fragment, useState } from "react";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { SM_UP } from "@/lib/breakpoints.ts";
 
@@ -24,6 +24,25 @@ function isLong(value: string): boolean {
 /** The value's UTF-8 byte length, which is what the server's limit counts. */
 function byteLength(value: string): number {
   return new TextEncoder().encode(value).length;
+}
+
+/**
+ * A key or a namespace, with a place to break after each `.`, `_` and `-`: a
+ * browser breaks at a hyphen alone, and would cut the other words wherever
+ * the line ends.
+ */
+function Breakable({ name }: { name: string }) {
+  let at = 0;
+  return name.split(/(?<=[._-])/).map((part) => {
+    const from = at;
+    at += part.length;
+    return (
+      <Fragment key={from}>
+        {from > 0 && <wbr />}
+        {part}
+      </Fragment>
+    );
+  });
 }
 
 /**
@@ -71,24 +90,29 @@ export function MetadataBrowse({
     8,
     ...groups.flatMap((g) => g.entries.map((e) => e.key.length)),
   );
-  // ch units size the column by the text itself, so no measuring pass.
-  const keyColWidth = `${Math.min(longestKey, wide ? 40 : 16) + 2}ch`;
+  // ch units size the column by the text itself, so no measuring pass. Past
+  // its share of the table a key breaks onto more lines rather than being cut
+  // short, since a phone has no hover to read the rest of it by (T-1103).
+  const longestKeyWidth = `${longestKey + 2}ch`;
   // meta lives on the data row from `sm` up and drops to its own second
   // row below it, so the writable column count follows the viewport too.
   const columns = canWrite ? (wide ? 4 : 3) : wide ? 3 : 2;
   const [confirmingNs, setConfirmingNs] = useState<string | null>(null);
 
   return (
-    <div className="todou-metadata-browse">
+    <div className="todou-metadata-browse @container">
       <table
-        className="todou-metadata-table w-full table-fixed border-separate border-spacing-0"
+        className="todou-metadata-table w-full table-fixed border-separate border-spacing-0 max-sm:block"
         data-testid="metadata-browse-table"
       >
-        <colgroup>
-          <col style={{ width: keyColWidth }} />
+        <colgroup className="max-sm:hidden">
+          <col
+            className="todou-metadata-table-key-column w-[min(var(--longest-key),30cqi)]"
+            style={{ "--longest-key": longestKeyWidth } as CSSProperties}
+          />
           <col />
           {wide && <col style={{ width: "11rem" }} />}
-          {canWrite && <col style={{ width: "3.5rem" }} />}
+          {canWrite && <col className="w-14 touch:w-19" />}
         </colgroup>
         <thead className="sr-only">
           <tr>
@@ -101,15 +125,16 @@ export function MetadataBrowse({
         {groups.map((group) => (
           <tbody
             key={group.namespace}
+            className="max-sm:block"
             data-testid={`metadata-group-${group.namespace}`}
           >
-            <tr>
+            <tr className="max-sm:block">
               <th
                 colSpan={columns}
                 scope="colgroup"
-                className="todou-metadata-table-namespace text-left"
+                className="todou-metadata-table-namespace text-left [overflow-wrap:anywhere] max-sm:flow-root"
               >
-                [{group.namespace}]
+                [<Breakable name={group.namespace} />]
                 <span className="todou-metadata-table-count ml-2">
                   {group.entries.length}{" "}
                   {group.entries.length === 1 ? "key" : "keys"}
@@ -248,15 +273,14 @@ function BrowseRow({
 
   return (
     <>
-      <tr className="align-top">
+      <tr className="align-top max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto]">
         <th
           scope="row"
-          className="todou-metadata-table-key truncate text-left align-top"
-          title={entry.key}
+          className="todou-metadata-table-key text-left align-top [overflow-wrap:anywhere]"
         >
-          {entry.key}
+          <Breakable name={entry.key} />
         </th>
-        <td className="todou-metadata-table-value">
+        <td className="todou-metadata-table-value max-sm:col-start-1">
           {entry.value === "" ? (
             <Badge variant="outline">empty</Badge>
           ) : folded ? (
@@ -285,16 +309,16 @@ function BrowseRow({
           </td>
         )}
         {canWrite && (
-          <td className="todou-metadata-table-actions text-right align-top">
+          <td className="todou-metadata-table-actions text-right align-top max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1">
             {actions}
           </td>
         )}
       </tr>
       {!wide && (
-        <tr>
+        <tr className="block">
           <td
             colSpan={canWrite ? 3 : 2}
-            className="todou-metadata-table-updated todou-metadata-table-updated--place-below text-right"
+            className="todou-metadata-table-updated todou-metadata-table-updated--place-below block text-right"
           >
             {meta}
           </td>
