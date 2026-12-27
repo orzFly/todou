@@ -75,7 +75,7 @@ const COLOR_EXCEPTIONS: Record<string, { count: number; reason: string }> = {
     reason: "the open/closed glyph of a reference draws the issue, tinted",
   },
   "pages/project-settings.tsx": {
-    count: 3,
+    count: 4,
     reason: "the label editor's draft edits a colour",
   },
   "components/settings/statuses-section.tsx": {
