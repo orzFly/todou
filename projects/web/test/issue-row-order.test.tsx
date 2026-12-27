@@ -479,17 +479,18 @@ describe("IssueRows (T-1085)", () => {
     const colored = await renderRow("after", {}, { color: "#8844cc" });
     const list = colored.row.closest(".todou-issue-rows") as HTMLElement;
     expect(list.style.getPropertyValue("--todou-status")).toBe("#8844cc");
-    const floor = look.on(list, ONE)["--orz-color-groove"];
-    expect(floor).toContain("var(--todou-status) 12%");
+    const drawn = look.on(list, ONE);
+    expect(drawn["background-color"]).toBe("var(--todou-group-floor)");
+    expect(drawn["--todou-group-floor"]).toContain("var(--todou-status) 12%");
     expect(
       look.of(".dark .todou-issue-rows[data-colored]", ONE)[
-        "--orz-color-groove"
+        "--todou-group-floor"
       ],
     ).toMatch(/calc\(l \* 0\.41\) c h\) 15%/);
     const plain = await renderRow("after");
     expect(
       look.on(plain.row.closest(".todou-issue-rows") as Element, ONE),
-    ).not.toHaveProperty("--orz-color-groove");
+    ).not.toHaveProperty("--todou-group-floor");
   });
 });
 

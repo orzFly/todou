@@ -1,26 +1,24 @@
 @layer components {
   @layer default {
-    /* A group's groove, in a little of its status's colour. The shares are the
-       ones orz mixes into a board column's floor. */
+    /* The floor of a group's groove, in a little of its status's colour. The
+       shares are the ones orz mixes into a board column's floor. The colour is
+       the floor's alone, not what a groove is in here: a row steps back into
+       that while a card is open, and in the dark a label's chip is mixed into
+       it, so every group's rows look alike whichever holds the open one. */
     .todou-issue-rows[data-colored] {
-      --orz-color-groove: color-mix(
+      --todou-group-floor: color-mix(
         in oklab,
         var(--todou-status) 12%,
         var(--orz-muted)
       );
+      background-color: var(--todou-group-floor);
     }
     .dark .todou-issue-rows[data-colored] {
-      --orz-color-groove: color-mix(
+      --todou-group-floor: color-mix(
         in oklab,
         oklch(from var(--todou-status) calc(l * 0.41) c h) 15%,
         oklch(from var(--orz-muted) l calc(c * 0.55) h)
       );
-    }
-    /* A row stands on that floor and is none of it. In the dark a label's chip
-       is mixed into what the groove is, and over a coloured one its words fall
-       under 4.5:1. */
-    .dark .todou-issue-rows[data-colored] .todou-issue-row {
-      --orz-color-groove: var(--orz-muted);
     }
 
     /* Two bands, the title over the byline: a list too narrow to hold a row on

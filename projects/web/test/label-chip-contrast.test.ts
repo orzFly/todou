@@ -306,11 +306,11 @@ describe("label chip text contrast (T-798, T-812)", () => {
     // With a status's colour in it, 441 pairs of a chip and a status fell
     // under 4.5:1 in the dark palettes, the lowest at 4.31:1.
     const look = await todouLook({ container: ONE_LINE });
-    const rows = ".dark .todou-issue-rows[data-colored]";
-    expect(look.of(rows)["--orz-color-groove"]).toContain("--todou-status");
-    expect(look.of(`${rows} .todou-issue-row`)["--orz-color-groove"]).toBe(
-      "var(--orz-muted)",
-    );
+    const rows = ".todou-issue-rows[data-colored]";
+    for (const list of [rows, `.dark ${rows}`]) {
+      expect(look.of(list)["--todou-group-floor"]).toContain("--todou-status");
+      expect(look.of(list)).not.toHaveProperty("--orz-color-groove");
+    }
   });
 
   it("measures every default-style palette, each with all nine tag colours", () => {

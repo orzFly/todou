@@ -35,7 +35,7 @@ import { recordVisit } from "../src/lib/project-visits.ts";
 import { router as appRouter } from "../src/router.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { todouLook } from "./todou-look.ts";
+import { TWO_BANDS, todouLook } from "./todou-look.ts";
 import { expectVisible } from "./visibility.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -722,6 +722,27 @@ describe("the inbox beside an open card (T-904)", () => {
     expect(link.getAttribute("aria-current")).toBe("page");
     // The pane is still there beside it, and <main> is the card's.
     expect(homeNav()).toBeTruthy();
+  });
+
+  it("steps the rows of every project back from the open one (T-1112)", async () => {
+    const { router } = renderHome({
+      projects: [project("alpha"), project("beta")],
+      inbox: page({ alpha: 3, beta: 1 }, [...rows, inboxItem("beta", 4)]),
+    });
+    const look = await todouLook({ orz: ["list"], container: TWO_BANDS });
+    // What the lists together say their rows are drawn on, for each of them
+    // to take unless it says otherwise itself.
+    const back = () => {
+      const other = screen
+        .getByRole("link", { name: "beta 4" })
+        .closest(".orz-list");
+      expect(look.on(other as Element)).not.toHaveProperty("--orz-list-back");
+      return look.on(other?.parentElement as Element)["--orz-list-back"];
+    };
+    await screen.findByRole("link", { name: "beta 4" });
+    expect(back()).toBeUndefined();
+    await openRow(router, "alpha 2");
+    await waitFor(() => expect(back()).toContain("var(--orz-card) 34%"));
   });
 
   it.each([

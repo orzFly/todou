@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
+import { ListSet } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
   SegmentedControl,
@@ -538,7 +539,7 @@ export function InboxPanel({
           />
         )
       ) : (
-        <div className="todou-inbox-groups">
+        <ListSet className="todou-inbox-groups">
           {groups.map((group) => (
             <InboxGroupSection
               key={group.project.slug}
@@ -548,7 +549,7 @@ export function InboxPanel({
               onMarkRead={release}
             />
           ))}
-        </div>
+        </ListSet>
       )}
 
       {data.truncated && (
