@@ -1,7 +1,8 @@
 // Every conformance suite next to the module it runs against. The imports are
 // plain `node:*` specifiers: vitest resolves them to Node's own modules, and
 // the tjs bundle (scripts/tjs-conformance.mjs) to the shims, so one list
-// serves both runs.
+// serves both runs. `Buffer` is the global: Node's in one run, and the one
+// prelude.ts sets in the other.
 import * as childProcess from "node:child_process";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
@@ -14,6 +15,7 @@ import * as util from "node:util";
 // biome-ignore lint/style/useNodejsImportProtocol: the bare name is clipanion's, and the one the tjs build aliases
 import * as tty from "tty";
 import type { Cases } from "./assert.ts";
+import { cases as bufferCases } from "./buffer.ts";
 import { cases as childProcessCases } from "./child-process.ts";
 import { cases as cryptoCases } from "./crypto.ts";
 import { cases as fsCases } from "./fs.ts";
@@ -44,4 +46,5 @@ export const suites: Suite[] = [
   suite("node:net", netCases, net),
   suite("node:http", httpCases, http),
   suite("tty", ttyCases, tty),
+  suite("Buffer", bufferCases, Buffer),
 ];

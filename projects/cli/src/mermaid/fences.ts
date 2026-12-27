@@ -19,7 +19,9 @@ const OPEN = /^( *(?:(?:[-*+]|\d{1,9}[.)]) +)?)(`{3,}|~{3,})(.*)$/;
  * ```` ```Mermaid ```` block renders there as plain code, which cannot fail.
  */
 export function findMermaidFences(text: string): MermaidFence[] {
-  const lines = text.split(/\r?\n/);
+  // Not split(/\r?\n/): QuickJS tries a separator that is a pattern at every
+  // character, which on a spec of 4 MB takes it most of a second (T-1106).
+  const lines = text.replaceAll("\r\n", "\n").split("\n");
   const found: MermaidFence[] = [];
   let i = 0;
   while (i < lines.length) {

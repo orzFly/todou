@@ -10,6 +10,9 @@ import "./intl-global.ts";
 import "unicode-segmenter/intl-polyfill";
 import { Buffer } from "buffer";
 import { process } from "./process.ts";
+import { useNativeUtf8 } from "./utf8.ts";
+
+useNativeUtf8(Buffer);
 
 const scope = globalThis as { process?: unknown; Buffer?: unknown };
 scope.process = process;
