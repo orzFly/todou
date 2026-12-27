@@ -20,6 +20,10 @@ import { splitTop } from "./look-css.ts";
  *    groups.
  * 4. Every exemption is still one.
  *
+ * Rules 2 and 3 are the default look's. A skin (`src/skins`) draws a look of
+ * its own, whose lines and corners are not the old one's, and only rule 1 holds
+ * there.
+ *
  * This reads the source as text, so no module graph reaches it and `vitest
  * related` never lists this file: run it after touching `src/`.
  *
@@ -80,6 +84,10 @@ const goneNames = (file: string, text: string): Hit[] =>
 const bare = (utility: string) =>
   splitTop(utility.replace(/^!|!$/g, ""), /:/).at(-1) ?? "";
 
+/** A sheet of the default look, and not of a skin that takes its place. */
+const isDefaultLook = (file: string) =>
+  file.endsWith(".css") && !file.startsWith("skins/");
+
 /** Rules 2 and 3, in a sheet. */
 function oldLook(file: string, css: string): Hit[] {
   const found: Hit[] = [];
@@ -127,7 +135,7 @@ describe("the old look does not come back (T-1085)", () => {
     }));
   const hits = files.flatMap(({ file, text }) => [
     ...goneNames(file, text),
-    ...(file.endsWith(".css") ? oldLook(file, text) : []),
+    ...(isDefaultLook(file) ? oldLook(file, text) : []),
   ]);
 
   it("finds a name that is gone, and a status colour to write in", () => {
@@ -208,6 +216,17 @@ describe("the old look does not come back (T-1085)", () => {
       files.filter(({ file }) => /^css\//.test(file)).length,
     ).toBeGreaterThan(90);
     expect(files.map(({ file }) => file)).toContain("styles.css");
+  });
+
+  it("leaves a skin its own lines, and not the names that are gone", () => {
+    expect(isDefaultLook("skins/luna-desk/lists.css")).toBe(false);
+    expect(isDefaultLook("css/issue-row.css")).toBe(true);
+    expect(isDefaultLook("styles.css")).toBe(true);
+    const skins = files.filter(({ file }) => /^skins\/.+\.css$/.test(file));
+    expect(skins.length).toBeGreaterThan(0);
+    expect(skins.flatMap(({ file, text }) => goneNames(file, text))).toEqual(
+      [],
+    );
   });
 
   it("finds none in it", () => {
