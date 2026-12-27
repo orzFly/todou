@@ -5,13 +5,13 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { type TodouClient, TodouError } from "@todou/shared";
 import { type Clock, systemClock } from "./clock.ts";
 import type { Env } from "./config.ts";
 import { CliError } from "./errors.ts";
 import { windowsSystemProgram } from "./programs.ts";
+import { ask } from "./prompt.ts";
 import { redirectPage } from "./redirect-page.ts";
 
 /**
@@ -348,7 +348,7 @@ export function openBrowser(
 }
 
 /** Prompt on stderr, read one line without echoing it on a TTY. */
-export function promptHidden(
+export async function promptHidden(
   stdin: Readable,
   stderr: Writable,
   prompt: string,
@@ -358,15 +358,7 @@ export function promptHidden(
   // terminal readline echoes typed characters only to `output`, and guards
   // every write to it. A muted Writable did the same, but node:stream is not
   // among the modules the single-file build provides (T-792).
-  const rl = createInterface({
-    input: stdin,
-    terminal: Boolean((stdin as { isTTY?: boolean }).isTTY),
-  });
-  return new Promise((resolve) => {
-    rl.question("", (answer) => {
-      rl.close();
-      stderr.write("\n");
-      resolve(answer.trim());
-    });
-  });
+  const answer = await ask(stdin, undefined, "");
+  stderr.write("\n");
+  return answer.trim();
 }

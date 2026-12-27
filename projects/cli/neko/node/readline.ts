@@ -5,8 +5,12 @@
 // On a terminal Node's readline puts the input into raw mode and echoes what
 // is typed itself, so a muted output is what hides a token. The same happens
 // here: raw mode, printable characters echoed to `output`, backspace, and
-// Enter to finish. Ctrl-C ends the process with SIGINT, the way a terminal in
-// cooked mode would. Off a terminal, a line is read as it arrives.
+// Enter to finish. Off a terminal, a line is read as it arrives.
+//
+// What ends a question without an answer is told as Node tells it. At the end
+// of the input, a line that was not ended comes as `line`, and `close` follows.
+// Ctrl-D on an empty line is a `close`, and so is Ctrl-C where nothing listens
+// for `SIGINT`.
 
 type Readable = {
   read(): Promise<Uint8Array | null>;
@@ -14,11 +18,21 @@ type Readable = {
   isTTY?: boolean;
 };
 type Writable = { write(chunk: string): unknown };
+type Events = {
+  line: (line: string) => void;
+  close: () => void;
+  SIGINT: () => void;
+};
 
 class Interface {
   readonly #input: Readable;
   readonly #output: Writable | undefined;
   readonly #terminal: boolean;
+  readonly #once: { [E in keyof Events]: Events[E][] } = {
+    line: [],
+    close: [],
+    SIGINT: [],
+  };
   #pending = "";
   #closed = false;
 
@@ -32,16 +46,33 @@ class Interface {
     this.#terminal = options.terminal ?? Boolean(options.input.isTTY);
   }
 
+  once<E extends keyof Events>(event: E, listener: Events[E]): this {
+    this.#once[event].push(listener);
+    return this;
+  }
+
   question(query: string, callback: (answer: string) => void): void {
     this.#output?.write(query);
-    void (this.#terminal ? this.#readRaw() : this.#readLine()).then(callback);
+    void (this.#terminal ? this.#readRaw() : this.#readLine()).then((line) => {
+      if (line !== null) {
+        callback(line);
+        return;
+      }
+      const rest = this.#pending;
+      this.#pending = "";
+      if (rest !== "") for (const tell of this.#once.line.splice(0)) tell(rest);
+      this.close();
+    });
   }
 
   close(): void {
+    if (this.#closed) return;
     this.#closed = true;
+    for (const tell of this.#once.close.splice(0)) tell();
   }
 
-  async #readLine(): Promise<string> {
+  /** The next line, or null when the input is over without one. */
+  async #readLine(): Promise<string | null> {
     for (;;) {
       const newline = this.#pending.indexOf("\n");
       if (newline !== -1) {
@@ -50,22 +81,22 @@ class Interface {
         return line;
       }
       const chunk = this.#closed ? null : await this.#input.read();
-      if (chunk === null) {
-        const rest = this.#pending;
-        this.#pending = "";
-        return rest;
-      }
+      if (chunk === null) return null;
       this.#pending += new TextDecoder().decode(chunk);
     }
   }
 
-  async #readRaw(): Promise<string> {
+  /** The same from a terminal, or null when Ctrl-C or Ctrl-D ended it. */
+  async #readRaw(): Promise<string | null> {
     this.#input.setRawMode?.(true);
     let line = "";
     try {
       for (;;) {
         const chunk = await this.#input.read();
-        if (chunk === null) return line;
+        if (chunk === null) {
+          this.#pending = line;
+          return null;
+        }
         for (const char of new TextDecoder().decode(chunk)) {
           if (char === "\r" || char === "\n") {
             this.#output?.write("\r\n");
@@ -73,9 +104,10 @@ class Interface {
           }
           if (char === "\u0003") {
             this.#input.setRawMode?.(false);
-            neko.kill(neko.pid, "SIGINT");
-            return line;
+            for (const tell of this.#once.SIGINT.splice(0)) tell();
+            return null;
           }
+          if (char === "\u0004" && line === "") return null;
           if (char === "\u007f" || char === "\b") {
             if (line.length > 0) {
               line = [...line].slice(0, -1).join("");

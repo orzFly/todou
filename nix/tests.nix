@@ -165,11 +165,14 @@
             }
           }),
         );
-        // Under Node a prompt that cannot be answered ends the process without a
-        // word (T-1125); here it has to say so.
-        for (const closed of [[0], [0, 1]]) {
-          const got = await run([executable], ["login", origin, "--manual"], closed);
-          if (got.code !== 1 || !got.err.includes("no token given")) fail("a prompt without " + closed, got);
+        // A prompt that cannot be answered says so, in both (T-1125, T-1132).
+        for (const command of [[executable], [process.execPath, bundle]]) {
+          for (const closed of [[0], [0, 1]]) {
+            const got = await run(command, ["login", origin, "--manual"], closed);
+            if (got.code !== 1 || !got.err.includes("no token given")) {
+              fail(command.at(-1) + " asks without " + closed.join(" and "), got);
+            }
+          }
         }
         process.exit();
         EOF

@@ -466,6 +466,36 @@ describe("todou login --manual", () => {
     expect((await loadCliConfig(env)).servers).toEqual({});
   });
 
+  it.each([
+    ["nothing", ""],
+    ["an empty line", "\n"],
+  ])("says so when it is given %s", async (_what, stdinText) => {
+    const { fetchImpl, calls } = fakeFetch([["GET", "/api/me", me]]);
+    const env = { XDG_CONFIG_HOME: join(dir, "nothing") };
+    const result = await runCli(["login", "http://stub.test", "--manual"], {
+      fetchImpl,
+      env,
+      stdinText,
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("error: no token given\n");
+    expect(callTo(calls, "/api/me")).toBeUndefined();
+    expect((await loadCliConfig(env)).servers).toEqual({});
+  });
+
+  it("takes a token that ends with the input rather than with a line", async () => {
+    const { fetchImpl } = fakeFetch([["GET", "/api/me", me], bareVersion]);
+    const env = { XDG_CONFIG_HOME: join(dir, "unended") };
+    const result = await runCli(["login", "http://stub.test", "--manual"], {
+      fetchImpl,
+      env,
+      stdinText: "todou_pat_pasted",
+    });
+    expect(result.exitCode).toBe(0);
+    const config = await loadCliConfig(env);
+    expect(config.servers["http://stub.test"]?.token).toBe("todou_pat_pasted");
+  });
+
   it("requires a server when no default exists", async () => {
     const result = await runCli(["login", "--manual"], {
       env: { XDG_CONFIG_HOME: join(dir, "noserver") },
