@@ -188,6 +188,7 @@
     margin: 0 0 4px;
     padding: 0;
     background: var(--paper);
+    box-shadow: none;
   }
   .todou-issue-list-head .todou-group-header,
   .todou-group-header {

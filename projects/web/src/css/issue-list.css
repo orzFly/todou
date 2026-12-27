@@ -19,9 +19,13 @@
 
     /* The square box that pins a group's head: paper, which shows at the
        head's round corners in place of the rows that pass behind them
-       (T-167). It lies over the groove's whole top, lip and all. */
+       (T-167). It lies over the groove's whole top, lip and all, and past its
+       end over the open row's point: 12px out of the groove, and its shade.
+       That part is a shadow, for the box's own edge shows as a line on the
+       paper where a zoom puts it between two pixels. */
     .todou-issue-list-head {
       @apply -mx-lip bg-background;
+      box-shadow: 16px 0 0 0 var(--orz-background);
     }
 
     /* A line in place of rows: none that is loaded has the word looked for,
