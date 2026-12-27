@@ -65,12 +65,6 @@ const DECLARED: Array<{ file: string; reason: string; lines: string[] }> = [];
  */
 const UNPARSED: Array<{ file: string; reason: string }> = [
   {
-    file: "cli/src/resolve.ts",
-    reason:
-      "`shellArg` nests a template inside its own interpolation, which " +
-      "closes the outer one early",
-  },
-  {
     file: "server/src/http/content-disposition.ts",
     reason: "RFC 5987's attr-char set lists a backtick inside a regex class",
   },
