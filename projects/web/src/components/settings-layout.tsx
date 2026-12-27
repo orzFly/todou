@@ -28,6 +28,7 @@ import {
   type SettingsCategory,
 } from "@/components/settings-categories.ts";
 import { MD_UP } from "@/lib/breakpoints.ts";
+import { useColumnScrollbar } from "@/lib/column-scrollbar.ts";
 import { type NavCurrent, useNavCurrent } from "@/lib/nav-current.ts";
 import { useSkinShell } from "@/lib/skin-shell.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
@@ -61,6 +62,7 @@ export function SettingsLayout({
   const current = useNavCurrent();
   const headerHeight = useHeaderHeight();
   const { sidebarWidth } = useSkinShell();
+  const scrollbar = useColumnScrollbar(ownSidebar && wide);
   const marks = categories.map((category) => current(category));
   const sheet = (
     <CategorySheet label={label} categories={categories} marks={marks} />
@@ -105,12 +107,21 @@ export function SettingsLayout({
               width: sidebarWidth,
             }}
           >
-            <nav
-              aria-label={label}
-              className="todou-settings-layout-sidebar-nav min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            <div
+              ref={scrollbar.slot}
+              className="relative flex min-h-0 flex-1 flex-col"
             >
-              <CategoryLists categories={categories} marks={marks} />
-            </nav>
+              <nav
+                ref={scrollbar.viewport}
+                aria-label={label}
+                className={clsx(
+                  "todou-settings-layout-sidebar-nav min-h-0 flex-1 overflow-y-auto overscroll-contain",
+                  scrollbar.className,
+                )}
+              >
+                <CategoryLists categories={categories} marks={marks} />
+              </nav>
+            </div>
             <VersionFooter className="todou-app-pane-footer shrink-0" />
           </div>
         </Pane>

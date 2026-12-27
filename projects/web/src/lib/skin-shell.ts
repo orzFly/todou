@@ -19,6 +19,11 @@ export type SkinShell = {
    * where the card still gets the width it needs.
    */
   cardKeepsSidebar: boolean;
+  /**
+   * Whether the sidebar and the collection keep the browser's own scrollbars,
+   * for a look that draws those, rather than one that shows when it is used.
+   */
+  nativeScrollbars: boolean;
 };
 
 export const DEFAULT_SHELL: SkinShell = {
@@ -27,6 +32,7 @@ export const DEFAULT_SHELL: SkinShell = {
   contentMaxWidth: 1152,
   // As the design it is drawn to has it (T-1085).
   cardKeepsSidebar: true,
+  nativeScrollbars: false,
 };
 
 /** By the name of a theme's skin, which orz writes on the root while it shows. */

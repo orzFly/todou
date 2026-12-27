@@ -34,6 +34,7 @@ import {
   useListSearch,
   useWaitingListSearch,
 } from "@/lib/collection-view.ts";
+import { useColumnScrollbar } from "@/lib/column-scrollbar.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import {
   type Collection,
@@ -154,12 +155,16 @@ function CollectionColumn({
 }) {
   const board = collection.kind === "board";
   const beside = layout.card === "beside";
-  const scroller = useRef<HTMLDivElement>(null);
+  const scrollbar = useColumnScrollbar(ready && !board, { atWindow: !beside });
+  const scroller = scrollbar.viewport;
   const current = useOpenCard();
   const { contentMaxWidth } = useSkinShell();
   usePinnedRow(scroller, beside);
   useReportUncovered(coversCollection(layout));
-  const pane = useMemo<PaneHost>(() => ({ scroller, current }), [current]);
+  const pane = useMemo<PaneHost>(
+    () => ({ scroller, current }),
+    [scroller, current],
+  );
   // The places are a sheet away where the card has taken their room.
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
   const content = ready ? (
@@ -182,8 +187,10 @@ function CollectionColumn({
     <CollectionSkeleton collection={collection} />
   );
   return (
-    // The pane's column, and in it the one that scrolls.
+    // The pane's column, which the scrollbar is drawn in, and in it the one
+    // that scrolls.
     <div
+      ref={scrollbar.slot}
       data-vt="collection"
       className={clsx(
         // Down by the pixel the group is tucked under the header and by the
@@ -202,7 +209,7 @@ function CollectionColumn({
           "todou-app-pane min-h-0 flex-1 overscroll-contain",
           board
             ? "todou-app-pane--collection-board flex flex-col overflow-auto"
-            : "overflow-y-auto",
+            : ["overflow-y-auto", scrollbar.className],
           beside && "todou-app-pane--joined",
         )}
       >

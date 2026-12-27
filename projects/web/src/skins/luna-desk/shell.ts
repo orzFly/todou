@@ -8,4 +8,5 @@ export const LUNA_SHELL: SkinShell = {
   sidebarWidth: 204,
   contentMaxWidth: Number.POSITIVE_INFINITY,
   cardKeepsSidebar: true,
+  nativeScrollbars: true,
 };

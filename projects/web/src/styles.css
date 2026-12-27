@@ -7,6 +7,21 @@
 @import "@orz/ui/fonts.css";
 @import "./css/index.css";
 
+/* Where the bar of one of the shell's columns stands (`column-scrollbar.ts`):
+   6px wide as orz draws it, clear of the edge at its side and of both ends.
+   Beside a card it is in the 36px between the rows and the card, past the open
+   row's point (T-1112). Unlayered and two classes, as the theme it goes over. */
+.os-scrollbar.os-theme-column {
+    --os-size: 10px;
+    --os-padding-perpendicular: 2px;
+    --os-padding-axis: 8px;
+}
+.os-scrollbar.os-theme-window-edge {
+    --os-size: 16px;
+    --os-padding-perpendicular: 5px;
+    --os-padding-axis: 8px;
+}
+
 /* While a menu or dialog locks scrolling (Radix, through
    react-remove-scroll-bar, marks the body), the scrollbar gutter that
    `trackPageScrollbarWidth` reserves on the root goes back to the page: left

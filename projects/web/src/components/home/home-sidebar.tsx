@@ -10,6 +10,7 @@ import { Skeleton } from "@orz/ui/components/skeleton";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { Project } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   BellOffIcon,
   FolderIcon,
@@ -35,6 +36,7 @@ import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { projectWatched } from "@/components/shared/project-watchers.tsx";
 import { UnreadBadge } from "@/components/unread-badge.tsx";
 import { isCardRoute, parseCardFrom } from "@/lib/card-from.ts";
+import { useColumnScrollbar } from "@/lib/column-scrollbar.ts";
 import { HOME_ROUTE, MUTED_ROUTE } from "@/lib/layout.ts";
 import { useProjectSwitch } from "@/lib/project-switch.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -67,6 +69,7 @@ export function HomeSidebar({
   const unread = unreadTotal(inbox.data);
   const mayCreate = useMayCreateProjects();
   const place = useCurrentPlace();
+  const scrollbar = useColumnScrollbar(scrollerClassName !== undefined);
 
   const places = (
     <NavList>
@@ -138,8 +141,17 @@ export function HomeSidebar({
     );
   }
   return (
-    <nav aria-label="Home" className={className}>
-      <div className={scrollerClassName}>{places}</div>
+    <nav
+      ref={scrollbar.slot}
+      aria-label="Home"
+      className={clsx("relative", className)}
+    >
+      <div
+        ref={scrollbar.viewport}
+        className={clsx(scrollerClassName, scrollbar.className)}
+      >
+        {places}
+      </div>
     </nav>
   );
 }
