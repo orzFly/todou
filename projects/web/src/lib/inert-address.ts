@@ -1,4 +1,5 @@
 import { isImageFile } from "@orz/ui-content";
+import { mailPartFile } from "@orz/ui-mail";
 import { htmlText } from "@/lib/staged-preview.ts";
 
 /**
@@ -80,9 +81,6 @@ function draws(url: string): Promise<boolean> {
  * a page of its own it runs and loads nothing, since the other is still an
  * image there. An animated one stands still. The second background keeps
  * Firefox's menu from offering to open the first by itself.
- *
- * `@orz/ui-mail` draws a mail's pictures so too, and does not export how
- * (UI-638).
  */
 async function svgPage(file: Blob): Promise<string | null> {
   const held = await dataUrl(retyped(file, SVG));
@@ -112,11 +110,20 @@ function dataUrl(file: Blob): Promise<string> {
   });
 }
 
-/** The address to draw an SVG from. */
-export async function svgAddress(file: Blob): Promise<string> {
-  const page = await svgPage(file);
-  // Nothing draws the empty file: a broken picture, as the file itself is.
-  return `data:${page === null ? SAVED : SVG},${encodeURIComponent(page ?? "")}`;
+/**
+ * The address to draw an SVG from, as a mail draws the ones in it; undefined
+ * for a file that is no picture.
+ */
+export async function svgAddress(file: File): Promise<string | undefined> {
+  const { url, revoke } = mailPartFile({
+    name: file.name,
+    mime: SVG,
+    content: await file.arrayBuffer(),
+  });
+  // A `data:` URL. The object URLs made beside it, to save the file and to open
+  // it in a tab, are not for a file not sent yet.
+  revoke();
+  return url;
 }
 
 /**

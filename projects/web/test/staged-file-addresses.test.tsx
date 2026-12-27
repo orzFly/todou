@@ -58,7 +58,11 @@ async function opened(url: string): Promise<{ type: string; text: string }> {
     return { type: file?.type ?? "gone", text: (await file?.text()) ?? "" };
   }
   const [head = "", body = ""] = url.slice("data:".length).split(/,(.*)/s);
-  return { type: head, text: decodeURIComponent(body) };
+  const [type = "", encoding] = head.split(";");
+  return {
+    type,
+    text: encoding === "base64" ? atob(body) : decodeURIComponent(body),
+  };
 }
 
 /** Types a browser opens as a picture, a player or a PDF, or saves. */
@@ -132,14 +136,37 @@ describe("no address of a file not sent yet opens as a page of todou's (T-1130)"
 
   it("leaves an SVG the browser cannot draw a broken picture", async () => {
     drawingImages(false);
-    await compose(new File([SVG], "pic.svg", { type: "image/svg+xml" }));
-    await waitFor(() => {
+    await compose(new File(["<svg"], "pic.svg", { type: "image/svg+xml" }));
+    await waitFor(async () => {
       // The tray's, which the open viewer hides from the roles, and its own.
-      const drawn = document.querySelectorAll('img[alt="pic.svg"]');
-      expect([...drawn].map((img) => img.getAttribute("src"))).toEqual([
-        "data:application/octet-stream,",
-        "data:application/octet-stream,",
-      ]);
+      const drawn = [...document.querySelectorAll('img[alt="pic.svg"]')];
+      expect(drawn).toHaveLength(2);
+      for (const img of drawn) {
+        const { type, text } = await opened(img.getAttribute("src") ?? "");
+        expect({ type, text }).toEqual({
+          type: "application/octet-stream",
+          text: "<svg",
+        });
+      }
+    });
+  });
+
+  it("draws an animated SVG as it was picked, so that it moves (T-1131)", async () => {
+    const moving =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect>' +
+      '<animate attributeName="width" to="9" dur="1s"/></rect></svg>';
+    await compose(new File([moving], "pic.svg", { type: "image/svg+xml" }));
+    await waitFor(async () => {
+      const drawn = [...document.querySelectorAll('img[alt="pic.svg"]')];
+      expect(drawn).toHaveLength(2);
+      for (const img of drawn) {
+        const src = img.getAttribute("src") ?? "";
+        expect(src).toMatch(/^data:/);
+        expect(await opened(src)).toEqual({
+          type: "image/svg+xml",
+          text: moving,
+        });
+      }
     });
   });
 

@@ -353,10 +353,11 @@ function previewOf(file: File, redraw: () => void): Preview | null {
   const preview: Preview = { url, drawn: svg ? undefined : url };
   if (svg) {
     void svgAddress(file)
-      // Gone from the disk since it was picked: a broken picture.
-      .catch(() => url)
+      // Gone from the disk since it was picked.
+      .catch(() => undefined)
       .then((address) => {
-        preview.drawn = address;
+        // Nothing draws the other: a broken picture.
+        preview.drawn = address ?? url;
         redraw();
       });
   }

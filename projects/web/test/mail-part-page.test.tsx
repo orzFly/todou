@@ -13,7 +13,6 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mailPartHref } from "../src/lib/mail-part.ts";
 import { router } from "../src/router.tsx";
 import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
-import { drawingImages } from "./drawing-images.ts";
 import { AppContent, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
@@ -39,7 +38,6 @@ afterAll(teardownAppRouter);
 
 /** The app at `href`, in a browser that answers object URLs. */
 function open(href: string) {
-  drawingImages();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -50,6 +48,7 @@ function open(href: string) {
         // Node's own, which no `FileReader` of the page's reads.
         const { type } = file;
         return {
+          arrayBuffer: () => file.arrayBuffer(),
           blob: async () => new Blob([await file.arrayBuffer()], { type }),
         };
       }
@@ -78,7 +77,7 @@ const hrefOf = (name: string, mime: string, rawUrl: string) =>
   mailPartHref({ kind: "file", name, mime, rawUrl });
 
 /** The part as `@orz/ui-mail` keeps its bytes, the type beside them. */
-const openPart = (name: string, mime: string, text: string) =>
+const openPart = (name: string, mime: string, text: BlobPart) =>
   open(
     hrefOf(
       name,
@@ -168,13 +167,46 @@ describe("the tab a part of a mail opens in (T-1062)", () => {
     },
   );
 
+  it("draws an animated SVG as it was sent, so that it moves (T-1131)", async () => {
+    const sent =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect>' +
+      '<animate attributeName="width" to="9" dur="1s"/></rect></svg>';
+    openPart("a.svg", "image/svg+xml", sent);
+    const [head, body = ""] = (await drawnFrom("img")).split(",");
+    expect(head).toBe("data:image/svg+xml;base64");
+    expect(atob(body)).toBe(sent);
+  });
+
+  // Chromium draws nothing of one that is not in UTF-8.
+  it("draws an SVG in another encoding in UTF-8 (T-1131)", async () => {
+    const [start, end] = [
+      '<svg xmlns="http://www.w3.org/2000/svg"><text>caf',
+      "</text></svg>",
+    ].map((part) => new TextEncoder().encode(part)) as [Uint8Array, Uint8Array];
+    openPart(
+      "a.svg",
+      "image/svg+xml",
+      new Uint8Array([
+        ...new TextEncoder().encode('<?xml version="1.0" encoding="latin1"?>'),
+        ...start,
+        0xe9,
+        ...end,
+      ]),
+    );
+    const [, body = ""] = (await drawnFrom("img")).split(",");
+    const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+    expect(new TextDecoder().decode(bytes)).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg"><text>café</text></svg>',
+    );
+  });
+
   // Its address, opened from the browser's menu, is a page of todou's origin.
   it.each([
     ["dot.png", "image/png", "img", "image/png"],
     ["scan.pdf", "application/pdf", "iframe", "application/pdf"],
     ["scan.pdf", "application/octet-stream", "iframe", "application/pdf"],
     ["a.png", "image/x+xml", "img", "application/octet-stream"],
-    ["a.png", "image/png;x=text/html", "img", "application/octet-stream"],
+    ["a.png", "image/png;x=text/html", "img", "image/png"],
   ])(
     "draws %s, sent as %s, from an address that runs nothing",
     async (name, mime, element, type) => {
