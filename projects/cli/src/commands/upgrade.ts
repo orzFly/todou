@@ -1,4 +1,3 @@
-import { unlink } from "node:fs/promises";
 import { resolveVersion } from "@todou/shared/version";
 import { Command, Option } from "clipanion";
 import { type CliContext, serverFetch } from "../api-command.ts";
@@ -23,8 +22,7 @@ import {
   type Reserved,
   reserve,
   smokeVersion,
-  swap,
-  sweepAside,
+  sweep,
   VerificationError,
 } from "../upgrade/replace.ts";
 import {
@@ -150,8 +148,10 @@ export class UpgradeCommand extends Command<CliContext> {
         }
         // Before any network: a refusal costs nothing to report, and a
         // 100 MB download that cannot be installed is the worst way to learn it.
-        await sweepAside(install.path);
-        this.reserved = await reserve(install.path);
+        // Nothing is kept for later: the question can stand for as long as
+        // nobody answers it.
+        await sweep(install.path);
+        await (await reserve(install.path)).release();
       }
 
       const consulted = from === "github" ? null : await this.consulted(from);
@@ -239,10 +239,10 @@ export class UpgradeCommand extends Command<CliContext> {
       if (i > 0 && failure !== null) {
         this.note(`trying ${where} instead`);
       }
-      // A failed attempt's bytes go with its file; every attempt starts clean.
-      this.reserved ??= await reserve(install.path);
-      const reserved = this.reserved;
       this.note(`downloading todou ${step.version} from ${step.url}`);
+      // A failed attempt's bytes go with its file; every attempt starts clean.
+      const reserved = await reserve(install.path);
+      this.reserved = reserved;
       try {
         await download(serverFetch(this.context), step, reserved.handle);
         await reserved.handle.close();
@@ -263,7 +263,7 @@ export class UpgradeCommand extends Command<CliContext> {
             `the downloaded build reports ${said || "nothing"}, expected ${step.version} — not installed`,
           );
         }
-        await swap(reserved.path, install.path, install.platform);
+        await reserved.install(install.platform);
       } catch (error) {
         if (
           !(
@@ -313,10 +313,7 @@ export class UpgradeCommand extends Command<CliContext> {
   private async release(): Promise<void> {
     const reserved = this.reserved;
     this.reserved = null;
-    if (reserved === null) return;
-    await reserved.handle.close().catch(() => {});
-    // After a successful swap the name is already gone; nothing to remove.
-    await unlink(reserved.path).catch(() => {});
+    await reserved?.release();
   }
 
   /** The prompt is the whole of the trust decision: nothing is remembered. */

@@ -3,13 +3,11 @@ import { createHash, randomBytes } from "node:crypto";
 import * as fsp from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { CliError } from "../errors.ts";
+import { alive } from "../pid.ts";
 import type { Step } from "./plan.ts";
 
 /** The filesystem calls the swap makes, replaceable so the Windows order is testable off Windows. */
-export type SwapIo = Pick<
-  typeof fsp,
-  "rename" | "unlink" | "readdir" | "chmod" | "stat"
->;
+export type SwapIo = Pick<typeof fsp, "rename" | "unlink" | "chmod" | "stat">;
 
 export class UnreplaceableError extends CliError {}
 
@@ -29,23 +27,97 @@ function unreplaceable(target: string, error: unknown): UnreplaceableError {
   );
 }
 
-export type Reserved = { path: string; handle: fsp.FileHandle };
+/**
+ * The terminations a process can still tidy up after. SIGQUIT is not among
+ * them: it asks for things to be left as they are, to be looked at.
+ */
+const CLEANUP_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+/** Theirs in the masks of /proc: bit n - 1 for signal n. */
+const MASK: Partial<Record<NodeJS.Signals, bigint>> = {
+  SIGHUP: 1n << 0n,
+  SIGINT: 1n << 1n,
+  SIGTERM: 1n << 14n,
+};
+
+/**
+ * Those of them that would end this process. Listening for one that `nohup`
+ * has set to be ignored would undo that. Only Linux tells: Node itself starts
+ * with none ignored, but the single-file build keeps what it was started with.
+ */
+async function endingSignals(): Promise<NodeJS.Signals[]> {
+  const status = await fsp
+    .readFile("/proc/self/status", "utf8")
+    .catch(() => "");
+  const ignored = BigInt(
+    `0x${/^SigIgn:\s*([0-9a-f]+)$/m.exec(status)?.[1] ?? 0}`,
+  );
+  return CLEANUP_SIGNALS.filter(
+    (signal) => (ignored & (MASK[signal] ?? 0n)) === 0n,
+  );
+}
+
+export type Reserved = {
+  path: string;
+  handle: fsp.FileHandle;
+  /** Puts the file in the target's place. A signal waits for the end of it. */
+  install(platform: NodeJS.Platform, io?: SwapIo): Promise<void>;
+  /** Removes the file, unless it was installed. Safe to call twice. */
+  release(): Promise<void>;
+};
 
 /**
  * The new file lives beside the old one, never in a temp directory: rename(2)
  * is only atomic within one filesystem. Creating it is also the writability
  * check — `access(W_OK)` on the target says nothing about the directory,
  * which is what a rename actually needs.
+ *
+ * It exists until `release`, or until a signal ends the process. After SIGKILL
+ * or a power cut it stays for a later upgrade to sweep, which is what the pid
+ * in its name is for.
  */
 export async function reserve(target: string): Promise<Reserved> {
-  const ext = extname(target);
   const path = join(
     dirname(target),
-    `.${basename(target)}.upgrade-${randomBytes(6).toString("hex")}${ext}`,
+    `.${basename(target)}.upgrade-${process.pid}-${randomBytes(6).toString("hex")}${extname(target)}`,
   );
+  const signals = await endingSignals();
+  let swapping: Promise<void> | undefined;
+  let removed: Promise<void> | undefined;
+  const release = () => {
+    removed ??= (async () => {
+      const handle = await opened.catch(() => null);
+      if (handle !== null) {
+        await swapping?.catch(() => {});
+        await handle.close().catch(() => {});
+        await fsp.unlink(path).catch(() => {});
+      }
+      // Last: a closing terminal can send SIGHUP twice, and the second one
+      // must not end the process before the file is gone.
+      for (const signal of signals) process.off(signal, onSignal);
+    })();
+    return removed;
+  };
+  // Re-raised rather than turned into an exit code, so the parent still sees
+  // a process that the signal ended.
+  const onSignal = (signal: NodeJS.Signals) => {
+    void release().then(() => process.kill(process.pid, signal));
+  };
+  for (const signal of signals) process.on(signal, onSignal);
+  const opened = fsp.open(path, "wx", 0o600);
   try {
-    return { path, handle: await fsp.open(path, "wx", 0o600) };
+    return {
+      path,
+      handle: await opened,
+      install: (platform, io) => {
+        // The file is on its way out, and the process with it.
+        if (removed !== undefined) return new Promise(() => {});
+        swapping = swap(path, target, platform, io);
+        return swapping;
+      },
+      release,
+    };
   } catch (error) {
+    await release();
     const code = (error as { code?: string }).code;
     if (code !== undefined && UNWRITABLE.has(code)) {
       throw unreplaceable(target, error);
@@ -98,6 +170,9 @@ export async function download(
       `${step.url} has sha256 ${got}, expected ${step.sha256} — not installed`,
     );
   }
+  // A rename can reach the disk before the bytes it names, and a power cut in
+  // between would leave an empty file where the program was.
+  await handle.sync();
 }
 
 /**
@@ -139,8 +214,6 @@ export async function adoptMode(
   await io.chmod(tmp, mode);
 }
 
-const OLD_MARK = ".old-";
-
 /**
  * Atomic on POSIX: one rename, and a process still running the old file keeps
  * its inode. Windows refuses to overwrite or delete an executable that is
@@ -164,7 +237,7 @@ export async function swap(
 
   const aside = join(
     dirname(target),
-    `.${basename(target)}${OLD_MARK}${randomBytes(6).toString("hex")}`,
+    `.${basename(target)}.old-${randomBytes(6).toString("hex")}`,
   );
   try {
     await io.rename(target, aside);
@@ -180,21 +253,39 @@ export async function swap(
   await io.unlink(aside).catch(() => {});
 }
 
-/** Best effort: an old executable still running stays until the next run. */
-export async function sweepAside(
-  target: string,
-  io: SwapIo = fsp,
-): Promise<void> {
-  const prefix = `.${basename(target)}${OLD_MARK}`;
-  let names: string[];
-  try {
-    names = await io.readdir(dirname(target));
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    if (name.startsWith(prefix)) {
-      await io.unlink(join(dirname(target), name)).catch(() => {});
+/** A download goes on writing, so this is far past any that is still going. */
+const IDLE_MS = 24 * 60 * 60 * 1000;
+
+const ASIDE = /^\.old-[0-9a-f]{12}$/;
+/** The pid was not in the name before T-1133. */
+const NEW = /^\.upgrade-(?:(\d+)-)?[0-9a-f]{12}(\.[^.]*)?$/;
+
+/**
+ * Removes what earlier upgrades of `target` left beside it: an old executable
+ * that stepped aside while it was running, and the new file of an upgrade that
+ * was killed outright. Best effort, and only what is not in use: Windows keeps
+ * an executable that is running, and a new file goes once its process is gone.
+ * A day after it was last written it goes in any case, for the names without a
+ * pid and for a pid that is another program's by now.
+ */
+export async function sweep(target: string): Promise<void> {
+  const stem = `.${basename(target)}`;
+  for (const name of await fsp.readdir(dirname(target)).catch(() => [])) {
+    if (!name.startsWith(stem)) continue;
+    const path = join(dirname(target), name);
+    const rest = name.slice(stem.length);
+    try {
+      const file = await fsp.lstat(path);
+      if (!file.isFile()) continue;
+      if (!ASIDE.test(rest)) {
+        const [match, pid, ext = ""] = NEW.exec(rest) ?? [];
+        if (match === undefined || ext !== extname(target)) continue;
+        const running = pid === undefined || alive(Number(pid));
+        if (running && Date.now() - file.mtimeMs < IDLE_MS) continue;
+      }
+      await fsp.unlink(path);
+    } catch {
+      // Housekeeping: a leftover that will not go is not this upgrade's problem.
     }
   }
 }

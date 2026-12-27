@@ -6,13 +6,14 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { binaryArtifact, detectInstall } from "../src/upgrade/install-form.ts";
-import { type SwapIo, swap, sweepAside } from "../src/upgrade/replace.ts";
+import { reserve, type SwapIo, swap, sweep } from "../src/upgrade/replace.ts";
 
 describe("detectInstall", () => {
   const deno = (os: string, arch: string, standalone: boolean) => ({
@@ -186,7 +187,6 @@ describe("swap", () => {
     const io: SwapIo = {
       stat: fsp.stat,
       chmod: fsp.chmod,
-      readdir: fsp.readdir,
       rename: async (from, to) => {
         log.push(
           `rename ${String(from).slice(dir.length + 1)} -> ${String(to).slice(dir.length + 1)}`,
@@ -241,20 +241,191 @@ describe("swap", () => {
     expect(readFileSync(target, "utf8")).toBe("old");
   });
 
-  it("a later run sweeps the asides that are no longer running", async () => {
-    writeFileSync(join(dir, ".todou.exe.old-abc"), "older");
-    writeFileSync(join(dir, ".other.old-abc"), "not ours");
-    await sweepAside(target);
-    expect(readdirSync(dir).sort()).toEqual([
-      ".other.old-abc",
-      ".todou.exe.upgrade-1.exe",
-      "todou.exe",
-    ]);
-  });
-
   it("POSIX: one rename over the target", async () => {
     await swap(tmp, target, "linux");
     expect(readFileSync(target, "utf8")).toBe("new");
     expect(readdirSync(dir)).toEqual(["todou.exe"]);
+  });
+});
+
+describe("sweep", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const HEX = "0123456789ab";
+  /** Above every pid there can be. */
+  const GONE = 2 ** 30;
+
+  /** What of these is left once an upgrade of `name` has swept. */
+  async function left(name: string, files: Record<string, number>) {
+    const dir = mkdtempSync(join(tmpdir(), "todou-sweep-"));
+    try {
+      for (const [file, age] of Object.entries(files)) {
+        writeFileSync(join(dir, file), "");
+        const at = new Date(Date.now() - age);
+        utimesSync(join(dir, file), at, at);
+      }
+      await sweep(join(dir, name));
+      return readdirSync(dir).sort();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("takes the file of an upgrade that is gone, at once", async () => {
+    expect(
+      await left("todou", { [`.todou.upgrade-${GONE}-${HEX}`]: 0 }),
+    ).toEqual([]);
+    expect(
+      await left("todou.cjs", { [`.todou.cjs.upgrade-${GONE}-${HEX}.cjs`]: 0 }),
+    ).toEqual([]);
+  });
+
+  it("keeps the file of one that is running", async () => {
+    const running = `.todou.upgrade-${process.ppid}-${HEX}`;
+    expect(await left("todou", { [running]: DAY / 2 })).toEqual([running]);
+  });
+
+  it("keeps a file that does not say whose it is, until it is a day old", async () => {
+    const young = `.todou.upgrade-${HEX}`;
+    const old = ".todou.upgrade-ba9876543210";
+    expect(await left("todou", { [young]: DAY / 2, [old]: DAY * 2 })).toEqual([
+      young,
+    ]);
+  });
+
+  it("takes a file whose pid now belongs to something else, after a day", async () => {
+    expect(
+      await left("todou", {
+        [`.todou.upgrade-${process.ppid}-${HEX}`]: DAY * 2,
+      }),
+    ).toEqual([]);
+  });
+
+  it("takes an executable that stepped aside", async () => {
+    expect(await left("todou.exe", { [`.todou.exe.old-${HEX}`]: 0 })).toEqual(
+      [],
+    );
+  });
+
+  it("leaves every other name alone", async () => {
+    const others = [
+      "todou",
+      ".todou.upgrade-notes",
+      ".todou.upgrade-",
+      `.todou.upgrade-${HEX}0`,
+      `.todou.upgrade-${HEX}.bak`,
+      `.todou.upgrade-x${GONE}-${HEX}`,
+      `.todou.upgrade-${GONE}-${HEX}.cjs`,
+      `.todou.cjs.upgrade-${GONE}-${HEX}.cjs`,
+      `.todou2.upgrade-${GONE}-${HEX}`,
+      `todou.upgrade-${GONE}-${HEX}`,
+      ".todou.old-config",
+      `.todou.old-${HEX}.bak`,
+    ].sort();
+    expect(
+      await left("todou", Object.fromEntries(others.map((f) => [f, DAY * 9]))),
+    ).toEqual(others);
+  });
+
+  it("leaves a directory and a link of that name alone", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "todou-sweep-"));
+    try {
+      mkdirSync(join(dir, `.todou.upgrade-${GONE}-${HEX}`));
+      symlinkSync("todou", join(dir, `.todou.old-${HEX}`));
+      const before = readdirSync(dir);
+      await sweep(join(dir, "todou"));
+      expect(readdirSync(dir)).toEqual(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a signal", () => {
+  let dir: string;
+  let target: string;
+  let raised: unknown[];
+  let listeners: Map<string, (signal: string) => void>;
+
+  // Never `process.emit("SIGTERM")`: that would run vitest's own listeners.
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "todou-signal-"));
+    target = join(dir, "todou");
+    writeFileSync(target, "old");
+    raised = [];
+    listeners = new Map();
+    vi.spyOn(process, "on").mockImplementation(((
+      event: string,
+      listener: (signal: string) => void,
+    ) => {
+      listeners.set(event, listener);
+      return process;
+    }) as typeof process.on);
+    vi.spyOn(process, "off").mockImplementation(((event: string) => {
+      listeners.delete(event);
+      return process;
+    }) as typeof process.off);
+    vi.spyOn(process, "kill").mockImplementation((_pid, signal) => {
+      raised.push([signal, readdirSync(dir), listeners.size]);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("takes the new file along before it ends the process", async () => {
+    await reserve(target);
+    expect(readdirSync(dir)).toHaveLength(2);
+    listeners.get("SIGTERM")?.("SIGTERM");
+    await expect.poll(() => raised).toEqual([["SIGTERM", ["todou"], 0]]);
+  });
+
+  it("keeps the file from being installed once it is ending", async () => {
+    const reserved = await reserve(target);
+    listeners.get("SIGINT")?.("SIGINT");
+    const installed = vi.fn();
+    void reserved.install("win32").then(installed, installed);
+    await expect.poll(() => raised).toEqual([["SIGINT", ["todou"], 0]]);
+    expect(installed).not.toHaveBeenCalled();
+    expect(readFileSync(target, "utf8")).toBe("old");
+  });
+
+  it("waits for a swap that has begun: there is always a program to start", async () => {
+    const fsp = await import("node:fs/promises");
+    const reserved = await reserve(target);
+    await reserved.handle.write("new");
+    let between: () => void = () => {};
+    const paused = new Promise<void>((resolve) => {
+      between = resolve;
+    });
+    let renames = 0;
+    const swapping = reserved.install("win32", {
+      stat: fsp.stat,
+      chmod: fsp.chmod,
+      unlink: fsp.unlink,
+      rename: async (from, to) => {
+        renames += 1;
+        if (renames === 2) {
+          listeners.get("SIGHUP")?.("SIGHUP");
+          await paused;
+        }
+        await fsp.rename(from, to);
+      },
+    });
+    await expect.poll(() => renames).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(raised).toEqual([]);
+    between();
+    await swapping;
+    await expect.poll(() => raised).toEqual([["SIGHUP", ["todou"], 0]]);
+    expect(readFileSync(target, "utf8")).toBe("new");
+  });
+
+  it("is nobody's business again once the file is released", async () => {
+    await (await reserve(target)).release();
+    expect(listeners.size).toBe(0);
+    expect(readdirSync(dir)).toEqual(["todou"]);
   });
 });

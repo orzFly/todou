@@ -226,6 +226,31 @@ describe("todou upgrade, against the decision table", () => {
     expect(r.stderr).toContain(`sha256 ${sha(AHEAD)}`);
   });
 
+  it("has nothing beside the program while it looks and asks", async () => {
+    const beside: string[][] = [];
+    const look = <T>(reply: () => T) => {
+      return () => {
+        beside.push(readdirSync(dir));
+        return reply();
+      };
+    };
+    const offered = server("v0.7.0", NEW);
+    const r = await upgrade(
+      [],
+      {
+        ...GITHUB_DOWN,
+        [`${SRV}/api/cli`]: look(offered[`${SRV}/api/cli`] as () => Response),
+        [`${SRV}/api/cli/${ART}`]: look(() => new Response(NEW)),
+      },
+      { tty: "y\n" },
+    );
+    expect(r.exitCode).toBe(0);
+    expect(beside[0]).toEqual(["todou"]);
+    // The second look is the download's own, which has its file.
+    expect(beside[1]).toHaveLength(2);
+    onlyTarget();
+  });
+
   it("row 4: anything but y on a terminal declines", async () => {
     const r = await upgrade(
       [],

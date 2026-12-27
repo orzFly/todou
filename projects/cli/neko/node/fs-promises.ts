@@ -123,7 +123,7 @@ class Dirent {
   }
 }
 
-/** Node's FileHandle, as far as the subset reaches: read, write, stat, close. */
+/** Node's FileHandle, as far as the subset reaches: read, write, stat, sync, close. */
 class FileHandle {
   readonly #handle: neko.FileHandle;
   readonly #path: string;
@@ -213,6 +213,10 @@ class FileHandle {
 
   async stat(): Promise<Stats> {
     return new Stats(await call("fstat", undefined, () => this.#handle.stat()));
+  }
+
+  async sync(): Promise<void> {
+    await call("fsync", undefined, () => this.#handle.sync());
   }
 
   async close(): Promise<void> {

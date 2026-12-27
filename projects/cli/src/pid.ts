@@ -2,7 +2,7 @@
  * Signal 0 checks for a process without touching it. EPERM counts as alive:
  * the pid is in use by somebody, which is all this asks.
  *
- * Two callers ask it about files named after a pid, and they pay for a wrong
+ * Its callers ask it about files named after a pid, and they pay for a wrong
  * answer in opposite directions. A pid recycled by an unrelated process reads
  * as alive and costs a leftover file, which the next run in that directory
  * collects. A wrong "dead" unlinks the socket of a watch that is still

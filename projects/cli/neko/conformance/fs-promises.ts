@@ -297,6 +297,7 @@ export const cases: Cases<Fs> = {
           "at EOF",
         );
         equal((await handle.stat()).size, 11, "stat");
+        equal(await handle.sync(), undefined, "sync");
       } finally {
         await handle.close();
       }
