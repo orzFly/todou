@@ -12,6 +12,7 @@ import {
 import {
   attachmentCard,
   audioContent,
+  type FileSource,
   type HtmlContentOptions,
   htmlContent,
   imageContent,
@@ -48,7 +49,7 @@ import {
   useHtmlNetwork,
   withNetwork,
 } from "@/lib/external-content.ts";
-import { isMailPart } from "@/lib/mail-part.ts";
+import { isMailPart, mailPartHref } from "@/lib/mail-part.ts";
 import {
   previewFrameSrc,
   stagedFiles,
@@ -72,12 +73,14 @@ function narrowed(
  * A PDF only when it is served as one. `pdfContent` also takes a `.pdf` whose
  * stored type is generic, but `/view` answers with the stored type, so the
  * frame would get `application/octet-stream`: an empty box while the browser
- * downloads the file.
+ * downloads the file. A mail's part is at an address typed by what it is.
  */
 export function servedAsPdf(renderer: ContentRenderer): ContentRenderer {
   return narrowed(
     renderer,
-    (source) => source.kind === "file" && source.mime === "application/pdf",
+    (source) =>
+      source.kind === "file" &&
+      (source.mime === "application/pdf" || isMailPart(source.url)),
   );
 }
 
@@ -217,9 +220,19 @@ export function mailPartContent(): ContentRenderer {
       source.kind === "file" &&
       isMailPart(source.url) &&
       page.accepts(source, placement),
-    loadComponent: async () => mailPage(await componentOf(emlContent)),
+    loadComponent: async () => mailPage(await componentOf(emlContent())),
   };
 }
+
+/**
+ * Where a tab shows a part of a mail: on a page of todou's, as the viewer
+ * draws it. A part the viewer cannot draw stays at its own address, where a
+ * browser saves it.
+ */
+const mailPartTab = (part: FileSource) =>
+  CONTENT_RENDERERS.some((renderer) => renderer.accepts(part, "viewer"))
+    ? mailPartHref(part)
+    : undefined;
 
 /**
  * An embedded or opened markdown file, its outside images let in apart from
@@ -288,7 +301,7 @@ export const CONTENT_RENDERERS: readonly ContentRenderer[] = [
   servedAsPdf(pdfContent({ src: pdfSrc })),
   mailPartContent(),
   servedAsHtml(deploymentHtmlContent()),
-  emlContent,
+  emlContent({ viewHref: mailPartTab }),
   jsonContent,
   yamlContent,
   tomlContent,

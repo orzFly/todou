@@ -210,6 +210,18 @@ describe("HTML served as a page (T-843)", () => {
     ).toEqual(["code"]);
   });
 
+  it("frames a PDF part of a mail whatever type it was sent as (T-1109)", () => {
+    const part = at(
+      "blob:http://localhost/part",
+      "a.pdf",
+      "application/octet-stream",
+    );
+    expect(drawnBy(part, "viewer")).toEqual(["pdf"]);
+    expect(
+      drawnBy(file("a.pdf", "application/octet-stream"), "viewer"),
+    ).toEqual([]);
+  });
+
   it("frames an HTML file not sent yet, which has an object URL too (T-1062)", () => {
     const url = "blob:http://localhost/staged";
     stagedFiles.set(url, new File([""], "page.html"));

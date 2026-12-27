@@ -118,8 +118,8 @@ export function stagedTabHref(name: string, url: string): string {
 }
 
 /**
- * What `stagedTabHref` or `mailPartHref` wrote after the `#`, or null for an
- * address neither wrote.
+ * What `stagedTabHref` wrote after the `#`, or null for an address it did not
+ * write. `readMailPart` reads its own with this.
  */
 export function readStagedTab(
   hash: string,

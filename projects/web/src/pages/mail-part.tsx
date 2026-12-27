@@ -2,6 +2,8 @@ import { Button } from "@orz/ui/components/button";
 import {
   Content,
   isHtmlFile,
+  isImageFile,
+  isPdfFile,
   isTextFile,
   useContentDisplay,
 } from "@orz/ui-content";
@@ -10,22 +12,69 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
 import type { CSSProperties } from "react";
-import { isUtf8, readStagedTab } from "@/lib/staged-preview.ts";
+import { readMailPart } from "@/lib/mail-part.ts";
+import { isUtf8 } from "@/lib/staged-preview.ts";
 import { FileLoadFailure } from "@/pages/attachment-frame.tsx";
 
-/** The part at `url`, as the viewer has it from the mail. */
-async function readPart(name: string, url: string): Promise<FileSource> {
+type Named = { name: string; mime: string };
+
+const SVG = "image/svg+xml";
+
+const isSvgFile = ({ name, mime }: Named) =>
+  mime === SVG ||
+  (!mime.startsWith("image/") &&
+    isImageFile({ name, mime }) &&
+    /\.svg$/i.test(name));
+
+/**
+ * Types a browser draws by itself and never reads as markup, as it does any
+ * that ends in `+xml`.
+ */
+const DRAWN = /^(?:image|audio|video)\/[\w.-]+$/;
+
+/**
+ * Where the viewer draws the part from. A browser's menu opens the address of
+ * an image or a frame as a page, and the page of an object URL is on todou's
+ * origin, so only a type that runs nothing gets one of its own. An SVG has a
+ * `data:` URL, whose page is on an origin apart; any other type is saved.
+ */
+async function addressOf(part: Named, file: Blob, raw: string) {
+  const as = (type: string) => file.slice(0, file.size, type);
+  if (isSvgFile(part)) return dataUrl(as(SVG));
+  const type = isPdfFile(part) ? "application/pdf" : part.mime;
+  return type === "application/pdf" || DRAWN.test(type)
+    ? URL.createObjectURL(as(type))
+    : raw;
+}
+
+function dataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+/** The part whose bytes are at `url`, as the viewer has it from the mail. */
+async function readPart({
+  name,
+  mime,
+  url,
+}: Named & { url: string }): Promise<FileSource> {
   const file = await (await fetch(url)).blob();
+  // One of this tab's own, which outlives the mail.
+  const raw = URL.createObjectURL(
+    file.slice(0, file.size, "application/octet-stream"),
+  );
   return {
     kind: "file",
     name,
-    mime: file.type,
+    mime,
     size: file.size,
-    url,
-    // A browser saves this one however its link is followed.
-    downloadUrl: URL.createObjectURL(
-      file.slice(0, file.size, "application/octet-stream"),
-    ),
+    url: await addressOf({ name, mime }, file, raw),
+    rawUrl: raw,
+    downloadUrl: raw,
     load: async () =>
       new TextDecoder((await isUtf8(file)) ? "utf-8" : "windows-1252").decode(
         await file.arrayBuffer(),
@@ -40,12 +89,12 @@ async function readPart(name: string, url: string): Promise<FileSource> {
  */
 export function MailPartPage() {
   const hash = useRouterState({ select: (s) => s.location.hash });
-  const at = readStagedTab(hash);
+  const at = readMailPart(hash);
   const part = useQuery({
-    queryKey: ["mail-part", at?.url],
+    queryKey: ["mail-part", at],
     queryFn: () => {
       if (at === null) throw new Error("no part in the address");
-      return readPart(at.name, at.url);
+      return readPart(at);
     },
     retry: false,
     // The part never changes under its URL, and the URL dies before the tab.

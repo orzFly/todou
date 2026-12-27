@@ -43,7 +43,7 @@ import {
 } from "../src/api/references.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
-import { keepMailPartsInTodou, mailPartHref } from "../src/lib/mail-part.ts";
+import { readMailPart } from "../src/lib/mail-part.ts";
 import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { AppContent, testQueryClient } from "./render.tsx";
 
@@ -99,6 +99,45 @@ const MAIL_WITH_PAGE = [
   "--b--",
   "",
 ].join("\r\n");
+/** Each type a part may be sent as, and whether the viewer draws it. */
+const PARTS: readonly (readonly [mime: string, drawn?: false])[] = [
+  ["text/html"],
+  ["application/xhtml+xml"],
+  ["image/svg+xml"],
+  ["text/xml"],
+  ["application/rss+xml"],
+  ["text/plain"],
+  ["message/rfc822"],
+  ["application/pdf"],
+  ["application/json"],
+  ["image/png"],
+  ["image/vnd.microsoft.icon"],
+  ["audio/mpeg"],
+  ["video/mp4"],
+  ["application/zip", false],
+  ["x-odd/thing", false],
+  ["*/*", false],
+];
+const MAIL_OF_PARTS = [
+  "From: alice@example.com",
+  "MIME-Version: 1.0",
+  'Content-Type: multipart/mixed; boundary="b"',
+  "",
+  "--b",
+  "Content-Type: text/plain; charset=utf-8",
+  "",
+  "mail body",
+  ...PARTS.flatMap(([mime], i) => [
+    "--b",
+    `Content-Type: ${mime}; name="part-${i}"`,
+    `Content-Disposition: attachment; filename="part-${i}"`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    btoa(`text ${i}`),
+  ]),
+  "--b--",
+  "",
+].join("\r\n");
 const JSON_TEXT = '{"answer": 42}';
 const NOTES = "# Notes heading";
 
@@ -132,6 +171,7 @@ const FILES = [
   file(6, "data.json", "application/json", JSON_TEXT),
   file(7, "part.eml", "message/rfc822", MAIL_WITH_PAGE),
   file(8, "notes.md", "text/markdown", NOTES),
+  file(11, "parts.eml", "message/rfc822", MAIL_OF_PARTS),
   SIZED,
   UNSIZED,
 ];
@@ -485,27 +525,57 @@ describe("an .eml file embedded in a body (T-843)", () => {
   });
 });
 
-// What `keepMailPartsInTodou` finds a part's links by is `@orz/ui-mail`'s to
-// change, so this holds it to the mail as it is really drawn.
-it("points every link to a part of a mail at todou, once reached for (T-1062)", async () => {
-  const stop = keepMailPartsInTodou();
-  try {
+// Where a part's links go is `@orz/ui-mail`'s to change, so this holds it to
+// the mail as it is really drawn.
+describe("the links to the parts of a mail (T-1109)", () => {
+  /** The type of what an object URL holds, which is all a browser goes by. */
+  const typeAt = (href: string | null) => resolveObjectURL(href ?? "")?.type;
+  const SAVED = "application/octet-stream";
+
+  const linksOf = (box: HTMLElement, name: string) => {
+    const save = within(box).getByLabelText(`download ${name}`);
+    const row = [...box.querySelectorAll("a:not([download])")].find((link) =>
+      link.textContent?.startsWith(name),
+    );
+    return { row: row as Element, save };
+  };
+
+  it("go to a page of todou's, or save the part", async () => {
+    mount({ markdown: embed("parts.eml") });
+    const box = await card();
+    await waitFor(() => expect(box.textContent).toContain("part-0"));
+    for (const [i, [mime, drawn = true]] of PARTS.entries()) {
+      const { row, save } = linksOf(box, `part-${i}`);
+      expect(typeAt(save.getAttribute("href")), mime).toBe(SAVED);
+      const href = row.getAttribute("href") ?? "";
+      if (!drawn) {
+        expect(typeAt(href), mime).toBe(SAVED);
+        continue;
+      }
+      expect(href, mime).toMatch(/^\/mail-part#/);
+      const at = readMailPart(new URL(href, "http://localhost").hash);
+      expect(at?.mime, mime).toBe(mime);
+      expect(at?.name, mime).toContain(`part-${i}`);
+      const file = resolveObjectURL(at?.url ?? "");
+      expect(file?.type, mime).toBe(SAVED);
+      expect(await file?.text(), mime).toBe(`text ${i}`);
+    }
+  });
+
+  it("go there from the viewer's title bar too", async () => {
     mount({ markdown: embed("part.eml") });
     const box = await card();
     await waitFor(() => expect(box.textContent).toContain("part.html"));
-    const links = [
-      ...box.querySelectorAll<HTMLAnchorElement>('a[href^="blob:"]'),
-    ];
-    const rows = links.filter((link) => !link.hasAttribute("download"));
-    expect(links.map((link) => link.download)).toEqual(["", "part.html"]);
-    for (const row of rows) {
-      const url = row.href;
-      fireEvent.pointerDown(row);
-      expect(row.getAttribute("href")).toBe(mailPartHref("part.html", url));
-    }
-  } finally {
-    stop();
-  }
+    const { row, save } = linksOf(box, "part.html");
+    const href = row.getAttribute("href");
+    fireEvent.click(row);
+    const bar = titleBar(await screen.findByRole("dialog"));
+    const link = (name: string) =>
+      within(bar).getByRole("link", { name }).getAttribute("href");
+    expect(href).toMatch(/^\/mail-part#name=part\.html&/);
+    expect(link("Open in new tab")).toBe(href);
+    expect(link("Download")).toBe(save.getAttribute("href"));
+  });
 });
 
 describe("a .json file embedded in a body (T-843)", () => {

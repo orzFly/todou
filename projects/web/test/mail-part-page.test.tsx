@@ -45,7 +45,11 @@ function open(href: string) {
       if (address.startsWith("blob:")) {
         const file = resolveObjectURL(address);
         if (file === undefined) throw new TypeError("Failed to fetch");
-        return { blob: async () => file };
+        // Node's own, which no `FileReader` of the page's reads.
+        const { type } = file;
+        return {
+          blob: async () => new Blob([await file.arrayBuffer()], { type }),
+        };
       }
       const path = new URL(address, "http://localhost").pathname;
       if (path === "/api/me") return Response.json(ME);
@@ -68,8 +72,27 @@ function open(href: string) {
   });
 }
 
-const openPart = (name: string, type: string, text: string) =>
-  open(mailPartHref(name, URL.createObjectURL(new Blob([text], { type }))));
+const hrefOf = (name: string, mime: string, rawUrl: string) =>
+  mailPartHref({ kind: "file", name, mime, rawUrl });
+
+/** The part as `@orz/ui-mail` keeps its bytes, the type beside them. */
+const openPart = (name: string, mime: string, text: string) =>
+  open(
+    hrefOf(
+      name,
+      mime,
+      URL.createObjectURL(
+        new Blob([text], { type: "application/octet-stream" }),
+      ),
+    ),
+  );
+
+const drawnFrom = (selector: string) =>
+  waitFor(() => {
+    const src = document.querySelector(`main ${selector}`)?.getAttribute("src");
+    expect(src).toBeTruthy();
+    return src as string;
+  });
 
 const HTML =
   '<link rel="preconnect" href="https://pics.example/"><p>hi</p><script>1</script>';
@@ -111,11 +134,26 @@ describe("the tab a part of a mail opens in (T-1062)", () => {
       "image/svg+xml",
       "<svg xmlns='http://www.w3.org/2000/svg'/>",
     );
-    await waitFor(() =>
-      expect(document.querySelector("main img")).not.toBeNull(),
-    );
+    expect(await drawnFrom("img")).toMatch(/^data:image\/svg\+xml;base64,/);
     expect(document.querySelector("iframe, object, embed")).toBeNull();
   });
+
+  // Its address, opened from the browser's menu, is a page of todou's origin.
+  it.each([
+    ["dot.png", "image/png", "img", "image/png"],
+    ["scan.pdf", "application/pdf", "iframe", "application/pdf"],
+    ["scan.pdf", "application/octet-stream", "iframe", "application/pdf"],
+    ["a.png", "image/x+xml", "img", "application/octet-stream"],
+    ["a.png", "image/png;x=text/html", "img", "application/octet-stream"],
+  ])(
+    "draws %s, sent as %s, from an address that runs nothing",
+    async (name, mime, element, type) => {
+      openPart(name, mime, HTML);
+      const file = resolveObjectURL(await drawnFrom(element));
+      expect(file?.type).toBe(type);
+      expect(await file?.text()).toBe(HTML);
+    },
+  );
 
   it("shows any other markup as its text", async () => {
     openPart("a.xml", "text/xml", "<r>some text</r>");
@@ -139,12 +177,12 @@ describe("the tab a part of a mail opens in (T-1062)", () => {
   });
 
   it("says so once the mail is closed", async () => {
-    open(mailPartHref("a.html", "blob:nodedata:gone"));
+    open(hrefOf("a.html", "text/html", "blob:nodedata:gone"));
     await screen.findByText("Couldn't load this file");
   });
 
   it("reads no address that is not an object URL", async () => {
-    open(mailPartHref("a.html", "/api/projects/p/attachments/1/raw"));
+    open(hrefOf("a.html", "text/html", "/api/projects/p/attachments/1/raw"));
     await screen.findByText("Couldn't load this file");
     for (const [input] of vi.mocked(fetch).mock.calls) {
       const address = input instanceof Request ? input.url : String(input);

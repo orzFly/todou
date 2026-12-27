@@ -280,7 +280,7 @@ const OVER_MARKS = "@max-xl:grid @max-xl:grid-cols-[1fr_1fr_1.15fr_1fr_1fr]";
  */
 export function RolePermissionsTable() {
   return (
-    <Table fill className="todou-role-permissions @max-xl:block">
+    <Table fill="inset" className="todou-role-permissions @max-xl:block">
       <TableHeader className="@max-xl:block">
         <TableRow className={OVER_MARKS}>
           <TableHead className="@max-xl:sr-only">Can</TableHead>

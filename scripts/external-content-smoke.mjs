@@ -998,24 +998,55 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
 
   async mailPartInATab() {
     const page = await this.openMail();
-    const at = await evaluate(page, () => {
-      const box = [
-        ...document.querySelectorAll("[role=dialog] a:not([download])"),
-      ]
-        .find((el) => el.textContent.startsWith("part.html"))
-        .getBoundingClientRect();
-      return { x: box.x + 20, y: box.y + box.height / 2 };
+    const saved = await evaluate(page, async () => {
+      const link = document.querySelector(
+        '[role=dialog] a[download="part.html"]',
+      );
+      return (await (await fetch(link.href)).blob()).type;
     });
+    this.check(
+      "a mail part's Download is a file that no browser opens",
+      saved === "application/octet-stream",
+      saved,
+    );
+    await this.followed(page, "its row, Ctrl held", 2, () =>
+      [
+        ...document.querySelectorAll("[role=dialog] a:not([download])"),
+      ].findLast((el) => el.textContent.startsWith("part.html")),
+    );
+    await this.openPart(page);
+    await this.followed(page, "the viewer's title bar", 0, () =>
+      // The mail's own viewer, behind this one, has the link too.
+      [
+        ...document.querySelectorAll(
+          '[role=dialog] a[aria-label="Open in new tab"]',
+        ),
+      ].at(-1),
+    );
+    await page.close();
+  }
+
+  /** Clicks the link to the mail's part that `find` gives, and checks its tab. */
+  async followed(page, from, modifiers, find) {
+    const at = await evaluate(
+      page,
+      `(() => {
+        const box = (${find})().getBoundingClientRect();
+        return { x: box.x + Math.min(box.width / 2, 20), y: box.y + box.height / 2 };
+      })`,
+    );
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
       await page.send("Input.dispatchMouseEvent", {
         type,
         ...at,
-        modifiers: 2, // Ctrl
+        modifiers,
         ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }),
       });
     }
     await sleep(SETTLE_MS);
-    this.nothingOfThePart("of a mail part in a new tab, nothing arrives");
+    this.nothingOfThePart(
+      `of a mail part in a new tab from ${from}, nothing arrives`,
+    );
     const tabs = await this.closeTabs((url) =>
       /^blob:|\/mail-part#name=part\.html&/.test(url),
     );
@@ -1024,7 +1055,6 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
       tabs.length === 1 && tabs[0].startsWith(`${this.origin}/mail-part#`),
       tabs,
     );
-    await page.close();
   }
 
   async mailPartPressed() {
