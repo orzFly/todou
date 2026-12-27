@@ -134,9 +134,37 @@ describe("the tab a part of a mail opens in (T-1062)", () => {
       "image/svg+xml",
       "<svg xmlns='http://www.w3.org/2000/svg'/>",
     );
-    expect(await drawnFrom("img")).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(await drawnFrom("img")).toMatch(/^data:image\/svg\+xml[;,]/);
     expect(document.querySelector("iframe, object, embed")).toBeNull();
   });
+
+  it.each([
+    ["a.svg", "image/svg+xml"],
+    ["a.svg", "application/octet-stream"],
+  ])(
+    "draws %s, sent as %s, from a picture that holds it as one (T-1116)",
+    async (name, mime) => {
+      const sent =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4em" height="20" ' +
+        'viewBox="0 0 8 4"><image href="https://pics.example/x.png"/>' +
+        "<script>1</script></svg>";
+      openPart(name, mime, sent);
+      const src = await drawnFrom("img");
+      const page = decodeURIComponent(src.slice(src.indexOf(",") + 1));
+      expect(page).not.toMatch(/pics\.example|<script/);
+      const root = new DOMParser().parseFromString(page, "image/svg+xml");
+      const { documentElement: svg } = root;
+      expect(svg.localName).toBe("svg");
+      expect(svg.children).toHaveLength(0);
+      expect(svg.getAttribute("width")).toBe("4em");
+      expect(svg.getAttribute("height")).toBe("20");
+      expect(svg.getAttribute("viewBox")).toBe("0 0 8 4");
+      const held = /url\("?data:image\/svg\+xml;base64,([^)"]+)/.exec(
+        page,
+      )?.[1];
+      expect(atob(held ?? "")).toContain("pics.example");
+    },
+  );
 
   // Its address, opened from the browser's menu, is a page of todou's origin.
   it.each([

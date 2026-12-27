@@ -182,8 +182,8 @@ that text came from:
   file a reader picks in a composer may have been written by somebody else, and it is held to this in
   the viewer and in a new tab. An HTML, XML or SVG file runs there without network access, and the
   preview has no control that allows it.
-- **Opening a mail, or an HTML page attached to one, runs no script and reaches no host the sender
-  chose, not even to connect to it.** No control allows either.
+- **Opening a mail, an HTML page attached to one, or a picture in either by itself, runs no script
+  and reaches no host the sender chose, not even to connect to it.** No control allows any of this.
 - **The server sends no request to an address a user supplied**, with one exception that is off by
   default: the image proxy. Its other outbound requests go to the identity providers and the storage
   backend named in the configuration.

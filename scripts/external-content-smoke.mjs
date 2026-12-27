@@ -83,11 +83,13 @@ and hosts:
                         of its own, which is todou's page and not the part.
                         With the policy bypassed, its script does not run and
                         its forms send nothing.
+               picture  An SVG part of a mail: each address it is drawn from
+                        is opened by itself, and nothing it names is reached.
   proxy        closed, then Load: the images are drawn from the proxy's
                         origin, the browser never calls their host, and the
                         requests to the proxy carry no cookie.
-  usercontent  closed, network, works, staged, reload and part as above,
-                        each page on its card's origin.
+  usercontent  closed, network, works, staged, reload, part and picture as
+                        above, each page on its card's origin.
 
 DNS prefetch cannot be counted here; the server's header tests hold it.
 Pictures of the placeholders and of Network are kept beside the report.
@@ -374,6 +376,7 @@ parent.postMessage({ ran: "again " + time }, "*");
 if (time === 1) setTimeout(() => location.reload(), 300);
 else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await upload(4, "again.html", ["text/html", this.again]);
+    this.svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/><image href="${image("part-svg")}"/></svg>`;
     await this.call("POST", "/projects/alpha/issues", { title: "A mail" });
     await upload(5, "parts.eml", [
       "message/rfc822",
@@ -396,6 +399,11 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
         `<a href="${image("part-link")}" style="${buttonAt(4)}">link</a>`,
         // As tall as the buttons reach: the frame is as tall as this is.
         `<div style="height:${5 * BUTTON.height}px"></div>`,
+        "--part",
+        'Content-Type: image/svg+xml; name="picture.svg"',
+        'Content-Disposition: attachment; filename="picture.svg"',
+        "",
+        this.svg,
         "--part--",
         "",
       ].join("\r\n"),
@@ -1026,6 +1034,58 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await page.close();
   }
 
+  async mailPicture() {
+    const page = await this.openMail();
+    /** The address of the picture that `scope` holds, once it is drawn. */
+    const drawnIn = async (on, scope) => {
+      const src = `() => (${scope})()?.querySelector("img")?.src`;
+      await until(on, "the picture", src);
+      return evaluate(on, src);
+    };
+    const row = `() =>
+      [...document.querySelectorAll("[role=dialog] a:not([download])")]
+        .find((el) => el.textContent.startsWith("picture.svg"))`;
+    const viewer = `() => {
+      const last = [...document.querySelectorAll("[role=dialog]")].at(-1);
+      return last.querySelector('a[aria-label="Open in new tab"]') && last;
+    }`;
+    const urls = { list: await drawnIn(page, row) };
+    await evaluate(page, `() => (${row})().click()`);
+    urls.viewer = await drawnIn(page, viewer);
+    const href = await evaluate(
+      page,
+      `() => (${viewer})()
+        .querySelector('a[aria-label="Open in new tab"]').getAttribute("href")`,
+    );
+    const tab = await this.open(href);
+    urls.tab = await drawnIn(tab, `() => document.querySelector("main")`);
+    for (const [where, url] of Object.entries(urls)) {
+      await this.openedAlone(url);
+      this.nothingOfThePart(
+        `of a mail's picture drawn in the ${where}, opened by itself, nothing arrives`,
+      );
+    }
+    await this.openedAlone(
+      `data:image/svg+xml,${encodeURIComponent(this.svg)}`,
+    );
+    // No request of it: a `data:` page may not have one of this machine's
+    // addresses, and Chromium says so only once it has connected.
+    this.check(
+      "the picture as it was sent does connect to its host",
+      this.canary.connections > 0,
+      this.canary.connections,
+    );
+    await tab.close();
+    await page.close();
+  }
+
+  async openedAlone(url) {
+    this.canary.reset();
+    await this.browser.send("Target.createTarget", { url });
+    await sleep(SETTLE_MS);
+    await this.closeTabs((at) => at.startsWith("data:image/svg"));
+  }
+
   /** Clicks the link to the mail's part that `find` gives, and checks its tab. */
   async followed(page, from, modifiers, find) {
     const at = await evaluate(
@@ -1082,6 +1142,7 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await this.staging();
     await this.reloading();
     await this.mailPart();
+    await this.mailPicture();
   }
 
   async proxied() {
