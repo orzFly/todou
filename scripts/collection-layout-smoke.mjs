@@ -86,9 +86,11 @@ window less the scrollbar's gutter):
                 another of alpha's opened from a row then in sight add an
                 entry each, and the second plays no transition. With the
                 collection scrolled 250px up, Back is the first card again
-                beside the same collection element, scrolled where it was
-                when the second was picked, the first card's row marked
-                current, and no transition plays. The first card's own row
+                beside the same collection element, the first card's row
+                marked current, and no transition plays; the row that was
+                first on screen when the second was picked, the second's own
+                aside, stands within a pixel of where it did, whether or not
+                the second has left the inbox. The first card's own row
                 clicked then takes its entry again, and a second Back is the
                 collection. Pictures at 1800 from the inbox, the second card
                 open, after Back, and after Back with the first card's row
@@ -2793,7 +2795,12 @@ function laterRow(scope, avoid) {
     const x = r.left + Math.min(r.width / 2, 40);
     const y = r.top + r.height / 2;
     if (document.elementFromPoint(x, y)?.closest("a") !== link) continue;
-    return { href: link.getAttribute("href"), x, y };
+    return {
+      id: row.dataset.returnId,
+      href: link.getAttribute("href"),
+      x,
+      y,
+    };
   }
   return null;
 }
@@ -3030,6 +3037,10 @@ async function checkCardPlace(context, fixture, { rewrites = [] } = {}) {
  * In a real browser because that place travels in the entry's `state` and
  * comes back on Back, which happy-dom's history cannot show. Where the card
  * itself stands in the window is T-1005's, not judged here.
+ *
+ * The place is judged by a row and not by the scroll offset: a card read
+ * leaves the inbox, and with its row gone from above the others the same place
+ * is a smaller offset (T-1153).
  */
 async function checkCardHistory(
   context,
@@ -3113,6 +3124,8 @@ async function cardHistoryRound(
     ]);
     if (!b) return { coverage: "no-row", measured };
     measured.b = b.href;
+    const stood = await evaluate(page, rowOnTop, scope, b.id);
+    if (!stood) return { coverage: "no-row-beside-b", measured };
 
     // B is in sight already: `clickSelector` would scroll it to the middle.
     const started = (await transitionsOf(page)).length;
@@ -3177,8 +3190,10 @@ async function cardHistoryRound(
         `back-transitions-${backMoves.map((m) => m.types.join("+"))}`,
       );
     }
-    if (back?.value == null || Math.abs(back.value - left.value) > TOLERANCE) {
-      failures.push(`collection-scrolled-${left.value}-to-${back?.value}`);
+    const stands = await evaluate(page, rowAt, stood.id, scope);
+    measured.row = { id: stood.id, left: stood.top, back: stands?.top ?? null };
+    if (!stands || Math.abs(stands.top - stood.top) > TOLERANCE) {
+      failures.push(`row-${stood.id}-at-${stands?.top}-not-${stood.top}`);
     }
     const current = await evaluate(
       page,
@@ -5168,9 +5183,10 @@ async function regionAtRest(page, scroller) {
   );
 }
 
-/** The first row in `scope` wholly below the header, and its top. */
-function rowOnTop(scope = "main") {
+/** The first row in `scope` wholly below the header, `skip` aside, and its top. */
+function rowOnTop(scope = "main", skip = null) {
   for (const row of document.querySelectorAll(`${scope} [data-return-id]`)) {
+    if (row.dataset.returnId === skip) continue;
     const box = row.getBoundingClientRect();
     if (box.top < 0) continue;
     const hit = document.elementFromPoint(
