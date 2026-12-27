@@ -315,9 +315,6 @@
     color: var(--ink);
     border-color: var(--info-edge);
   }
-  .orz-tooltip-content svg {
-    display: none;
-  }
 
   /* shutting down turns the desktop grey */
   .orz-dialog-overlay {
@@ -1431,8 +1428,9 @@
   .orz-sonner-loading-icon {
     color: var(--b);
   }
+  /* Radix writes `display: block` on it inline. */
   .orz-tooltip-arrow {
-    display: none;
+    visibility: hidden;
   }
   .orz-tabs,
   .orz-tabs-content,
