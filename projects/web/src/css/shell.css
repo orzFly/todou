@@ -12,6 +12,13 @@
     .todou-page-paper {
       @apply bg-background shadow-seam;
     }
+    /* A short card's paper is as high as the pane, a pixel off the window's
+       foot, where it has its own colour rather than the shell's. */
+    .todou-page-paper--joined {
+      box-shadow:
+        0 -1px 0 0 var(--orz-color-seam),
+        0 2px 0 0 var(--orz-background);
+    }
     /* The square between the paper's round corner and the sidebar's: the
        shell, and the seam round the arc. */
     .todou-page-corner::before {
@@ -37,6 +44,19 @@
       height: 1px;
       background-color: var(--orz-color-seam);
     }
+    .todou-page-paper--joined > .todou-page-corner::before {
+      content: none;
+    }
+    .todou-page-paper--joined > .todou-page-corner::after {
+      left: 0;
+    }
+    /* There the collection's edge is a border, which goes on over the card. */
+    @media (forced-colors: active) {
+      .todou-page-paper--joined > .todou-page-corner::after {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+      }
+    }
     .todou-page-main:not([data-fills-viewport]) {
       @apply px-4 pt-3 pb-6;
     }
@@ -49,6 +69,11 @@
     /* A page of its own, or beside the pane: no wider than reads well. */
     .todou-page-main--reading {
       @apply max-w-6xl;
+    }
+    /* Beside its collection, whose column keeps most of the room between the
+       two (`COLUMN_W`): the last 10px, and the one its paper lies over. */
+    .todou-page-main--joined:not([data-fills-viewport]) {
+      @apply pl-2.75;
     }
 
     .todou-masthead-row {

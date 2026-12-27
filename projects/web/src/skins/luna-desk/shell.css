@@ -676,6 +676,9 @@
     background: none;
     box-shadow: none;
   }
+  .todou-app-pane-column--joined {
+    box-shadow: none;
+  }
   .todou-page-corner {
     display: none;
   }

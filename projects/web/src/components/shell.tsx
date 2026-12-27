@@ -128,6 +128,7 @@ export function AppShell({
   // holding the collection it was opened from, is not drawn.
   const alone = layout.card === "alone";
   const covers = coversCollection(layout);
+  const beside = layout.card === "beside";
   const paneShown = paned && !alone;
   // This route takes `<main>` as a flex child of a viewport-tall root, so the
   // space under the header is what flex leaves rather than a constant that can
@@ -403,7 +404,9 @@ export function AppShell({
             (`issue-detail.tsx`, T-324).
 
             Beside the pane the page is centred in the column the pane
-            leaves, as wide as a page is anywhere (T-904, T-962). A card alone
+            leaves, as wide as a page is anywhere (T-904, T-962); a card beside
+            its collection starts right after it, however wide the window is,
+            and what is left over is all on its right (T-1112). A card alone
             is laid out as a card on its own, the pane still mounted but not
             drawn, so it comes back as it was left (T-965). `<main>` is the
             same element in the same place either way: crossing a tier lays
@@ -436,11 +439,10 @@ export function AppShell({
                   short card. */}
                     <PagePaper
                       bare={!paneShown || browsing}
+                      joined={beside}
                       // The card's group in a view transition (T-936), as
                       // `<main>` is where there is no pane.
-                      data-vt={
-                        layout.card === "beside" || covers ? "card" : undefined
-                      }
+                      data-vt={beside || covers ? "card" : undefined}
                       className={clsx(
                         alone
                           ? "todou-page flex-1"
@@ -472,7 +474,12 @@ export function AppShell({
                               : ownSidebar
                                 ? "todou-page-main--own-sidebar flex flex-1"
                                 : paneShown
-                                  ? "todou-page-main--reading mx-auto w-full flex-1"
+                                  ? clsx(
+                                      "todou-page-main--reading w-full flex-1",
+                                      beside
+                                        ? "todou-page-main--joined"
+                                        : "mx-auto",
+                                    )
                                   : "todou-page-main--reading mx-auto",
                         )}
                       >

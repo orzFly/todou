@@ -47,8 +47,8 @@ window less the scrollbar's gutter):
                 no link anywhere on them carries from=inbox, list or board.
   narrow        At 390 the card slides in over the inbox, and its ← goes
                 back to the inbox, sliding out.
-  page          At 1024, 1267, 1268, 1440 and 1471 from the inbox and the
-                list, and at 1472, 1600 and 1800 from the board, the card
+  page          At 1024, 1267, 1268, 1440 and 1479 from the inbox and the
+                list, and at 1480, 1600 and 1800 from the board, the card
                 opens alone, and is the card on its own: opened by a click,
                 and opened directly at the address with from, its <main>,
                 title and arrow back stand within a pixel of where they do at
@@ -106,13 +106,13 @@ window less the scrollbar's gutter):
                 user page reloaded before Back, which reads the card again
                 with the comment in its first read.
   resize        A card open beside the list, the window dragged through
-                1800, 1684, 1683, 1600, 1472, 1471, 1268, 1267, 1152, 1472,
-                1471, 900 and back to 1800: the card and the list stay the
+                1800, 1692, 1691, 1600, 1480, 1479, 1268, 1267, 1152, 1480,
+                1479, 900 and back to 1800: the card and the list stay the
                 same elements until the pane goes below 1024, and the list,
-                drawn again at 1472, is scrolled where it was. The card is
-                1056px at 1684 and 1472 and 1267px at 1683. Alone, its <main>
-                is 1152px at 1471, 1267 and 1152, and 1056px at 1268, where
-                the sidebar is beside it as it is at 1471. No transition
+                drawn again at 1480, is scrolled where it was. The card is
+                1056px at 1692, 1057px at 1480 and 1268px at 1691. Alone, its <main>
+                is 1152px at 1479, 1267 and 1152, and 1056px at 1268, where
+                the sidebar is beside it as it is at 1479. No transition
                 plays.
   pinned-row    At 1800 and 1600, Beacon's group put at the top of the
                 inbox, from a row below it whose card leaves the inbox once
@@ -181,13 +181,13 @@ window less the scrollbar's gutter):
                 reloaded: the row that was at the top of the screen comes
                 back within 2px of where it was, once the page has stopped
                 growing.
-  inbox-row     At 1880 and in the 416px column beside a card, the inbox's
+  inbox-row     At 1880 and in the 424px column beside a card, the inbox's
                 labelled rows wear their labels, and every row the picker;
                 a picture of each is kept beside the report.
   centred       At 2560 the inbox's and the list's content is 1120px and
                 centred in the pane, the scrollbar at the pane's edge; a card
-                beside the inbox is 1152px and centred in its column, at 2560
-                and at 1600. At 1280 the inbox fills its pane, and at 2560
+                beside the inbox is 1152px and starts where its column does,
+                at 2560 and at 1600. At 1280 the inbox fills its pane, and at 2560
                 the board is not held to a page's width. Pictures at 2560 are
                 kept beside the report.
 
@@ -210,12 +210,14 @@ one at index 0 rather than a history one entry long.
                                 card takes that card's entry.
   fault-card-view-dropped       card-history: the collection's view never
                                 reaches a card's entry in the browser.
-  fault-1472-a-pixel-short      resize: the page is measured a pixel
+  fault-1480-a-pixel-short      resize: the page is measured a pixel
                                 narrower than it is.
   fault-list-remounted          resize: the list is replaced by a new
                                 element before the card opens.
   fault-page-narrower           page: a card alone is drawn 1056px wide,
                                 as the page over the collection was.
+  fault-card-centred            centred: a card beside the inbox is centred
+                                in its column.
   fault-page-see-through        slide: the page a card alone slides in on
                                 is see-through.
   fault-href-from-same-address  same-address: every link to a card or its
@@ -282,11 +284,19 @@ Exit codes: 0 pass, 1 a check failed, 2 infrastructure or an uncaught fault.
 `;
 
 const SIDEBAR = 212;
-const COLUMN = 416;
+const COLUMN = 424;
 const CARD = 1056;
-/** Room for the sidebar beside a card that is alone, and for all three. */
+/** Room for the sidebar beside a card that is alone, for the collection, and for all three. */
 const FRAMED = SIDEBAR + CARD;
+const TWO = COLUMN + CARD;
 const THREE = SIDEBAR + COLUMN + CARD;
+/**
+ * A card's width beside its collection: what the columns leave, and the pixel
+ * of the collection it lies over (T-1112), which the gap after the sidebar
+ * takes back.
+ */
+const besideWidth = (width) =>
+  width >= THREE ? width - SIDEBAR - COLUMN : width - COLUMN + 1;
 /** The width every page's content is at most, `<main>`'s `max-w-6xl`. */
 const CONTENT_MAX = 1152;
 const TOLERANCE = 1;
@@ -1489,6 +1499,11 @@ const PAGE_SEE_THROUGH = injectStyle(
   '[data-vt="card"] { background: transparent !important; }',
 );
 
+/** A card beside its collection centred in its column, as before T-1112. */
+const CARD_CENTRED = injectStyle(
+  '[data-vt="card"] > main { margin-inline: auto !important; }',
+);
+
 /**
  * The element a click at (`x`, `y`) lands on: its tag, the link it is in and
  * the start of its text, so a click that missed its link says what it hit.
@@ -1585,7 +1600,7 @@ async function checkSameAddress(context, fixture, { scripts = [] } = {}) {
           if (opened.sidebar !== width >= THREE) {
             failures.push(`${where}:sidebar-${opened.sidebar}`);
           }
-          const room = width - COLUMN - (width >= THREE ? SIDEBAR : 0);
+          const room = besideWidth(width);
           if (Math.abs(opened.card - room) > TOLERANCE) {
             failures.push(`${where}:card-${opened.card}-not-${room}`);
           }
@@ -1912,10 +1927,10 @@ async function checkResize(
       () => document.querySelector("[data-pane-collection]")?.scrollTop ?? null,
     );
     const started = (await transitionsOf(page)).length;
-    // Out of sight under the card alone and back beside it at 1472, before
+    // Out of sight under the card alone and back beside it at 1480, before
     // the pane goes below 1024.
     for (const width of [
-      1800, 1684, 1683, 1600, 1472, 1471, 1268, 1267, 1152, 1472, 1471, 900,
+      1800, 1692, 1691, 1600, 1480, 1479, 1268, 1267, 1152, 1480, 1479, 900,
       1800,
     ]) {
       await fitWidth(page, width, fixture.gutter);
@@ -1947,8 +1962,8 @@ async function checkResize(
           failures.push("900:pane-on-a-narrow-window");
         continue;
       }
-      if (w >= 1472) {
-        const room = w - COLUMN - (w >= THREE ? SIDEBAR : 0);
+      if (w >= TWO) {
+        const room = besideWidth(w);
         if (step.page) failures.push(`${w}:alone-not-beside`);
         if (step.sidebar !== w >= THREE)
           failures.push(`${w}:sidebar-${step.sidebar}`);
@@ -1963,7 +1978,7 @@ async function checkResize(
         if (Math.abs(step.card - room) > TOLERANCE)
           failures.push(`${w}:card-${step.card}-not-${room}`);
       }
-      // Across 1684 and 1472, and out of sight under the card alone, the
+      // Across 1692 and 1480, and out of sight under the card alone, the
       // list is the one it was; below 1024 it leaves the pane and comes back
       // new.
       const before900 =
@@ -1972,7 +1987,7 @@ async function checkResize(
       // While it stays a column, the list does not move at all, and back
       // from out of sight it is where it was: the same row first in view.
       // Not drawn, it has no scroll or rows on screen to read.
-      if (before900 && w >= 1472) {
+      if (before900 && w >= TWO) {
         if (
           step.scrollTop === null ||
           Math.abs(step.scrollTop - scrolled) > TOLERANCE
@@ -1990,14 +2005,14 @@ async function checkResize(
     const moves = (await transitionsOf(page)).slice(started);
     if (moves.length > 0)
       failures.push(`transitions-${moves.map((m) => m.types.join("+"))}`);
-    // Beside the list the card keeps its column's width across 1684 and
-    // 1472; alone, it is as wide as a card on its own, and as wide as beside
+    // Beside the list the card keeps its column's width across 1692 and
+    // 1480; alone, it is as wide as a card on its own, and as wide as beside
     // the list where the sidebar has just come in.
     for (const [w, card] of [
-      [1684, CARD],
-      [1683, 1267],
-      [1472, CARD],
-      [1471, CONTENT_MAX],
+      [1692, CARD],
+      [1691, 1268],
+      [1480, CARD + 1],
+      [1479, CONTENT_MAX],
       [1268, CARD],
       [1267, CONTENT_MAX],
     ]) {
@@ -2120,7 +2135,7 @@ async function landedShot(page, artifactDir, name) {
 
 /**
  * Design test 1 (T-965): where a card does not fit beside the collection
- * (the inbox and the list from 1024 to 1471, the board at every width), it
+ * (the inbox and the list from 1024 to 1479, the board at every width), it
  * opens alone, and is the card on its own: opened by a click and opened
  * directly at the address with `from`, `<main>`, the title and the arrow
  * back stand where they do at the address without it. No page over the
@@ -2131,11 +2146,11 @@ async function checkPage(context, fixture, { scripts = [], artifactDir } = {}) {
   const failures = [];
   const measured = {};
   const configs = [];
-  for (const width of [1024, 1267, 1268, 1440, 1471]) {
+  for (const width of [1024, 1267, 1268, 1440, 1479]) {
     configs.push([width, "inbox", "/", "[data-pane-collection]"]);
     configs.push([width, "list", "/projects/alpha", "[data-pane-collection]"]);
   }
-  for (const width of [1472, 1600, 1800]) {
+  for (const width of [1480, 1600, 1800]) {
     configs.push([
       width,
       "board",
@@ -4625,16 +4640,16 @@ async function checkCloseStill(context, fixture, { rewrites = [] } = {}) {
           location.pathname === "/" &&
           document
             .querySelector("[data-pane-collection]")
-            .getBoundingClientRect().width > 416,
+            .getBoundingClientRect().width > 424,
       );
       await sleep(300);
       const samples = await evaluate(page, stopSampling);
-      const until416 = samples.slice(
+      const untilColumn = samples.slice(
         0,
         samples.findIndex((sample) => sample.collection > COLUMN + TOLERANCE),
       );
       timelines[key] = { left, samples: summarise(samples) };
-      const moved = until416.find(
+      const moved = untilColumn.find(
         (sample) => Math.abs(sample.y - left) > TOLERANCE,
       );
       if (moved) failures.push(`${key}:scrolled-${left}-to-${moved.y}`);
@@ -5152,17 +5167,17 @@ function mainInColumn() {
 
 /**
  * The inbox and a project's list are a page's width at most and centred in
- * the pane (T-962), and so is the card beside them: at 2560 the content in
- * the collection's scroll layer is 1120px, a page less the layer's padding,
- * with as much room on either side and the scrollbar still at the pane's
- * edge; a card beside the inbox at 2560 and at 1600 is 1152px, centred in
- * its column. At 1280 the inbox fills its layer, and the board at 2560 is
+ * the pane (T-962): at 2560 the content in the collection's scroll layer is
+ * 1120px, a page less the layer's padding, with as much room on either side
+ * and the scrollbar still at the pane's edge; a card beside the inbox at 2560
+ * and at 1600 is 1152px and starts right after the rows, what is left over
+ * all on its right (T-1112). At 1280 the inbox fills its layer, and the board at 2560 is
  * not held to a page's width at all.
  */
 async function checkCentred(
   context,
   fixture,
-  { rewrites = [], artifactDir } = {},
+  { scripts = [], rewrites = [], artifactDir } = {},
 ) {
   const failures = [];
   const measured = {};
@@ -5200,7 +5215,10 @@ async function checkCentred(
     }
   }
   for (const width of [2560, 1600]) {
-    const page = await openPage(context, fixture, width, "/", { rewrites });
+    const page = await openPage(context, fixture, width, "/", {
+      scripts,
+      rewrites,
+    });
     try {
       await collectionReady(page);
       const row = await evaluate(page, visibleRow, "[data-pane-collection]", 1);
@@ -5213,8 +5231,8 @@ async function checkCentred(
       if (!near(main.width, CONTENT_MAX)) {
         failures.push(`${width}:card-width-${main.width}`);
       }
-      if (!near(main.before, main.after)) {
-        failures.push(`${width}:card-off-centre-${main.before}-${main.after}`);
+      if (!near(main.before, 0)) {
+        failures.push(`${width}:card-starts-${main.before}-in`);
       }
       if (width === 2560) await shot(page, "2560-card");
     } finally {
@@ -5276,7 +5294,7 @@ function inboxLabels(scope) {
 
 /**
  * The inbox's rows wear their labels and the picker to change them, as the
- * list's do (T-962): at 1880 browsing, and in the 416px column beside a card,
+ * list's do (T-962): at 1880 browsing, and in the 424px column beside a card,
  * with a picture of each kept beside the report.
  */
 async function checkInboxRow(context, fixture, { artifactDir } = {}) {
@@ -5582,7 +5600,7 @@ async function main() {
           { fault: true },
         );
         record(
-          "fault-1472-a-pixel-short",
+          "fault-1480-a-pixel-short",
           caught(
             await guard(() =>
               checkResize(context, fixture, { scripts: [PIXEL_SHORT] }),
@@ -5602,6 +5620,15 @@ async function main() {
           caught(
             await guard(() =>
               checkPage(context, fixture, { scripts: [PAGE_NARROWER] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-card-centred",
+          caught(
+            await guard(() =>
+              checkCentred(context, fixture, { scripts: [CARD_CENTRED] }),
             ),
           ),
           { fault: true },

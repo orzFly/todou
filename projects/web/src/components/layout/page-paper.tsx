@@ -12,19 +12,31 @@ import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
  * `relative` puts it over the sidebar, whose last pixel its seam stands on: the
  * sidebar is sticky, and would be painted over a paper that is not positioned.
  *
+ * `joined` is the paper of a card beside its collection: the two are one sheet
+ * (T-1112), so there is no seam and no corner between them, only the seam that
+ * runs on along the top.
+ *
  * `bare` is the same element without the paper, so that a page keeps its
  * place, and what it holds, as the sidebar comes and goes.
  */
 export function PagePaper({
   bare = false,
+  joined = false,
   className,
   children,
   ...props
-}: ComponentProps<"div"> & { bare?: boolean }) {
+}: ComponentProps<"div"> & { bare?: boolean; joined?: boolean }) {
   const headerHeight = useHeaderHeight();
   return (
     <div
-      className={clsx(!bare && "todou-page-paper relative min-w-0", className)}
+      className={clsx(
+        !bare && "todou-page-paper relative min-w-0",
+        // A pixel over the collection's. Where the two meet between device
+        // pixels, as at 150%, both edges are blurred, and the shell showed
+        // through them as the line this is here not to have.
+        !bare && joined && "todou-page-paper--joined -ml-px",
+        className,
+      )}
       {...props}
     >
       {bare ? null : (

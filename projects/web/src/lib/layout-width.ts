@@ -6,8 +6,12 @@ import { useSyncExternalStore } from "react";
  * moves them into a sheet below a content width of 1024, `LG_UP` in
  * `issue-detail.tsx`) plus `<main>`'s 16px of padding either side. The
  * sidebar's is the look's (`skin-shell.ts`).
+ *
+ * The column holds most of the 36px between its rows and the card (T-1112):
+ * the open row points into them, and the column's scrollbar comes up past the
+ * point. `<main>` beside it pads the card the rest, less than 16px.
  */
-export const COLUMN_W = 416;
+export const COLUMN_W = 424;
 export const CARD_MIN_W = 1056;
 
 /**

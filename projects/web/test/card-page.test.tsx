@@ -111,7 +111,9 @@ describe("a card alone over its collection (T-965)", () => {
     expect(pane()?.classList.contains("hidden")).toBe(false);
     // The sidebar, and the list.
     expect(pane()?.childElementCount).toBe(2);
-    expect(column()?.classList.contains("hidden")).toBe(true);
+    expect(
+      column()?.closest('[data-vt="collection"]')?.classList.contains("hidden"),
+    ).toBe(true);
     expect(main()?.className).toBe(own);
     expect(card().dataset.contentWidth).toBe(asked);
 
@@ -143,7 +145,7 @@ describe("a card alone over its collection (T-965)", () => {
     expect(view.router.history.location.state.__TSR_index).toBe(1);
   });
 
-  it("is the same card and the same list across 1472, beside and alone", async () => {
+  it("is the same card and the same list across 1480, beside and alone", async () => {
     const view = mountPane([LIST], 1600);
     await openRow(view);
     const page = main();

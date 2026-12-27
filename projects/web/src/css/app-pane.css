@@ -6,12 +6,30 @@
     .todou-app-pane--collection-board {
       @apply p-0;
     }
+    /* What is between the rows and the card beside them: the open row's point,
+       and past it the scrollbar (`COLUMN_W`). */
+    .todou-app-pane--joined {
+      @apply pr-6.5;
+    }
     .todou-app-pane-content {
       /* Its toolbar has the room above it. */
     }
   }
 
   @layer context {
+    /* One sheet with the card beside it, whose paper covers the seam between
+       them, down to the window's foot, which the pane stops a pixel short of. */
+    .todou-app-pane-column--joined {
+      box-shadow:
+        0 2px 0 0 var(--orz-background),
+        0 0 0 1px var(--orz-color-seam);
+    }
+    @media (forced-colors: active) {
+      .todou-app-pane-column--joined {
+        border-bottom: 0;
+      }
+    }
+
     /* The version at the foot of the sidebar, not of a page. */
     .todou-app-pane-footer {
       @apply px-5 pb-3.5 text-left;

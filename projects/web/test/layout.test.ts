@@ -19,16 +19,16 @@ import type { SkinShell } from "../src/lib/skin-shell.ts";
  * rules has to change this table too.
  */
 
-const WIDTHS = [900, 1024, 1267, 1268, 1471, 1472, 1683, 1684, 1920] as const;
+const WIDTHS = [900, 1024, 1267, 1268, 1479, 1480, 1691, 1692, 1920] as const;
 const TIER: Record<(typeof WIDTHS)[number], Tier> = {
   900: "narrow",
   1024: "float",
   1267: "float",
   1268: "float",
-  1471: "float",
-  1472: "two",
-  1683: "two",
-  1684: "three",
+  1479: "float",
+  1480: "two",
+  1691: "two",
+  1692: "three",
   1920: "three",
 };
 
@@ -158,10 +158,10 @@ function cardShape(
   const collection: Collection =
     from === "inbox" ? { kind: "inbox" } : { kind: from, slug: "alpha" };
   // The pane keeps the collection under a card alone (T-965).
-  if (from === "board" || width < 1472) {
+  if (from === "board" || width < 1480) {
     return { sidebar: true, collection, card: framed ? "framed" : "alone" };
   }
-  return { sidebar: width >= 1684, collection, card: "beside" };
+  return { sidebar: width >= 1692, collection, card: "beside" };
 }
 
 describe("a card and its spec", () => {
@@ -227,20 +227,20 @@ describe("a card and its spec", () => {
     });
   });
 
-  it("puts the inbox and a list in three columns from 1684, two from 1472", () => {
-    expect(at(CARD, "inbox", 1684)).toMatchObject({
+  it("puts the inbox and a list in three columns from 1692, two from 1480", () => {
+    expect(at(CARD, "inbox", 1692)).toMatchObject({
       sidebar: true,
       card: "beside",
     });
-    expect(at(CARD, "inbox", 1683)).toMatchObject({
+    expect(at(CARD, "inbox", 1691)).toMatchObject({
       sidebar: false,
       card: "beside",
     });
-    expect(at(CARD, "list", 1472)).toMatchObject({
+    expect(at(CARD, "list", 1480)).toMatchObject({
       sidebar: false,
       card: "beside",
     });
-    expect(at(CARD, "list", 1471)).toMatchObject({
+    expect(at(CARD, "list", 1479)).toMatchObject({
       sidebar: true,
       card: "framed",
     });
@@ -364,9 +364,9 @@ describe("collectionShift (T-962)", () => {
   // 1152px; a card beside it puts it at the left edge of its column.
   it.each([
     [1880, "three", (1880 - 212 - 1152) / 2],
-    [1684, "three", (1684 - 212 - 1152) / 2],
+    [1692, "three", (1692 - 212 - 1152) / 2],
     [2560, "three", (2560 - 212 - 1152) / 2],
-    [1683, "two", 212 + (1683 - 212 - 1152) / 2],
+    [1691, "two", 212 + (1691 - 212 - 1152) / 2],
     [1600, "two", 212 + (1600 - 212 - 1152) / 2],
   ] as const)("at %i, %s, moves %f", (width, tier, shift) => {
     expect(collectionShift(width, tier)).toBe(shift);
@@ -443,8 +443,8 @@ describe("a look that keeps the sidebar beside a card (T-1075)", () => {
   });
 
   it("has three panes as soon as its own sidebar leaves the room", () => {
-    expect(tierOf(200 + 416 + 1056, shell)).toBe("three");
-    expect(tierOf(200 + 416 + 1056 - 1, shell)).toBe("two");
+    expect(tierOf(200 + 424 + 1056, shell)).toBe("three");
+    expect(tierOf(200 + 424 + 1056 - 1, shell)).toBe("two");
   });
 
   it("moves a collection that fills the window by nothing but the sidebar", () => {

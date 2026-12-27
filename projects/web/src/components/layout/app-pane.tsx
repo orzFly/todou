@@ -152,16 +152,16 @@ function CollectionColumn({
   collection: Collection;
   layout: Layout;
 }) {
+  const board = collection.kind === "board";
+  const beside = layout.card === "beside";
   const scroller = useRef<HTMLDivElement>(null);
   const current = useOpenCard();
-  const beside = layout.card === "beside";
   const { contentMaxWidth } = useSkinShell();
   usePinnedRow(scroller, beside);
   useReportUncovered(coversCollection(layout));
   const pane = useMemo<PaneHost>(() => ({ scroller, current }), [current]);
   // The places are a sheet away where the card has taken their room.
   const lead = layout.sidebar ? undefined : <PlacesSheet />;
-  const board = collection.kind === "board";
   const content = ready ? (
     collection.kind === "inbox" ? (
       <Suspense fallback={<CollectionSkeleton collection={collection} />}>
@@ -182,45 +182,53 @@ function CollectionColumn({
     <CollectionSkeleton collection={collection} />
   );
   return (
+    // The pane's column, and in it the one that scrolls.
     <div
-      ref={scroller}
-      data-pane-collection={collection.kind}
       data-vt="collection"
       className={clsx(
         // Down by the pixel the group is tucked under the header and by the
         // one its seam takes, which would be hidden there.
-        "todou-app-pane min-w-0 overscroll-contain md:mt-0.5",
-        board
-          ? "todou-app-pane--collection-board flex-col overflow-auto"
-          : "overflow-y-auto",
-        beside ? "shrink-0" : "flex-1",
+        "relative min-w-0 flex-col md:mt-0.5",
+        beside ? "todou-app-pane-column--joined shrink-0" : "flex-1",
         // The sidebar stays beside such a card, so only the collection goes.
-        layout.card === "framed" ? "hidden" : board && "flex",
+        layout.card === "framed" ? "hidden" : "flex",
       )}
       style={beside ? { width: COLUMN_W } : undefined}
     >
-      {board ? (
-        content
-      ) : (
-        // As wide as a page's content beside the sidebar, `<main>`'s less
-        // the column's side padding, and centred in it; the scrollbar stays
-        // at the pane's edge. Unlimited beside the card, and there either
-        // way, so the collection is the same elements when a card opens or
-        // closes. The top padding is this layer's rather than the column's:
-        // a sticky element pins inside its scroller's padding, so the list's
-        // toolbar would pin that far below the column's top edge, and the
-        // rows scrolled past would show above it (T-979).
-        <div
-          className="todou-app-pane-content mx-auto w-full"
-          style={
-            beside || contentMaxWidth === Number.POSITIVE_INFINITY
-              ? undefined
-              : { maxWidth: contentMaxWidth - 32 }
-          }
-        >
-          {content}
-        </div>
-      )}
+      <div
+        ref={scroller}
+        data-pane-collection={collection.kind}
+        className={clsx(
+          "todou-app-pane min-h-0 flex-1 overscroll-contain",
+          board
+            ? "todou-app-pane--collection-board flex flex-col overflow-auto"
+            : "overflow-y-auto",
+          beside && "todou-app-pane--joined",
+        )}
+      >
+        {board ? (
+          content
+        ) : (
+          // As wide as a page's content beside the sidebar, `<main>`'s less
+          // the column's side padding, and centred in it; the scrollbar stays
+          // at the pane's edge. Unlimited beside the card, and there either
+          // way, so the collection is the same elements when a card opens or
+          // closes. The top padding is this layer's rather than the column's:
+          // a sticky element pins inside its scroller's padding, so the list's
+          // toolbar would pin that far below the column's top edge, and the
+          // rows scrolled past would show above it (T-979).
+          <div
+            className="todou-app-pane-content mx-auto w-full"
+            style={
+              beside || contentMaxWidth === Number.POSITIVE_INFINITY
+                ? undefined
+                : { maxWidth: contentMaxWidth - 32 }
+            }
+          >
+            {content}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

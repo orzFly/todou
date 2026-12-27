@@ -747,10 +747,10 @@
   }
 
   /* ---- the list beside an open card: a window's pane of its own ---- */
-  .todou-app-pane[style] {
+  .todou-app-pane--joined {
     border-right: 1px solid var(--rule);
   }
-  .todou-app-pane[style]
+  .todou-app-pane--joined
     :is(.todou-filter-bar, .orz-selection-bar, .todou-inbox-bar) {
     min-height: 42px;
   }

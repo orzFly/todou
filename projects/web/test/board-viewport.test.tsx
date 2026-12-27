@@ -245,10 +245,37 @@ describe("the shell's box follows the route", () => {
     ).toMatchObject(look.words("bg-background"));
   });
 
+  it("lays a card and the collection beside it on one sheet, the card right after the rows (T-1112)", async () => {
+    pageOnItsOwn(2300);
+    const view = renderShell(
+      false,
+      "/projects/$slug/issues/$number",
+      {},
+      "?from=list",
+    );
+    await screen.findByText("page");
+    const main = view.container.querySelector("main") as HTMLElement;
+    const paper = main.parentElement as HTMLElement;
+    expect(look.on(paper)).toMatchObject(look.words("bg-background"));
+    // The seam along the top, and none on the side of the collection.
+    expect(look.on(paper)["box-shadow"].replace(/\s+/g, " ")).toBe(
+      "0 -1px 0 0 var(--orz-color-seam), 0 2px 0 0 var(--orz-background)",
+    );
+    const corner = view.container.querySelector(".todou-page-corner");
+    expect(look.on(corner as Element, {}, "::before").content).toBe("none");
+    // What is left over in a wide window is all on the card's right.
+    expect(look.on(main)).toMatchObject(look.words("max-w-6xl"));
+    expect(main.className.split(" ")).not.toContain("mx-auto");
+    // 36px from the rows to the card, most of them the column's.
+    const rows = view.container.querySelector("[data-pane-collection]");
+    expect(look.on(rows as Element)).toMatchObject(look.words("pr-6.5"));
+    expect(look.on(main)).toMatchObject(look.words("pl-2.75"));
+  });
+
   it("leaves the list's paper room for its seam under the header (T-1085)", async () => {
     const view = renderShell(false, "/");
     await screen.findByText("page");
-    const pane = view.container.querySelector("[data-pane-collection]");
+    const pane = view.container.querySelector("[data-vt='collection']");
     expect(look.on(pane as Element, { width: 1280 })).toMatchObject(
       look.words("mt-0.5"),
     );
@@ -285,9 +312,9 @@ describe("the shell's box follows the route", () => {
     const view = renderShell(false, "/");
     await screen.findByText("page");
     const pane = view.container.querySelector("[data-pane]") as HTMLElement;
-    expect(
-      pane.querySelector('[data-pane-collection="inbox"]')?.className,
-    ).toContain("flex-1");
+    expect(pane.querySelector('[data-vt="collection"]')?.className).toContain(
+      "flex-1",
+    );
     expect(pane.hasAttribute("data-fills-viewport")).toBe(false);
     const main = view.container.querySelector("main") as HTMLElement;
     // In the card's column, which is hidden; the boxes between are none.
@@ -305,6 +332,7 @@ describe("the shell's box follows the route", () => {
     // No ground of its own: it lies on the pane's paper, as the list does.
     expect(look.on(column)).not.toHaveProperty("background-color");
     expect(column.className.split(" ")).toContain("flex-1");
+    expect(column.parentElement?.className.split(" ")).toContain("flex-1");
     expect(
       view.container
         .querySelector("[data-pane]")
