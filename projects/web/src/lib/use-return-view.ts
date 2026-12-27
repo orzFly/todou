@@ -78,6 +78,16 @@ function originOf(area: ScrollArea, element: HTMLElement | null): number {
   return leading(element.getBoundingClientRect(), area.axis ?? "y") + inset;
 }
 
+/**
+ * Whether the region is laid out. The shell keeps a collection mounted under
+ * a card that stands in its place (T-965), and there everything about it
+ * measures 0: its scroll position, its rows, its length.
+ */
+function isLaidOut(area: ScrollArea): boolean {
+  const element = area.element();
+  return element === null || element.getClientRects().length > 0;
+}
+
 function sampleArea(area: ScrollArea): ScrollRegion {
   const axis = area.axis ?? "y";
   const element = area.element();
@@ -357,6 +367,11 @@ export function useReturnView(collection: ReturnCollection): {
   /** The view as last sampled: what a link leaving right now would freeze. */
   const sampled = useRef<ReturnView | null>(null);
   /**
+   * Where each region last stood on the screen, or where the entry says it
+   * does: what is said of one that cannot be measured now.
+   */
+  const stood = useRef<ScrollRegion[]>([]);
+  /**
    * What the entry was last written with. Compared before every write, because
    * a write is not free: it notifies the router, which reloads the current
    * match. Without this, every click anywhere on a collection page — a status
@@ -393,10 +408,16 @@ export function useReturnView(collection: ReturnCollection): {
   );
 
   const sample = useCallback((): ReturnView => {
-    const page = latest.current;
-    const view = describe(
-      page.ready ? [...(registry?.areas.values() ?? [])].map(sampleArea) : [],
-    );
+    const { ready } = latest.current;
+    if (ready) {
+      const before = stood.current;
+      stood.current = [...(registry?.areas.values() ?? [])].flatMap((area) =>
+        isLaidOut(area)
+          ? [sampleArea(area)]
+          : before.filter(({ region }) => region === area.region),
+      );
+    }
+    const view = describe(ready ? stood.current : []);
     sampled.current = view;
     return view;
   }, [describe, registry]);
@@ -406,7 +427,7 @@ export function useReturnView(collection: ReturnCollection): {
   // page on every render — measuring per row per render would make a long
   // list unscrollable for the sake of a click that may never come.
   useRegisterReturnCollection(
-    useCallback(() => describe(sampled.current?.scroll ?? []), [describe]),
+    useCallback(() => describe(stood.current), [describe]),
   );
 
   const [pending, setPending] = useState<{
@@ -485,21 +506,35 @@ export function useReturnView(collection: ReturnCollection): {
   }, []);
 
   // Restore targets arrive on an entry, so they are read when the reader
-  // steps onto one: this mount, and every later BACK/FORWARD/GO. Deliberately
-  // not a subscription to `location.state` — this hook rewrites that state on
-  // every pause in a scroll, and a subscriber would re-read its own writes.
+  // steps onto one: this mount, and every later BACK/FORWARD/GO. Also an entry
+  // made with a target on it, by the ← of a card that stands in the place of
+  // this collection. Deliberately not a subscription to `location.state` —
+  // this hook rewrites that state on every pause in a scroll, and a subscriber
+  // would re-read its own writes, which are all under the address they find.
   useEffect(() => {
     const read = () => {
       const entry = readCurrentReturnEntry(router, viewerId);
+      const { origin } = entry;
+      const { target } = latest.current;
+      // Mounted under a card, the collection has never been on the screen,
+      // and only the card's origin knows where it was left.
+      if (
+        origin !== undefined &&
+        stood.current.length === 0 &&
+        sameTarget(origin.target, target)
+      ) {
+        stood.current = origin.scroll;
+      }
       const view = entry.pending?.view ?? entry.view;
       if (view === undefined) return;
-      if (!sameTarget(view.target, latest.current.target)) return;
+      if (!sameTarget(view.target, target)) return;
       generation.current += 1;
       placing.current = false;
       const locate = entry.pending?.locate ?? true;
       asked.current.clear();
       const restore = { view, locate };
       pendingNow.current = restore;
+      if (locate && view.scroll.length > 0) stood.current = view.scroll;
       held.current?.release();
       if (locate) {
         const hold = holdPlace(restore, view, areas, router.history, () => {
@@ -510,8 +545,15 @@ export function useReturnView(collection: ReturnCollection): {
       setPending({ view, locate, generation: generation.current });
     };
     read();
+    let { href } = router.history.location;
     return router.history.subscribe(({ action }) => {
-      if (action.type === "PUSH" || action.type === "REPLACE") return;
+      const before = href;
+      ({ href } = router.history.location);
+      if (action.type === "PUSH" || action.type === "REPLACE") {
+        if (href === before) return;
+        const { pending: given } = readCurrentReturnEntry(router, viewerId);
+        if (given === undefined) return;
+      }
       read();
     });
   }, [router, viewerId, areas]);

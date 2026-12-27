@@ -127,10 +127,13 @@ function useSpelledSearch(collection: Collection): string | null {
   const key = keyOf(collection);
   const own = useOwnSearch(collection);
   const origin = useInheritedOrigin();
+  const spelled = own ?? memory?.get(key) ?? fromOrigin(collection, origin);
+  // The origin's too: stepping back, the entry changes before the page does,
+  // and until then neither the card's origin nor the list's address says it.
   useEffect(() => {
-    if (own !== null) memory?.set(key, own);
-  }, [memory, key, own]);
-  return own ?? memory?.get(key) ?? fromOrigin(collection, origin);
+    if (spelled !== null) memory?.set(key, spelled);
+  }, [memory, key, spelled]);
+  return spelled;
 }
 
 export function useInboxTab(): InboxTab {

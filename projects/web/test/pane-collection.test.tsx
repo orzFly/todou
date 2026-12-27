@@ -54,6 +54,41 @@ describe("the list in the pane (T-936)", () => {
     expect(scroller.scrollTop).toBe(120);
   });
 
+  it("is never another view of itself on the way back from a card reloaded beside it (T-1144)", async () => {
+    const { router } = mountPane(
+      [`${LIST}?group=none`, `${LIST}/issues/1?from=list`],
+      1800,
+    );
+    await router.navigate({
+      href: `${LIST}/issues/1?from=list`,
+      replace: true,
+      state: (previous) => ({
+        ...previous,
+        todouReturn: {
+          origin: {
+            v: RETURN_VIEW_VERSION,
+            userId: me.id,
+            snapshotId: "s1",
+            target: {
+              kind: "list",
+              slug: "alpha",
+              search: { group: "none" },
+            },
+          },
+        },
+      }),
+    });
+    // Ungrouped, its rows are no section's.
+    await waitFor(() => expect(listRoot()?.closest("section")).toBeNull());
+    const before = listRoot();
+    expect(before).toBeTruthy();
+
+    router.history.back();
+    await waitFor(() => expect(router.state.location.pathname).toBe(LIST));
+    await waitFor(() => expect(screen.queryByTestId("card")).toBeNull());
+    expect(listRoot()).toBe(before);
+  });
+
   it.each([
     ["two columns, the sidebar moved off", 1600, true, LIST, "Issues"],
     ["three columns, the sidebar still there", 1800, false, LIST, "Issues"],
