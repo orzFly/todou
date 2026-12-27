@@ -40,6 +40,8 @@ const DECLARED: Record<string, string> = {
   "services/labels.ts": "reads each card's status to count a label's open uses",
   "services/search.ts": "reads the status for the facets",
   "services/user-issues.ts": "reads the status to render someone's card list",
+  "services/unread-groups.ts":
+    "reads the status to say what each group has unread",
   "services/insights.ts": "reads each card's status to seed the burn replay",
   "services/insights/replay.ts":
     "walks a card's status history backwards; the field is that walk's " +
