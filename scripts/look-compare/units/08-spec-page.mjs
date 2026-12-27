@@ -1,11 +1,11 @@
 /** Unit 8: a spec's page, its documents and their source, compared and noted. */
 
 const A = "/projects/alpha";
-/** Rows of commands: two of them, or one that keeps what does not fit in ⋯. */
-const TWO_ROWS = ["mouse-1280-light", "touch-820-light"];
-const ONE_ROW = ["mouse-700-dark", "touch-390-dark"];
+/** Every command is on the bar, or what does not fit it is in its ⋯. */
+const ALL_OUT = ["mouse-1280-light", "touch-820-light"];
+const WITH_MORE = ["mouse-700-dark", "touch-390-dark"];
 /** Too narrow for the files to stand beside the document. */
-const NO_RAIL = [...ONE_ROW, "touch-820-light"];
+const NO_RAIL = [...WITH_MORE, "touch-820-light"];
 
 export const sheets = ["spec-file", "spec-tag", "spec-thread"];
 
@@ -223,17 +223,17 @@ export function pages({ 0: { cards }, 8: { number, at } }) {
   };
   const page = (name, path, more) => ({ name: `u8-${name}`, path, ...more });
   const tall = (name, path, more) => page(name, path, { tall: true, ...more });
-  /** A command on the bar, or behind the ⋯ of one that has no room for it. */
-  const command = (click, hidden = ["touch-390-dark"]) => [
-    { click: /^more actions$/i, among: "button", in: hidden },
+  /** A command on the bar, or in a menu of one that has no room for it. */
+  const command = (click, hidden = [], menu = /^more actions$/i) => [
+    { click: menu, among: "button", in: hidden },
     { click, among: "[role^=menuitem]", in: hidden },
     {
       click,
       among: "button",
-      in: [...TWO_ROWS, ...ONE_ROW].filter((env) => !hidden.includes(env)),
+      in: [...ALL_OUT, ...WITH_MORE].filter((env) => !hidden.includes(env)),
     },
   ];
-  const onTheFile = command(/^comment file$/i, ONE_ROW);
+  const onTheFile = command(/^comment file$/i, WITH_MORE);
   // Only the box of a staged comment that lost its lines quotes them so.
   const lost = "div:has(> blockquote) button";
   return [
@@ -271,12 +271,12 @@ export function pages({ 0: { cards }, 8: { number, at } }) {
           among: "[data-sonner-toast] button",
           in: ["touch-390-dark"],
         },
-        ...command(/^source$/i),
+        ...command(/^source$/i, WITH_MORE, /^view: rendered$/i),
       ],
     }),
     // The comparison turned off, which no address says.
     tall("source-noted", `${spec}?v=4&file=design.md`, {
-      env: TWO_ROWS,
+      env: ALL_OUT,
       acts: [/^compare$/i, /^source$/i].flatMap((click) => command(click)),
     }),
     page("removed", compared("gone.md")),
@@ -284,19 +284,19 @@ export function pages({ 0: { cards }, 8: { number, at } }) {
     page("source-only", compared("table.md")),
 
     page("versions", `${spec}?v=4`, {
-      env: TWO_ROWS,
+      env: ALL_OUT,
       acts: [{ click: /^version/i, among: "button" }],
     }),
     page("baselines", compared("design.md"), {
-      env: TWO_ROWS,
+      env: ALL_OUT,
       acts: [{ click: /^against/i, among: "button" }],
     }),
     page("versions-behind", `${spec}?v=4`, {
-      env: ONE_ROW,
+      env: WITH_MORE,
       acts: command(/^version/i),
     }),
     page("more", compared("design.md"), {
-      env: ONE_ROW,
+      env: WITH_MORE,
       acts: [{ click: /^more actions$/i, among: "button" }],
     }),
     page("files", compared("design.md"), {
@@ -319,6 +319,7 @@ export const tested = [
     ".orz-markdown table.orz-markdown-frontmatter tr.spec-del-row th",
     ".orz-markdown pre.spec-del-structure",
     ".orz-markdown .spec-ins-block:not(.spec-annotated):has(> .spec-img-compare)",
+    ".orz-markdown .spec-changed:not(.spec-annotated):has( > :is(.spec-img-compare, span.spec-ins-block) ).task-list-item",
     ".orz-markdown table:not(.orz-markdown-frontmatter):is(.spec-ins-block, .spec-del-structure)",
     ".orz-markdown table:not(.orz-markdown-frontmatter) tr.spec-ins-block",
     ".orz-markdown table:not(.orz-markdown-frontmatter) tr.spec-annotated:is(.spec-changed, .spec-ins-block)",

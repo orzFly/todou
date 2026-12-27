@@ -11,8 +11,8 @@ const LONG = {
   prefix: "LONGER_THAN_MOST_ARE",
 };
 
-/** What the three previews share a sheet for. */
-export const sheets = ["hover-card"];
+/** What the three previews share, and a part of a mail in a tab of its own. */
+export const sheets = ["hover-card", "mail-page", "mail-part"];
 
 const IMAGE = (name, words = "") => `![${words}](https://example.com/${name})`;
 const IMAGES = [
@@ -359,3 +359,9 @@ export function pages({ 0: { cards }, 10: own }) {
     }),
   ];
 }
+
+/** A part of a mail is at an address that dies with the tab the mail is in. */
+export const tested = [
+  ".todou-mail-page .orz-mail-message-header",
+  ".todou-mail-part",
+].map((rule) => ({ rule, test: "mail-part-page.test.tsx" }));

@@ -5,6 +5,7 @@
  * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
  */
 import { resolveObjectURL } from "node:buffer";
+import { cls } from "@orz/ui-mail/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -91,6 +92,18 @@ describe("the tab a part of a mail opens in (T-1062)", () => {
       expect(document.querySelector("[data-shell-row]")).toBeNull();
     },
   );
+
+  it("shows no header over a page, which came from nobody (T-1085)", async () => {
+    openPart("a.html", "text/html", HTML);
+    const header = await waitFor(() => {
+      const found = document.querySelector(
+        `.${cls("orz-mail-message-header")}`,
+      );
+      expect(found).not.toBeNull();
+      return found as Element;
+    });
+    expect((await todouLook()).on(header).display).toBe("none");
+  });
 
   it("draws an SVG as an image, which runs nothing", async () => {
     openPart(
