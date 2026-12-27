@@ -381,12 +381,13 @@ function quoted(text: string): string {
 }
 
 /**
- * The list's text filter (T-797), a button like the filters beside it rather
- * than a second box beside the header's search: it opens a box that narrows
- * the list as it is typed in, and keeps what was typed when it closes. Moved
- * into the ⋯ it is a row there, and opens against the ⋯.
+ * The text filter of the list (T-797) and of its trash (T-1137), a button
+ * like the filters beside it rather than a second box beside the header's
+ * search: it opens a box that narrows the list as it is typed in, and keeps
+ * what was typed when it closes. Moved into the ⋯ it is a row there, and
+ * opens against the ⋯.
  */
-function TextFilter({
+export function TextFilter({
   typed,
   onTyped,
 }: {

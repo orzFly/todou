@@ -55,18 +55,19 @@ describe("the list in the pane (T-936)", () => {
   });
 
   it.each([
-    ["two columns, the sidebar moved off", 1600, true],
-    ["three columns, the sidebar still there", 1800, false],
+    ["two columns, the sidebar moved off", 1600, true, LIST, "Issues"],
+    ["three columns, the sidebar still there", 1800, false, LIST, "Issues"],
+    ["two columns, over the trash", 1600, true, `${LIST}?deleted=1`, "Trash"],
   ])(
     "leads its bar with the places' button in %s: %s",
-    async (_what, width, shown) => {
-      mountPane([LIST], width);
+    async (_what, width, shown, entry, name) => {
+      mountPane([entry], width);
       fireEvent.click(
         await screen.findByRole("link", { name: /water the potatoes/ }),
       );
       await screen.findByTestId("card");
       const bar = within(column() as HTMLElement).getByRole("toolbar", {
-        name: "Issues",
+        name,
       });
       const first = within(bar).getAllByRole("button")[0];
       expect(first?.getAttribute("aria-label") === "Projects").toBe(shown);

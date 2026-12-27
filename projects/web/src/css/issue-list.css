@@ -5,9 +5,8 @@
     .todou-issue-list {
       @apply space-y-3;
     }
-    /* The trash has a name there in place of filters. */
-    .todou-issue-list-title {
-      @apply h-11 gap-2;
+    .todou-issue-list--trash {
+      /* For a skin: its bar opens with a name, and its rows have no status. */
     }
     /* What the toolbar stands on: the page's own paper, out into its padding at
        both sides, so that the rows pass behind all of it. */

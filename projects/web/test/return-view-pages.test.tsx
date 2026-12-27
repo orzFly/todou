@@ -40,6 +40,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import {
+  type IssueSearch,
   issueCountsQuery,
   issueGroupQuery,
   issueSearchSchema,
@@ -68,7 +69,7 @@ import {
 } from "../src/lib/return-view-history.ts";
 import { ShellHeaderContext } from "../src/lib/shell-header.ts";
 import { BoardRoute } from "../src/pages/board.tsx";
-import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
+import { ProjectIssueListPage, TrashView } from "../src/pages/issue-list.tsx";
 import { router as appRouter } from "../src/router.tsx";
 import { layOutCards } from "./board-layout.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
@@ -523,10 +524,11 @@ function mountList({
     validateSearch: (search: Record<string, unknown>) =>
       issueSearchSchema.parse(search),
     component: function ListShim() {
-      const search = listRoute.useSearch();
+      const search: IssueSearch = listRoute.useSearch();
+      const Page = search.deleted ? TrashView : ProjectIssueListPage;
       return (
         <Suspense fallback={<div>loading list</div>}>
-          <ProjectIssueListPage slug="alpha" search={search} />
+          <Page slug="alpha" search={search} />
         </Suspense>
       );
     },
@@ -684,6 +686,41 @@ describe("a flat list comes back as deep as it was read", () => {
     // page the replay already loaded would ask for `c100` and duplicate rows.
     expect(cursorsOf(server)).toEqual([...THREE_MORE, "c150"]);
     expect(rowIds(view.container)).toEqual(ids(101, 150));
+  });
+});
+
+describe("the trash comes back as deep as it was read (T-1137)", () => {
+  const search = { q: "card", deleted: true } as const;
+
+  it("replays its pages under the word it was filtered by", async () => {
+    const server = flatServer();
+    const client = listClient();
+    client.setQueryData(issuesQuery("alpha", search).queryKey, FLAT_FIRST);
+    const view = mountList({
+      client,
+      path: "/projects/alpha?q=card&deleted=true",
+      pending: snapshot({
+        target: { kind: "list", slug: "alpha", search },
+        pages: [{ lane: "flat", extraPages: 3 }],
+      }),
+    });
+    await settleUntil(settled(view.router));
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
+    expect(rowIds(view.container)).toEqual(ids(101, 120));
+  });
+
+  it("remembers how deep the reader read it", async () => {
+    flatServer();
+    const view = mountList({ path: "/projects/alpha?deleted=true" });
+    const more = await view.findByRole("button", { name: "Load more" });
+    fireEvent.click(more);
+    await settleUntil(() => rowIds(view.container).length === 60);
+    act(() => {
+      fireEvent.pointerDown(view.container);
+    });
+    expect(entryOf(view.router).view?.pages).toEqual([
+      { lane: "flat", extraPages: 1 },
+    ]);
   });
 });
 

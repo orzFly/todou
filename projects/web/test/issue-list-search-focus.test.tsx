@@ -256,7 +256,12 @@ function gatedServer(
  * `/projects/$slug`, and the index route whose `validateSearch` is what makes
  * the page's own `setSearch` reach the URL.
  */
-function mountList(server: Server, initialEntry = "/projects/alpha") {
+function mountList(
+  server: Server,
+  initialEntry = "/projects/alpha",
+  /** What a card's page waits for before it takes the list's place. */
+  cardReady: Promise<void> = Promise.resolve(),
+) {
   vi.stubGlobal("fetch", server.fetch);
   pageOnItsOwn();
   const client = testQueryClient();
@@ -301,6 +306,7 @@ function mountList(server: Server, initialEntry = "/projects/alpha") {
   const issueRoute = createRoute({
     getParentRoute: () => projectRoute,
     path: "issues/$number",
+    loader: () => cardReady,
     component: () => <div>a card</div>,
   });
   const testRouter = createRouter({
@@ -569,6 +575,51 @@ describe("the search box and the URL (T-381)", () => {
 
     expect(urlQ(view.router)).toBe("foc");
     expect(input.value).toBe("focus");
+  });
+
+  it("leaves a card pressed right after typing to open (T-1137)", async () => {
+    const server = gatedServer();
+    server.open();
+    let ready = () => {};
+    const card = new Promise<void>((resolve) => {
+      ready = resolve;
+    });
+    const view = mountList(server, "/projects/alpha", card);
+    await screen.findByText("focus falls out of the box");
+
+    vi.useFakeTimers();
+    await type(searchBox(), "foc");
+    await advance(100);
+    fireEvent.click(screen.getByText("focus falls out of the box"));
+    // The list is still up when the word's own time comes.
+    await advance(400);
+    await act(async () => ready());
+    await advance(400);
+    expect(view.router.state.location.pathname).toMatch(
+      /^\/projects\/alpha\/issues\/\d+$/,
+    );
+  });
+
+  it("has the word in the address by the time a card is pressed (T-1137)", async () => {
+    const server = gatedServer();
+    server.open();
+    const view = mountList(server);
+    await screen.findByText("focus falls out of the box");
+
+    vi.useFakeTimers();
+    await type(searchBox(), "foc");
+    await advance(100);
+    const card = screen.getByText("focus falls out of the box");
+    // The press closes the box, the click that ends it opens the card.
+    fireEvent.pointerDown(card);
+    await advance(60);
+    expect(urlQ(view.router)).toBe("foc");
+    fireEvent.click(card);
+    await advance(400);
+    expect(view.router.state.location.pathname).toContain("/issues/");
+    await act(async () => view.router.history.back());
+    await advance(100);
+    expect(urlQ(view.router)).toBe("foc");
   });
 
   it("writes the URL even while the page re-renders under the debounce", async () => {

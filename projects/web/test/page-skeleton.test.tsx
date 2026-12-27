@@ -363,10 +363,7 @@ describe("the list route's pending shape (T-797, T-1087)", () => {
     render(<RouterProvider router={pendingRouter} />);
     const root = await screen.findByTestId("page-skeleton");
     expect(root.getAttribute("data-kind")).toBe(kind);
-    // No toolbar to stand in for on the trash.
-    expect(screen.queryAllByTestId("toolbar-skeleton")).toHaveLength(
-      kind === "trash" ? 0 : 1,
-    );
+    expect(screen.queryAllByTestId("toolbar-skeleton")).toHaveLength(1);
   });
 });
 

@@ -71,8 +71,8 @@ export type PageSkeletonParams = {
 const DEFAULT_KIND: PageSkeletonKind = "sections";
 
 /**
- * The list route's shape, which its search decides: the trash has no toolbar
- * (T-797), and a flat list no group header above its first row. Every
+ * The list route's shape, which its search decides: the trash has a bar of
+ * its own, and a flat list no group header above its first row. Every
  * placeholder of that route asks here, in `<main>` and in the shell's pane
  * alike, so none of them draws another's (T-1087).
  */
@@ -329,6 +329,15 @@ const INBOX_TOOLBAR: BarShape = {
   end: [{ id: "read", width: "w-29" }],
 };
 
+/** The trash's: its name, then its one filter and the way back (T-1137). */
+const TRASH_TOOLBAR: BarShape = {
+  start: [{ id: "title", width: "w-10", text: true }],
+  end: [
+    { id: "keyword", width: "w-22" },
+    { id: "back", width: "w-32" },
+  ],
+};
+
 function ListSkeleton({ flat = false }: { flat?: boolean }) {
   return (
     <Waits>
@@ -345,11 +354,11 @@ function ListSkeleton({ flat = false }: { flat?: boolean }) {
 }
 
 /**
- * The one bar of the list, the inbox or the board (T-797, T-1141): never
- * wrapped, as tall as the `SelectionBar`, which the plain bar matches, its
- * controls as high as orz's of the default size. The list's bleed is its real
- * bar's own (T-88); without it the controls would step sideways the moment the
- * real bar arrives.
+ * The one bar of the list, its trash, the inbox or the board (T-797, T-1141,
+ * T-1137): never wrapped, as tall as the `SelectionBar`, which the plain bar
+ * matches, its controls as high as orz's of the default size. The list's bleed
+ * is its real bar's own (T-88); without it the controls would step sideways
+ * the moment the real bar arrives.
  */
 function ToolbarSkeleton({ shape = LIST_TOOLBAR }: { shape?: BarShape }) {
   const { selects, start, end } = shape;
@@ -1355,8 +1364,7 @@ function SectionsSkeleton() {
 }
 
 /**
- * A page title with its back link, as the muted page and the trash both
- * start (T-797).
+ * A page title with its back link, as the muted page starts (T-797).
  */
 function TitleRowSkeleton({ children }: { children?: ReactNode }) {
   return (
@@ -1472,26 +1480,33 @@ const TRASH_ROWS: SkeletonLine[] = [
   { id: "t3", width: "w-2/5" },
 ];
 
-/** The trash: its title and way back, then one flat list, no toolbar. */
+/** The trash: its bar, then one flat list. */
 function TrashSkeleton() {
   return (
     <Waits>
       <div
-        className="todou-issue-list"
+        className="todou-issue-list todou-issue-list--trash"
         data-testid="page-skeleton"
         data-kind="trash"
       >
-        <TitleRowSkeleton>
-          <Skeleton className={clsx(CONTROL, "ml-auto w-32")} />
-        </TitleRowSkeleton>
-        <IssueRows data-loading="">
-          <ul>
-            {TRASH_ROWS.map((row) => (
-              <IssueListRowSkeleton key={row.id} width={row.width} />
-            ))}
-          </ul>
-        </IssueRows>
+        <ToolbarSkeleton shape={TRASH_TOOLBAR} />
+        <TrashBodySkeleton />
       </div>
+    </Waits>
+  );
+}
+
+/** The same without its bar, which needs nothing read to be there. */
+export function TrashBodySkeleton() {
+  return (
+    <Waits>
+      <IssueRows data-loading="">
+        <ul>
+          {TRASH_ROWS.map((row) => (
+            <IssueListRowSkeleton key={row.id} width={row.width} />
+          ))}
+        </ul>
+      </IssueRows>
     </Waits>
   );
 }

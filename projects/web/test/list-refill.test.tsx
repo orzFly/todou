@@ -531,14 +531,14 @@ describe("the cards held past the last row", () => {
     await waitFor(() => expect(view.rows()).toEqual(range(1, 60)));
   });
 
-  it("are not read for the trash, which has no Load more to show them", async () => {
+  it("stay out of the trash too (T-1137)", async () => {
     const server = serve({ triage: 95 });
     const view = renderWithProviders(
       <TrashView slug="p" search={{ deleted: true }} />,
     );
     await view.findByText("card 1");
     expect(server.reads).toEqual([
-      { status: undefined, cursor: undefined, limit: undefined },
+      { status: undefined, cursor: undefined, limit: 60 },
     ]);
     expect(view.container.querySelectorAll("[data-return-id]")).toHaveLength(
       30,

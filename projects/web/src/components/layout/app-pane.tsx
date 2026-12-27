@@ -463,7 +463,7 @@ function ListCollection({
 }) {
   const search = useListSearch(slug);
   return search.deleted ? (
-    <TrashView slug={slug} search={search} pane={pane} />
+    <TrashView slug={slug} search={search} pane={pane} lead={lead} />
   ) : (
     <ProjectIssueListPage slug={slug} search={search} pane={pane} lead={lead} />
   );

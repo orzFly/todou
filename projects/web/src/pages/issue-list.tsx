@@ -5,6 +5,13 @@ import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Timestamp } from "@orz/ui/components/timestamp";
+import {
+  Toolbar,
+  ToolbarButton,
+  ToolbarItem,
+  ToolbarLabel,
+  ToolbarSpacer,
+} from "@orz/ui/components/toolbar";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { type Selection, useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
@@ -77,11 +84,11 @@ import {
   FilterBar,
   FilterBarParts,
   type FilterBarProps,
+  TextFilter,
 } from "@/components/issue/filter-bar.tsx";
 import {
   IssueListFrame,
   IssueListHead,
-  returnRows,
 } from "@/components/issue/issue-list-frame.tsx";
 import {
   IssueRow,
@@ -95,6 +102,7 @@ import {
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
+import { useKeyword } from "@/components/issue/use-keyword.ts";
 import {
   type MoreIssues,
   returnLane,
@@ -105,22 +113,18 @@ import {
   IssueListRowSkeleton,
   listSkeletonKind,
   PageSkeleton,
+  TrashBodySkeleton,
 } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import {
   refWidthStyle,
   useRefColumnWidth,
 } from "@/components/shared/issue-ref.tsx";
-import {
-  useRegisterReturnArea,
-  useRegisterReturnLane,
-} from "@/components/shared/return-context.tsx";
+import { useRegisterReturnLane } from "@/components/shared/return-context.tsx";
 import { useLayoutContext } from "@/lib/content-width.tsx";
 import type { OpenCard, PaneHost } from "@/lib/pane-host.ts";
-import { PANE_LIST_REGION, WINDOW_REGION } from "@/lib/return-view.ts";
+import { PANE_LIST_REGION } from "@/lib/return-view.ts";
 import { groupState } from "@/lib/selection-group.ts";
-import { useShellHeader } from "@/lib/shell-header.ts";
-import { headerBottom } from "@/lib/use-header-height.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 import { useResortedRows } from "@/lib/use-resorted-rows.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
@@ -197,41 +201,7 @@ export function ProjectIssueListPage({
       replace: true,
     });
 
-  // What the search box holds right now. It lives here rather than inside
-  // FilterBar because the rows have to narrow themselves by it while the
-  // server's answer is still out (T-381).
-  const [typed, setTyped] = useState(search.q ?? "");
-  // The last value this page wrote into the URL, for telling our own write
-  // apart from somebody else's down in the render-time sync.
-  const written = useRef(search.q);
-  const latest = useRef({ search, setSearch });
-  useEffect(() => {
-    latest.current = { search, setSearch };
-  });
-  // Only `typed` may restart the timer, which is why the current search and
-  // the writer are read through a ref. With them in the dependency array —
-  // the writer being a fresh arrow every render — a settling mutation, an SSE
-  // invalidation or an arriving query pushed the write out by another 300ms,
-  // and under a busy feed it never landed at all.
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      const next = typed.trim() === "" ? undefined : typed.trim();
-      const { search: current, setSearch: write } = latest.current;
-      if (next === current.q) return;
-      written.current = next;
-      write({ ...current, q: next });
-    }, 300);
-    return () => clearTimeout(handle);
-  }, [typed]);
-
-  // A `?q=` link or a history step has to reach the box; the debounce landing
-  // must not, or a write that fires mid-word resets the box to the word as it
-  // stood 300ms ago and eats whatever was typed since.
-  const [lastUrlQ, setLastUrlQ] = useState(search.q);
-  if (lastUrlQ !== search.q) {
-    setLastUrlQ(search.q);
-    if (search.q !== written.current) setTyped(search.q ?? "");
-  }
+  const { typed, setTyped, shown } = useKeyword(slug, search);
 
   const rowPlace = useMemo<RowPlace>(
     () => ({ current: pane?.current ?? null }),
@@ -244,23 +214,8 @@ export function ProjectIssueListPage({
   // (T-407); the bodies report when they are past their own skeletons.
   const [bodyReady, setBodyReady] = useState(false);
 
-  // The URL is not where the effective search word lives: the debounce writes
-  // `q` 300ms after the last keystroke, and leaving the page inside that
-  // window drops the write entirely. A reader who types and opens a visible
-  // card must come back to the list they were looking at, so the snapshot
-  // takes `typed` — trimmed, empty meaning no param — over `search.q`.
-  //
-  // Its slot in the object is load-bearing too: targets are compared by
-  // `JSON.stringify`, and a restored one arrives through `issueSearchSchema`,
-  // which spells `q` first. Rebuilt in that order, the two spellings match
-  // even when the URL has no `q` yet.
-  const typedQ = typed.trim() === "" ? undefined : typed.trim();
-  const { q: _urlQ, ...restOfSearch } = search;
   const ready = counts.data !== undefined && bodyReady;
-  useReturnView({
-    target: { kind: "list", slug, search: { q: typedQ, ...restOfSearch } },
-    ready,
-  });
+  useReturnView({ target: { kind: "list", slug, search: shown }, ready });
 
   const grouped = isGroupedList(search);
 
@@ -435,9 +390,10 @@ export function ProjectIssueListPage({
 
 /**
  * The trash (T-145): one flat list of what the viewer may see in there, each
- * row offering the one action that applies, to those who may take it. No
- * filter bar and no grouping — open/closed and status columns describe work
- * in progress, and nothing in here is in progress.
+ * row offering the one action that applies, to those who may take it. The
+ * list's Keyword is its one filter and there is no grouping — open/closed and
+ * status columns describe work in progress, and nothing in here is in
+ * progress.
  *
  * Exported for tests.
  */
@@ -445,15 +401,30 @@ export function TrashView({
   slug,
   search,
   pane,
+  lead,
 }: {
   slug: string;
   search: IssueSearch;
   /** In the shell's pane: the trash scrolls in its column (T-936). */
   pane?: PaneHost;
+  /** Ahead of the bar's title. */
+  lead?: ReactNode;
 }) {
+  const keyword = useKeyword(slug, search);
+  const { typed } = keyword;
+  const query = issuesQuery(slug, search);
   // Not suspending: a failed read is this page's to say, with a Retry, rather
   // than the project route's error boundary's (T-797).
-  const issues = useQuery(issuesQuery(slug, search));
+  const issues = useQuery({ ...query, placeholderData: keepPreviousData });
+  const more = useMoreIssues(query.queryKey, issues);
+  const { replace, notice } = useReadFailure(
+    [issues.isError && more.error === null ? issues.error : null],
+    issues.data !== undefined,
+    query.queryKey,
+  );
+  const narrowing = isNarrowing(typed, search, issues.isPlaceholderData);
+  const shown = useShownRows(issues.data, typed, narrowing);
+  const counts = useQuery(issueCountsQuery(slug, search));
   // Who may restore a card is known before the rows are drawn: a Restore that
   // came later would push the rows below it down (T-1088).
   const project = useQuery(projectQuery(slug));
@@ -471,45 +442,19 @@ export function TrashView({
     () => new Set(),
   );
   const refWidth = useRefColumnWidth(
-    (issues.data?.items ?? []).map((issue) => ({ slug, number: issue.number })),
+    shown.map((issue) => ({ slug, number: issue.number })),
   );
-  const rootRef = useRef<HTMLDivElement>(null);
 
-  // Declared rather than left out, so that the trash having no Load more is a
-  // decision on the page and not an omission somebody restores by hand.
-  useRegisterReturnLane(null);
-  const header = useShellHeader();
-  // Nothing floats over this list but the shell header — there is no filter
-  // toolbar here — so that is the whole inset (T-407). In the pane, not even
-  // that.
-  const scroller = pane?.scroller;
-  useRegisterReturnArea(
-    scroller === undefined
-      ? {
-          region: WINDOW_REGION,
-          element: () => null,
-          rows: () => returnRows(rootRef.current),
-          inset: () => headerBottom(header.current),
-          axis: "y",
-        }
-      : {
-          region: PANE_LIST_REGION,
-          element: () => scroller.current,
-          rows: () => returnRows(rootRef.current),
-          axis: "y",
-        },
-  );
-  const current = pane?.current ?? null;
+  useRegisterReturnLane({
+    lane: "flat",
+    ...returnLane(issues, more, narrowing),
+  });
   // Past its skeleton once the rows are in; a failed read stays not ready,
   // so a Retry can still put the reader back.
   useReturnView({
-    target: { kind: "list", slug, search },
+    target: { kind: "list", slug, search: keyword.shown },
     ready: issues.data !== undefined && !project.isPending,
   });
-
-  if (issues.isPending || project.isPending) {
-    return <PageSkeleton kind="trash" />;
-  }
 
   const restoreRow = (issueNumber: number) => {
     setRestoring((current) => new Set(current).add(issueNumber));
@@ -526,35 +471,113 @@ export function TrashView({
       );
   };
 
+  const current = pane?.current ?? null;
+  const rows = () => (
+    <IssueRows>
+      <ul style={refWidthStyle(refWidth)}>
+        {shown.length === 0 && (
+          <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
+        )}
+        {shown.map((issue) => (
+          <IssueRow
+            key={issue.id}
+            slug={slug}
+            issue={issue}
+            viewerRole={project.data?.viewer_role}
+            from="list"
+            current={current?.slug === slug && current.number === issue.number}
+            // No read state to offer in here (T-797).
+            readMarker={false}
+            trailing={
+              <span className="todou-issue-list-trashed flex shrink-0 items-center">
+                {issue.deleted_at && (
+                  <span className="todou-issue-list-trashed-time whitespace-nowrap">
+                    deleted <Timestamp value={issue.deleted_at} format="date" />
+                  </span>
+                )}
+                {mayRestore(issue) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={restoring.has(issue.number)}
+                    onClick={() => restoreRow(issue.number)}
+                  >
+                    Restore
+                  </Button>
+                )}
+              </span>
+            }
+          />
+        ))}
+      </ul>
+      {/* Not before the number is in or could not be read: the button would
+          step aside for it. */}
+      {!narrowing && !counts.isPending && issues.data !== undefined && (
+        <GroupFoot
+          page={issues.data}
+          remaining={
+            counts.data && counts.data.open + counts.data.closed - shown.length
+          }
+          more={more}
+        />
+      )}
+    </IssueRows>
+  );
+
   return (
-    <div ref={rootRef} className="todou-issue-list">
-      <div className="todou-issue-list-title flex items-center justify-between">
-        <h1 className="todou-page-title">Trash</h1>
-        <Button variant="ghost" asChild>
-          {/* Exact: the list is this route with no search, and a way back is
-              not the page the reader is on. */}
-          <Link
-            to="/projects/$slug"
-            params={{ slug }}
-            search={{}}
-            activeOptions={{ exact: true }}
-          >
-            <ArrowLeftIcon />
-            Back to issues
-          </Link>
-        </Button>
-      </div>
-      {issues.isError ? (
+    <IssueListFrame
+      pane={pane}
+      region={PANE_LIST_REGION}
+      className="todou-issue-list--trash"
+      bar={
+        <Toolbar aria-label="Trash" className="todou-issue-list-toolbar">
+          {lead}
+          <ToolbarItem>
+            <h1 className="todou-page-title">Trash</h1>
+          </ToolbarItem>
+          <ToolbarSpacer />
+          <TextFilter typed={typed} onTyped={keyword.setTyped} />
+          <ToolbarButton asChild priority={2}>
+            {/* Exact: the list is this route with no search, and a way back
+                is not the page the reader is on. */}
+            <Link
+              to="/projects/$slug"
+              params={{ slug }}
+              search={{}}
+              activeOptions={{ exact: true }}
+            >
+              <ArrowLeftIcon />
+              <ToolbarLabel>Back to issues</ToolbarLabel>
+            </Link>
+          </ToolbarButton>
+        </Toolbar>
+      }
+    >
+      {notice && (
+        <RefreshFailure
+          what="the trash"
+          detail={notice}
+          onRetry={() => issues.refetch()}
+          retrying={issues.isFetching}
+        />
+      )}
+      {replace ? (
         <LoadFailure
           orientation="vertical"
           icon={Trash2Icon}
           message="Couldn't load the trash"
-          detail={issues.error.message}
+          detail={replace}
           onRetry={() => issues.refetch()}
           retrying={issues.isFetching}
           className="py-16"
         />
-      ) : issues.data.items.length === 0 ? (
+      ) : issues.data === undefined || project.isPending ? (
+        <TrashBodySkeleton />
+      ) : shown.length > 0 || narrowing ? (
+        rows()
+      ) : search.q !== undefined ? (
+        <NoMatch slug={slug} cleared={{ deleted: search.deleted }} />
+      ) : (
         <EmptyState
           icon={Trash2Icon}
           title="The trash is empty"
@@ -562,47 +585,8 @@ export function TrashView({
         >
           Squeaky clean 🧺
         </EmptyState>
-      ) : (
-        <IssueRows>
-          <ul style={refWidthStyle(refWidth)}>
-            {issues.data.items.map((issue) => (
-              <IssueRow
-                key={issue.id}
-                slug={slug}
-                issue={issue}
-                viewerRole={project.data?.viewer_role}
-                from="list"
-                current={
-                  current?.slug === slug && current.number === issue.number
-                }
-                // No read state to offer in here (T-797).
-                readMarker={false}
-                trailing={
-                  <span className="todou-issue-list-trashed flex shrink-0 items-center">
-                    {issue.deleted_at && (
-                      <span className="todou-issue-list-trashed-time whitespace-nowrap">
-                        deleted{" "}
-                        <Timestamp value={issue.deleted_at} format="date" />
-                      </span>
-                    )}
-                    {mayRestore(issue) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={restoring.has(issue.number)}
-                        onClick={() => restoreRow(issue.number)}
-                      >
-                        Restore
-                      </Button>
-                    )}
-                  </span>
-                }
-              />
-            ))}
-          </ul>
-        </IssueRows>
       )}
-    </div>
+    </IssueListFrame>
   );
 }
 
@@ -879,29 +863,8 @@ function EmptyList({ slug, search }: { slug: string; search: IssueSearch }) {
     search.label !== undefined ||
     search.assignee !== undefined;
   if (filtered) {
-    return (
-      <EmptyState
-        icon={ListTodoIcon}
-        title="No issues match"
-        className="py-16"
-        action={
-          <Button variant="outline" size="sm" asChild>
-            <Link
-              to="/projects/$slug"
-              params={{ slug }}
-              search={{
-                category: search.category,
-                sort: search.sort,
-                order: search.order,
-                group: search.group,
-              }}
-            >
-              Clear filters
-            </Link>
-          </Button>
-        }
-      />
-    );
+    const { category, sort, order, group } = search;
+    return <NoMatch slug={slug} cleared={{ category, sort, order, group }} />;
   }
   const category = effectiveCategory(search);
   return (
@@ -918,6 +881,24 @@ function EmptyList({ slug, search }: { slug: string; search: IssueSearch }) {
     >
       Nothing but clean dirt 🥔
     </EmptyState>
+  );
+}
+
+/** A list its filters emptied, and the way to it without them. */
+function NoMatch({ slug, cleared }: { slug: string; cleared: IssueSearch }) {
+  return (
+    <EmptyState
+      icon={ListTodoIcon}
+      title="No issues match"
+      className="py-16"
+      action={
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/projects/$slug" params={{ slug }} search={cleared}>
+            Clear filters
+          </Link>
+        </Button>
+      }
+    />
   );
 }
 
@@ -967,12 +948,6 @@ function IssueGroup({
   const refWidth = useRefColumnWidth(
     numbers.map((number) => ({ slug, number })),
   );
-  const hasMore =
-    group.data !== undefined && hasMoreIssues(group.data, LIST_PAGING);
-  // An optimistic move can leave the loaded rows one ahead of `total` until
-  // the server refetch settles; clamp so the button never offers "0 more".
-  const remaining = Math.max(total - shown.length, 0);
-
   const hasAnswered = group.data !== undefined;
   useEffect(() => {
     onAnswered?.(status.id, hasAnswered);
@@ -1052,23 +1027,50 @@ function IssueGroup({
         {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
-        {!narrowing && hasMore && (remaining > 0 || more.error !== null) && (
-          <div className="todou-issue-list-more flex items-center justify-center">
-            <LoadMoreFooter
-              pending={more.pending}
-              error={more.error}
-              onLoadMore={more.onLoadMore}
-              focusRequested={more.focusRequested}
-            />
-            {more.error === null && (
-              <span className="todou-issue-list-more-count">
-                {remaining} more
-              </span>
-            )}
-          </div>
+        {!narrowing && group.data !== undefined && (
+          <GroupFoot
+            page={group.data}
+            remaining={total - shown.length}
+            more={more}
+          />
         )}
       </IssueRows>
     </section>
+  );
+}
+
+/**
+ * What closes a status group's rows, and the trash's: Load more, and beside
+ * it how many cards that leaves.
+ */
+function GroupFoot({
+  page,
+  remaining,
+  more,
+}: {
+  page: IssuePages;
+  /** Not known where the count could not be read. */
+  remaining: number | undefined;
+  more: MoreIssues;
+}) {
+  if (!hasMoreIssues(page, LIST_PAGING)) return null;
+  // An optimistic move can leave the loaded rows one ahead of the count until
+  // the server refetch settles; the button never offers "0 more".
+  if (remaining !== undefined && remaining <= 0 && more.error === null) {
+    return null;
+  }
+  return (
+    <div className="todou-issue-list-more flex items-center justify-center">
+      <LoadMoreFooter
+        pending={more.pending}
+        error={more.error}
+        onLoadMore={more.onLoadMore}
+        focusRequested={more.focusRequested}
+      />
+      {more.error === null && remaining !== undefined && (
+        <span className="todou-issue-list-more-count">{remaining} more</span>
+      )}
+    </div>
   );
 }
 

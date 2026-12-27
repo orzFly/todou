@@ -316,13 +316,17 @@ export const IssueListQuery = lazySchema(() =>
 );
 export type IssueListQuery = z.infer<typeof IssueListQuery>;
 
-/** Category-neutral subset of the list filters, for the counts endpoint. */
+/**
+ * Category-neutral subset of the list filters, for the counts endpoint.
+ * `deleted` counts what the trash lists for the same viewer (T-1137).
+ */
 export const IssueCountsQuery = lazySchema(() =>
   IssueListQuery.pick({
     status: true,
     label: true,
     assignee: true,
     q: true,
+    deleted: true,
   }),
 );
 export type IssueCountsQuery = z.infer<typeof IssueCountsQuery>;

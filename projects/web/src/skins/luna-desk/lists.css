@@ -164,7 +164,7 @@
     padding: 6px 8px 5px;
   }
   /* it opens with a word, which has no room of its own round it */
-  .todou-inbox .todou-issue-list-toolbar {
+  :is(.todou-inbox, .todou-issue-list--trash) .todou-issue-list-toolbar {
     padding-inline: 12px;
   }
   .todou-issue-rows.orz-list[data-framed] {
@@ -680,16 +680,10 @@
     }
   }
   /* no pane beside it: the page is the window's white from edge to edge */
-  .todou-page:has(
-    .todou-page-main :is(.todou-issue-list, [data-kind="trash"])
-  ) {
+  .todou-page:has(.todou-page-main .todou-issue-list) {
     background: var(--paper);
   }
-  .todou-page
-    .todou-page-main.todou-page-main:has(
-      .todou-issue-list,
-      [data-kind="trash"]
-    ) {
+  .todou-page .todou-page-main.todou-page-main:has(.todou-issue-list) {
     padding: 0 0 24px;
   }
   @media (width < 48rem) {
@@ -710,7 +704,7 @@
   .todou-issue-row-ref--dense[data-loading] {
     height: 18px;
   }
-  [data-kind="trash"] .todou-issue-row-ref[data-loading] {
+  .todou-issue-list--trash .todou-issue-row-ref[data-loading] {
     height: 26px;
   }
   @media (pointer: coarse) {
@@ -725,7 +719,9 @@
     > .todou-issue-row[data-loading]
     .todou-issue-row-status
     > :last-child,
-  [data-kind="trash"] .todou-issue-row[data-loading] .todou-issue-row-status {
+  .todou-issue-list--trash
+    .todou-issue-row[data-loading]
+    .todou-issue-row-status {
     visibility: hidden;
   }
   .todou-muted-row {
@@ -741,7 +737,7 @@
       .todou-issue-row-status {
       visibility: hidden;
     }
-    [data-kind="trash"] .todou-issue-row[data-loading] {
+    .todou-issue-list--trash .todou-issue-row[data-loading] {
       --status: 0px;
       --rest: max(400px, 36%);
     }
@@ -756,13 +752,9 @@
       }
     }
   }
-  /* the bar of the trash, which has no class of its own while it loads */
-  [data-kind="trash"] > :first-child {
-    padding: 0 8px 5px 12px;
-    background: var(--titlebar) 0 0 / 100% 39px no-repeat;
-  }
-  [data-kind="trash"] > .todou-issue-rows {
-    margin-top: -21px;
+  /* the trash's has nothing taller in it at any width, nor under a finger */
+  .todou-issue-list--trash .todou-issue-list-toolbar[data-loading] {
+    height: 38px;
   }
 
   /* ---- the list beside an open card: a window's pane of its own ---- */
@@ -774,6 +766,11 @@
   .todou-app-pane--joined :is(.todou-issue-list-toolbar, .orz-selection-bar) {
     min-height: 40px;
     padding-block: 5px;
+  }
+  /* the trash is beside its own cards, whose top line is the yellow strip's */
+  .todou-app-pane--joined .todou-issue-list--trash .todou-issue-list-toolbar {
+    min-height: 38px;
+    padding-block: 4px;
   }
 
   /* ---- tables: the report view ---- */
@@ -1414,13 +1411,6 @@
   }
   :is(.todou-issue-list, .todou-app-pane) .orz-empty-state {
     border: 0;
-  }
-  .todou-issue-list-title {
-    height: auto;
-    min-height: 39px;
-    padding: 5px 8px 4px 12px;
-    border-bottom: 1px solid var(--face-edge);
-    background: var(--bar);
   }
   @container (min-width: 700px) {
     .todou-issue-list-trashed,

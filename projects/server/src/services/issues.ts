@@ -812,7 +812,7 @@ export function timeAdvance(
 export async function issueFilterConditions(
   db: Db,
   projectId: number,
-  query: IssueCountsQuery,
+  query: Omit<IssueCountsQuery, "deleted">,
   viewer: { actor: UserRow; role: MemberRole; trash?: boolean },
 ): Promise<SQL[] | null> {
   const conditions: SQL[] = [eq(issues.projectId, projectId)];
@@ -1021,6 +1021,7 @@ export async function countIssuesByCategory(
   const conditions = await issueFilterConditions(db, project.id, query, {
     actor,
     role,
+    trash: query.deleted,
   });
   if (conditions === null) return counts;
 

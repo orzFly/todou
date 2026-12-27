@@ -35,7 +35,7 @@ const toolbarFloats = () => window.matchMedia("(min-width: 640px)").matches;
  * page's own Suspense boundary. `data-return-id` carries an issue's database
  * id; the rows come back in document order.
  */
-export function returnRows(
+function returnRows(
   root: HTMLElement | null,
 ): { id: string; element: HTMLElement }[] {
   if (root === null) return [];
@@ -47,10 +47,10 @@ export function returnRows(
 }
 
 /**
- * What a project's list and the inbox both stand in (T-1141): one bar, which
- * floats over the rows but on a phone, and under it the groups of rows, whose
- * heads (`IssueListHead`) pin below the bar. It scrolls with the window, or in
- * the shell's pane, and says so to the return view.
+ * What a project's list, its trash and the inbox all stand in (T-1141): one
+ * bar, which floats over the rows but on a phone, and under it the groups of
+ * rows, whose heads (`IssueListHead`) pin below the bar. It scrolls with the
+ * window, or in the shell's pane, and says so to the return view.
  */
 export function IssueListFrame({
   pane,

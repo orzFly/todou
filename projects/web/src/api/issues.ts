@@ -34,7 +34,6 @@ import { inboxQuery } from "@/api/inbox.ts";
 import {
   type IssuePages,
   LIST_PAGING,
-  type Paging,
   readIssuePages,
   shareIssuePages,
 } from "@/api/issue-pages.ts";
@@ -203,9 +202,6 @@ export function toggleId(ids: number[], id: number): number[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
 
-/** The trash has no Load more, so nothing would ever show what is held back. */
-const TRASH_PAGING: Paging = { ...LIST_PAGING, reserve: 0 };
-
 /**
  * One request of a list's paging. One of a page's length names no `limit`:
  * how long a page is belongs to the server.
@@ -219,19 +215,17 @@ const listPage =
       ...(cursor === undefined ? {} : { cursor }),
     });
 
-export const issuesQuery = (slug: string, search: IssueSearch) => {
-  const paging = search.deleted ? TRASH_PAGING : LIST_PAGING;
-  return queryOptions({
+export const issuesQuery = (slug: string, search: IssueSearch) =>
+  queryOptions({
     ...issuesEntry(
       ["issues", slug, search],
       { kind: "page", filter: listFilter(search) },
-      paging,
+      LIST_PAGING,
     ),
     structuralSharing: shareIssuePages,
     queryFn: (context): Promise<IssuePages> =>
-      readIssuePages(context, paging, listPage(slug, listParams(search))),
+      readIssuePages(context, LIST_PAGING, listPage(slug, listParams(search))),
   });
-};
 
 /**
  * Candidates for the editor's `#`/`T-` completion (T-161): the most recently
@@ -335,49 +329,30 @@ export function statusScopeOf(queryKey: readonly unknown[]): number | null {
 }
 
 /**
+ * How many cards the filters keep, by status. Counts span both categories by
+ * design — the list's tabs are drawn from them — so the category the list is
+ * showing is deliberately absent. The trash is counted by its Keyword alone,
+ * as it is listed (T-1137).
+ *
  * Keyed under ["issues", slug] on purpose: every existing invalidation of
  * the list (mutations, SSE, reconnect) refreshes the tab counts with it.
  */
-export const issueCountsQuery = (slug: string, search: IssueSearch) =>
-  queryOptions({
+export const issueCountsQuery = (slug: string, search: IssueSearch) => {
+  const { q, status, label, assignee } = search;
+  const { category: _, ...filter } = listFilter(search);
+  return queryOptions({
     ...issuesEntry(
       [
         "issues",
         slug,
         "counts",
-        {
-          q: search.q,
-          status: search.status,
-          label: search.label,
-          assignee: search.assignee,
-        },
+        search.deleted ? { q, deleted: true } : { q, status, label, assignee },
       ],
-      {
-        kind: "counts",
-        // Counts span both categories by design — the tabs are drawn from
-        // them — so the category the list is showing is deliberately absent.
-        filter: {
-          ...(search.q === undefined ? {} : { q: search.q }),
-          ...(csvToIds(search.status) === undefined
-            ? {}
-            : { status: csvToIds(search.status) }),
-          ...(csvToIds(search.label) === undefined
-            ? {}
-            : { label: csvToIds(search.label) }),
-          ...(search.assignee === undefined
-            ? {}
-            : { assignee: search.assignee }),
-        },
-      },
+      { kind: "counts", filter },
     ),
-    queryFn: () =>
-      api.getIssueCounts(slug, {
-        q: search.q,
-        status: csvToIds(search.status),
-        label: csvToIds(search.label),
-        assignee: search.assignee,
-      }),
+    queryFn: () => api.getIssueCounts(slug, filter),
   });
+};
 
 export const issueQuery = (slug: string, number: number) =>
   queryOptions({

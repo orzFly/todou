@@ -527,6 +527,16 @@ describe("the guest role", () => {
       expect(res.status).toBe(200);
       const counts = await json(res);
       expect(counts.open + counts.closed).toBe(1);
+      // Nor how many cards of others are in the trash (T-1137).
+      const gone = await open(P, admin(), "a card thrown away");
+      const path = `/projects/${P}/issues`;
+      expect((await send("DELETE", `${path}/${gone}`, admin())).status).toBe(
+        204,
+      );
+      for (const query of ["?deleted=true", "?deleted=true&q=thrown"]) {
+        const trash = await get(`${path}/counts${query}`, one);
+        expect(await json(trash), query).toMatchObject({ open: 0, closed: 0 });
+      }
     });
 
     cover("project and cross-project activity", async () => {

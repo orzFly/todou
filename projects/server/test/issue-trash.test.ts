@@ -323,6 +323,61 @@ describe("issue trash", () => {
       );
       expect(forBystander.items).toEqual([]);
     });
+
+    it("is counted in the trash, for who may see it and no one else (T-1137)", async () => {
+      const mine = await createIssue("a wheelbarrow of mine");
+      const theirs = await createIssue("a wheelbarrow of theirs", admin);
+      const plain = await createIssue("nothing of note", admin, "wheelbarrow");
+      for (const card of [mine, theirs, plain]) await trash(card, admin);
+
+      const total = async (query: string, who: Who) => {
+        const { open, closed, by_status } = await get(
+          `/projects/${SLUG}/issues/counts${query}`,
+          who,
+        );
+        const each = Object.values(by_status as Record<string, number>);
+        expect(each.reduce((a, b) => a + b, 0)).toBe(open + closed);
+        return open + closed;
+      };
+      const listed = async (query: string, who: Who) =>
+        numbersIn(await get(`/projects/${SLUG}/issues${query}&limit=100`, who));
+
+      for (const who of [admin, author, bystander, reader]) {
+        for (const query of ["?deleted=1", "?deleted=1&q=wheelbarrow"]) {
+          expect(await total(query, who)).toBe(
+            (await listed(query, who)).length,
+          );
+        }
+      }
+      expect(await total("?deleted=1&q=wheelbarrow", admin)).toBe(3);
+      // Another author's card is neither listed nor told by the number.
+      expect(await listed("?deleted=1&q=wheelbarrow", author)).toEqual([mine]);
+      expect(await total("?deleted=1&q=wheelbarrow", author)).toBe(1);
+      expect(await total("?deleted=1&q=theirs", author)).toBe(0);
+      expect(await total("?deleted=1", bystander)).toBe(0);
+      expect(await total("?deleted=1", reader)).toBe(0);
+      // And the live counts say nothing of any of them.
+      expect(await total("?q=wheelbarrow", admin)).toBe(0);
+      expect(await total("?deleted=0&q=wheelbarrow", admin)).toBe(0);
+    });
+
+    it("is filtered and paged at once (T-1137)", async () => {
+      for (let i = 0; i < 3; i++) await trash(await createIssue(`trowel ${i}`));
+      await trash(await createIssue("a rake between them"));
+      await trash(await createIssue("trowel 3"));
+      const read = (cursor = "") =>
+        get(
+          `/projects/${SLUG}/issues?deleted=1&q=trowel&limit=3${cursor}`,
+          author,
+        );
+      const first = await read();
+      const second = await read(`&cursor=${first.next_cursor}`);
+      const titles = [...first.items, ...second.items].map(
+        (i: { title: string }) => i.title,
+      );
+      expect(titles).toEqual(["trowel 3", "trowel 2", "trowel 1", "trowel 0"]);
+      expect(second.next_cursor).toBeNull();
+    });
   });
 
   describe("writes are frozen while a card is in the trash", () => {
