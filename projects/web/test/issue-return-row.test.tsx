@@ -230,12 +230,62 @@ describe("IssueReturnRow (T-154)", () => {
     // it exists to catch (T-237). `waitFor` flushes that effect, and the
     // observer is rebuilt with the measurement.
     await waitFor(() => {
-      expect(observerOptions?.rootMargin).toBe("-96px 0px 0px 0px");
+      expect(observerOptions?.rootMargin).toBe("-109px 0px 0px 0px");
       expect(
         bar
           .closest<HTMLElement>(".sticky")
           ?.style.getPropertyValue("--row-top"),
       ).toBe("96px");
+    });
+  });
+
+  describe("while the heading goes under the header (T-1016)", () => {
+    const HEADER = 52;
+    /** Rebuilt for every measured height; the last one is the live one. */
+    const live = () => {
+      const [top] = (observerOptions?.rootMargin ?? "").split(" ");
+      return -Number.parseFloat(top);
+    };
+    /** As the browsers answer: a box that only touches the edge is in view. */
+    const leave = (left: number) => setIntersecting(HEADER + left >= live());
+
+    async function underHeader() {
+      headerOf(HEADER);
+      const { bar } = await renderBar();
+      await waitFor(() =>
+        expect(
+          bar
+            .closest<HTMLElement>(".sticky")
+            ?.style.getPropertyValue("--row-top"),
+        ).toBe(`${HEADER - 1}px`),
+      );
+      return bar;
+    }
+
+    it.each([-2, -1, -0.4, 0, 0.4, 1])(
+      "is there with %dpx of the heading left below the header",
+      async (left) => {
+        const bar = await underHeader();
+        leave(left);
+        expect(bar.dataset.state).toBe("shown");
+      },
+    );
+
+    // The room under the heading's last line, measured in both browsers and
+    // both looks: nothing is drawn in the last 11px at the most.
+    it.each([5, 11])(
+      "is there once only the %dpx under its last line are left",
+      async (left) => {
+        const bar = await underHeader();
+        leave(left);
+        expect(bar.dataset.state).toBe("shown");
+      },
+    );
+
+    it("waits while a line of the heading can still be read", async () => {
+      const bar = await underHeader();
+      leave(26);
+      expect(bar.dataset.state).toBe("hidden");
     });
   });
 
@@ -249,7 +299,7 @@ describe("IssueReturnRow (T-154)", () => {
 
   it("stands on the 56px fallback until there is a header to measure", async () => {
     await renderBar();
-    expect(observerOptions?.rootMargin).toBe("-55px 0px 0px 0px");
+    expect(observerOptions?.rootMargin).toBe("-68px 0px 0px 0px");
   });
 
   it("stays hidden from assistive tech in both states", async () => {

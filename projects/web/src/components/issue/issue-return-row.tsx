@@ -16,7 +16,15 @@ import {
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { SM_UP } from "@/lib/breakpoints.ts";
 import type { Collection } from "@/lib/layout.ts";
-import { useHeaderHeight } from "@/lib/use-header-height.ts";
+import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
+
+/**
+ * How much of the heading is still below the header when the mirror takes its
+ * place. Nothing is drawn in its last pixels, 11 of them at the most: they are
+ * the room under its last line. Waiting for those to go as well left a stretch
+ * of scrolling with no title and no ✕ anywhere (T-1016).
+ */
+const HEADING_SPENT = 12;
 
 /**
  * The title mirror, which appears once the real heading has scrolled away and
@@ -74,16 +82,19 @@ export function IssueReturnRow({
   const carriesBack = useMediaQuery(SM_UP) && close === undefined;
   const [shown, setShown] = useState(false);
 
+  // From the header's real foot, where the row's own place is a pixel up under
+  // it: that pixel of the heading is behind the header, and out of sight.
+  const spentAt = headerHeight + BORDER_OVERLAP + HEADING_SPENT;
   useEffect(() => {
     const target = watchTarget.current;
     if (target === null || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => setShown(!entry.isIntersecting),
-      { rootMargin: `-${headerHeight}px 0px 0px 0px`, threshold: 0 },
+      { rootMargin: `-${spentAt}px 0px 0px 0px`, threshold: 0 },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [headerHeight, watchTarget]);
+  }, [spentAt, watchTarget]);
 
   const state = shown ? "shown" : "hidden";
   return (

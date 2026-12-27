@@ -155,7 +155,9 @@ window less the scrollbar's gutter):
                 is one of the two.
   still         A card beside the inbox scrolled from its top, by a pixel,
                 past its title mirror and to its end: the pane, its first
-                place and its collection never move.
+                place and its collection never move. And back over the pixels
+                in which the card's heading goes under the header: a ✕ takes
+                the pointer at each of them.
   one-switch    At 1880 and 800, a card opened from its inbox row, the
                 first time and a second time, is in <main> at its end when
                 its transition is ready; opened from a row's question badge,
@@ -229,6 +231,8 @@ one at index 0 rather than a history one entry long.
                                 top padding itself, not its content.
   fault-group-gap               list-pinned: the group headers pin 16px
                                 below the toolbar.
+  fault-mirror-late             still: the title mirror waits until none of
+                                the heading is left below the header.
   fault-selection-on-root       close-restyle: a \`::selection\` rule
                                 reaches the root.
   fault-root-restyle-in-update  close-restyle: each transition's update
@@ -4178,6 +4182,25 @@ const GROUP_GAP = injectStyle(
   "[data-pane-collection] section [data-header-follow] { top: calc(var(--group-sticky-top) + 16px) !important; }",
 );
 
+/** The title mirror told of the header's own height and nothing of the rest. */
+const MIRROR_LATE = `(() => {
+  const Observer = window.IntersectionObserver;
+  window.IntersectionObserver = class extends Observer {
+    constructor(callback, options) {
+      const header = document.querySelector("header");
+      super(
+        callback,
+        options?.rootMargin?.startsWith("-") && header
+          ? {
+              ...options,
+              rootMargin: \`-\${header.getBoundingClientRect().height}px 0px 0px 0px\`,
+            }
+          : options,
+      );
+    }
+  };
+})();`;
+
 /**
  * Where the pane stands, and the first thing in each of its columns. Not a
  * row: opening a card marks it read, which can move the rows inside a column
@@ -4212,12 +4235,51 @@ function endInAFraction() {
 }
 
 /**
+ * The card scrolled a pixel at a time while the last of its heading goes
+ * under the header, and how much of the heading was left at each place where
+ * no ✕ took the pointer.
+ */
+async function headingLeaves(close) {
+  const frames = async () => {
+    for (let i = 0; i < 3; i++)
+      await new Promise((next) => requestAnimationFrame(next));
+  };
+  const heading = document.querySelector(
+    'main [data-testid="issue-title-block"]',
+  );
+  const left = () =>
+    heading.getBoundingClientRect().bottom -
+    document.querySelector("header").getBoundingClientRect().bottom;
+  const takes = (link) => {
+    const box = link.getBoundingClientRect();
+    for (let y = box.top + 0.5; y < box.bottom; y++) {
+      const hit = document.elementFromPoint(box.left + box.width / 2, y);
+      if (link.contains(hit)) return true;
+    }
+    return false;
+  };
+  window.scrollTo(0, 0);
+  await frames();
+  const gone = window.scrollY + left();
+  const lefts = [];
+  const bare = [];
+  for (let y = gone - 11; y <= gone + 3; y++) {
+    window.scrollTo(0, y);
+    await frames();
+    lefts.push(left());
+    if (![...document.querySelectorAll(close)].some(takes)) bare.push(left());
+  }
+  return { from: lefts[0], to: lefts.at(-1), bare };
+}
+
+/**
  * The pane holds still while the card beside it scrolls: at rest, at the
  * first pixel of scroll, once the card's title mirror is up, and at the
- * page's end (T-931).
+ * page's end (T-931). The card is never without a ✕ while its heading goes
+ * under the header (T-1016).
  */
-async function checkStill(context, fixture) {
-  const page = await openPage(context, fixture, 1800, "/");
+async function checkStill(context, fixture, { scripts = [] } = {}) {
+  const page = await openPage(context, fixture, 1800, "/", { scripts });
   try {
     await openSpecCardBesideInbox(page, fixture);
     let height = null;
@@ -4285,7 +4347,11 @@ async function checkStill(context, fixture) {
         }
       }
     }
-    return { failures, places };
+    const heading = await evaluate(page, headingLeaves, CLOSE);
+    if (heading.from > 12 || heading.to > -2)
+      return { failures: ["heading-not-crossed"], coverage: true, heading };
+    if (heading.bare.length > 0) failures.push("no-close-under-header");
+    return { failures, places, heading };
   } finally {
     await page.close();
   }
@@ -5680,6 +5746,15 @@ async function main() {
           caught(
             await guard(() =>
               checkListPinned(context, fixture, { scripts: [GROUP_GAP] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-mirror-late",
+          caught(
+            await guard(() =>
+              checkStill(context, fixture, { scripts: [MIRROR_LATE] }),
             ),
           ),
           { fault: true },
