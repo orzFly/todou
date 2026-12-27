@@ -33,7 +33,7 @@ import {
   type StatusUsage,
 } from "@todou/shared";
 import { ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { insightsSettingsQuery, invalidateInsights } from "@/api/insights.ts";
 import {
@@ -58,6 +58,7 @@ import {
   orderRequest,
   roleException,
 } from "@/lib/status-arrangement.ts";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 
 type Category = "open" | "closed";
 
@@ -71,6 +72,8 @@ type Draft = {
   /** Kept while the category is Closed, so switching back restores it. */
   remindOnce: boolean;
 };
+
+type Held = { open: number | "new"; draft: Draft };
 
 /** "In burn charts" is written by a request of its own, which can fail alone. */
 const ROLE_FAILURE = "Couldn't save how it counts in burn charts";
@@ -109,6 +112,12 @@ export function StatusesSection({ slug }: { slug: string }) {
 
   const [open, setOpen] = useState<number | "new" | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // The status New status has made while more was typed in it: what is typed is
+  // a change to that one, not another new status.
+  const [made, setMade] = useState<Status | null>(null);
+  // Counts the New status rows opened: one closed since is not the one whose
+  // answer comes.
+  const newRow = useRef(0);
   // Until picked, a new status's colour follows its name and its chart role
   // follows its name and category.
   const [colorPicked, setColorPicked] = useState(false);
@@ -220,8 +229,18 @@ export function StatusesSection({ slug }: { slug: string }) {
     queryClient.invalidateQueries({ queryKey: ["inbox"] });
   };
 
+  /** The open row and what is in it, the name as a save sends it. */
+  const held =
+    open === null || draft === null
+      ? null
+      : { open, draft: { ...draft, name: draft.name.trim() } };
+  const answered = useAnsweredSave(
+    () => held,
+    () => setOpen(null),
+  );
   const save = useMutation({
     mutationFn: async (vars: {
+      sent: Held;
       slug: string;
       id: number;
       patch: StatusUpdateInput | null;
@@ -245,7 +264,7 @@ export function StatusesSection({ slug }: { slug: string }) {
     },
     onSuccess: (failures, vars) => {
       for (const { message, cause } of failures) toastFailure(message, cause);
-      if (failures.length === 0) setOpen(null);
+      if (failures.length === 0) answered(vars.sent);
       afterWrite(vars.slug);
       if (vars.patch?.category !== undefined) invalidateBlocks();
     },
@@ -254,15 +273,17 @@ export function StatusesSection({ slug }: { slug: string }) {
 
   const create = useMutation({
     mutationFn: async (vars: {
+      sent: Held;
+      row: number;
       slug: string;
-      draft: Draft;
       role: Role | null;
     }) => {
+      const { draft } = vars.sent;
       const created = await api.createStatus(vars.slug, {
-        name: vars.draft.name,
-        category: vars.draft.category,
-        color: vars.draft.color,
-        remind_once: vars.draft.category === "open" && vars.draft.remindOnce,
+        name: draft.name,
+        category: draft.category,
+        color: draft.color,
+        remind_once: draft.category === "open" && draft.remindOnce,
       });
       if (vars.role) {
         try {
@@ -273,8 +294,8 @@ export function StatusesSection({ slug }: { slug: string }) {
       }
       return created;
     },
-    onSuccess: (_data, vars) => {
-      setOpen(null);
+    onSuccess: (created, vars) => {
+      if (!answered(vars.sent) && vars.row === newRow.current) setMade(created);
       afterWrite(vars.slug);
     },
     onError: (error) => toastFailure("Couldn't create the status", error),
@@ -285,7 +306,8 @@ export function StatusesSection({ slug }: { slug: string }) {
       api.deleteStatus(vars.slug, vars.id),
     onSuccess: (_data, vars) => {
       setDeleting(null);
-      setOpen(null);
+      // Another row may have been opened since.
+      setOpen((now) => (now === vars.id ? null : now));
       afterWrite(vars.slug);
     },
     onError: (error, vars) => {
@@ -321,6 +343,8 @@ export function StatusesSection({ slug }: { slug: string }) {
   }
 
   function startNew() {
+    newRow.current += 1;
+    setMade(null);
     setDraft({
       name: "",
       category: "open",
@@ -347,6 +371,32 @@ export function StatusesSection({ slug }: { slug: string }) {
     };
   };
 
+  /** Sends what the open row changes about `status`. */
+  function saveChanges(status: Status) {
+    if (held === null) return;
+    const { draft } = held;
+    const saved = savedDraft(status);
+    const patch: StatusUpdateInput = {
+      ...(draft.name !== status.name && { name: draft.name }),
+      ...(draft.category !== saved.category && { category: draft.category }),
+      ...(draft.color !== status.color && { color: draft.color }),
+      ...(draft.isDefault !== status.is_default && {
+        is_default: draft.isDefault,
+      }),
+      ...(draft.remindOnce !== status.remind_once && {
+        remind_once: draft.remindOnce,
+      }),
+    };
+    save.mutate({
+      sent: held,
+      slug,
+      id: status.id,
+      patch: Object.keys(patch).length > 0 ? patch : null,
+      role: draft.role !== saved.role && isRole(draft.role) ? draft.role : null,
+    });
+  }
+
+  const madeStatus = made && (byId.get(made.id) ?? made);
   const openStatus = typeof open === "number" ? byId.get(open) : undefined;
   const openDirty =
     openStatus !== undefined &&
@@ -355,11 +405,13 @@ export function StatusesSection({ slug }: { slug: string }) {
   const newDirty =
     open === "new" &&
     draft !== null &&
-    (draft.name.trim() !== "" ||
-      draft.category !== "open" ||
-      draft.remindOnce ||
-      colorPicked ||
-      rolePicked);
+    (madeStatus !== null
+      ? !sameDraft(draft, savedDraft(madeStatus))
+      : draft.name.trim() !== "" ||
+        draft.category !== "open" ||
+        draft.remindOnce ||
+        colorPicked ||
+        rolePicked);
   useDirtySource(() => openDirty || newDirty);
 
   const statusCount = statuses.data.length;
@@ -428,33 +480,7 @@ export function StatusesSection({ slug }: { slug: string }) {
               lineStatusId,
             )}
             onDelete={() => setDeleting(status)}
-            onSubmit={() => {
-              const name = draft.name.trim();
-              const patch: StatusUpdateInput = {
-                ...(name !== status.name && { name }),
-                ...(draft.category !== saved.category && {
-                  category: draft.category,
-                }),
-                ...(draft.color !== status.color && {
-                  color: draft.color,
-                }),
-                ...(draft.isDefault !== status.is_default && {
-                  is_default: draft.isDefault,
-                }),
-                ...(draft.remindOnce !== status.remind_once && {
-                  remind_once: draft.remindOnce,
-                }),
-              };
-              save.mutate({
-                slug,
-                id: status.id,
-                patch: Object.keys(patch).length > 0 ? patch : null,
-                role:
-                  draft.role !== saved.role && isRole(draft.role)
-                    ? draft.role
-                    : null,
-              });
-            }}
+            onSubmit={() => saveChanges(status)}
           />
         )}
       </StatusRow>
@@ -501,23 +527,24 @@ export function StatusesSection({ slug }: { slug: string }) {
                     if (picked === "color") setColorPicked(true);
                     setDraft(editedNew(next, picked));
                   }}
-                  submitLabel="Create"
-                  canSubmit={draft.name.trim() !== ""}
-                  pending={create.isPending}
+                  submitLabel={madeStatus === null ? "Create" : "Save"}
+                  canSubmit={
+                    draft.name.trim() !== "" &&
+                    (madeStatus === null || newDirty)
+                  }
+                  pending={create.isPending || save.isPending}
                   onCancel={() => setOpen(null)}
                   onSubmit={() => {
-                    const name = draft.name.trim();
-                    const role = isRole(draft.role) ? draft.role : null;
+                    if (madeStatus !== null) return saveChanges(madeStatus);
+                    if (held === null) return;
+                    const { name, category, role } = held.draft;
                     create.mutate({
+                      sent: held,
+                      row: newRow.current,
                       slug,
-                      draft: { ...draft, name },
                       role:
-                        role !== null &&
-                        role !==
-                          defaultInsightsRole({
-                            name,
-                            category: draft.category,
-                          })
+                        isRole(role) &&
+                        role !== defaultInsightsRole({ name, category })
                           ? role
                           : null,
                     });

@@ -64,6 +64,13 @@ export type StagedFiles = Omit<OrzStagedFiles<TodouUpload>, "resolve"> & {
     slug: string,
     issueNumber: number | null,
   ) => Promise<string>;
+  /**
+   * A text that links the files uploaded so far goes to the server while the
+   * editor stays open: from here they are that text's, and dropping what is
+   * left in the editor does not delete them. Returns the way back, for a text
+   * the server refused.
+   */
+  keepUploaded: () => () => void;
 };
 
 const isImage = (file: File) =>
@@ -84,6 +91,10 @@ export function useStagedFiles(): StagedFiles {
     null,
   );
   const uploadedThisSend = useRef(false);
+  // The files this editor got up, by id, and those of them a text on its way
+  // or stored may link. A draft kept that none came to link, the server reaps.
+  const uploads = useRef(new Set<number>());
+  const kept = useRef(new Set<number>());
 
   const refreshList = useCallback(
     (project: string, issueNumber: number | null) => {
@@ -106,6 +117,7 @@ export function useStagedFiles(): StagedFiles {
       { draft: true },
     );
     uploadedThisSend.current = true;
+    uploads.current.add(attachment.id);
     return {
       url: attachment.url,
       filename: attachment.filename,
@@ -118,6 +130,7 @@ export function useStagedFiles(): StagedFiles {
   // Not reported: a draft this misses is one the server reaps within the day.
   const withdraw = useCallback(
     (uploaded: TodouUpload) => {
+      if (kept.current.has(uploaded.attachment.id)) return;
       void api
         .deleteAttachment(uploaded.project, uploaded.attachment.id)
         .catch(() => {})
@@ -142,7 +155,15 @@ export function useStagedFiles(): StagedFiles {
     }
   }
 
-  return { ...staging, resolve };
+  function keepUploaded() {
+    const added = [...uploads.current].filter((id) => !kept.current.has(id));
+    for (const id of added) kept.current.add(id);
+    return () => {
+      for (const id of added) kept.current.delete(id);
+    };
+  }
+
+  return { ...staging, resolve, keepUploaded };
 }
 
 /**

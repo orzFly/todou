@@ -15,7 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@orz/ui/components/select";
-import { useQuery } from "@tanstack/react-query";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
+import { hashKey, useQuery } from "@tanstack/react-query";
 import {
   MACRO_NAME_MAX,
   MACRO_TITLE_MAX,
@@ -29,6 +30,7 @@ import {
   MarkdownEditor,
   type MarkdownEditorHandle,
 } from "@/components/shared/markdown-editor.tsx";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 
 /** Whose list a macro is saved to. */
 export type MacroOwner =
@@ -119,6 +121,9 @@ function MacroForm({
   const [heading, setHeading] = useState(macro?.title ?? "");
   const [body, setBody] = useState(macro?.body ?? initial?.body ?? "");
   const [where, setWhere] = useState(whereOf(macro));
+  // The macro a save goes to: the one being edited, or the one New macro has
+  // made while more was typed in it.
+  const [stored, setStored] = useState(macro);
   const editor = useRef<MarkdownEditorHandle>(null);
   const projects = useQuery({ ...projectsQuery, enabled: owner.personal });
   const mutations = useMacroMutations();
@@ -138,54 +143,61 @@ function MacroForm({
     choices.push({ value: where, label: `${macro.project.name} only` });
   }
 
-  const pending = Object.values(mutations).some((m) => m.isPending);
-  const ready = name.trim() !== "" && body.trim() !== "";
-  const titleField = kind === "issue" ? heading.trim() : undefined;
-
-  const save = async () => {
+  const read = () => ({
+    name: name.trim(),
+    heading: heading.trim(),
     // The editor's document, not the mirror `onChange` keeps: that one can
     // be a keystroke behind the press that saves.
-    const text = editor.current?.getValue() ?? body;
-    if (name.trim() === "" || text.trim() === "" || pending) return;
+    body: editor.current?.getValue() ?? body,
+    where,
+  });
+  const saved = useAnsweredSave(read, onDone);
+  // What the form opened with, and after that what was last saved in it.
+  const [opened] = useState(read);
+  const base = useRef(opened);
+  useDirtySource(() => hashKey([read()]) !== hashKey([base.current]));
+
+  const pending = Object.values(mutations).some((m) => m.isPending);
+  const ready = name.trim() !== "" && body.trim() !== "";
+
+  const save = async () => {
+    const sent = read();
+    if (sent.name === "" || sent.body.trim() === "" || pending) return;
     const fields = {
-      name: name.trim(),
-      body: text,
-      ...(titleField === undefined ? {} : { title: titleField }),
+      name: sent.name,
+      body: sent.body,
+      ...(kind === "issue" ? { title: sent.heading } : {}),
     };
+    const sharedIn = !owner.personal
+      ? owner.slug
+      : where === SHARED
+        ? owner.sharedIn?.slug
+        : undefined;
+    const project_id =
+      where === ALL ? null : Number(where.slice("project:".length));
     try {
-      if (!owner.personal) {
-        if (macro === undefined) {
-          await mutations.createShared.mutateAsync({
-            slug: owner.slug,
-            input: { kind, ...fields },
-          });
-        } else {
-          await mutations.updateShared.mutateAsync({
-            slug: owner.slug,
-            id: macro.id,
-            input: fields,
-          });
-        }
-      } else if (where === SHARED && owner.sharedIn !== undefined) {
-        await mutations.createShared.mutateAsync({
-          slug: owner.sharedIn.slug,
-          input: { kind, ...fields },
-        });
-      } else {
-        const project_id =
-          where === ALL ? null : Number(where.slice("project:".length));
-        if (macro === undefined) {
-          await mutations.createMine.mutateAsync({
-            input: { kind, project_id, ...fields },
-          });
-        } else {
-          await mutations.updateMine.mutateAsync({
-            id: macro.id,
-            input: { project_id, ...fields },
-          });
-        }
-      }
-      onDone();
+      const answer = await (sharedIn !== undefined
+        ? stored === undefined
+          ? mutations.createShared.mutateAsync({
+              slug: sharedIn,
+              input: { kind, ...fields },
+            })
+          : mutations.updateShared.mutateAsync({
+              slug: sharedIn,
+              id: stored.id,
+              input: fields,
+            })
+        : stored === undefined
+          ? mutations.createMine.mutateAsync({
+              input: { kind, project_id, ...fields },
+            })
+          : mutations.updateMine.mutateAsync({
+              id: stored.id,
+              input: { project_id, ...fields },
+            }));
+      if (saved(sent)) return;
+      setStored(answer);
+      base.current = sent;
     } catch {
       // The mutation's own toast said why; the form stays as typed.
     }
@@ -209,7 +221,12 @@ function MacroForm({
       </Field>
       {owner.personal && (
         <Field label="Where">
-          <Select value={where} onValueChange={setWhere}>
+          <Select
+            value={where}
+            onValueChange={setWhere}
+            // A shared macro cannot become a personal one.
+            disabled={stored !== undefined && !stored.personal}
+          >
             <SelectTrigger className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -220,7 +237,7 @@ function MacroForm({
                   {choice.label}
                 </SelectItem>
               ))}
-              {owner.sharedIn !== undefined && macro === undefined && (
+              {owner.sharedIn !== undefined && !stored?.personal && (
                 <SelectItem value={SHARED}>
                   Shared in {owner.sharedIn.name}
                 </SelectItem>
@@ -243,6 +260,7 @@ function MacroForm({
           <div id={control.id}>
             <MarkdownEditor
               ref={editor}
+              ownerManagedDirty
               initialValue={body}
               ariaLabel="Text"
               onChange={setBody}

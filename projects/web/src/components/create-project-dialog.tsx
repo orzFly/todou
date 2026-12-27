@@ -129,6 +129,9 @@ export function CreateProjectDialog({ at = "/" }: { at?: "/" | "/projects" }) {
       ref: (el: HTMLElement | null) => {
         controls.current[name] = el;
       },
+      // The answer leaves for the new project, and nothing typed until then
+      // would go along (T-1126).
+      readOnly: create.isPending,
       "aria-invalid": error === undefined ? undefined : true,
       "aria-describedby": ids === "" ? undefined : ids,
     };

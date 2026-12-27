@@ -16,6 +16,7 @@ import { ProjectLimitSection } from "@/components/admin/project-limit-section.ts
 import { SignInSection } from "@/components/admin/sign-in-section.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { byDisplayName } from "@/lib/admin-accounts.ts";
+import { useAccountAt } from "@/lib/use-account-at.ts";
 
 /** One account's admin page (T-909). */
 export function AdminUserPage() {
@@ -28,7 +29,7 @@ export function AdminUserPanel({ login }: { login: string }) {
   const accounts = useSuspenseQuery(adminUsersQuery).data;
   const me = useSuspenseQuery(meQuery).data;
   const navigate = useNavigate();
-  const account = accounts.find((a) => a.login === login);
+  const account = useAccountAt(accounts, login);
 
   if (account === undefined) {
     return (
@@ -61,6 +62,8 @@ export function AdminUserPanel({ login }: { login: string }) {
             to: "/admin/users/$login",
             params: { login: next },
             replace: true,
+            // The same page under its new address, unsaved words and all.
+            ignoreBlocker: true,
           })
         }
       >

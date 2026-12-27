@@ -244,6 +244,8 @@ function AddSignInDialog({
             <Label htmlFor={inputId}>Subject</Label>
             <Input
               id={inputId}
+              // Once added, the row has no Add left for a second subject.
+              readOnly={bind.isPending}
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               maxLength={255}

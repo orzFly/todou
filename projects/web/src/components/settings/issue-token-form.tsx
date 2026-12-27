@@ -2,6 +2,7 @@ import { Button } from "@orz/ui/components/button";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { SelectButton } from "@orz/ui/components/select";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import type { Agent, Me, TokenScope } from "@todou/shared";
 import { useId, useState } from "react";
 import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
@@ -11,6 +12,7 @@ import {
 } from "@/components/shared/token-expiry-select.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { UserPicker } from "@/components/shared/user-picker.tsx";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 
 export type IssueTokenInput = {
   name: string;
@@ -35,7 +37,10 @@ export function IssueTokenForm({
   /** Me and my active agents; absent on an agent's own page. */
   holders?: { me: Me; agents: Agent[] };
   pending: boolean;
-  /** Settles once the write does; the form clears only if it succeeded. */
+  /**
+   * Settles once the write does; the form clears only if it succeeded, and
+   * holds nothing typed since.
+   */
   onIssue: (input: IssueTokenInput) => Promise<unknown>;
 }) {
   const id = useId();
@@ -47,6 +52,22 @@ export function IssueTokenForm({
   const agents = holders?.agents ?? [];
   const agent = agents.find((a) => a.id === issueFor) ?? null;
   const scoped = holders !== undefined && agent === null;
+  const draft = { issueFor, name, expiry, scopes };
+  const issued = useAnsweredSave(
+    () => draft,
+    () => {
+      setName("");
+      setExpiry("never");
+      setScopes([]);
+    },
+  );
+  // Picking which tokens are listed moves the address and leaves the form.
+  useDirtySource(
+    () => name.trim() !== "",
+    ({ current, next }) =>
+      current.routeId === next.routeId &&
+      current.params.login === next.params.login,
+  );
 
   return (
     <form
@@ -60,11 +81,7 @@ export function IssueTokenForm({
           scopes: scoped ? scopes : [],
           agent,
         }).then(
-          () => {
-            setName("");
-            setExpiry("never");
-            setScopes([]);
-          },
+          () => issued(draft),
           // The caller's onError has said why; the draft stays for a retry.
           () => {},
         );

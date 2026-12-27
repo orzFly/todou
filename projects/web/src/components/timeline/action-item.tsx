@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { Textarea } from "@orz/ui/components/textarea";
 import { Timestamp } from "@orz/ui/components/timestamp";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { actionTextProblem, isHidden } from "@todou/shared";
 import { clsx } from "clsx";
 import {
@@ -40,6 +41,7 @@ import {
   TIMELINE_ROW_NARROW,
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 
 const TIME = clsx(
   "todou-action-item-time shrink-0 whitespace-nowrap sm:order-last",
@@ -82,8 +84,14 @@ export function ActionItem({
     setEditing(false);
     requestAnimationFrame(() => menuTrigger.current?.focus());
   };
+  const saved = useAnsweredSave(
+    () => (editing ? draft.trim() : null),
+    closeEditor,
+  );
+  useDirtySource(() => editing && draft.trim() !== comment.body.trim());
   const { save, setHidden, remove } = useCommentWrites({
-    onSaved: closeEditor,
+    commentId: comment.id,
+    onSaved: saved,
     onDeleted: () => setConfirmingDelete(false),
     noun: "action",
   });
@@ -91,7 +99,8 @@ export function ActionItem({
 
   const submitEdit = () => {
     if (problem !== null || save.isPending) return;
-    save.mutate({ ...target, body: draft.trim() });
+    const body = draft.trim();
+    save.mutate({ ...target, body, typed: body });
   };
 
   const time = <Timestamp value={comment.created_at} />;

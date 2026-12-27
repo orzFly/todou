@@ -162,6 +162,7 @@ import { useIssueImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 
 export function IssueDetailPage() {
@@ -715,7 +716,13 @@ export function TitleBlock({
   const blankRefused =
     title.trim() === "" && (requireTitle === true || issue.body.trim() === "");
   const queryClient = useQueryClient();
+  const saved = useAnsweredSave(
+    () => (editing ? title.trim() : null),
+    () => setEditing(false),
+  );
   const rename = useMutation({
+    // In turn, as the description's saves are.
+    scope: { id: `issue-title-${issue.id}` },
     // The card is sealed in when the form is submitted, not read back off the
     // closure: this is one route with a changed param, so the page keeps
     // running across `/issues/7 → /issues/8` and every settle-time callback
@@ -730,15 +737,16 @@ export function TitleBlock({
       queryClient.invalidateQueries({
         queryKey: ["timeline", target.slug, target.number],
       });
-      setEditing(false);
+      saved(target.title.trim());
     },
     onError: (error) => toastFailure("Couldn't save the title", error),
   });
 
-  // A rename is the one page write with no editor behind it, so nothing else
-  // reports it: without this the guard asks nothing before leaving a title
-  // that has not landed.
-  useDirtySource(() => rename.isPending);
+  // An `Input` reports nothing to the guard on its own, as the editors do: not
+  // the title typed in it, nor one sent that has not landed.
+  useDirtySource(
+    () => rename.isPending || (editing && title.trim() !== issue.title.trim()),
+  );
 
   // Not the body preview the rest of the app shows: the body is the next
   // thing on this page, so its first line would be said twice.
@@ -849,24 +857,38 @@ export function BodyBlock({
   const staging = useStagedFiles();
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: (vars: { slug: string; issueNumber: number; body: string }) =>
-      api.updateIssue(vars.slug, vars.issueNumber, { body: vars.body }),
+    // The editor stays open for more typing, so a second save can follow
+    // before the first is answered; in turn, or the older text could land last.
+    scope: { id: `issue-body-${issue.id}` },
+    mutationFn: (vars: {
+      slug: string;
+      issueNumber: number;
+      body: string;
+      /** The text as the editor held it, its files not uploaded yet. */
+      typed: string;
+      onRefused: () => void;
+    }) => api.updateIssue(vars.slug, vars.issueNumber, { body: vars.body }),
     onSuccess: (_updated, vars) => {
       queryClient.invalidateQueries({
         queryKey: ["issue", vars.slug, vars.issueNumber],
       });
-      setEditing(false);
-      staging.clear();
+      discard.saved(vars.typed);
     },
-    onError: (error) => toastFailure("Couldn't save the body", error),
+    onError: (error, vars) => {
+      vars.onRefused();
+      toastFailure("Couldn't save the body", error);
+    },
   });
 
   const discard = useDiscardGuard({
     editor,
     original: issue.body,
-    staged: staging.staged.length,
     close: () => {
       staging.discard();
+      setEditing(false);
+    },
+    closeSaved: () => {
+      staging.clear();
       setEditing(false);
     },
   });
@@ -907,7 +929,12 @@ export function BodyBlock({
         setUploading(false);
       }
     }
-    save.mutate({ ...target, body: full });
+    save.mutate({
+      ...target,
+      body: full,
+      typed: body,
+      onRefused: staging.keepUploaded(),
+    });
   }
 
   return (
@@ -1003,6 +1030,7 @@ export function BodyBlock({
               <MarkdownEditor
                 ref={editor}
                 autoFocus
+                ownerManagedDirty
                 initialValue={issue.body}
                 ariaLabel="Issue description"
                 className="todou-issue-description-field"

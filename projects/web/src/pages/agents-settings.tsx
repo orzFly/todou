@@ -194,6 +194,9 @@ function CreateAgentDialog() {
             <Label htmlFor="agent-login">Login</Label>
             <Input
               id="agent-login"
+              // The answer leaves for the new agent's page, and nothing typed
+              // until then would go along (T-1126).
+              readOnly={create.isPending}
               value={login}
               onChange={(e) => setLogin(e.target.value)}
               placeholder="review-bot"
@@ -205,6 +208,7 @@ function CreateAgentDialog() {
             <Label htmlFor="agent-display">Display name</Label>
             <Input
               id="agent-display"
+              readOnly={create.isPending}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Review Bot"

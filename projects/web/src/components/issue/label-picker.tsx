@@ -179,12 +179,13 @@ export function LabelPicker({
   const ids = (label: Label) => [`label-${label.id}`, `similar-${label.id}`];
 
   async function create(name: string) {
+    const sent = query;
     setCreating(true);
     try {
       const created = await onCreate?.(name);
       if (created) {
         onToggle(created);
-        setQuery("");
+        setQuery((now) => (now === sent ? "" : now));
       }
     } catch {
       // useCreateLabel already toasted; keep the query for a retry.

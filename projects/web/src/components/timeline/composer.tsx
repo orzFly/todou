@@ -716,6 +716,8 @@ export function Composer({
     saved.setDraft(text);
     setEmptyPressed(false);
   };
+  const composing = useRef(false);
+  const afterComposing = useRef<(() => void) | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const engaged = useEngaged(root);
   const staging = useStagedFiles();
@@ -1009,10 +1011,42 @@ export function Composer({
     } else {
       onSend(full, target, kind);
     }
-    editor.current?.setValue("");
-    setDraft("");
-    saved.drop();
-    staging.clear();
+    takeSent(typed);
+  }
+
+  /**
+   * Empties the box of what was sent, `typed`. What was typed after it while
+   * the files went up or the commands ran is the next comment, as it is after
+   * a comment with neither, which leaves the box at once (T-1126).
+   */
+  function takeSent(typed: string) {
+    // Taking text out from under an input method leaves its letters behind
+    // beside the word it was making.
+    if (composing.current) {
+      afterComposing.current = () => takeSent(typed);
+      return;
+    }
+    const now = editor.current?.getValue() ?? typed;
+    if (now === typed) {
+      editor.current?.setValue("");
+      setDraft("");
+      saved.drop();
+      staging.clear();
+      return;
+    }
+    // Files placed since are still to go up; the ones sent are not to be
+    // deleted with the rest of the draft.
+    staging.keepUploaded();
+    // Changed somewhere inside what was sent, it cannot be told apart: all of
+    // it stays.
+    if (!now.startsWith(typed)) return;
+    const end = now.length - now.slice(typed.length).trimStart().length;
+    // By a change of its own, which leaves the caret where it is being typed.
+    if (view.current !== null) {
+      view.current.dispatch({ changes: { from: 0, to: end } });
+    } else {
+      editor.current?.setValue(now.slice(end));
+    }
   }
 
   const sendMacro = (macro: Macro) => void submit({ from: "macro", macro });
@@ -1049,6 +1083,16 @@ export function Composer({
       // The dock in `issue-detail.tsx` styles itself off this.
       data-collapsed={expanded ? undefined : ""}
       className="todou-card-gutter"
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+        const waiting = afterComposing.current;
+        afterComposing.current = null;
+        // Once the editor has read the word that came of it.
+        if (waiting !== null) setTimeout(waiting);
+      }}
     >
       {/* A reply box is a groove with the field in it (T-1085). What it
         reports about the draft sits inside it, over the editor, and

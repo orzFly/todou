@@ -44,7 +44,7 @@ import {
   TagIcon,
   Trash2Icon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   accessDenialsQuery,
@@ -76,6 +76,7 @@ import { useComposedInput, VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { cappedRole } from "@/lib/roles.ts";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { MacrosSection } from "@/pages/macros-settings.tsx";
 
@@ -259,6 +260,9 @@ export function SlugSection({ slug }: { slug: string }) {
             {...VERBATIM_FIELD}
             autoCapitalize="none"
             aria-label="Slug"
+            // The answer leaves for the new address, and nothing typed until
+            // then would go along (T-1126).
+            readOnly={rename.isPending}
             aria-describedby="project-slug-rules"
             className="todou-code min-w-0 flex-1"
           />
@@ -375,12 +379,37 @@ export function ProjectSection({ slug }: { slug: string }) {
   const dirty = edited && name.trim() !== "";
   useDirtySource(() => edited);
 
+  const nameSaved = useAnsweredSave(
+    () => nameDraft,
+    () => setNameDraft(null),
+  );
+  const descriptionSaved = useAnsweredSave(
+    () => descriptionDraft,
+    () => setDescriptionDraft(null),
+  );
   const save = useMutation({
-    mutationFn: (vars: { slug: string; changes: ProjectUpdateInput }) =>
-      api.updateProject(vars.slug, vars.changes),
-    onSuccess: (_data, vars) => {
-      setNameDraft(null);
-      setDescriptionDraft(null);
+    mutationFn: (vars: {
+      slug: string;
+      changes: ProjectUpdateInput;
+      nameDraft: string | null;
+      descriptionDraft: string | null;
+    }) => api.updateProject(vars.slug, vars.changes),
+    onSuccess: (updated, vars) => {
+      // A field given back shows the cached value, which has to be the saved
+      // one by then: typing goes on in it before the refetch is here.
+      queryClient.setQueryData(projectQuery(vars.slug).queryKey, (project) =>
+        project === undefined
+          ? project
+          : {
+              ...project,
+              name: updated.name,
+              description: updated.description,
+            },
+      );
+      if (vars.nameDraft !== null) nameSaved(vars.nameDraft);
+      if (vars.descriptionDraft !== null) {
+        descriptionSaved(vars.descriptionDraft);
+      }
       queryClient.invalidateQueries({
         queryKey: ["project", vars.slug],
       });
@@ -417,7 +446,8 @@ export function ProjectSection({ slug }: { slug: string }) {
         className="grid max-w-xl gap-5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (dirty) save.mutate({ slug, changes });
+          if (dirty)
+            save.mutate({ slug, changes, nameDraft, descriptionDraft });
         }}
       >
         <div className="grid gap-2">
@@ -512,27 +542,42 @@ export function ReferencesSection({ slug }: { slug: string }) {
     (raw) => raw.trim(),
   );
 
+  const prefixSaved = useAnsweredSave(
+    () => prefixDraft,
+    () => setPrefixDraft(null),
+  );
   const setFormat = useMutation({
-    mutationFn: (vars: { slug: string; prefix: string | null }) =>
-      api.setReferenceFormat(vars.slug, { prefix: vars.prefix }),
-    onSuccess: (_data, vars) => {
-      setPrefixDraft(null);
+    mutationFn: (vars: {
+      slug: string;
+      prefix: string | null;
+      draft: string;
+    }) => api.setReferenceFormat(vars.slug, { prefix: vars.prefix }),
+    onSuccess: (saved, vars) => {
+      // Before the field goes back to showing it, as the project's name does.
+      queryClient.setQueryData(referenceConfigQuery(vars.slug).queryKey, saved);
+      prefixSaved(vars.draft);
       invalidate(vars.slug);
       toast.success("Reference format updated");
     },
     onError: (error) =>
       toastFailure("Couldn't change the reference format", error),
   });
+  const autolinkAdded = useAnsweredSave(
+    () => ({ prefix: linkPrefix, urlTemplate: linkTemplate }),
+    () => {
+      setLinkPrefix("");
+      setLinkTemplate("");
+    },
+  );
   const addAutolink = useMutation({
     mutationFn: (vars: { slug: string; prefix: string; urlTemplate: string }) =>
       api.createAutolink(vars.slug, {
         prefix: vars.prefix,
         url_template: vars.urlTemplate,
       }),
-    onSuccess: (_data, vars) => {
-      setLinkPrefix("");
-      setLinkTemplate("");
-      invalidate(vars.slug);
+    onSuccess: (_data, { slug, prefix, urlTemplate }) => {
+      autolinkAdded({ prefix, urlTemplate });
+      invalidate(slug);
     },
     onError: (error, vars) =>
       toastFailure(`Couldn't add the autolink ${vars.prefix}`, error),
@@ -580,7 +625,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (dirty) {
-                setFormat.mutate({ slug, prefix: draft.trim() || null });
+                setFormat.mutate({ slug, prefix: draft.trim() || null, draft });
               }
             }}
           >
@@ -789,8 +834,8 @@ export function MembersSection({ slug }: { slug: string }) {
   const addPerson = useMutation({
     mutationFn: (vars: { slug: string; login: string; role: MemberRole }) =>
       api.addMember(vars.slug, { login: vars.login, role: vars.role }),
+    // Not returned: the form would wait for the list to be read again.
     onSuccess: (_data, vars) => {
-      setAddingPerson(false);
       invalidate(vars.slug);
     },
   });
@@ -854,12 +899,15 @@ export function MembersSection({ slug }: { slug: string }) {
         <AddPersonForm
           busy={addPerson.isPending}
           error={addPerson.error?.message ?? null}
-          onEdit={() => addPerson.reset()}
-          onCancel={() => {
+          onEdit={() => {
+            // Not while the add is on its way: that would lose its answer.
+            if (addPerson.isError) addPerson.reset();
+          }}
+          onClose={() => {
             addPerson.reset();
             setAddingPerson(false);
           }}
-          onAdd={(login, role) => addPerson.mutate({ slug, login, role })}
+          onAdd={(login, role) => addPerson.mutateAsync({ slug, login, role })}
         />
       )}
       <ConfirmDialog
@@ -1110,17 +1158,20 @@ function AddPersonForm({
   error,
   onAdd,
   onEdit,
-  onCancel,
+  onClose,
 }: {
   busy: boolean;
   /** The server's refusal of the last Add. */
   error: string | null;
-  onAdd: (login: string, role: MemberRole) => void;
+  /** Settles once the write does; the form closes only if it succeeded. */
+  onAdd: (login: string, role: MemberRole) => Promise<unknown>;
   onEdit: () => void;
-  onCancel: () => void;
+  onClose: () => void;
 }) {
   const [login, setLogin] = useState("");
   const [role, setRole] = useState<MemberRole>("reporter");
+  useDirtySource(() => login.trim() !== "");
+  const added = useAnsweredSave(() => ({ login: login.trim(), role }), onClose);
   // Who the login names, shown before Add (T-677): this is the one user
   // picker whose result is otherwise invisible until it has been written.
   const [settled, setSettled] = useState("");
@@ -1154,7 +1205,13 @@ function AddPersonForm({
         className="todou-project-settings-add-person grid max-w-xl"
         onSubmit={(e) => {
           e.preventDefault();
-          if (login.trim()) onAdd(login.trim(), role);
+          if (!login.trim()) return;
+          const sent = { login: login.trim(), role };
+          onAdd(sent.login, sent.role).then(
+            () => added(sent),
+            // Said under the field, from the caller's `error`.
+            () => {},
+          );
         }}
       >
         <div className="todou-project-settings-add-person-line flex flex-wrap items-center">
@@ -1182,7 +1239,7 @@ function AddPersonForm({
           >
             {busy ? "Adding…" : "Add"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
         </div>
@@ -1263,6 +1320,9 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
   );
 }
 
+/** What a label's row was opened on and holds. */
+type LabelDraft = { open: number | "new" | null; name: string; color: string };
+
 /**
  * One list, a row per label; a row opens into its editor in place (T-713).
  * The open row's chip is the editor's preview, which is why the draft lives
@@ -1285,16 +1345,32 @@ export function LabelsSection({ slug }: { slug: string }) {
   // Until one is picked, a new label's colour follows its name, the way the
   // label picker's on-the-fly create colours it.
   const [colorPicked, setColorPicked] = useState(false);
+  // The label New label has made while more was typed in it: what is typed is a
+  // change to that one, not another new label.
+  const [made, setMade] = useState<LabelEntity | null>(null);
+  // Counts the New label rows opened: one closed since is not the one whose
+  // answer comes.
+  const newRow = useRef(0);
   const [deleting, setDeleting] = useState<LabelEntity | null>(null);
   const queryClient = useQueryClient();
   const invalidate = (slug: string) =>
     queryClient.invalidateQueries({ queryKey: ["labels", slug] });
 
+  const trimmed = name.trim();
+  const draft = { open, name: trimmed, color };
+  const saved = useAnsweredSave(
+    () => (open === null ? null : draft),
+    () => setOpen(null),
+  );
   const create = useMutation({
-    mutationFn: (vars: { slug: string; input: LabelCreateInput }) =>
-      api.createLabel(vars.slug, vars.input),
-    onSuccess: (_data, vars) => {
-      setOpen(null);
+    mutationFn: (vars: {
+      slug: string;
+      input: LabelCreateInput;
+      draft: LabelDraft;
+      row: number;
+    }) => api.createLabel(vars.slug, vars.input),
+    onSuccess: (created, vars) => {
+      if (!saved(vars.draft) && vars.row === newRow.current) setMade(created);
       invalidate(vars.slug);
     },
     onError: (error, vars) =>
@@ -1306,9 +1382,12 @@ export function LabelsSection({ slug }: { slug: string }) {
       id: number;
       name: string;
       input: LabelUpdateInput;
+      draft: LabelDraft;
     }) => api.updateLabel(vars.slug, vars.id, vars.input),
-    onSuccess: (_data, vars) => {
-      setOpen(null);
+    onSuccess: (updated, vars) => {
+      if (!saved(vars.draft)) {
+        setMade((now) => (now?.id === updated.id ? updated : now));
+      }
       invalidate(vars.slug);
       // Issue rows and board cards embed label names and colours.
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
@@ -1321,7 +1400,8 @@ export function LabelsSection({ slug }: { slug: string }) {
       api.deleteLabel(vars.slug, vars.id),
     onSuccess: (_data, vars) => {
       setDeleting(null);
-      setOpen(null);
+      // Another row may have been opened since.
+      setOpen((now) => (now === vars.id ? null : now));
       invalidate(vars.slug);
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
     },
@@ -1339,15 +1419,29 @@ export function LabelsSection({ slug }: { slug: string }) {
     setName("");
     setColor(labelColorFor(""));
     setColorPicked(false);
+    newRow.current += 1;
+    setMade(null);
     setOpen("new");
   }
+  /** Sends what the open row changes about `label`. */
+  function saveChanges(label: LabelEntity) {
+    update.mutate({
+      slug,
+      id: label.id,
+      name: label.name,
+      input: {
+        ...(trimmed !== label.name && { name: trimmed }),
+        ...(color !== label.color && { color }),
+      },
+      draft,
+    });
+  }
 
-  const trimmed = name.trim();
   const editing =
     open === null
       ? undefined
       : open === "new"
-        ? null
+        ? made
         : labels.data.find((l) => l.id === open);
   const edited =
     editing === null
@@ -1398,13 +1492,19 @@ export function LabelsSection({ slug }: { slug: string }) {
                       setColor(next);
                       setColorPicked(true);
                     }}
-                    submitLabel="Create"
-                    canSubmit={trimmed !== ""}
-                    pending={create.isPending}
+                    submitLabel={made === null ? "Create" : "Save"}
+                    canSubmit={trimmed !== "" && (made === null || edited)}
+                    pending={create.isPending || update.isPending}
                     onCancel={() => setOpen(null)}
-                    onSubmit={() =>
-                      create.mutate({ slug, input: { name: trimmed, color } })
-                    }
+                    onSubmit={() => {
+                      if (made !== null) return saveChanges(made);
+                      create.mutate({
+                        slug,
+                        input: { name: trimmed, color },
+                        draft,
+                        row: newRow.current,
+                      });
+                    }}
                   />
                 </li>
               </ListItem>
@@ -1485,17 +1585,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                         onDelete={
                           mayDelete ? () => setDeleting(label) : undefined
                         }
-                        onSubmit={() =>
-                          update.mutate({
-                            slug,
-                            id: label.id,
-                            name: label.name,
-                            input: {
-                              ...(renamed && { name: trimmed }),
-                              ...(recolored && { color }),
-                            },
-                          })
-                        }
+                        onSubmit={() => saveChanges(label)}
                       />
                     )}
                   </li>

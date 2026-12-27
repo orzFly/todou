@@ -16,6 +16,7 @@ import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
   useQuery,
@@ -45,6 +46,8 @@ import {
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
+import { useAccountAt } from "@/lib/use-account-at.ts";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
 /**
@@ -60,7 +63,7 @@ export function AgentSettingsPage() {
 export function AgentSettings({ login }: { login: string }) {
   const agents = useSuspenseQuery(agentsQuery);
   const navigate = useNavigate();
-  const agent = agents.data.find((a) => a.login === login);
+  const agent = useAccountAt(agents.data, login);
 
   if (agent === undefined) {
     return (
@@ -120,6 +123,8 @@ export function AgentSettings({ login }: { login: string }) {
                   to: "/settings/agents/$login",
                   params: { login: next },
                   replace: true,
+                  // The same page under its new address, unsaved words and all.
+                  ignoreBlocker: true,
                 })
               }
             />
@@ -233,18 +238,27 @@ function EditAgentDialog({
   // everywhere — drop the whole cache instead of chasing keys.
   const applyUpdate = () => queryClient.invalidateQueries();
 
+  const saved = useAnsweredSave(
+    () => (open ? { login, displayName } : null),
+    () => setOpen(false),
+  );
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (sent: { login: string; displayName: string }) => {
       const patch: AgentUpdateInput = {};
-      if (login !== agent.login) patch.login = login;
-      if (displayName !== agent.display_name) {
-        patch.display_name = displayName;
+      if (sent.login !== agent.login) patch.login = sent.login;
+      if (sent.displayName !== agent.display_name) {
+        patch.display_name = sent.displayName;
       }
       return api.updateAgent(agent.id, patch);
     },
-    onSuccess: (updated) => {
-      applyUpdate();
-      setOpen(false);
+    onSuccess: (updated, sent) => {
+      // The page finds the agent by its login, so the new one is in the list
+      // before the address follows it.
+      queryClient.setQueryData(agentsQuery.queryKey, (all) =>
+        all?.map((each) => (each.id === updated.id ? updated : each)),
+      );
+      void applyUpdate();
+      saved(sent);
       toast.success("Agent profile updated.");
       if (updated.login !== agent.login) onRenamed(updated.login);
     },
@@ -269,6 +283,7 @@ function EditAgentDialog({
   });
 
   const dirty = login !== agent.login || displayName !== agent.display_name;
+  useDirtySource(() => open && dirty);
 
   function reset(next: boolean) {
     setOpen(next);
@@ -311,7 +326,7 @@ function EditAgentDialog({
             className="min-w-0 space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (dirty) save.mutate();
+              if (dirty) save.mutate({ login, displayName });
             }}
           >
             <div className="space-y-2">

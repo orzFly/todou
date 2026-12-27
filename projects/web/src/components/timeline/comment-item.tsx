@@ -108,7 +108,7 @@ export const CommentItem = memo(function CommentItem(props: CommentItemProps) {
 /**
  * The three writes every timeline comment offers, with the invalidation they
  * share. Callbacks rather than state, because what a successful save closes
- * is the caller's own editor.
+ * is the caller's own editor; `onSaved` gets the text as that editor held it.
  *
  * A hide sent with `undoable` raises "Comment hidden" or "Action hidden" with
  * Undo (T-858). The toast outlives the caller: a hidden comment folds away and
@@ -117,11 +117,13 @@ export const CommentItem = memo(function CommentItem(props: CommentItemProps) {
  * it.
  */
 export function useCommentWrites({
+  commentId,
   onSaved,
   onDeleted,
   noun,
 }: {
-  onSaved: () => void;
+  commentId: number;
+  onSaved: (typed: string) => void;
   onDeleted: () => void;
   noun: "comment" | "action";
 }) {
@@ -136,13 +138,21 @@ export function useCommentWrites({
     void invalidateSearchRefQueries(queryClient);
   };
   const save = useMutation({
-    mutationFn: (vars: Target & { body: string }) =>
+    // The editor stays open for more typing, so a second save can follow
+    // before the first is answered; in turn, or the older text could land last.
+    scope: { id: `comment-body-${commentId}` },
+    mutationFn: (
+      vars: Target & { body: string; typed: string; onRefused?: () => void },
+    ) =>
       api.updateComment(vars.slug, vars.issueNumber, vars.commentId, vars.body),
     onSuccess: (_updated, vars) => {
       invalidateComment(vars);
-      onSaved();
+      onSaved(vars.typed);
     },
-    onError: (error) => toastFailure(`Couldn't save the ${noun}`, error),
+    onError: (error, vars) => {
+      vars.onRefused?.();
+      toastFailure(`Couldn't save the ${noun}`, error);
+    },
   });
   const setHidden = useMutation({
     mutationFn: (vars: Target & { hidden: boolean; undoable?: boolean }) =>
@@ -238,9 +248,9 @@ function PlainCommentItem({
     mayHide && !pending,
   );
   const { save, setHidden, remove } = useCommentWrites({
-    onSaved: () => {
-      setEditing(false);
-      staging.clear();
+    commentId: comment.id,
+    onSaved: (typed) => {
+      discard.saved(typed);
     },
     onDeleted: () => setConfirmingDelete(false),
     noun: "comment",
@@ -249,9 +259,12 @@ function PlainCommentItem({
   const discard = useDiscardGuard({
     editor,
     original: comment.body,
-    staged: staging.staged.length,
     close: () => {
       staging.discard();
+      setEditing(false);
+    },
+    closeSaved: () => {
+      staging.clear();
       setEditing(false);
     },
   });
@@ -290,7 +303,12 @@ function PlainCommentItem({
         setUploading(false);
       }
     }
-    save.mutate({ ...target, body: full });
+    save.mutate({
+      ...target,
+      body: full,
+      typed: body,
+      onRefused: staging.keepUploaded(),
+    });
   }
 
   return (
@@ -461,6 +479,7 @@ function PlainCommentItem({
               <MarkdownEditor
                 ref={editor}
                 autoFocus
+                ownerManagedDirty
                 initialValue={comment.body}
                 ariaLabel="Edit comment"
                 className="todou-comment-editor-input"

@@ -12,14 +12,16 @@ import {
 import { FieldDescription } from "@orz/ui/components/field";
 import { Input } from "@orz/ui/components/input";
 import { Label } from "@orz/ui/components/label";
+import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AdminUser, AdminUserUpdateInput } from "@todou/shared";
 import { useState } from "react";
 import { toast } from "sonner";
-import { api } from "@/api/queries.ts";
+import { adminUsersQuery, api } from "@/api/queries.ts";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
+import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 
 /** Avatar, login and display name of anyone's account, as an agent's own
  *  page edits the agent's (T-909). */
@@ -39,18 +41,27 @@ export function AccountEditDialog({
   // payloads everywhere: drop the whole cache instead of chasing keys.
   const applyUpdate = () => queryClient.invalidateQueries();
 
+  const saved = useAnsweredSave(
+    () => (open ? { login, displayName } : null),
+    () => setOpen(false),
+  );
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (sent: { login: string; displayName: string }) => {
       const patch: AdminUserUpdateInput = {};
-      if (login !== account.login) patch.login = login;
-      if (displayName !== account.display_name) {
-        patch.display_name = displayName;
+      if (sent.login !== account.login) patch.login = sent.login;
+      if (sent.displayName !== account.display_name) {
+        patch.display_name = sent.displayName;
       }
       return api.updateAdminUser(account.id, patch);
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, sent) => {
+      // The page finds the account by its login, so the new one is in the list
+      // before the address follows it.
+      queryClient.setQueryData(adminUsersQuery.queryKey, (all) =>
+        all?.map((each) => (each.id === updated.id ? updated : each)),
+      );
       void applyUpdate();
-      setOpen(false);
+      saved(sent);
       toast.success("Profile updated");
       if (updated.login !== account.login) onRenamed(updated.login);
     },
@@ -74,6 +85,7 @@ export function AccountEditDialog({
   });
 
   const dirty = login !== account.login || displayName !== account.display_name;
+  useDirtySource(() => open && dirty);
 
   function reset(next: boolean) {
     setOpen(next);
@@ -116,7 +128,7 @@ export function AccountEditDialog({
             className="min-w-0 space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (dirty) save.mutate();
+              if (dirty) save.mutate({ login, displayName });
             }}
           >
             <div className="space-y-2">
