@@ -20,6 +20,36 @@
     .todou-role-permissions-section-name {
       @apply bg-transparent pt-4 pb-1;
     }
+    .todou-role-permissions-can {
+      @apply @max-3xl:text-pretty @max-3xl:whitespace-normal;
+    }
+
+    /* Below @xl a description stands over its marks. orz draws a row's block
+       on its cells, which side by side make one: here the row is the block and
+       the cells lie on it, as in token-table.css. */
+    @container (width < 36rem) {
+      .todou-role-permissions-row {
+        @apply not-first:mt-px;
+        background-color: var(--orz-table-row);
+        border-radius: var(--orz-radius-row-top) var(--orz-radius-row-top)
+          var(--orz-radius-row-end) var(--orz-radius-row-end);
+        box-shadow: var(--orz-shadow-row);
+      }
+      .todou-role-permissions-can,
+      .todou-role-permissions-mark {
+        @apply h-auto rounded-none bg-transparent shadow-none;
+      }
+      .todou-role-permissions-can {
+        @apply pt-1.5 pb-0;
+      }
+      .todou-role-permissions-mark {
+        @apply px-0 pt-0 pb-1.5;
+      }
+      .todou-role-permissions-role {
+        @apply px-0 py-2;
+      }
+    }
+
     /* Among the buttons of a bar, its words end where the bar does. */
     .todou-role-permissions-trigger {
       @apply px-0;

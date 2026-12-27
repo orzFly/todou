@@ -267,16 +267,27 @@ const GROUPS: readonly { name: string; rows: readonly DisplayRow[] }[] =
     return groups;
   }, []);
 
+/**
+ * The header and every row over the same five columns, each a grid of its own.
+ * Reporter's is the wider: on a 320px phone an even fifth is less than its name.
+ */
+const OVER_MARKS = "@max-xl:grid @max-xl:grid-cols-[1fr_1fr_1.15fr_1fr_1fr]";
+
+/**
+ * In a container, whose width decides how it is laid out. Below `@3xl` the
+ * descriptions wrap. Below `@xl` they leave the roles no room beside them, so
+ * each stands over its own row of marks, and the header over the marks alone.
+ */
 export function RolePermissionsTable() {
   return (
-    <Table className="todou-role-permissions">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Can</TableHead>
+    <Table fill className="todou-role-permissions @max-xl:block">
+      <TableHeader className="@max-xl:block">
+        <TableRow className={OVER_MARKS}>
+          <TableHead className="@max-xl:sr-only">Can</TableHead>
           {COLUMNS.map((role) => (
             <TableHead
               key={role}
-              className="todou-role-permissions-role w-24 text-center"
+              className="todou-role-permissions-role w-24 text-center @max-3xl:w-18 @max-xl:w-auto"
             >
               {role}
             </TableHead>
@@ -286,23 +297,29 @@ export function RolePermissionsTable() {
       {/* A body per group, so its heading row heads the rows it names for a
           screen reader too (scope="rowgroup") rather than only to the eye. */}
       {GROUPS.map((group) => (
-        <TableBody key={group.name}>
-          <TableRow className="todou-role-permissions-section">
+        <TableBody key={group.name} className="@max-xl:block">
+          <TableRow className="todou-role-permissions-section @max-xl:block">
             <TableHead
               scope="rowgroup"
               colSpan={COLUMNS.length + 1}
-              className="todou-role-permissions-section-name h-auto"
+              className="todou-role-permissions-section-name h-auto @max-xl:block"
             >
               <GroupHeading>{group.name}</GroupHeading>
             </TableHead>
           </TableRow>
           {group.rows.map((row) => (
-            <TableRow key={row.label} data-min-role={rowMinRole(row)}>
-              <TableCell>{row.label}</TableCell>
+            <TableRow
+              key={row.label}
+              data-min-role={rowMinRole(row)}
+              className={`todou-role-permissions-row ${OVER_MARKS}`}
+            >
+              <TableCell className="todou-role-permissions-can @max-xl:col-span-full">
+                {row.label}
+              </TableCell>
               {COLUMNS.map((role) => (
                 <TableCell
                   key={role}
-                  className="text-center"
+                  className="todou-role-permissions-mark text-center"
                   aria-label={`${row.label} · ${role}`}
                 >
                   {grants(role, row) ? "✓" : "—"}
@@ -343,7 +360,7 @@ export function RolePermissionsDialog() {
             issues you opened yourself.
           </DialogDescription>
         </DialogHeader>
-        <div className="max-h-[60vh] overflow-y-auto">
+        <div className="@container flex max-h-[60vh] flex-col">
           <RolePermissionsTable />
         </div>
       </DialogContent>

@@ -1,4 +1,4 @@
-import { render, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import {
   CAPABILITIES,
   type CapabilityId,
@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   DISPLAY_ROWS,
+  RolePermissionsDialog,
   RolePermissionsTable,
 } from "../src/components/shared/role-permissions-table.tsx";
 
@@ -154,5 +155,52 @@ describe("the rendered table", () => {
     // per row this is the one that would go stale first.
     expect(cell(container, "Rename or delete the project", "writer")).toBe("—");
     expect(cell(container, "Rename or delete the project", "admin")).toBe("✓");
+  });
+});
+
+// T-1102: at 390px every role's column was past the right edge, and nothing
+// said so. What each width comes to is for a real browser; this holds what the
+// layout rests on.
+describe("the dialog", () => {
+  const open = () => {
+    render(<RolePermissionsDialog />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "What can each role do?" }),
+    );
+    return within(screen.getByRole("dialog")).getByRole("table");
+  };
+
+  it("scrolls the table inside itself, so the roles stay over their marks", () => {
+    // Falsifies by: a scroller of the dialog's own round the table, which
+    // takes the header away with the rows.
+    const table = open();
+    expect(table.hasAttribute("data-fill")).toBe(true);
+    for (let at = table.parentElement; at; at = at.parentElement) {
+      expect(at.className).not.toContain("overflow-y-auto");
+      if (at.getAttribute("role") === "dialog") break;
+    }
+  });
+
+  it("lays a row and the header out over the same five columns", () => {
+    const table = open();
+    // The width asked about is the table's own room, not the window's.
+    expect(table.closest('[class~="@container"]')).not.toBeNull();
+    const [head, row] = [
+      table.querySelector("thead > tr"),
+      table.querySelector("tr[data-min-role]"),
+    ];
+    const columns = (line: Element | null) =>
+      [...(line?.classList ?? [])].filter((c) => c.startsWith("@max-xl:grid"));
+    expect(columns(row)).toHaveLength(2);
+    expect(columns(row)).toEqual(columns(head));
+    for (const line of [head, row]) {
+      expect(line?.children).toHaveLength(1 + MEMBER_ROLES.length);
+    }
+    // What is left over is not in the grid: out of the flow, or a line of
+    // its own.
+    expect(head?.firstElementChild?.classList).toContain("@max-xl:sr-only");
+    expect(row?.firstElementChild?.classList).toContain(
+      "@max-xl:col-span-full",
+    );
   });
 });
