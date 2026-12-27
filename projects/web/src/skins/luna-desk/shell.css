@@ -552,13 +552,21 @@
   .orz-nav-list .orz-nav-list > li:only-child > .orz-nav-list-link {
     height: 30px;
   }
+  /* `:where()`: `:is()` weighs as much as the heavier of the two, and would
+     win over the next rule, for a group's only row. */
   .orz-nav-list
-    > li:is(:last-child, :has(+ li > .orz-nav-list-heading))
+    > li:where(:last-child, :has(+ li > .orz-nav-list-heading))
     > .orz-nav-list-link[data-current] {
     background-position: center top 1px;
   }
   .orz-nav-list > li:only-child > .orz-nav-list-link[data-current] {
     background-position: center top 3px;
+  }
+  .orz-nav-list
+    .orz-nav-list
+    > li:only-child
+    > .orz-nav-list-link[data-current] {
+    background-position: center bottom 1px;
   }
   /* A finger's rows are as high as they are in every look. */
   @media (pointer: coarse) {
