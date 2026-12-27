@@ -209,6 +209,10 @@ The web client is built from `@orz/ui`: its components, hooks, theme store and s
   scripts, logs — to the orzui card itself (`todou attach <n> -p orzui <files>`) and link those
   copies, in the body and in every later comment. A file that already sits on a todou card is
   downloaded and attached again; the todou link is never the only copy.
+- A bug in the runtime of the single-file CLI (txiki.js, or the libwebsockets it bundles) is a card
+  on the nekojs project (`-p nekojs`, its cards read `NJS-<n>`), linked from the todou card with
+  blocked-by. The files it cites are attached there too, as for orzui. Until todou runs on that
+  project's runtime, `.nix/patches/` gets no new patch.
 
 ## Navigation is links
 
