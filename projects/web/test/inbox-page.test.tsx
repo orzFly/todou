@@ -759,6 +759,121 @@ describe("InboxPage", () => {
   });
 });
 
+describe("InboxPage · in the list's own frame (T-1141)", () => {
+  it("pins its bar, and under it the head of each project", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const height = this.contains(
+          document.querySelector('[role="toolbar"][aria-label="Inbox"]'),
+        )
+          ? 50
+          : 0;
+        return { top: 0, bottom: height, height } as DOMRect;
+      },
+    );
+    mockInbox({
+      items: [makeItem("greenhouse", 1), makeItem("a", 2)],
+      truncated: false,
+    });
+    const view = renderWithProviders(<InboxPage />);
+    await view.findByText("issue 1");
+    const bar = view.getByRole("toolbar", { name: "Inbox" })
+      .parentElement as HTMLElement;
+    // The header's height until it is measured, less the pixel tucked under it.
+    expect(bar.className.split(" ")).toContain("sm:sticky");
+    expect(bar.style.top).toBe("55px");
+    const root = bar.parentElement as HTMLElement;
+    expect(root.style.getPropertyValue("--group-sticky-top")).toBe("105px");
+
+    for (const name of ["Project greenhouse", "Project a"]) {
+      const group = view.getByRole("region", { name });
+      const head = view
+        .getByRole("heading", { level: 2, name })
+        .closest("[data-header-follow]") as HTMLElement;
+      expect(group.contains(head)).toBe(true);
+      expect(head.className.split(" ")).toContain("sticky");
+      expect(
+        within(head).getByRole("button", { name: `Mark ${name} as read` }),
+      ).toBeTruthy();
+    }
+  });
+
+  // The head of the project swept has come down over its rows by this much.
+  it.each([
+    ["from its pinned head", 900, "Mark Project greenhouse as read", 600],
+    ["from its head at rest", 0, "Mark Project greenhouse as read", null],
+    ["and the whole inbox from its bar", 900, "Mark the inbox as read", 0],
+  ])(
+    "goes back to where the rows that a sweep took began, %s",
+    async (_, down, name, top) => {
+      mockInbox({
+        items: [makeItem("a", 2), makeItem("greenhouse", 1)],
+        truncated: false,
+      });
+      vi.spyOn(api, "markAllRead").mockReturnValue(new Promise(() => {}));
+      const scrollTo = vi.spyOn(window, "scrollTo").mockReturnValue();
+      vi.spyOn(window, "scrollY", "get").mockReturnValue(1_500);
+      const view = renderWithProviders(<InboxPage />);
+      await view.findByText("issue 1");
+      const group = view.getByRole("region", { name: "Project greenhouse" });
+      const head = group.querySelector("[data-header-follow]") as HTMLElement;
+      vi.spyOn(group, "getBoundingClientRect").mockReturnValue({
+        top: 100 - down,
+      } as DOMRect);
+      vi.spyOn(head, "getBoundingClientRect").mockReturnValue({
+        top: 100,
+      } as DOMRect);
+
+      // The router's own, for the page it opened on.
+      scrollTo.mockClear();
+      fireEvent.click(view.getByRole("button", { name }));
+      // Not before the rows are gone.
+      expect(scrollTo).not.toHaveBeenCalled();
+      await waitFor(() => expect(view.queryByText("issue 1")).toBeNull());
+      expect(scrollTo.mock.calls).toEqual(top === null ? [] : [[{ top }]]);
+    },
+  );
+
+  it("stays where it is after a sweep that every row outlives", async () => {
+    const waits = makeItem("a", 3, { open_questions: 1 });
+    // On the tab of what waits; the card that goes is not on it.
+    const page = mockInbox({
+      items: [makeItem("a", 5), waits],
+      truncated: false,
+    });
+    vi.spyOn(api, "markAllRead").mockResolvedValue({ undo: "u" } as never);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockReturnValue();
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(1_500);
+    const view = renderInbox("/?tab=questions");
+    await view.findByText("issue 3");
+    scrollTo.mockClear();
+    fireEvent.click(
+      view.getByRole("button", { name: "Mark the inbox as read" }),
+    );
+    // Rows that come and go later are not the sweep's.
+    vi.mocked(api.getInbox).mockResolvedValue({
+      ...page,
+      items: [waits, makeItem("a", 4, { open_questions: 1 })],
+    });
+    await view.findByText("issue 4");
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("keeps its bar over a failed first read, in the same place", async () => {
+    mockInbox({ items: [], truncated: false });
+    vi.mocked(api.getInbox).mockRejectedValue(
+      Object.assign(new Error("feed unavailable"), { status: 500 }),
+    );
+    const view = renderWithProviders(<InboxPage />);
+    await view.findByText("Couldn't load the inbox");
+    expect(
+      view
+        .getByRole("toolbar", { name: "Inbox" })
+        .closest(".todou-issue-list-bar"),
+    ).not.toBeNull();
+  });
+});
+
 describe("InboxPage · saved data (T-415)", () => {
   it("keeps an inbox issue on a failed refresh and Retry fetches new content", async () => {
     const cached = mockInbox({

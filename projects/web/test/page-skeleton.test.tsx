@@ -212,17 +212,11 @@ describe("PageSkeleton", () => {
     // Home on a narrow window is the inbox (T-904).
     for (const kind of ["list", "board", "home"] as const) {
       const view = render(<PageSkeleton kind={kind} />);
-      const bar = (
-        kind === "home"
-          ? view.getByTestId("page-skeleton").firstElementChild
-          : view.getByTestId("toolbar-skeleton").firstElementChild
-      ) as HTMLElement;
+      const bar = view.getByTestId("toolbar-skeleton")
+        .firstElementChild as HTMLElement;
       for (const media of [{}, { touch: true }]) {
         const drawn = look.on(bar, media);
-        // The inbox keeps the small controls it had (T-1085).
-        expect(drawn).toMatchObject(
-          look.words(kind === "home" ? "min-h-11 py-1.5" : "min-h-12.5 py-1.5"),
-        );
+        expect(drawn).toMatchObject(look.words("min-h-12.5 py-1.5"));
         expect(drawn).not.toHaveProperty("height");
       }
       // The inbox's first is its title, the others' the box that picks all.
@@ -232,9 +226,7 @@ describe("PageSkeleton", () => {
       );
       expect(controls.length).toBeGreaterThan(0);
       for (const control of controls) {
-        expect(control.className.split(" ")).toContain(
-          kind === "home" ? "h-control-sm" : "h-control",
-        );
+        expect(control.className.split(" ")).toContain("h-control");
       }
       view.unmount();
     }

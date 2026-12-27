@@ -21,10 +21,11 @@ import {
   toggleId,
 } from "../src/api/issues.ts";
 import { api } from "../src/api/queries.ts";
+import { groupStickyTop } from "../src/components/issue/issue-list-frame.tsx";
 import { LabelChip, LabelChips } from "../src/components/issue/label-chip.tsx";
 import { StatusPill } from "../src/components/issue/status-pill.tsx";
 import { splitLabelName } from "../src/lib/labels.ts";
-import { FlatIssueList, groupStickyTop } from "../src/pages/issue-list.tsx";
+import { FlatIssueList } from "../src/pages/issue-list.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { NO_BORDER, todouLook } from "./todou-look.ts";

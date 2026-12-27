@@ -29,6 +29,8 @@ import {
   memo,
   type ReactNode,
   useCallback,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,7 +53,12 @@ import {
   statusesQuery,
   useCanIfLoaded,
 } from "@/api/queries.ts";
+import { clearInboxUnread } from "@/api/reads.ts";
 import { CardWarmUp } from "@/components/card-warm-up.tsx";
+import {
+  IssueListFrame,
+  IssueListHead,
+} from "@/components/issue/issue-list-frame.tsx";
 import {
   IssueRow,
   IssueRowAssignees,
@@ -66,7 +73,6 @@ import {
 } from "@/components/issue/mark-all-read-button.tsx";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
-import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
   refWidthStyle,
   useRefColumnWidth,
@@ -74,7 +80,6 @@ import {
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
   useCancelReturnRestore,
-  useRegisterReturnArea,
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
 import { actsOn } from "@/lib/acts-on.ts";
@@ -85,10 +90,7 @@ import {
   DOCK_INBOX_REGION,
   INBOX_TABS,
   type InboxTab,
-  WINDOW_REGION,
 } from "@/lib/return-view.ts";
-import { useShellHeader } from "@/lib/shell-header.ts";
-import { headerBottom } from "@/lib/use-header-height.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 import { useResortedRows } from "@/lib/use-resorted-rows.ts";
@@ -104,23 +106,6 @@ const TAB_LABELS: Record<InboxTab, string> = {
   specs: "Specs",
   questions: "Questions",
 };
-
-/**
- * The rows a reading position is remembered against (T-407), read out of the
- * DOM: it is the laid-out element the sampler measures, not the item, and the
- * rows sit inside the per-project sections rather than in one list here.
- * `data-return-id` carries an issue's database id.
- */
-function returnRows(
-  root: HTMLElement | null,
-): { id: string; element: HTMLElement }[] {
-  if (root === null) return [];
-  const found = root.querySelectorAll<HTMLElement>("[data-return-id]");
-  return [...found].flatMap((element) => {
-    const id = element.dataset.returnId;
-    return id === undefined || id === "" ? [] : [{ id, element }];
-  });
-}
 
 /**
  * What a tab says when it holds nothing while the inbox does (T-797). A
@@ -353,6 +338,43 @@ function useHeldRow(
 }
 
 /**
+ * Where the reader is once a Mark read has taken rows out (T-1141). Its button
+ * is pinned over the rows, so it is pressed from the middle of them too, and
+ * the page, standing as far down as it was, would then show rows from that much
+ * further on, past projects nobody has seen. It goes back to where the rows
+ * that went began: what is left of the project, or the one after it.
+ *
+ * Told on the click, and done in the commit that takes the rows out.
+ */
+function useSweptPlace(
+  rows: readonly InboxItem[] | undefined,
+  scroller: PaneHost["scroller"] | undefined,
+): (from: HTMLElement | null) => void {
+  const place = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(rows): the trigger, not an input — the rows going is what moves the page.
+  useLayoutEffect(() => {
+    const top = place.current;
+    if (top === null) return;
+    place.current = null;
+    (scroller?.current ?? window).scrollTo({ top });
+  }, [rows, scroller]);
+  return useCallback(
+    (from) => {
+      const now = scroller?.current?.scrollTop ?? window.scrollY;
+      const head = from?.querySelector("[data-header-follow]");
+      // How far the head has come down from the top of its group, pinned.
+      const down =
+        from === null
+          ? now
+          : (head?.getBoundingClientRect().top ?? 0) -
+            from.getBoundingClientRect().top;
+      place.current = down > 0 ? Math.max(0, now - down) : null;
+    },
+    [scroller],
+  );
+}
+
+/**
  * The cross-project inbox (T-97): everything that needs my attention,
  * grouped by project (design decision on the card), newest group first.
  *
@@ -395,12 +417,25 @@ export function InboxPanel({
     tab,
     () => inbox.dataUpdatedAt,
   );
+  const settleAt = useSweptPlace(shown, pane?.scroller);
+  const sweep = useCallback(
+    (slug?: string, from: HTMLElement | null = null) => {
+      release(slug);
+      if (data === undefined || filtered === undefined) return;
+      // Only where rows are to go from this tab: a page that keeps every row
+      // it has stays where it is.
+      const kept = clearInboxUnread(data, slug).items.filter((item) =>
+        matchesTab(item, tab),
+      );
+      if (kept.length < filtered.length) settleAt(from);
+    },
+    [release, data, filtered, tab, settleAt],
+  );
   const { replace, notice } = useReadFailure(
     [inbox.isError ? inbox.error : null],
     hasContent,
     inboxQuery.queryKey,
   );
-  const rootRef = useRef<HTMLDivElement>(null);
   const cancelRestore = useCancelReturnRestore();
   const navigate = useNavigate();
   const markAll = useMarkAllRead(undefined, "the inbox");
@@ -409,29 +444,6 @@ export function InboxPanel({
   // decision and not an omission somebody restores by hand: it is one payload,
   // cut by the server rather than paged.
   useRegisterReturnLane(null);
-  const header = useShellHeader();
-  const scroller = pane?.scroller;
-  // Opening a card from here is what takes its row out of the list — reading
-  // it retires the unread reason — so the row a position was anchored to is
-  // routinely gone by the time the reader returns. The candidates remembered
-  // after it are what carry the restore on this page (T-407). In the pane the
-  // inbox scrolls in a column of its own, and the window is the card's.
-  useRegisterReturnArea(
-    scroller === undefined
-      ? {
-          region: WINDOW_REGION,
-          element: () => null,
-          rows: () => returnRows(rootRef.current),
-          inset: () => headerBottom(header.current),
-          axis: "y",
-        }
-      : {
-          region: DOCK_INBOX_REGION,
-          element: () => scroller.current,
-          rows: () => returnRows(rootRef.current),
-          axis: "y",
-        },
-  );
   // The URL selects the tab. Keep it in the snapshot too so the detail page
   // can build its return link, including snapshots captured before T-397.
   // A failed read stays not ready so Retry can still restore the position.
@@ -445,7 +457,7 @@ export function InboxPanel({
   // tabs filter this one list, as the list's Open and Closed do (T-754),
   // and give way to a dropdown before the page can scroll sideways.
   const bar = (
-    <Toolbar size="sm" aria-label="Inbox" className="todou-inbox-bar">
+    <Toolbar aria-label="Inbox" className="todou-issue-list-toolbar">
       {lead}
       <ToolbarItem>
         <h1 className="todou-page-title me-2">Inbox</h1>
@@ -480,7 +492,7 @@ export function InboxPanel({
         aria-label={markAll.label}
         disabled={markAll.pending}
         onClick={() => {
-          release();
+          sweep();
           markAll.markAllRead();
         }}
       >
@@ -490,20 +502,32 @@ export function InboxPanel({
     </Toolbar>
   );
 
+  // Opening a card from here is what takes its row out of the list — reading
+  // it retires the unread reason — so the row a position was anchored to is
+  // routinely gone by the time the reader returns. The candidates remembered
+  // after it are what carry the restore on this page (T-407).
+  const frame = (children: ReactNode) => (
+    <IssueListFrame
+      pane={pane}
+      region={DOCK_INBOX_REGION}
+      bar={bar}
+      className="todou-inbox"
+    >
+      {children}
+    </IssueListFrame>
+  );
+
   if (replace) {
-    return (
-      <div className="todou-inbox">
-        {bar}
-        <LoadFailure
-          orientation="vertical"
-          icon={InboxIcon}
-          message="Couldn't load the inbox"
-          detail={replace}
-          onRetry={() => inbox.refetch()}
-          retrying={inbox.isFetching}
-          className="py-16"
-        />
-      </div>
+    return frame(
+      <LoadFailure
+        orientation="vertical"
+        icon={InboxIcon}
+        message="Couldn't load the inbox"
+        detail={replace}
+        onRetry={() => inbox.refetch()}
+        retrying={inbox.isFetching}
+        className="py-16"
+      />,
     );
   }
   if (!hasContent || shown === undefined) return <InboxSkeleton />;
@@ -511,10 +535,8 @@ export function InboxPanel({
   const groups = groupInboxItems(shown);
   const emptyTab = EMPTY_TABS.find((each) => each.tab === tab);
 
-  return (
-    <div ref={rootRef} className="todou-inbox">
-      {bar}
-
+  return frame(
+    <>
       {notice && (
         <RefreshFailure
           what="the inbox"
@@ -544,14 +566,14 @@ export function InboxPanel({
           />
         )
       ) : (
-        <ListSet className="todou-inbox-groups">
+        <ListSet className="todou-issue-list">
           {groups.map((group) => (
             <InboxGroupSection
               key={group.project.slug}
               group={group}
               refs={refs}
               current={current}
-              onMarkRead={release}
+              onMarkRead={sweep}
             />
           ))}
         </ListSet>
@@ -563,7 +585,7 @@ export function InboxPanel({
         </p>
       )}
       {hasContent && <CardWarmUp />}
-    </div>
+    </>,
   );
 }
 
@@ -576,9 +598,12 @@ function InboxGroupSection({
   group: InboxGroup;
   refs: Map<string, ProjectRefOption>;
   current: OpenCard | null;
-  onMarkRead: (slug: string) => void;
+  /** Before the sweep is sent, with the project's own part of the page. */
+  onMarkRead: (slug: string, group: HTMLElement | null) => void;
 }) {
   const slug = group.project.slug;
+  const headingId = useId();
+  const section = useRef<HTMLElement>(null);
   const rows = useRef<HTMLUListElement>(null);
   useResortedRows(rows, group.items);
   const refWidth = useRefColumnWidth(
@@ -617,57 +642,61 @@ function InboxGroupSection({
   const createLabel = useCreateLabel(slug);
   const { onToggleLabel, onToggleAssignee } = useCardTicks(slug, members);
   return (
-    <IssueRows>
-      <GroupHeader className="justify-between">
-        <div className="todou-inbox-project-line flex items-center">
-          <Link
-            to="/projects/$slug"
-            params={{ slug: group.project.slug }}
-            // The project's own list only: beside the inbox one of its cards
-            // may be on screen, and it is the card's row that is current.
-            activeOptions={{ exact: true }}
-            className="todou-inbox-project flex items-center"
-          >
-            <ProjectIcon
-              project={{
-                slug: group.project.slug,
-                name: group.project.name,
-                prefix: refs.get(group.project.slug)?.prefix ?? null,
-                icon_url: group.project.icon_url,
-              }}
-              className="todou-project-icon"
-              aria-hidden
-            />
-            {group.project.name}
-          </Link>
-          <GroupCount count={group.items.length} />
-        </div>
-        <MarkAllReadButton
-          slug={group.project.slug}
-          scopeName={group.project.name}
-          compact
-          className="-my-1"
-          onMark={() => onMarkRead(slug)}
-        />
-      </GroupHeader>
-      <ul ref={rows} style={refWidthStyle(refWidth)}>
-        {group.items.map((item) => (
-          <InboxRow
-            key={item.id}
-            item={item}
-            current={current !== null && isCard(item, current)}
-            statuses={statuses}
-            allLabels={allLabels}
-            members={members}
-            watchers={watchers?.[String(item.number)]}
-            onStatus={canTriage ? onStatus : undefined}
-            onToggleLabel={canTriage ? onToggleLabel : undefined}
-            onCreateLabel={canCreateLabels ? createLabel : undefined}
-            onToggleAssignee={canTriage ? onToggleAssignee : undefined}
+    <section ref={section} aria-labelledby={headingId}>
+      <IssueRows>
+        <IssueListHead className="justify-between">
+          <div className="todou-inbox-project-line flex items-center">
+            <h2 id={headingId}>
+              <Link
+                to="/projects/$slug"
+                params={{ slug: group.project.slug }}
+                // The project's own list only: beside the inbox one of its cards
+                // may be on screen, and it is the card's row that is current.
+                activeOptions={{ exact: true }}
+                className="todou-inbox-project flex items-center"
+              >
+                <ProjectIcon
+                  project={{
+                    slug: group.project.slug,
+                    name: group.project.name,
+                    prefix: refs.get(group.project.slug)?.prefix ?? null,
+                    icon_url: group.project.icon_url,
+                  }}
+                  className="todou-project-icon"
+                  aria-hidden
+                />
+                {group.project.name}
+              </Link>
+            </h2>
+            <GroupCount count={group.items.length} />
+          </div>
+          <MarkAllReadButton
+            slug={group.project.slug}
+            scopeName={group.project.name}
+            compact
+            className="-my-1"
+            onMark={() => onMarkRead(slug, section.current)}
           />
-        ))}
-      </ul>
-    </IssueRows>
+        </IssueListHead>
+        <ul ref={rows} style={refWidthStyle(refWidth)}>
+          {group.items.map((item) => (
+            <InboxRow
+              key={item.id}
+              item={item}
+              current={current !== null && isCard(item, current)}
+              statuses={statuses}
+              allLabels={allLabels}
+              members={members}
+              watchers={watchers?.[String(item.number)]}
+              onStatus={canTriage ? onStatus : undefined}
+              onToggleLabel={canTriage ? onToggleLabel : undefined}
+              onCreateLabel={canCreateLabels ? createLabel : undefined}
+              onToggleAssignee={canTriage ? onToggleAssignee : undefined}
+            />
+          ))}
+        </ul>
+      </IssueRows>
+    </section>
   );
 }
 

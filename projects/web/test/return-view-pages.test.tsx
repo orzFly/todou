@@ -2079,6 +2079,37 @@ describe("the inbox tab carried by its URL", () => {
     expect(entryOf(view.router).pending).toBeUndefined();
   });
 
+  it("puts the row back under the bar that lies over the rows, not behind it (T-1141)", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+      5_000,
+    );
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.dataset.returnId === "42") {
+          return { top: 300, left: 0 } as DOMRect;
+        }
+        if (this.classList.contains("todou-issue-list-bar")) {
+          return { top: 0, height: 50 } as DOMRect;
+        }
+        return measure.call(this);
+      },
+    );
+    const view = mountInbox({
+      pending: snapshot({
+        target: { kind: "inbox" },
+        tab: "all",
+        scroll: [
+          region({ region: "window", candidates: [{ id: "42", offset: 20 }] }),
+        ],
+      }),
+    });
+    await settleUntil(settled(view.router));
+    // The row stands at 300; under a bar 50px high, 20px lower is 70.
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 230 }]);
+  });
+
   it("is All on a fresh visit from the shell", async () => {
     const view = mountInbox();
     await settle(200);

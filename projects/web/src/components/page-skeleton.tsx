@@ -282,10 +282,20 @@ const FLAT_LIST = [
 type BarSlot = SkeletonLine & {
   /** Left out where the bar is narrow, as the real one puts it in its ⋯. */
   wide?: boolean;
+  /** A line of text, no control. */
+  text?: boolean;
+};
+
+type BarShape = {
+  /** Opens with what selects them all. */
+  selects?: boolean;
+  start: BarSlot[];
+  end: BarSlot[];
 };
 
 /** The list's: the category at the start, everything else at the far end. */
-const LIST_TOOLBAR: { start: BarSlot[]; end: BarSlot[] } = {
+const LIST_TOOLBAR: BarShape = {
+  selects: true,
   start: [{ id: "category", width: "w-58" }],
   end: [
     { id: "keyword", width: "w-22" },
@@ -300,13 +310,23 @@ const LIST_TOOLBAR: { start: BarSlot[]; end: BarSlot[] } = {
 };
 
 /** The board's: the project's own actions and the columns' width. */
-const BOARD_TOOLBAR: typeof LIST_TOOLBAR = {
+const BOARD_TOOLBAR: BarShape = {
+  selects: true,
   start: [],
   end: [
     { id: "read", width: "w-29" },
     { id: "mute", width: "w-28" },
     { id: "width", width: "w-7.5" },
   ],
+};
+
+/** The inbox's: its name and its tabs, and Mark all read. */
+const INBOX_TOOLBAR: BarShape = {
+  start: [
+    { id: "title", width: "w-16 me-2", text: true },
+    { id: "tabs", width: "w-80" },
+  ],
+  end: [{ id: "read", width: "w-29" }],
 };
 
 function ListSkeleton({ flat = false }: { flat?: boolean }) {
@@ -325,23 +345,21 @@ function ListSkeleton({ flat = false }: { flat?: boolean }) {
 }
 
 /**
- * The list's and the board's one bar (T-797): never wrapped, as tall as the
- * `SelectionBar`, which the plain bar matches, its controls as high as orz's
- * of the default size. The list's bleed is its real bar's own (T-88); without
- * it the controls would step sideways the moment the real bar arrives.
+ * The one bar of the list, the inbox or the board (T-797, T-1141): never
+ * wrapped, as tall as the `SelectionBar`, which the plain bar matches, its
+ * controls as high as orz's of the default size. The list's bleed is its real
+ * bar's own (T-88); without it the controls would step sideways the moment the
+ * real bar arrives.
  */
-function ToolbarSkeleton({
-  board = false,
-}: {
-  /** The board's bar, which does not bleed into the shell's padding. */
-  board?: boolean;
-}) {
-  const { start, end } = board ? BOARD_TOOLBAR : LIST_TOOLBAR;
-  const bar = ({ id, width, wide }: BarSlot) => (
+function ToolbarSkeleton({ shape = LIST_TOOLBAR }: { shape?: BarShape }) {
+  const { selects, start, end } = shape;
+  // The board's does not bleed into the shell's padding.
+  const board = shape === BOARD_TOOLBAR;
+  const bar = ({ id, width, wide, text }: BarSlot) => (
     <Skeleton
       key={id}
       className={clsx(
-        CONTROL,
+        text ? "h-5" : CONTROL,
         "min-w-0 shrink",
         width,
         wide && "@max-2xl:hidden",
@@ -356,13 +374,14 @@ function ToolbarSkeleton({
     >
       <div
         className={clsx(
-          board ? "todou-board-toolbar" : "todou-filter-bar",
+          board ? "todou-board-toolbar" : "todou-issue-list-toolbar",
           "flex items-center overflow-hidden",
         )}
         data-loading=""
       >
-        {/* What selects them all. */}
-        <Skeleton className="todou-page-skeleton-box ml-2 shrink-0 touch:hidden" />
+        {selects && (
+          <Skeleton className="todou-page-skeleton-box ml-2 shrink-0 touch:hidden" />
+        )}
         {start.map(bar)}
         <span className="ml-auto" />
         {end.map(bar)}
@@ -962,7 +981,7 @@ function BoardSkeleton() {
         data-kind="board"
       >
         <div className="todou-board-bar shrink-0" data-loading="">
-          <ToolbarSkeleton board />
+          <ToolbarSkeleton shape={BOARD_TOOLBAR} />
         </div>
         {/* The real board's floor, so a cramped window degrades the same way
           here: this row bursts the canvas rather than crushing the columns.
@@ -1371,19 +1390,11 @@ export function InboxSkeleton({ page = false }: { page?: boolean }) {
   return (
     <Waits>
       <div
-        className="todou-inbox"
+        className="todou-issue-list todou-inbox"
         data-testid={page ? "page-skeleton" : "inbox-skeleton"}
         data-kind={page ? "home" : undefined}
       >
-        <div className="todou-inbox-bar flex items-center" data-loading="">
-          <Skeleton className="h-5 w-16" />
-          <Skeleton
-            className={clsx(CONTROL_SM, "w-80 min-w-0 max-w-[50%] shrink")}
-          />
-          <Skeleton
-            className={clsx(CONTROL_SM, "ml-auto w-40 min-w-0 shrink")}
-          />
-        </div>
+        <ToolbarSkeleton shape={INBOX_TOOLBAR} />
         <IssueRows data-loading="">
           <GroupHeader data-loading="">
             <Skeleton className="size-5" />

@@ -39,7 +39,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -80,6 +79,11 @@ import {
   type FilterBarProps,
 } from "@/components/issue/filter-bar.tsx";
 import {
+  IssueListFrame,
+  IssueListHead,
+  returnRows,
+} from "@/components/issue/issue-list-frame.tsx";
+import {
   IssueRow,
   IssueRowAssignees,
   IssueRowLabels,
@@ -103,7 +107,6 @@ import {
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
-import { GroupHeader } from "@/components/shared/group-header.tsx";
 import {
   refWidthStyle,
   useRefColumnWidth,
@@ -117,7 +120,7 @@ import type { OpenCard, PaneHost } from "@/lib/pane-host.ts";
 import { PANE_LIST_REGION, WINDOW_REGION } from "@/lib/return-view.ts";
 import { groupState } from "@/lib/selection-group.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
-import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
+import { headerBottom } from "@/lib/use-header-height.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 import { useResortedRows } from "@/lib/use-resorted-rows.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
@@ -139,25 +142,6 @@ export function IssueListPage() {
   ) : (
     <ProjectIssueListPage slug={slug} search={search} />
   );
-}
-
-/**
- * The rows a reading position is remembered against (T-407), read out of the
- * DOM rather than from a body's `items`. The bodies that hold those rows sit
- * behind this page's Suspense boundary and below its grouped/flat fork, so
- * nothing above them has the list — and it is the laid-out element, not the
- * item, that the sampler has to measure anyway. `data-return-id` carries an
- * issue's database id; the rows come back in document order.
- */
-function returnRows(
-  root: HTMLElement | null,
-): { id: string; element: HTMLElement }[] {
-  if (root === null) return [];
-  const found = root.querySelectorAll<HTMLElement>("[data-return-id]");
-  return [...found].flatMap((element) => {
-    const id = element.dataset.returnId;
-    return id === undefined || id === "" ? [] : [{ id, element }];
-  });
 }
 
 /**
@@ -249,68 +233,6 @@ export function ProjectIssueListPage({
     if (search.q !== written.current) setTyped(search.q ?? "");
   }
 
-  // Neither sticky offset on this page can be a constant, so the toolbar takes
-  // the measured header height and the group headers take the sum. Summing is
-  // exact because the toolbar now pins at the header's own bottom edge; T-167's
-  // 1px strip of list came from pinning it at 56 while the header ended at 57.
-  // In the pane the list scrolls in its own column, whose top is already
-  // below the header.
-  const windowHeader = useHeaderHeight();
-  const headerHeight = pane === undefined ? windowHeader : 0;
-  const rootRef = useRef<HTMLDivElement>(null);
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  // The page is its own skeleton until the counts land, with no toolbar to
-  // measure; without this the effect never ran again, and the group headers
-  // pinned at the 56px fallback, under the phone's 93px header (T-594).
-  const toolbarMounted = counts.data !== undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: toolbarMounted re-runs it once the refs exist
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const toolbar = toolbarRef.current;
-    if (!root || !toolbar) return;
-    const measure = () => {
-      const floats = window.matchMedia("(min-width: 640px)").matches;
-      const top = groupStickyTop(
-        headerHeight,
-        toolbar.getBoundingClientRect().height,
-        floats,
-      );
-      root.style.setProperty("--group-sticky-top", `${top}px`);
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    const observer = new ResizeObserver(measure);
-    observer.observe(toolbar);
-    return () => {
-      window.removeEventListener("resize", measure);
-      observer.disconnect();
-    };
-  }, [headerHeight, toolbarMounted]);
-
-  const header = useShellHeader();
-  // One region for the whole page: both bodies scroll with the window, and a
-  // group is not a scrolling element of its own — only its header pins.
-  //
-  // The offset is measured when it is asked for, not carried in a ref the
-  // layout effect above fills. That effect returns without measuring while
-  // the page is still its own skeleton — there is no toolbar to measure yet —
-  // and does not run again when the real one arrives, so a ref would still
-  // read 0 for the first rows the reader scrolls past. An anchor captured
-  // against 0 and restored against the real offset lands a whole toolbar out
-  // (T-407).
-  const scroller = pane?.scroller;
-  useRegisterReturnArea({
-    region: scroller === undefined ? WINDOW_REGION : PANE_LIST_REGION,
-    element: () => scroller?.current ?? null,
-    rows: () => returnRows(rootRef.current),
-    inset: () =>
-      groupStickyTop(
-        scroller === undefined ? headerBottom(header.current) : 0,
-        toolbarRef.current?.getBoundingClientRect().height ?? 0,
-        window.matchMedia("(min-width: 640px)").matches,
-      ),
-    axis: "y",
-  });
   const rowPlace = useMemo<RowPlace>(
     () => ({ current: pane?.current ?? null }),
     [pane?.current],
@@ -431,20 +353,17 @@ export function ProjectIssueListPage({
   };
 
   return (
-    <div ref={rootRef} className="todou-issue-list">
-      {/* The toolbar floats over the list on desktop (T-88). One bar, which
-          is the selection's alone while anything is selected (T-778): the
-          filters would act on a list the selection is about to leave, and
-          the project's Mark all read would sit beside the selection's Mark
-          read looking the same with a different scope. The group headers pin
-          below it, measured rather than hard-coded, and it is as tall in
-          both states, so they do not move as a selection starts. */}
-      <div
-        ref={toolbarRef}
-        style={{ top: headerHeight }}
-        className="todou-issue-list-bar sm:sticky sm:z-30"
-      >
-        {bulk ? (
+    <IssueListFrame
+      pane={pane}
+      region={PANE_LIST_REGION}
+      // One bar, which is the selection's alone while anything is selected
+      // (T-778): the filters would act on a list the selection is about to
+      // leave, and the project's Mark all read would sit beside the
+      // selection's Mark read looking the same with a different scope. It is
+      // as tall in both states, so the group heads do not move as a selection
+      // starts.
+      bar={
+        bulk ? (
           <SelectionBar
             aria-label="Issues"
             count={selection.selected.length}
@@ -462,8 +381,9 @@ export function ProjectIssueListPage({
           </SelectionBar>
         ) : (
           <FilterBar {...filters} />
-        )}
-      </div>
+        )
+      }
+    >
       {countsFailure}
       {/* Nothing underneath suspends any more, and this boundary stays as the
           guard rail: delete it and the next suspending read somebody adds to
@@ -509,7 +429,7 @@ export function ProjectIssueListPage({
         </RowPlaceContext.Provider>
       </Suspense>
       {ready && <CardWarmUp />}
-    </div>
+    </IssueListFrame>
   );
 }
 
@@ -888,20 +808,6 @@ export function groupStatuses(
 }
 
 /**
- * Where the group headers pin: under the app header, plus the toolbar once it
- * floats. Both inputs are measured rather than named in CSS — the header gains
- * a row on narrow viewports, and the filters wrap at widths no breakpoint
- * knows. Exported for tests.
- */
-export function groupStickyTop(
-  headerHeight: number,
-  toolbarHeight: number,
-  toolbarFloats: boolean,
-): number {
-  return headerHeight + (toolbarFloats ? toolbarHeight : 0);
-}
-
-/**
  * The first stage of the search (T-381): the loaded rows whose title carries
  * what has been typed, computed without a request so the screen answers
  * within the frame.
@@ -1095,42 +1001,29 @@ function IssueGroup({
   return (
     <section aria-labelledby={headingId}>
       <IssueRows status={status}>
-        {/* Outside the header's rounded top corners sit two transparent notches;
-          rows passing behind a pinned header show their own border and
-          background through them. The square-cornered shell carries the pin so
-          those notches always fall back to the page colour, the same backdrop
-          the gaps between groups have (T-167). */}
-        <div
-          data-header-follow=""
-          className="todou-issue-list-head sticky z-20"
-          style={{
-            top: "calc(var(--group-sticky-top, 56px) + var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
-          }}
+        <IssueListHead
+          className="todou-status-heading"
+          onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
+          onPointerLeave={() => setHeadHover(false)}
         >
-          <GroupHeader
-            className="todou-status-heading"
-            onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
-            onPointerLeave={() => setHeadHover(false)}
-          >
-            {/* The dot doubles as the group's select-all, as a board column's
-              does (T-768). */}
-            <StatusHeading
-              status={status}
-              as="h2"
-              id={headingId}
-              apart
-              select={
-                selection
-                  ? {
-                      ...selectAllOf(selection, numbers, status.name),
-                      revealed: headHover,
-                    }
-                  : undefined
-              }
-            />
-            <GroupCount count={total} />
-          </GroupHeader>
-        </div>
+          {/* The dot doubles as the group's select-all, as a board column's
+            does (T-768). */}
+          <StatusHeading
+            status={status}
+            as="h2"
+            id={headingId}
+            apart
+            select={
+              selection
+                ? {
+                    ...selectAllOf(selection, numbers, status.name),
+                    revealed: headHover,
+                  }
+                : undefined
+            }
+          />
+          <GroupCount count={total} />
+        </IssueListHead>
         <ul ref={rows} style={refWidthStyle(refWidth)}>
           {group.isPending && (
             <IssueListRowSkeleton select={selection !== null} />

@@ -1,6 +1,7 @@
 @layer components {
   @layer default {
-    /* The toolbar and what it filters, and the groups among themselves. */
+    /* The bar and what it filters, and the groups among themselves: a
+       project's list and the inbox alike. */
     .todou-issue-list {
       @apply space-y-3;
     }
@@ -8,7 +9,7 @@
     .todou-issue-list-title {
       @apply h-11 gap-2;
     }
-    /* What the filters stand on: the page's own paper, out into its padding at
+    /* What the toolbar stands on: the page's own paper, out into its padding at
        both sides, so that the rows pass behind all of it. */
     .todou-issue-list-bar {
       @apply -mx-4 mb-0 px-4;
@@ -56,10 +57,26 @@
   }
 
   @layer context {
+    /* The one toolbar on the bar, as tall and as padded as the `SelectionBar`
+       that takes its place where the reader may select. */
+    .todou-issue-list-toolbar,
+    .todou-issue-list-bar > .orz-selection-bar {
+      @apply min-h-12.5 px-0 py-1.5;
+    }
+    /* What orz's toolbar has of its own, and a placeholder has not. */
+    .todou-issue-list-toolbar[data-loading] {
+      @apply gap-2;
+    }
+
     /* Pinned, the groove's own top has scrolled away, so the head draws one
        over it: the same floor, corners and shade. */
     .todou-issue-list-head .todou-group-header {
       @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-[var(--todou-group-floor,var(--orz-color-groove))] bg-linear-to-b from-pressed to-transparent to-[3px] px-[calc(var(--orz-spacing-lip)+--spacing(3))] forced-colors:outline forced-colors:-outline-offset-1;
+    }
+    /* A row the keyboard goes up to stops clear of what is pinned over it: the
+       bar, and the head of its group. */
+    .todou-issue-list .todou-issue-row :is(a, button) {
+      scroll-margin-top: calc(var(--group-sticky-top, 56px) + --spacing(9));
     }
     /* A further page that failed: a block too, as a first one is. */
     .todou-issue-list-more .orz-load-failure {

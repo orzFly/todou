@@ -94,7 +94,7 @@ export type FilterBarProps = {
  */
 export function FilterBar(props: FilterBarProps) {
   return (
-    <Toolbar aria-label="Issues" className="todou-filter-bar">
+    <Toolbar aria-label="Issues" className="todou-issue-list-toolbar">
       <FilterBarParts {...props} />
     </Toolbar>
   );

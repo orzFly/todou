@@ -142,17 +142,8 @@
   .todou-app-pane-content {
     padding: 0 0 20px;
   }
-  .todou-issue-list > *,
-  .todou-inbox > *,
-  .todou-inbox-groups > * {
+  .todou-issue-list > * {
     margin-block: 0;
-  }
-  .todou-inbox-bar {
-    margin: 0;
-    min-height: 39px;
-    padding: 5px 12px;
-    border-bottom: 1px solid var(--face-edge);
-    background: var(--bar);
   }
   .todou-page-title {
     font-size: 15px;
@@ -167,10 +158,14 @@
     background: var(--bar);
     border-bottom: 1px solid var(--face-edge);
   }
-  .todou-filter-bar,
+  .todou-issue-list-toolbar,
   .todou-board-toolbar {
     min-height: 38px;
     padding: 6px 8px 5px;
+  }
+  /* it opens with a word, which has no room of its own round it */
+  .todou-inbox .todou-issue-list-toolbar {
+    padding-inline: 12px;
   }
   .todou-issue-rows.orz-list[data-framed] {
     margin: 0 12px;
@@ -527,7 +522,8 @@
     .todou-issue-row-assignees > .todou-inbox-time:first-child {
       margin-left: 32px;
     }
-    :is(.todou-issue-list-head, .todou-status-heading) + ul > .todou-issue-row {
+    .todou-issue-list-head:has(.todou-status-heading) + ul > .todou-issue-row,
+    .todou-status-heading + ul > .todou-issue-row {
       --status: 0px;
     }
     .todou-issue-row:has(> .todou-issue-row-select-area) {
@@ -624,23 +620,31 @@
       margin-left: 4px;
     }
     /* a group's head has said the status: the orb that changes it waits for the pointer */
-    .todou-issue-list-head + ul .todou-issue-row-status {
+    .todou-issue-list-head:has(.todou-status-heading)
+      + ul
+      .todou-issue-row-status {
       grid-area: 1 / 5;
       justify-self: end;
       opacity: 0;
     }
-    .todou-issue-list-head
+    .todou-issue-list-head:has(.todou-status-heading)
       + ul
       .todou-issue-row:is(:hover, :focus-within, :has([aria-expanded="true"]))
       .todou-issue-row-status {
       opacity: 1;
     }
-    .todou-issue-list-head + ul .todou-issue-row-status .orz-button {
+    .todou-issue-list-head:has(.todou-status-heading)
+      + ul
+      .todou-issue-row-status
+      .orz-button {
       width: 22px;
       margin: 0;
       padding: 0;
     }
-    .todou-issue-list-head + ul .todou-issue-row-status .todou-status-pill {
+    .todou-issue-list-head:has(.todou-status-heading)
+      + ul
+      .todou-issue-row-status
+      .todou-status-pill {
       gap: 0;
       font-size: 0;
     }
@@ -655,7 +659,7 @@
       padding: 0 4px;
       font-size: 13px;
     }
-    .todou-issue-list-head + ul .todou-status-pill {
+    .todou-issue-list-head:has(.todou-status-heading) + ul .todou-status-pill {
       gap: 0;
       font-size: 0;
     }
@@ -677,14 +681,13 @@
   }
   /* no pane beside it: the page is the window's white from edge to edge */
   .todou-page:has(
-    .todou-page-main :is(.todou-issue-list, .todou-inbox, [data-kind="trash"])
+    .todou-page-main :is(.todou-issue-list, [data-kind="trash"])
   ) {
     background: var(--paper);
   }
   .todou-page
     .todou-page-main.todou-page-main:has(
       .todou-issue-list,
-      .todou-inbox,
       [data-kind="trash"]
     ) {
     padding: 0 0 24px;
@@ -744,19 +747,13 @@
     }
   }
   @media not (pointer: coarse) {
-    :is(.todou-filter-bar, .todou-board-toolbar)[data-loading] {
+    :is(.todou-issue-list-toolbar, .todou-board-toolbar)[data-loading] {
       padding-block: 5px 6px;
     }
     @media (width >= 64rem) {
-      .todou-filter-bar[data-loading] {
+      .todou-issue-list-toolbar[data-loading] {
         height: 38px;
       }
-    }
-  }
-  /* its tabs are there from this width on, and no field a finger's height */
-  @media (width >= 40rem) {
-    .todou-inbox-bar[data-loading] {
-      height: 39px;
     }
   }
   /* the bar of the trash, which has no class of its own while it loads */
@@ -774,12 +771,9 @@
   }
   /* its bar ends where the card's does: the pane begins a pixel lower, and the
      line under the bar is outside the first two */
-  .todou-app-pane--joined :is(.todou-filter-bar, .orz-selection-bar) {
+  .todou-app-pane--joined :is(.todou-issue-list-toolbar, .orz-selection-bar) {
     min-height: 40px;
     padding-block: 5px;
-  }
-  .todou-app-pane--joined .todou-inbox-bar {
-    min-height: 41px;
   }
 
   /* ---- tables: the report view ---- */
@@ -1418,7 +1412,7 @@
   .todou-page-main > .orz-empty-state:only-child {
     padding-top: 48px;
   }
-  :is(.todou-issue-list, .todou-inbox, .todou-app-pane) .orz-empty-state {
+  :is(.todou-issue-list, .todou-app-pane) .orz-empty-state {
     border: 0;
   }
   .todou-issue-list-title {

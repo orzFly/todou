@@ -8,17 +8,6 @@
   }
 
   @layer context {
-    /* As tall and as padded as the `SelectionBar` that holds the same parts
-       where the reader may select. */
-    .todou-filter-bar,
-    .todou-issue-list-bar > .orz-selection-bar {
-      @apply min-h-12.5 px-0 py-1.5;
-    }
-    /* What orz's toolbar has of its own, and a placeholder has not. */
-    .todou-filter-bar[data-loading] {
-      @apply gap-2;
-    }
-
     /* The button's own name steps back behind the word it filters by, as
        orz's menus on the bar do behind their value. */
     .todou-filter-bar-keyword[data-valued] .todou-filter-bar-keyword-name {

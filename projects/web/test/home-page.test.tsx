@@ -737,7 +737,9 @@ describe("the inbox beside an open card (T-904)", () => {
         .getByRole("link", { name: "beta 4" })
         .closest(".orz-list");
       expect(look.on(other as Element)).not.toHaveProperty("--orz-list-back");
-      return look.on(other?.parentElement as Element)["--orz-list-back"];
+      return look.on(other?.closest(".orz-list-set") as Element)[
+        "--orz-list-back"
+      ];
     };
     await screen.findByRole("link", { name: "beta 4" });
     expect(back()).toBeUndefined();
