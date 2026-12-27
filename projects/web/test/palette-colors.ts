@@ -20,7 +20,8 @@ const encode = (v: number) =>
 
 /** CSS Color 4's Oklab matrices, as hover-contrast.test.ts uses them. */
 export function hexToLab(hex: string): Lab {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  const long6 = hex.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
+  const m = /^#([0-9a-f]{6})$/i.exec(long6);
   if (!m) throw new Error(`not a #rrggbb colour: ${hex}`);
   const [r, g, b] = [0, 2, 4].map((i) =>
     decode(Number.parseInt((m[1] as string).slice(i, i + 2), 16)),
@@ -128,11 +129,11 @@ function splitArgs(inner: string): string[] {
 
 /**
  * Evaluates a colour as a sheet writes it: a `var()`, which `tokens` holds by
- * its name without the `--orz-`; `color-mix()`; or `oklch(from …)` with a
- * channel as it is or times a number. By CSS Color 5's rules: a missing share
- * is the other's complement; Oklab mixes L, a and b straight, Oklch mixes L
- * and C straight and the hue the shorter way round. Anything else throws
- * rather than measuring a colour nobody draws.
+ * its name without the `--orz-`; a token itself; `color-mix()`; or
+ * `oklch(from …)` with a channel as it is or times a number. By CSS Color 5's
+ * rules: a missing share is the other's complement; Oklab mixes L, a and b
+ * straight, Oklch mixes L and C straight and the hue the shorter way round.
+ * Anything else throws rather than measuring a colour nobody draws.
  */
 export function evaluateColor(
   expression: string,
@@ -145,6 +146,7 @@ export function evaluateColor(
     if (token === undefined) throw new Error(`no token ${text}`);
     return parseToken(token);
   }
+  if (/^(?:#|oklch\(\s*[\d.])/.test(text)) return parseToken(text);
   const relative =
     /^oklch\(\s*from (var\([\w-]+\)) (l|calc\(.*?\)) (c|calc\(.*?\)) h\s*\)$/.exec(
       text,

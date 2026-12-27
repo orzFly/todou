@@ -352,7 +352,7 @@ function longhands(prop: string, value: string): Array<[string, string]> {
       return four(sides.map((side) => `border-${side}${edge[3]}`));
     }
   }
-  const line = /^border(?:-(top|right|bottom|left))?$/.exec(prop);
+  const line = /^(?:border(?:-(top|right|bottom|left))?|outline)$/.exec(prop);
   if (line) {
     const STYLE =
       /^(?:none|hidden|dotted|dashed|solid|double|var\(--tw-border)/;
@@ -360,10 +360,14 @@ function longhands(prop: string, value: string): Array<[string, string]> {
     const style = parts().find((p) => STYLE.test(p));
     const width = parts().find((p) => WIDTH.test(p));
     const color = parts().find((p) => p !== style && p !== width);
-    return (line[1] ? [line[1]] : SIDES).flatMap((side) => [
-      [`border-${side}-width`, width ?? "medium"],
-      [`border-${side}-style`, style ?? "none"],
-      [`border-${side}-color`, color ?? "currentcolor"],
+    const drawn =
+      prop === "outline"
+        ? [prop]
+        : (line[1] ? [line[1]] : SIDES).map((side) => `border-${side}`);
+    return drawn.flatMap((side) => [
+      [`${side}-width`, width ?? "medium"],
+      [`${side}-style`, style ?? "none"],
+      [`${side}-color`, color ?? "currentcolor"],
     ]);
   }
   if (prop === "border-radius") {

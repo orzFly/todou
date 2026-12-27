@@ -364,14 +364,13 @@
   }
   /* The one whose card is open beside the list: blue, as the current item is
      in every list here. Its words take their colours from the same names, so
-     white is said once; a label's chip has a ground of its own. */
+     white is said once; what has a ground of its own has them back below. */
   .todou-issue-row[data-current],
   .todou-issue-row[data-current]:not([data-loading]):hover,
   .todou-issue-row[data-current][data-selected]:hover {
     --ink: var(--paper);
     --dim: color-mix(in oklab, var(--paper) 86%, var(--b));
     --b-deep: var(--paper);
-    --warn: var(--paper);
     --orz-foreground: var(--paper);
     --orz-muted-foreground: var(--dim);
     background: var(--b);
@@ -383,14 +382,42 @@
   .todou-issue-row[data-current] .todou-issue-row-title {
     font-weight: 700;
   }
-  .todou-issue-row[data-current] :is(.orz-checkbox, .orz-badge) {
+  .todou-issue-row[data-current]
+    :is(.orz-checkbox, .orz-badge, .orz-button--variant-outline) {
     --ink: var(--ink-on-paper);
     --dim: var(--dim-on-paper);
     --orz-foreground: var(--ink-on-paper);
     --orz-muted-foreground: var(--dim-on-paper);
   }
-  .todou-issue-row[data-current] .todou-meta-edit:hover {
+  .todou-issue-row[data-current] .orz-checkbox:active {
+    background-color: var(--face-dark);
+  }
+  /* the dotted line round these is outside them, on the blue */
+  .todou-issue-row[data-current] :is(.orz-checkbox, .orz-badge):focus-visible {
+    outline-color: var(--paper);
+  }
+  .todou-issue-row[data-current] .todou-unread-badge {
+    color: var(--paper);
+  }
+  /* a status may be any colour, this blue too */
+  .todou-issue-row[data-current] .todou-status-pill-dot {
+    box-shadow: 0 0 0 1px var(--paper);
+  }
+  .todou-issue-row[data-current]
+    :is(
+      .todou-meta-edit,
+      .todou-mark-read-button,
+      .orz-button--variant-ghost
+    ):hover {
     background: var(--b-lite);
+    border-color: var(--b-glow);
+  }
+  .todou-issue-row[data-current]
+    :is(.todou-mark-read-button, .orz-button--variant-ghost):is(
+      :active,
+      [aria-expanded="true"]
+    ) {
+    background: var(--b-edge);
     border-color: var(--b-glow);
   }
   /* one line between two of them, and no row moves as it is ticked */
