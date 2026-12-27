@@ -76,6 +76,8 @@
 @import "./issue-row.css";
 @import "./issue-title.css";
 @import "./label-chip.css";
+@import "./mail-page.css";
+@import "./mail-part.css";
 @import "./mark-read-button.css";
 @import "./mention-link.css";
 @import "./metadata-browse.css";

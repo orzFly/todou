@@ -40,6 +40,7 @@ import {
   ImageTextContext,
   ImageTextProvider,
 } from "@/components/shared/external-image.tsx";
+import { mailPage } from "@/components/shared/mail-page.tsx";
 import { NetworkToggle } from "@/components/shared/network-toggle.tsx";
 import { variantHref } from "@/lib/attachment-refs.ts";
 import {
@@ -47,6 +48,7 @@ import {
   useHtmlNetwork,
   withNetwork,
 } from "@/lib/external-content.ts";
+import { isMailPart } from "@/lib/mail-part.ts";
 import {
   previewFrameSrc,
   stagedFiles,
@@ -155,7 +157,11 @@ export function deploymentHtmlContent(): ContentRenderer {
   const [[plain]] = variants;
   return {
     name: plain.name,
-    accepts: (source, placement) => plain.accepts(source, placement),
+    // Not a mail's part either as what comes after `mailPartContent`, which
+    // hands the part on to have its source shown.
+    accepts: (source, placement) =>
+      !(source.kind === "file" && isMailPart(source.url)) &&
+      plain.accepts(source, placement),
     ...(plain.display === undefined ? {} : { display: plain.display }),
     loadComponent: async () => {
       const [opaque, own] = await Promise.all(
@@ -195,6 +201,23 @@ export function deploymentHtmlContent(): ContentRenderer {
         );
       };
     },
+  };
+}
+
+/**
+ * An HTML part of a mail, drawn by what draws the body of one: the same sender
+ * wrote both, so it runs no script and loads nothing from another host either,
+ * and has no switch for that (T-1062).
+ */
+export function mailPartContent(): ContentRenderer {
+  const page = servedAsHtml(htmlContent());
+  return {
+    name: "mail-part",
+    accepts: (source, placement) =>
+      source.kind === "file" &&
+      isMailPart(source.url) &&
+      page.accepts(source, placement),
+    loadComponent: async () => mailPage(await componentOf(emlContent)),
   };
 }
 
@@ -263,6 +286,7 @@ export const CONTENT_RENDERERS: readonly ContentRenderer[] = [
   videoContent(),
   audioContent(),
   servedAsPdf(pdfContent({ src: pdfSrc })),
+  mailPartContent(),
   servedAsHtml(deploymentHtmlContent()),
   emlContent,
   jsonContent,

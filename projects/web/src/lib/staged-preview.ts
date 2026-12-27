@@ -30,9 +30,13 @@ const DECLARED_CHARSET = /<meta[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i;
 /**
  * An HTML file's text, in the encoding a browser reads the sent file in. No
  * charset is declared for one there either, which leaves the byte order mark,
- * what the page's first 1024 bytes say, and the default of the web.
+ * what the page's first 1024 bytes say, and `undeclared`, by default that of
+ * the web.
  */
-export async function htmlText(file: Blob): Promise<string> {
+export async function htmlText(
+  file: Blob,
+  undeclared = "windows-1252",
+): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const [a, b, c] = bytes;
   const head = () => new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
@@ -43,7 +47,7 @@ export async function htmlText(file: Blob): Promise<string> {
         ? "utf-16be"
         : a === 0xff && b === 0xfe
           ? "utf-16le"
-          : (DECLARED_CHARSET.exec(head())?.[1] ?? "windows-1252");
+          : (DECLARED_CHARSET.exec(head())?.[1] ?? undeclared);
   try {
     return new TextDecoder(charset).decode(bytes);
   } catch {
@@ -52,14 +56,14 @@ export async function htmlText(file: Blob): Promise<string> {
   }
 }
 
-const isUtf8 = async (file: Blob) => {
+export async function isUtf8(file: Blob): Promise<boolean> {
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
     return true;
   } catch {
     return false;
   }
-};
+}
 
 /**
  * What the frame is handed, by the type `/view` serves the sent file as
@@ -113,7 +117,10 @@ export function stagedTabHref(name: string, url: string): string {
   return `/staged-file#${new URLSearchParams({ name, url })}`;
 }
 
-/** What `stagedTabHref` wrote, or null for an address it did not write. */
+/**
+ * What `stagedTabHref` or `mailPartHref` wrote after the `#`, or null for an
+ * address neither wrote.
+ */
 export function readStagedTab(
   hash: string,
 ): { name: string; url: string } | null {

@@ -14,6 +14,7 @@ import {
   CONTENT_RENDERERS,
   deploymentHtmlContent,
 } from "../src/lib/content-renderers.ts";
+import { stagedFiles } from "../src/lib/staged-preview.ts";
 import { AppContent } from "./render.tsx";
 
 /**
@@ -180,6 +181,43 @@ describe("HTML served as a page (T-843)", () => {
 
   it("frames a page whose type todou cannot look up, by its name", () => {
     expect(drawnBy(file("page.html"), "viewer")).toEqual(["html"]);
+  });
+
+  // `@orz/ui-mail` gives each part an object URL, and the tray each file.
+  const at = (url: string, name = "page.html", mime = "text/html") => ({
+    ...file(name, mime),
+    url,
+  });
+
+  it("frames no HTML part of a mail, its source shown or not (T-1062)", () => {
+    for (const mime of ["text/html", "application/xhtml+xml", undefined]) {
+      const part = { ...at("blob:http://localhost/part"), mime };
+      const drawing = CONTENT_RENDERERS.filter((r) =>
+        r.accepts(part, "viewer"),
+      ).map((r) => r.name);
+      expect(drawing).toEqual(["mail-part", "code"]);
+    }
+  });
+
+  it("draws any other part of a mail as it draws a file (T-1062)", () => {
+    const url = "blob:http://localhost/part";
+    expect(drawnBy(at(url, "a.svg", "image/svg+xml"), "viewer")).toEqual([
+      "image",
+    ]);
+    expect(drawnBy(at(url, "a.xml", "text/xml"), "viewer")).toEqual(["code"]);
+    expect(
+      drawnBy(at(url, "a.html", "application/octet-stream"), "viewer"),
+    ).toEqual(["code"]);
+  });
+
+  it("frames an HTML file not sent yet, which has an object URL too (T-1062)", () => {
+    const url = "blob:http://localhost/staged";
+    stagedFiles.set(url, new File([""], "page.html"));
+    try {
+      expect(drawnBy(at(url), "viewer")).toEqual(["html"]);
+    } finally {
+      stagedFiles.delete(url);
+    }
   });
 
   it("frames an .eml file embedded in a body as a mail card", () => {

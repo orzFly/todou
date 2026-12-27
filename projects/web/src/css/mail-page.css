@@ -1,0 +1,9 @@
+@layer components {
+  @layer context {
+    /* The page is drawn as the body of a mail that has no sender, no subject
+       and no date to show. */
+    .todou-mail-page .orz-mail-message-header {
+      @apply hidden;
+    }
+  }
+}

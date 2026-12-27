@@ -78,8 +78,11 @@ and hosts:
                reload   A page that reloads itself runs again, sent or still
                         in the composer; what it then fetches does not arrive,
                         and the history is no longer for it.
-               part     An HTML part of a mail, with the policy bypassed: its
-                        script does not run and its forms send nothing.
+               part     An HTML part of a mail: nothing it names is reached,
+                        not even to connect, by the page, its source or a tab
+                        of its own, which is todou's page and not the part.
+                        With the policy bypassed, its script does not run and
+                        its forms send nothing.
   proxy        closed, then Load: the images are drawn from the proxy's
                         origin, the browser never calls their host, and the
                         requests to the proxy carry no cookie.
@@ -206,6 +209,9 @@ const EVERYTHING = [
 const BUTTON = { width: 160, height: 40 };
 const buttonAt = (i) =>
   `position:fixed;left:0;top:${i * BUTTON.height}px;width:${BUTTON.width}px;height:${BUTTON.height}px`;
+
+/** A mail part in the viewer. */
+const PART_FRAME = "[role=dialog] iframe[srcdoc]";
 
 /** One deployment, its hosts, its browser, and the two cards on it. */
 class Site {
@@ -386,9 +392,10 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
         'Content-Type: text/html; name="part.html"',
         'Content-Disposition: attachment; filename="part.html"',
         "",
-        pressed("part"),
+        page("part") + pressed("part"),
         `<a href="${image("part-link")}" style="${buttonAt(4)}">link</a>`,
-        '<script>parent.postMessage({ ran: "part" }, "*");</script>',
+        // As tall as the buttons reach: the frame is as tall as this is.
+        `<div style="height:${5 * BUTTON.height}px"></div>`,
         "--part--",
         "",
       ].join("\r\n"),
@@ -408,7 +415,7 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
         "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
         `--host-resolver-rules=${[
           map(this.host, this.ports.browser),
-          ...["page1", "page2", "staged", "mail"].map((name) =>
+          ...["page1", "page2", "staged", "part", "mail"].map((name) =>
             map(`${name}.${this.host}`, this.ports[`${name}-preconnect`]),
           ),
         ].join(",")}`,
@@ -479,8 +486,11 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await sleep(SETTLE_MS);
   }
 
+  /** Not the icon, which a tab at a link of the page's asks for by itself. */
   names() {
-    return [...this.canary.arrived.keys()].filter((name) => name !== "mail");
+    return [...this.canary.arrived.keys()].filter(
+      (name) => name !== "mail" && name !== "/favicon.ico",
+    );
   }
 
   check(name, passed, detail) {
@@ -904,10 +914,11 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     }
   }
 
-  async mailPart() {
+  /** The mail with its HTML part listed. */
+  async openMail(options) {
     const page = await this.open(
       "/projects/alpha/issues/5?attachment=parts.eml",
-      { bypass: true },
+      options,
     );
     await until(page, "the mail", () =>
       document
@@ -915,26 +926,113 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
         ?.textContent.includes("part.html"),
     );
     await sleep(500);
+    return page;
+  }
+
+  /** The part in the viewer, from the mail's list. */
+  async openPart(page) {
     await evaluate(page, () => {
-      [...document.querySelectorAll("[role=dialog] :is(a, button)")]
-        .find((el) =>
-          `${el.textContent} ${el.getAttribute("aria-label")}`.includes(
-            "part.html",
-          ),
-        )
+      [...document.querySelectorAll("[role=dialog] a:not([download])")]
+        .find((el) => el.textContent.startsWith("part.html"))
         .click();
     });
-    const frame = '[role=dialog] iframe[src^="blob:"]';
     await until(
       page,
       "its part",
       (frame) => document.querySelector(frame),
-      frame,
+      PART_FRAME,
     );
     await sleep(800);
+  }
+
+  nothingOfThePart(name) {
+    const { arrived, connections } = this.canary;
+    this.check(name, arrived.size === 0 && connections === 0, {
+      arrived: [...arrived.keys()],
+      connections,
+    });
+  }
+
+  async mailPart() {
+    const page = await this.openMail();
+    await this.openPart(page);
+    await sleep(SETTLE_MS);
+    this.nothingOfThePart("of a mail part, nothing arrives");
+    await this.picture(page, "part");
+    await evaluate(page, () => {
+      [...document.querySelectorAll("[role=dialog] button[aria-pressed]")]
+        .find((el) => el.textContent === "Source")
+        .click();
+    });
+    await until(
+      page,
+      "its source",
+      (frame) => document.querySelector(frame) === null,
+      PART_FRAME,
+    );
+    await sleep(SETTLE_MS);
+    this.check(
+      "a mail part's source is text",
+      await evaluate(
+        page,
+        () => document.querySelector("[role=dialog] iframe") === null,
+      ),
+    );
+    this.nothingOfThePart("nor of its source");
+    await page.close();
+    await this.mailPartInATab();
+    await this.mailPartPressed();
+  }
+
+  /** Every tab at an address that `matches`, closed. */
+  async closeTabs(matches) {
+    const { targetInfos } = await this.browser.send("Target.getTargets");
+    const tabs = targetInfos.filter(
+      ({ type, url }) => type === "page" && matches(url),
+    );
+    for (const { targetId } of tabs) {
+      await this.browser.send("Target.closeTarget", { targetId });
+    }
+    return tabs.map(({ url }) => url);
+  }
+
+  async mailPartInATab() {
+    const page = await this.openMail();
+    const at = await evaluate(page, () => {
+      const box = [
+        ...document.querySelectorAll("[role=dialog] a:not([download])"),
+      ]
+        .find((el) => el.textContent.startsWith("part.html"))
+        .getBoundingClientRect();
+      return { x: box.x + 20, y: box.y + box.height / 2 };
+    });
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", {
+        type,
+        ...at,
+        modifiers: 2, // Ctrl
+        ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }),
+      });
+    }
+    await sleep(SETTLE_MS);
+    this.nothingOfThePart("of a mail part in a new tab, nothing arrives");
+    const tabs = await this.closeTabs((url) =>
+      /^blob:|\/mail-part#name=part\.html&/.test(url),
+    );
+    this.check(
+      "and the tab is at a page of todou's",
+      tabs.length === 1 && tabs[0].startsWith(`${this.origin}/mail-part#`),
+      tabs,
+    );
+    await page.close();
+  }
+
+  async mailPartPressed() {
+    const page = await this.openMail({ bypass: true });
+    await this.openPart(page);
     // The link comes last, and shows that the presses reach the page.
     for (let i = 0; i < 5; i++) {
-      await this.press(page, frame, i);
+      await this.press(page, PART_FRAME, i);
       await sleep(400);
     }
     await sleep(SETTLE_MS);
@@ -942,10 +1040,11 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
       "policy bypassed, a mail part's script does not run",
       !(await evaluate(page, () => window.ran.includes("part"))),
     );
-    this.arrivals("policy bypassed, of a mail part only its link arrives", [
-      "part-link",
-    ]);
-    await this.picture(page, "part");
+    this.arrivals(
+      "policy bypassed, of a mail part only its image and its link arrive",
+      ["part-img", "part-link"],
+    );
+    await this.closeTabs((url) => url.includes(this.host));
     await page.close();
   }
 
@@ -1108,7 +1207,7 @@ async function main() {
             upstream: await upstream.http(),
             "mail-preconnect": await canary.tcp("mail"),
           };
-          for (const page of ["page1", "page2", "staged"]) {
+          for (const page of ["page1", "page2", "staged", "part"]) {
             ports[`${page}-preconnect`] = await canary.tcp(
               `${page}-preconnect`,
             );

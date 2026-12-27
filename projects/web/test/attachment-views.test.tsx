@@ -4,6 +4,7 @@
  *
  * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
  */
+import { resolveObjectURL } from "node:buffer";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -42,6 +43,7 @@ import {
 } from "../src/api/references.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
+import { keepMailPartsInTodou, mailPartHref } from "../src/lib/mail-part.ts";
 import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { AppContent, testQueryClient } from "./render.tsx";
 
@@ -91,7 +93,9 @@ const MAIL_WITH_PAGE = [
   'Content-Type: text/html; name="part.html"',
   'Content-Disposition: attachment; filename="part.html"',
   "",
-  "<p>part body</p>",
+  '<link rel="preconnect" href="https://pics.example/">',
+  "<p>part body é</p>",
+  '<img srcset="https://pics.example/a.png 1x" src="https://pics.example/a.png">',
   "--b--",
   "",
 ].join("\r\n");
@@ -213,12 +217,15 @@ function mount({
 
 /**
  * The mail renderer reads the message's bytes itself, off its /raw address
- * (T-937); every use of a file answers with them here.
+ * (T-937); every use of a file answers with them here. A part of a mail has
+ * an object URL, which Node answers.
  */
 function serveFiles() {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
+      const part = resolveObjectURL(String(input));
+      if (part !== undefined) return new Response(await part.arrayBuffer());
       const url = (
         input instanceof Request ? input.url : String(input)
       ).replace(/\/(?:view|raw)\/([^/]*)$/, "/download/$1");
@@ -416,27 +423,89 @@ describe("an .eml file embedded in a body (T-843)", () => {
     await waitFor(() => expect(pageText()).toContain("Subject: Hello mail"));
   });
 
+  /** The viewer on the mail's HTML part, opened from the mail in a body. */
+  const openPart = async (version: VersionInfo) => {
+    mount({ markdown: embed("part.eml"), version });
+    const box = await card();
+    await waitFor(() => expect(box.textContent).toContain("part.html"));
+    const part = [...box.querySelectorAll("a, button")].find((el) =>
+      `${el.textContent} ${el.getAttribute("aria-label")}`.includes(
+        "part.html",
+      ),
+    );
+    fireEvent.click(part as Element);
+    return screen.findByRole("dialog");
+  };
+
   // The sender wrote it, as they wrote the message, which gets none either.
-  it.each([undefined, "https://uc.test"])(
-    "frames an HTML part with no permission at all, the site being %s (T-1078)",
-    async (usercontent_origin) => {
-      mount({
-        markdown: embed("part.eml"),
-        version: { version: "test", usercontent_origin },
-      });
-      const box = await card();
-      await waitFor(() => expect(box.textContent).toContain("part.html"));
-      const part = [...box.querySelectorAll("a, button")].find((el) =>
-        `${el.textContent} ${el.getAttribute("aria-label")}`.includes(
-          "part.html",
-        ),
+  it.each([
+    ["a deployment without the site", {}],
+    ["one with it", { usercontent_origin: "https://uc.test" }],
+    [
+      "one with the image proxy",
+      { external_content: { image_proxy: true, trusted_origins: [] } },
+    ],
+  ])(
+    "draws an HTML part as the body of a mail, running and loading nothing, on %s (T-1078, T-1062)",
+    async (_what, version) => {
+      const viewer = await openPart({ version: "test", ...version });
+      const frame = await frameIn(viewer);
+      expect(frame.hasAttribute("src")).toBe(false);
+      expect(frame.getAttribute("sandbox")).not.toMatch(/scripts|forms/);
+      const page = new DOMParser().parseFromString(
+        frame.getAttribute("srcdoc") ?? "",
+        "text/html",
       );
-      fireEvent.click(part as Element);
-      const frame = await frameIn(await screen.findByRole("dialog"));
-      expect(frame.getAttribute("src")).toMatch(/^blob:/);
-      expect(frame.getAttribute("sandbox")).toBe("");
+      expect(page.body.textContent).toContain("part body é");
+      expect(
+        page.head
+          .querySelector('meta[http-equiv="Content-Security-Policy"]')
+          ?.getAttribute("content"),
+      ).toMatch(/^default-src 'none'; img-src data: blob:;/);
+      expect(page.querySelector("link, iframe, [srcset]")).toBeNull();
+      expect(viewer.textContent).toContain(
+        "Remote images and styles in this message aren't loaded.",
+      );
+      expect(within(viewer).queryByRole("button", { name: "Network" })).toBe(
+        null,
+      );
     },
   );
+
+  it("switches an HTML part to its source and back (T-1062)", async () => {
+    const viewer = await openPart({ version: "test" });
+    await frameIn(viewer);
+    fireEvent.click(sourceToggle(viewer));
+    await waitFor(() =>
+      expect(viewer.textContent).toContain("<p>part body é</p>"),
+    );
+    expect(viewer.querySelector("iframe")).toBeNull();
+    fireEvent.click(sourceToggle(viewer));
+    await frameIn(viewer);
+  });
+});
+
+// What `keepMailPartsInTodou` finds a part's links by is `@orz/ui-mail`'s to
+// change, so this holds it to the mail as it is really drawn.
+it("points every link to a part of a mail at todou, once reached for (T-1062)", async () => {
+  const stop = keepMailPartsInTodou();
+  try {
+    mount({ markdown: embed("part.eml") });
+    const box = await card();
+    await waitFor(() => expect(box.textContent).toContain("part.html"));
+    const links = [
+      ...box.querySelectorAll<HTMLAnchorElement>('a[href^="blob:"]'),
+    ];
+    const rows = links.filter((link) => !link.hasAttribute("download"));
+    expect(links.map((link) => link.download)).toEqual(["", "part.html"]);
+    for (const row of rows) {
+      const url = row.href;
+      fireEvent.pointerDown(row);
+      expect(row.getAttribute("href")).toBe(mailPartHref("part.html", url));
+    }
+  } finally {
+    stop();
+  }
 });
 
 describe("a .json file embedded in a body (T-843)", () => {

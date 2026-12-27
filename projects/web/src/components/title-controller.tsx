@@ -116,6 +116,7 @@ export function titleFor(
     case "/authed/projects/$slug/issues/$number/attachments/$name":
       return whole`${ctx.attachmentName} · ${ctx.projectName}`;
     case "/authed/staged-file":
+    case "/authed/mail-part":
       return ctx.stagedName || FALLBACK;
     case "/authed/inbox/muted":
       return "Muted · todou";

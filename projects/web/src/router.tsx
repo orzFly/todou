@@ -75,6 +75,7 @@ import { IssueListPage } from "@/pages/issue-list.tsx";
 import { IssueRouteError, SpecRouteError } from "@/pages/issue-route-error.tsx";
 import { LoginPage } from "@/pages/login.tsx";
 import { MacrosSettingsPage } from "@/pages/macros-settings.tsx";
+import { MailPartPage } from "@/pages/mail-part.tsx";
 import { MutedPage } from "@/pages/muted.tsx";
 import { NewIssuePage } from "@/pages/new-issue.tsx";
 import {
@@ -766,6 +767,14 @@ const stagedFileRoute = createRoute({
   staticData: { chromeless: true, pageSkeleton: "attachment-frame" },
 });
 
+// Where a new tab shows a part of a mail open in another (T-1062).
+const mailPartRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: "/mail-part",
+  component: MailPartPage,
+  staticData: { chromeless: true, pageSkeleton: "attachment-frame" },
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   authedRoute.addChildren([
@@ -813,6 +822,7 @@ const routeTree = rootRoute.addChildren([
     cliAuthRoute,
     grantAccessRoute,
     stagedFileRoute,
+    mailPartRoute,
     userRoute,
   ]),
 ]);
