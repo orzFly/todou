@@ -693,17 +693,17 @@
   [data-pane] ~ .todou-page {
     overflow-x: clip;
   }
-  /* the web's version, where the server's is another */
-  .todou-footer-version:where([data-mismatch]) {
+  /* the versions, where the server's is another than the web's */
+  .todou-footer-version:where([data-mismatch]),
+  .todou-footer-reload {
     color: var(--warn);
   }
   .todou-app-pane-footer {
     padding: 0 13px 10px;
-    text-align: start;
     font-size: 12px;
     line-height: 18px;
   }
-  .todou-app-pane-footer a {
+  .todou-app-pane-footer :is(.todou-footer-version, .todou-footer-reload) {
     color: var(--paper);
   }
 

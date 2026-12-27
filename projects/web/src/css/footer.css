@@ -1,13 +1,23 @@
 @layer components {
   @layer default {
     .todou-footer {
-      @apply px-4 pb-6 text-center text-ui-xs;
+      @apply justify-center px-4 pb-6 text-ui-xs;
     }
     .todou-footer-version {
       @apply text-muted-foreground hover:underline;
     }
     .todou-footer-version[data-mismatch] {
       @apply text-warning-ink;
+    }
+    /* No higher than the line, which would lay it over the list above. */
+    .todou-footer-reload {
+      @apply h-4 w-6 cursor-pointer rounded-control text-warning-ink outline-none hover:text-foreground focus-visible:focus-ring;
+    }
+    .todou-footer-reload-icon {
+      @apply size-3;
+    }
+    .todou-footer-versions {
+      @apply grid-cols-[auto_auto] gap-x-2 text-left tabular-nums;
     }
   }
 }
