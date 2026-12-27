@@ -1,6 +1,7 @@
 import type { IssueListItem, Status } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { type BoardColumnPage, shareColumnPage } from "../src/api/board.ts";
+import type { BoardColumnPage } from "../src/api/board.ts";
+import { shareIssuePages } from "../src/api/issue-pages.ts";
 
 const todo: Status = {
   id: 1,
@@ -63,7 +64,7 @@ describe("a board column's cards keep their objects (T-959)", () => {
 
   it("keeps every card's object when one lands on top", () => {
     const landed = card(9);
-    const next = shareColumnPage(
+    const next = shareIssuePages(
       held,
       page([landed, ...fresh(held.items)]),
     ) as BoardColumnPage;
@@ -74,7 +75,7 @@ describe("a board column's cards keep their objects (T-959)", () => {
   });
 
   it("keeps every other card's object when one leaves", () => {
-    const next = shareColumnPage(
+    const next = shareIssuePages(
       held,
       page(fresh([held.items[1], held.items[2]] as IssueListItem[])),
     ) as BoardColumnPage;
@@ -85,7 +86,7 @@ describe("a board column's cards keep their objects (T-959)", () => {
 
   it("gives a changed card a new object, sharing what did not change", () => {
     const [first, second, third] = fresh(held.items) as IssueListItem[];
-    const next = shareColumnPage(
+    const next = shareIssuePages(
       held,
       page([first, { ...second, title: "renamed" }, third] as IssueListItem[]),
     ) as BoardColumnPage;
@@ -97,12 +98,12 @@ describe("a board column's cards keep their objects (T-959)", () => {
   });
 
   it("keeps the page itself when nothing changed", () => {
-    expect(shareColumnPage(held, page(fresh(held.items)))).toBe(held);
+    expect(shareIssuePages(held, page(fresh(held.items)))).toBe(held);
   });
 
   it("shares as react-query does when either side is not a page", () => {
     const next = page(fresh(held.items));
-    expect(shareColumnPage(undefined, next)).toBe(next);
-    expect(shareColumnPage(held, undefined)).toBeUndefined();
+    expect(shareIssuePages(undefined, next)).toBe(next);
+    expect(shareIssuePages(held, undefined)).toBeUndefined();
   });
 });

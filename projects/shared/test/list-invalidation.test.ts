@@ -24,8 +24,6 @@ describe("filterIsDecidable", () => {
       { status: [1] },
       { label: [2], assignee: 3 },
       { category: "open" as const },
-      // Pagination narrows nothing, so it cannot make a filter undecidable.
-      { status: [1], cursor: "abc" },
       // An empty `q` is what the URL schema leaves behind when the search
       // box is cleared; it filters nothing.
       { q: "" },

@@ -30,12 +30,7 @@ import {
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
 import { type SelectionState, useSelection } from "@orz/ui/hooks/use-selection";
-import {
-  useQueries,
-  useQuery,
-  useQueryClient,
-  useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
   defaultRangeExtractor,
@@ -74,7 +69,6 @@ import {
 import {
   boardColumnQuery,
   boardCountsQuery,
-  loadMoreBoardColumn,
   useBoardMove,
 } from "@/api/board.ts";
 import {
@@ -119,13 +113,13 @@ import {
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
+import { useMoreIssues } from "@/components/issue/use-more-issues.ts";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import { IssueRef, REF_IN_TITLE } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import {
-  useCancelReturnRestore,
   useRegisterReturnArea,
   useRegisterReturnLane,
   useReturnLinkState,
@@ -671,7 +665,8 @@ const StatusColumn = memo(function StatusColumn({
   /** The reader's column width, from `BOARD_WIDTH_CLASS`. */
   widthClass: string;
 }) {
-  const column = useQuery(boardColumnQuery(slug, status.id));
+  const query = boardColumnQuery(slug, status.id);
+  const column = useQuery(query);
   const statusKey = String(status.id);
   const total = useQuery({
     ...boardCountsQuery(slug),
@@ -685,7 +680,7 @@ const StatusColumn = memo(function StatusColumn({
   const count =
     total ??
     (column.data?.next_cursor === null ? column.data.items.length : undefined);
-  const more = useColumnMore(slug, status.id, column.dataUpdatedAt);
+  const more = useMoreIssues(query.queryKey, column);
   const remaining = Math.max(
     (total ?? 0) - (column.data?.items.length ?? 0),
     0,
@@ -743,7 +738,7 @@ const StatusColumn = memo(function StatusColumn({
       <LoadMoreFooter
         pending={more.pending}
         error={more.error}
-        onLoadMore={more.onClick}
+        onLoadMore={more.onLoadMore}
         focusRequested={more.focusRequested}
       />
       {more.error === null && total !== undefined && (
@@ -952,69 +947,6 @@ function ColumnCards({
       {footer}
     </BoardCards>
   );
-}
-
-const IDLE_MORE = { pending: false, error: null, failedAt: 0 } as const;
-
-/**
- * A column's Load more (T-813). The reader's button and the return restore's
- * replay share `loadNextPage`; only the button retires the restore and asks
- * for the focus hand-off a failure owes a click (T-411).
- */
-function useColumnMore(slug: string, statusId: number, dataUpdatedAt: number) {
-  const queryClient = useQueryClient();
-  const cancelRestore = useCancelReturnRestore();
-  const focusRequested = useRef(false);
-  const inFlight = useRef(false);
-  const [state, setState] = useState<{
-    pending: boolean;
-    error: Error | null;
-    failedAt: number;
-  }>(IDLE_MORE);
-  // Any read of the column that lands after the failure has brought the
-  // column up to date, so the failed page is no longer what the foot shows.
-  const error =
-    state.error !== null && state.failedAt === dataUpdatedAt
-      ? state.error
-      : null;
-
-  function loadNextPage() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setState((current) => ({ ...current, pending: true }));
-    loadMoreBoardColumn(queryClient, slug, statusId)
-      .then(
-        () => setState(IDLE_MORE),
-        (caught: unknown) =>
-          setState({
-            pending: false,
-            error: caught instanceof Error ? caught : new Error(String(caught)),
-            failedAt:
-              queryClient.getQueryState(
-                boardColumnQuery(slug, statusId).queryKey,
-              )?.dataUpdatedAt ?? 0,
-          }),
-      )
-      .finally(() => {
-        inFlight.current = false;
-      });
-  }
-
-  function onClick() {
-    // A Retry after a replayed page failed is the restore continuing, not the
-    // reader taking over (T-407).
-    if (error === null) cancelRestore();
-    focusRequested.current = true;
-    loadNextPage();
-  }
-
-  return {
-    pending: state.pending,
-    error,
-    loadNextPage,
-    onClick,
-    focusRequested,
-  };
 }
 
 /** Room a card gets before it is measured: a title line and a meta row. */

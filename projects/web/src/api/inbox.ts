@@ -1,11 +1,39 @@
-import { queryOptions } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  queryOptions,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { InboxItem, InboxPage } from "@todou/shared";
+import { useEffect } from "react";
 import { api } from "@/api/queries.ts";
 
 export const inboxQuery = queryOptions({
   queryKey: ["inbox"],
   queryFn: () => api.getInbox(),
 });
+
+/**
+ * How many inbox lists each client is drawing right now. The query itself is
+ * always read, by the badge in the header, and the badge is drawn from less
+ * than a row is: a change to a card's status or title is a request only
+ * where the row that shows them is on screen (T-1119).
+ */
+const drawn = new WeakMap<QueryClient, number>();
+
+/** Whether an inbox list is on screen, and not only the badge. */
+export const inboxRowsDrawn = (client: QueryClient): boolean =>
+  (drawn.get(client) ?? 0) > 0;
+
+/** Says so, for as long as the list is mounted. */
+export function useInboxRowsDrawn(): void {
+  const client = useQueryClient();
+  useEffect(() => {
+    drawn.set(client, (drawn.get(client) ?? 0) + 1);
+    return () => {
+      drawn.set(client, (drawn.get(client) ?? 0) - 1);
+    };
+  }, [client]);
+}
 
 export type InboxGroup = { project: InboxItem["project"]; items: InboxItem[] };
 

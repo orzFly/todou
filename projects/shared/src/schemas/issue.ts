@@ -263,6 +263,11 @@ const csvIds = lazySchema(() =>
     .pipe(z.array(Id)),
 );
 
+/** How many cards a list read answers with when it names no `limit`. */
+export const ISSUE_LIST_PAGE_SIZE = 30;
+/** The most one list read may ask for. */
+export const ISSUE_LIST_MAX_LIMIT = 100;
+
 /** Query-string filters for the issue list (all values arrive as strings). */
 export const IssueListQuery = lazySchema(() =>
   z.object({
@@ -276,7 +281,12 @@ export const IssueListQuery = lazySchema(() =>
     sort: z.enum(["created", "updated", "number"]).default("created"),
     order: z.enum(["asc", "desc"]).default("desc"),
     cursor: Cursor.optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(30),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(ISSUE_LIST_MAX_LIMIT)
+      .default(ISSUE_LIST_PAGE_SIZE),
     /**
      * The trash view (T-145). False — the default every existing caller keeps
      * — excludes deleted cards; true returns *only* them, narrowed to what the

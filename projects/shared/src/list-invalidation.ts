@@ -4,10 +4,6 @@ import type { IssueListRow } from "./events.ts";
  * The filter a cached issue-list entry was fetched under, in the shape the
  * list API takes it (T-279). `status` and `label` match any of the ids, the
  * way `issueFilterConditions` does.
- *
- * `cursor` does not narrow anything — it is here because a paginated entry
- * cannot be the complete set under its filter, which is a question
- * `admitsRow`'s caller answers for itself.
  */
 export type IssueListFilter = {
   status?: number[];
@@ -16,7 +12,6 @@ export type IssueListFilter = {
   category?: "open" | "closed";
   q?: string;
   deleted?: boolean;
-  cursor?: string;
 };
 
 /**

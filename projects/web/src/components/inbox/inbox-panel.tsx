@@ -33,7 +33,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { groupInboxItems, type InboxGroup, inboxQuery } from "@/api/inbox.ts";
+import {
+  groupInboxItems,
+  type InboxGroup,
+  inboxQuery,
+  useInboxRowsDrawn,
+} from "@/api/inbox.ts";
 import {
   issueQuery,
   toggledById,
@@ -88,6 +93,7 @@ import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom } from "@/lib/use-header-height.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
+import { useResortedRows } from "@/lib/use-resorted-rows.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
 
 /**
@@ -371,6 +377,7 @@ export function InboxPanel({
   lead?: ReactNode;
 } = {}) {
   const inbox = useQuery(inboxQuery);
+  useInboxRowsDrawn();
   const items = inbox.data?.items;
   const projects = useMemo(() => items?.map((item) => item.project), [items]);
   const refs = useProjectRefs(projects);
@@ -574,6 +581,8 @@ function InboxGroupSection({
   onMarkRead: (slug: string) => void;
 }) {
   const slug = group.project.slug;
+  const rows = useRef<HTMLUListElement>(null);
+  useResortedRows(rows, group.items);
   const refWidth = useRefColumnWidth(
     group.items.map((item) => ({
       slug,
@@ -667,7 +676,7 @@ function InboxGroupSection({
           onMark={() => onMarkRead(slug)}
         />
       </GroupHeader>
-      <ul style={refWidthStyle(refWidth)}>
+      <ul ref={rows} style={refWidthStyle(refWidth)}>
         {group.items.map((item) => (
           <InboxRow
             key={item.id}

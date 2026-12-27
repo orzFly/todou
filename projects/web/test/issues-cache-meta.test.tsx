@@ -16,6 +16,7 @@ import type {
 } from "@todou/shared";
 import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { IssuePages } from "../src/api/issue-pages.ts";
 import { issueSearchSchema, statusScopeOf } from "../src/api/issues.ts";
 import { issueListDescriptorOf } from "../src/api/issues-cache.ts";
 import { BoardRoute } from "../src/pages/board.tsx";
@@ -221,6 +222,12 @@ const declared = (client: ReturnType<typeof mountAt>["client"]) =>
       descriptor: issueListDescriptorOf(query.meta),
     }));
 
+/** How many pages each list entry holds. */
+const pagesRead = (client: ReturnType<typeof mountAt>["client"]) =>
+  client
+    .getQueriesData<IssuePages>({ queryKey: ["issues", SLUG] })
+    .map(([, data]) => data?.pages);
+
 /**
  * The invariant every predicate in `applyInvalidation` rests on: an entry
  * that cannot say what it holds has to be refetched blind, so the value of
@@ -295,12 +302,10 @@ describe("issue-list cache entries declare what they hold (T-279)", () => {
 
     const more = await findAllByText("Load more");
     fireEvent.click(more[0] as HTMLElement);
-    await waitFor(() =>
-      expect(
-        declared(client).filter((e) => e.descriptor?.filter.cursor === "c1"),
-      ).toHaveLength(1),
-    );
-    expectAllDeclared(declared(client), 4);
+    // Into the group's own entry, which a change to a card in it reaches.
+    await waitFor(() => expect(pagesRead(client)).toContain(2));
+    expect(declared(client)).toHaveLength(3);
+    expectAllDeclared(declared(client), 3);
   });
 
   it("covers the flat list page, pagination included", async () => {
@@ -313,12 +318,9 @@ describe("issue-list cache entries declare what they hold (T-279)", () => {
 
     expectAllDeclared(declared(client), 2);
     fireEvent.click(await findByText("Load more"));
-    await waitFor(() =>
-      expect(
-        declared(client).filter((e) => e.descriptor?.filter.cursor === "c1"),
-      ).toHaveLength(1),
-    );
-    expectAllDeclared(declared(client), 3);
+    await waitFor(() => expect(pagesRead(client)).toContain(2));
+    expect(declared(client)).toHaveLength(2);
+    expectAllDeclared(declared(client), 2);
   });
 
   it("declares the trash undecidable rather than leaving it undeclared", async () => {

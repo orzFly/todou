@@ -16,9 +16,18 @@ import type {
   Status,
   UserRef,
 } from "@todou/shared";
-import { enumValue, ISSUE_BULK_MAX_NUMBERS } from "@todou/shared";
+import {
+  enumValue,
+  ISSUE_BULK_MAX_NUMBERS,
+  ISSUE_LIST_PAGE_SIZE,
+} from "@todou/shared";
 import { z } from "zod";
 import { inboxQuery } from "@/api/inbox.ts";
+import {
+  type IssuePages,
+  readIssuePages,
+  shareIssuePages,
+} from "@/api/issue-pages.ts";
 import { issuesEntry } from "@/api/issues-cache.ts";
 import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
@@ -137,10 +146,7 @@ export function listParams(search: IssueSearch): ListParams {
  * drift from the request that filled the entry; `sort` and `order` are
  * dropped because reordering a set does not change who is in it.
  */
-export function listFilter(
-  search: IssueSearch,
-  cursor?: string,
-): IssueListFilter {
+export function listFilter(search: IssueSearch): IssueListFilter {
   const { q, category, status, label, assignee, deleted } = listParams(search);
   return {
     ...(q === undefined ? {} : { q }),
@@ -149,7 +155,6 @@ export function listFilter(
     ...(label === undefined ? {} : { label }),
     ...(assignee === undefined ? {} : { assignee }),
     ...(deleted === undefined ? {} : { deleted }),
-    ...(cursor === undefined ? {} : { cursor }),
   };
 }
 
@@ -160,7 +165,6 @@ export function listFilter(
 export function groupFilter(
   search: IssueSearch,
   statusId: number,
-  cursor?: string,
 ): IssueListFilter {
   return {
     status: [statusId],
@@ -169,7 +173,6 @@ export function groupFilter(
       ? {}
       : { label: csvToIds(search.label) }),
     ...(search.assignee === undefined ? {} : { assignee: search.assignee }),
-    ...(cursor === undefined ? {} : { cursor }),
   };
 }
 
@@ -186,13 +189,32 @@ export function toggleId(ids: number[], id: number): number[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
 
+/**
+ * One request of a list's paging. The first page names no `limit`: how long a
+ * page is belongs to the server.
+ */
+const listPage =
+  (slug: string, params: ListParams) =>
+  (cursor: string | undefined, limit: number) =>
+    api.listIssues(slug, {
+      ...params,
+      ...(limit === ISSUE_LIST_PAGE_SIZE ? {} : { limit }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+
 export const issuesQuery = (slug: string, search: IssueSearch) =>
   queryOptions({
     ...issuesEntry(["issues", slug, search], {
       kind: "page",
       filter: listFilter(search),
     }),
-    queryFn: () => api.listIssues(slug, listParams(search)),
+    structuralSharing: shareIssuePages,
+    queryFn: (context): Promise<IssuePages> =>
+      readIssuePages(
+        context,
+        ISSUE_LIST_PAGE_SIZE,
+        listPage(slug, listParams(search)),
+      ),
   });
 
 /**
@@ -266,14 +288,19 @@ export const issueGroupQuery = (
       ],
       { kind: "page", filter: groupFilter(search, statusId) },
     ),
-    queryFn: () =>
-      api.listIssues(slug, {
-        status: [statusId],
-        q: search.q,
-        label: csvToIds(search.label),
-        assignee: search.assignee,
-        ...effectiveSort(search),
-      }),
+    structuralSharing: shareIssuePages,
+    queryFn: (context): Promise<IssuePages> =>
+      readIssuePages(
+        context,
+        ISSUE_LIST_PAGE_SIZE,
+        listPage(slug, {
+          status: [statusId],
+          q: search.q,
+          label: csvToIds(search.label),
+          assignee: search.assignee,
+          ...effectiveSort(search),
+        }),
+      ),
   });
 
 /**
@@ -387,7 +414,12 @@ export function prependIssue(
   page: IssueListPage,
   item: IssueListItem,
 ): IssueListPage {
-  return { ...page, items: [item, ...page.items] };
+  // Never twice: a page read again since another client moved the card may
+  // hold it already, and two rows under one key confuse React for good.
+  return {
+    ...page,
+    items: [item, ...removeIssue(page, item.number).items],
+  };
 }
 
 /**
@@ -431,7 +463,11 @@ export function useIssueStatusMutation() {
       }),
     onMutate: async (vars) => {
       const context = await snapshotStatusMove(queryClient, vars.slug);
-      applyStatusMove(queryClient, vars.slug, vars.issueNumber, vars.status);
+      // One notification for every page written, as a bulk move's (T-959):
+      // the row leaves one group and stands in the other in the same render.
+      notifyManager.batch(() =>
+        applyStatusMove(queryClient, vars.slug, vars.issueNumber, vars.status),
+      );
       return context;
     },
     onError: (error, _vars, context) => {
@@ -727,8 +763,7 @@ function invalidateAfterStatusMove(
  * same one the change feed would give it (T-279): the column holding the card
  * refetches, a column it left whose optimistic copy already dropped it does
  * not. Pages that are not on screen are marked stale for their next mount,
- * because the verdict judges a counts entry against the optimistic copy,
- * which already carries the new status.
+ * whatever the verdict makes of them.
  *
  * A failed move (`rows` absent) has no row to judge with, and the rollback
  * may have restored a page that the server moved anyway, so it keeps the

@@ -19,6 +19,7 @@ import {
   projectActivityCalendarQuery,
   userActivityCalendarQuery,
 } from "../src/api/activity-calendar.ts";
+import { useInboxRowsDrawn } from "../src/api/inbox.ts";
 import { issuesEntry } from "../src/api/issues-cache.ts";
 import { clientOrigin } from "../src/api/queries.ts";
 import { openTabChannel, type TabMessage } from "../src/api/tab-sync.ts";
@@ -1280,6 +1281,28 @@ describe("useUserEvents", () => {
 
     expect(queryClient.getQueryState(["inbox"])?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(["inbox"])?.fetchStatus).toBe("idle");
+    expect(matchedPasses(spy, ["inbox"], data)).toEqual(["none"]);
+  });
+
+  /** With the rows themselves on screen, the title and labels are too. */
+  it("refetches when only the card moved, while an inbox list is on screen", () => {
+    vi.useFakeTimers();
+    const { spy, queryClient } = setup();
+    const list = renderHook(() => useInboxRowsDrawn(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+    const data = cachedInbox(cachedRow());
+    queryClient.setQueryData(["inbox"], data);
+    emitInboxRow(fingerprint({ updated_at: LATER }));
+    expect(matchedPasses(spy, ["inbox"], data)).toEqual(["active"]);
+
+    list.unmount();
+    spy.mockClear();
+    emitInboxRow(fingerprint({ updated_at: LATER }));
     expect(matchedPasses(spy, ["inbox"], data)).toEqual(["none"]);
   });
 
@@ -2733,12 +2756,9 @@ describe("issue list judgement (T-279)", () => {
     emit({ kind: "activity" });
     expect(invalidated(queryClient, COUNTS)).toBe(false);
 
-    // A save that named the status but did not change it: the cached row says
-    // so, and no count moved either.
+    // The cached row already carries this status, which a page read again
+    // since the write does too: it says nothing about the counts (T-1119).
     emit({ kind: "fields", status_id: 3 });
-    expect(invalidated(queryClient, COUNTS)).toBe(false);
-
-    emit({ kind: "fields", status_id: 5 });
     expect(invalidated(queryClient, COUNTS)).toBe(true);
   });
 

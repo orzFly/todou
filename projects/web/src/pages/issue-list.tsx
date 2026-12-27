@@ -6,13 +6,11 @@ import { LoadMoreFooter } from "@orz/ui/components/load-more";
 import { SelectionBar } from "@orz/ui/components/selection-bar";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
-import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
 import { type Selection, useSelection } from "@orz/ui/hooks/use-selection";
 import { useSweepSelect } from "@orz/ui/hooks/use-sweep-select";
 import {
   keepPreviousData,
   useQuery,
-  useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import {
@@ -24,7 +22,6 @@ import {
 import type {
   IssueCounts,
   IssueListItem,
-  IssueListPage as IssueListPageData,
   Label,
   Member,
   MemberRole,
@@ -47,27 +44,22 @@ import {
   useRef,
   useState,
 } from "react";
+import type { IssuePages } from "@/api/issue-pages.ts";
 import {
   csvToIds,
   effectiveCategory,
-  effectiveSort,
-  groupFilter,
   type IssueSearch,
   isGroupedList,
   issueCountsQuery,
   issueGroupQuery,
   issuesQuery,
-  listFilter,
-  listParams,
   toggledById,
   useIssueAssigneesMutation,
   useIssueLabelsMutation,
   useIssueStatusMutation,
   useRestoreIssueMutation,
 } from "@/api/issues.ts";
-import { issuesEntry } from "@/api/issues-cache.ts";
 import {
-  api,
   labelsQuery,
   membersQuery,
   meQuery,
@@ -97,6 +89,10 @@ import {
 } from "@/components/issue/label-picker.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
 import {
+  type MoreIssues,
+  useMoreIssues,
+} from "@/components/issue/use-more-issues.ts";
+import {
   IssueListBodySkeleton,
   IssueListRowSkeleton,
   listSkeletonKind,
@@ -109,7 +105,6 @@ import {
   useRefColumnWidth,
 } from "@/components/shared/issue-ref.tsx";
 import {
-  useCancelReturnRestore,
   useRegisterReturnArea,
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
@@ -120,6 +115,7 @@ import { groupState } from "@/lib/selection-group.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
+import { useResortedRows } from "@/lib/use-resorted-rows.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
 
 /**
@@ -735,10 +731,13 @@ export function FlatIssueList({
     ...query,
     placeholderData: keepPreviousData,
   });
+  const more = useMoreIssues(query.queryKey, issues);
   const data = issues.data;
   const hasContent = data !== undefined;
+  // A Load more that failed answers at the foot, where it was asked; the same
+  // error is the query's too.
   const { replace, notice } = useReadFailure(
-    [issues.isError ? issues.error : null],
+    [issues.isError && more.error === null ? issues.error : null],
     hasContent,
     query.queryKey,
   );
@@ -786,6 +785,8 @@ export function FlatIssueList({
         search={search}
         typed={typed}
         narrowing={isNarrowing(typed, search, issues.isPlaceholderData)}
+        placeholder={issues.isPlaceholderData}
+        more={more}
         onCreateLabel={onCreateLabel}
       />
     </div>
@@ -1022,26 +1023,13 @@ function IssueGroup({
   /** Whether this group's own first page has landed; see `GroupedIssueList`. */
   onAnswered?: (statusId: number, answered: boolean) => void;
 }) {
+  const query = issueGroupQuery(slug, status.id, search);
   const group = useQuery({
-    ...issueGroupQuery(slug, status.id, search),
+    ...query,
     placeholderData: keepPreviousData,
   });
-  const queryClient = useQueryClient();
-  const cancelRestore = useCancelReturnRestore();
-
-  // Same guard as IssueList: pages loaded under a previous filter state
-  // would mix stale rows into the group.
-  const paginationKey = JSON.stringify([slug, search, status.id]);
-  const paged = usePagedAppend<IssueListPageData>(paginationKey);
-  const focusRequested = useRef(false);
-
-  const items = useMemo(
-    () => [
-      ...(group.data?.items ?? []),
-      ...paged.pages.flatMap((page) => page.items),
-    ],
-    [group.data, paged.pages],
-  );
+  const more = useMoreIssues(query.queryKey, group);
+  const items = group.data?.items ?? NO_ISSUES;
   const narrowing = isNarrowing(typed, search, group.isPlaceholderData);
   const shown = useMemo(
     () => (narrowing ? narrowByTitle(items, typed) : items),
@@ -1050,16 +1038,14 @@ function IssueGroup({
   useReportShown(`status:${status.id}`, shown);
   const selection = useContext(SelectionContext);
   const numbers = useMemo(() => shown.map((issue) => issue.number), [shown]);
+  const rows = useRef<HTMLUListElement>(null);
+  useResortedRows(rows, shown);
   const refWidth = useRefColumnWidth(
     numbers.map((number) => ({ slug, number })),
   );
-  const lastCursor =
-    paged.pages.length === 0
-      ? (group.data?.next_cursor ?? null)
-      : (paged.pages.at(-1)?.next_cursor ?? null);
-  // The optimistic move patches only the first page, so the loaded count
-  // can drift by one from `total` until the server refetch settles; clamp
-  // so the button never offers "Show 0 more".
+  const hasMore = (group.data?.next_cursor ?? null) !== null;
+  // An optimistic move can leave the loaded rows one ahead of `total` until
+  // the server refetch settles; clamp so the button never offers "0 more".
   const remaining = Math.max(total - items.length, 0);
 
   const hasAnswered = group.data !== undefined;
@@ -1075,59 +1061,12 @@ function IssueGroup({
     [onAnswered, status.id],
   );
 
-  /** One more page, with none of the meaning a reader's click carries. */
-  function loadNextPage() {
-    if (!lastCursor) return;
-    const base = issueGroupQuery(slug, status.id, search);
-    paged.append(() =>
-      queryClient.fetchQuery({
-        ...issuesEntry([...base.queryKey, lastCursor], {
-          kind: "page",
-          filter: groupFilter(search, status.id, lastCursor),
-        }),
-        queryFn: () =>
-          api.listIssues(slug, {
-            status: [status.id],
-            q: search.q,
-            label: csvToIds(search.label),
-            assignee: search.assignee,
-            ...effectiveSort(search),
-            cursor: lastCursor,
-          }),
-      }),
-    );
-  }
-
-  // The reader's own control, which the restore driver's call must not be
-  // mistaken for: it retires the restore, because paging past what was
-  // remembered means they have taken the view over, and it arms the focus
-  // hand-off T-411 owes a click — a replayed page is not a click and may not
-  // move the focus.
-  function loadMore() {
-    // A Retry after a replayed page failed is the restore continuing, not the
-    // reader taking over: cancelling there would stop the range at the page
-    // that broke even though the retry succeeded (T-407).
-    if (paged.error === null) cancelRestore();
-    focusRequested.current = true;
-    loadNextPage();
-  }
-
   // Named by the status id, never by its name or its place in the order:
   // renaming or reordering a status must leave a snapshot written before the
   // change pointing at the same lane (T-407).
-  // `paged.error` closes the lane only for the moment: the restore stays owed
-  // the page, and the reader's Retry is what completes it. `exhausted` is the
-  // separate question — whether a further page exists at all (T-407).
   useRegisterReturnLane({
     lane: `status:${status.id}`,
-    loaded: paged.pages.length,
-    canLoadMore:
-      lastCursor !== null &&
-      !paged.pending &&
-      paged.error === null &&
-      !narrowing,
-    exhausted: lastCursor === null,
-    loadMore: loadNextPage,
+    ...returnLane(group, more, narrowing),
   });
 
   // The group's select-all box shows while a mouse is on its header row.
@@ -1173,11 +1112,11 @@ function IssueGroup({
             <GroupCount count={total} />
           </GroupHeader>
         </div>
-        <ul style={refWidthStyle(refWidth)}>
+        <ul ref={rows} style={refWidthStyle(refWidth)}>
           {group.isPending && (
             <IssueListRowSkeleton select={selection !== null} />
           )}
-          {group.isError && (
+          {group.isError && more.error === null && (
             <li className="todou-issue-list-failure">
               <LoadFailure
                 message="Couldn't load this group."
@@ -1201,15 +1140,15 @@ function IssueGroup({
         {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
-        {!narrowing && lastCursor && remaining > 0 && (
+        {!narrowing && hasMore && remaining > 0 && (
           <div className="todou-issue-list-more flex items-center justify-center">
             <LoadMoreFooter
-              pending={paged.pending}
-              error={paged.error}
-              onLoadMore={loadMore}
-              focusRequested={focusRequested}
+              pending={more.pending}
+              error={more.error}
+              onLoadMore={more.onLoadMore}
+              focusRequested={more.focusRequested}
             />
-            {paged.error === null && (
+            {more.error === null && (
               <span className="todou-issue-list-more-count">
                 {remaining} more
               </span>
@@ -1219,6 +1158,29 @@ function IssueGroup({
       </IssueRows>
     </section>
   );
+}
+
+/**
+ * What a list's rows can still be read to, for the driver that puts a
+ * returning reader back (T-407). A failed page closes the lane only for the
+ * moment: the restore stays owed the page, and the reader's Retry is what
+ * completes it. `exhausted` is the separate question, whether a further page
+ * exists at all. The rows a filter change keeps up meanwhile are the last
+ * filter's, and how deep that one was read says nothing here.
+ */
+function returnLane(
+  list: { data?: IssuePages; isPlaceholderData: boolean },
+  more: MoreIssues,
+  narrowing: boolean,
+) {
+  const exhausted = (list.data?.next_cursor ?? null) === null;
+  return {
+    loaded: list.isPlaceholderData ? 0 : (list.data?.pages ?? 1) - 1,
+    canLoadMore:
+      !exhausted && !more.pending && more.error === null && !narrowing,
+    exhausted,
+    loadMore: more.loadNextPage,
+  };
 }
 
 function selectAllOf(
@@ -1236,99 +1198,50 @@ function selectAllOf(
   };
 }
 
-/** Exported for tests (pagination state, like IssueRow). */
-export function IssueList({
+function IssueList({
   slug,
   page,
   statuses,
   allLabels,
   search,
-  typed = "",
-  narrowing = false,
+  typed,
+  narrowing,
+  placeholder,
+  more,
   onCreateLabel,
 }: {
   slug: string;
-  page: IssueListPageData;
+  page: IssuePages;
   statuses: Status[];
   allLabels: Label[];
   search: IssueSearch;
   /** What the search box holds; see `narrowByTitle`. */
-  typed?: string;
+  typed: string;
   /** Whether `page` is still the previous search word's answer. */
-  narrowing?: boolean;
+  narrowing: boolean;
+  /** Whether `page` is the last filter's, up until this one's lands. */
+  placeholder: boolean;
+  more: MoreIssues;
   onCreateLabel?: (name: string) => Promise<Label>;
 }) {
-  const queryClient = useQueryClient();
-  const cancelRestore = useCancelReturnRestore();
-
-  // Pages were appended under the previous filter state; keeping them would
-  // mix e.g. closed rows into the open list after a category switch.
-  const paginationKey = JSON.stringify([slug, search]);
-  const paged = usePagedAppend<IssueListPageData>(paginationKey);
-  const focusRequested = useRef(false);
-
-  const items = useMemo(
-    () => [...page.items, ...paged.pages.flatMap((next) => next.items)],
-    [page.items, paged.pages],
-  );
+  const items = page.items;
   const shown = useMemo(
     () => (narrowing ? narrowByTitle(items, typed) : items),
     [narrowing, items, typed],
   );
   useReportShown("flat", shown);
+  const rows = useRef<HTMLUListElement>(null);
+  useResortedRows(rows, shown);
   const refWidth = useRefColumnWidth(
     shown.map((issue) => ({ slug, number: issue.number })),
   );
-  // A null next_cursor on the newest loaded page means the end was reached;
-  // `??` would resurrect page 1's cursor there and Load More would re-append
-  // page 2 forever.
-  const lastCursor =
-    paged.pages.length === 0
-      ? page.next_cursor
-      : (paged.pages.at(-1)?.next_cursor ?? null);
-
-  /** One more page, with none of the meaning a reader's click carries. */
-  function loadNextPage() {
-    if (!lastCursor) return;
-    paged.append(() =>
-      queryClient.fetchQuery({
-        ...issuesEntry(["issues", slug, search, lastCursor], {
-          kind: "page",
-          filter: listFilter(search, lastCursor),
-        }),
-        queryFn: () =>
-          api.listIssues(slug, { ...listParams(search), cursor: lastCursor }),
-      }),
-    );
-  }
-
-  // The reader's own control, which the restore driver's call must not be
-  // mistaken for: it retires the restore, because paging past what was
-  // remembered means they have taken the view over, and it arms the focus
-  // hand-off T-411 owes a click — a replayed page is not a click and may not
-  // move the focus.
-  function loadMore() {
-    // A Retry after a replayed page failed is the restore continuing, not the
-    // reader taking over: cancelling there would stop the range at the page
-    // that broke even though the retry succeeded (T-407).
-    if (paged.error === null) cancelRestore();
-    focusRequested.current = true;
-    loadNextPage();
-  }
-
-  // `paged.error` closes the lane only for the moment: the restore stays owed
-  // the page, and the reader's Retry is what completes it. `exhausted` is the
-  // separate question — whether a further page exists at all (T-407).
   useRegisterReturnLane({
     lane: "flat",
-    loaded: paged.pages.length,
-    canLoadMore:
-      lastCursor !== null &&
-      !paged.pending &&
-      paged.error === null &&
-      !narrowing,
-    exhausted: lastCursor === null,
-    loadMore: loadNextPage,
+    ...returnLane(
+      { data: page, isPlaceholderData: placeholder },
+      more,
+      narrowing,
+    ),
   });
 
   // Only once the server has answered may the screen say there is nothing:
@@ -1340,7 +1253,7 @@ export function IssueList({
   return (
     <div className="space-y-3">
       <IssueRows>
-        <ul style={refWidthStyle(refWidth)}>
+        <ul ref={rows} style={refWidthStyle(refWidth)}>
           {narrowing && shown.length === 0 && (
             <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
           )}
@@ -1353,12 +1266,12 @@ export function IssueList({
           />
         </ul>
       </IssueRows>
-      {!narrowing && lastCursor && (
+      {!narrowing && page.next_cursor !== null && (
         <LoadMoreFooter
-          pending={paged.pending}
-          error={paged.error}
-          onLoadMore={loadMore}
-          focusRequested={focusRequested}
+          pending={more.pending}
+          error={more.error}
+          onLoadMore={more.onLoadMore}
+          focusRequested={more.focusRequested}
         />
       )}
     </div>
@@ -1471,6 +1384,7 @@ export function ProjectIssueRows({
 }
 
 const NO_MEMBERS: Member[] = [];
+const NO_ISSUES: IssueListItem[] = [];
 
 /**
  * One row, skipped entirely when nothing about it changed. The meta line is

@@ -1,11 +1,8 @@
 import { QueryObserver } from "@tanstack/react-query";
 import type { IssueListItem, Status } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  type BoardColumnPage,
-  boardColumnQuery,
-  loadMoreBoardColumn,
-} from "../src/api/board.ts";
+import { type BoardColumnPage, boardColumnQuery } from "../src/api/board.ts";
+import { loadMoreIssues } from "../src/api/issue-pages.ts";
 import { api } from "../src/api/queries.ts";
 import { testQueryClient } from "./render.tsx";
 
@@ -141,9 +138,9 @@ describe("a board column reads a page at a time (T-813)", () => {
 
   it("asks for the next page alone on Load more", async () => {
     const server = serve(250);
-    const { client, data, unsubscribe } = await mount();
+    const { client, key, data, unsubscribe } = await mount();
     server.cursors.length = 0;
-    await loadMoreBoardColumn(client, "p", STATUS.id);
+    await loadMoreIssues(client, key);
     expect(server.cursors).toEqual(["g0:100"]);
     expect(data().items.map((i) => i.number)).toEqual(
       Array.from({ length: 200 }, (_, i) => i + 1),
@@ -155,7 +152,7 @@ describe("a board column reads a page at a time (T-813)", () => {
   it("re-reads every page it holds after a change, each cursor from this pass", async () => {
     const server = serve(250);
     const { client, key, data, settled, unsubscribe } = await mount();
-    await loadMoreBoardColumn(client, "p", STATUS.id);
+    await loadMoreIssues(client, key);
     server.change();
     server.cursors.length = 0;
     await client.invalidateQueries({ queryKey: key, exact: true });
@@ -170,10 +167,10 @@ describe("a board column reads a page at a time (T-813)", () => {
   it("keeps a Load more that lands while a change's refetch is out", async () => {
     serve(250);
     const { client, key, data, settled, unsubscribe } = await mount();
-    await loadMoreBoardColumn(client, "p", STATUS.id);
+    await loadMoreIssues(client, key);
     expect(data().pages).toBe(2);
     const refetch = client.invalidateQueries({ queryKey: key, exact: true });
-    await loadMoreBoardColumn(client, "p", STATUS.id);
+    await loadMoreIssues(client, key);
     await refetch;
     await settled();
     expect(data().items).toHaveLength(250);
@@ -186,9 +183,7 @@ describe("a board column reads a page at a time (T-813)", () => {
     const server = serve(250);
     const { client, key, data, settled, unsubscribe } = await mount();
     server.failOn = "g0:100";
-    await expect(loadMoreBoardColumn(client, "p", STATUS.id)).rejects.toThrow(
-      "page refused",
-    );
+    await expect(loadMoreIssues(client, key)).rejects.toThrow("page refused");
     expect(data().items).toHaveLength(100);
     expect(data().pages).toBe(1);
     server.failOn = undefined;
@@ -202,7 +197,7 @@ describe("a board column reads a page at a time (T-813)", () => {
   it("stops walking once its fetch is cancelled", async () => {
     const server = serve(250);
     const { client, key, settled, unsubscribe } = await mount();
-    await loadMoreBoardColumn(client, "p", STATUS.id);
+    await loadMoreIssues(client, key);
     server.cursors.length = 0;
     void client.invalidateQueries({ queryKey: key, exact: true });
     await vi.waitFor(() => expect(server.cursors).toEqual([undefined]));
@@ -221,7 +216,7 @@ describe("a board column reads a page at a time (T-813)", () => {
     // something above it leaves between two reads.
     server.cards.splice(100, 0, server.cards[99] as IssueListItem);
     const ids = () => data().items.map((i) => i.id);
-    await loadMoreBoardColumn(client, "p", STATUS.id);
+    await loadMoreIssues(client, key);
     expect(ids()).toHaveLength(new Set(ids()).size);
     expect(ids()).toHaveLength(150);
     // And on a walk from the top, which joins its pages itself.

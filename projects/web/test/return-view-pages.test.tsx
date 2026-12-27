@@ -31,7 +31,7 @@ import type {
   UserIssueItem,
   UserIssuesPage,
 } from "@todou/shared";
-import { MePrefs } from "@todou/shared";
+import { ISSUE_LIST_PAGE_SIZE, MePrefs } from "@todou/shared";
 import {
   createElement,
   type ReactNode,
@@ -559,6 +559,22 @@ const FLAT_CHAIN: Record<string, IssueListPage> = {
 
 const FLAT_SEARCH = { group: "none" } as const;
 
+/** A page of the chain, or as many as `limit` asks for in one answer. */
+function fromChain(
+  chain: Record<string, IssueListPage>,
+  query: Query,
+): IssueListPage {
+  const asked = Number(query.limit ?? ISSUE_LIST_PAGE_SIZE);
+  let at = chain[String(query.cursor ?? "first")];
+  const items = [...at.items];
+  for (let left = asked / ISSUE_LIST_PAGE_SIZE - 1; left > 0; left--) {
+    if (at.next_cursor === null) break;
+    at = chain[at.next_cursor];
+    items.push(...at.items);
+  }
+  return page(items, at.next_cursor);
+}
+
 function flatServer(extra: Record<string, IssueListPage> = {}) {
   const chain = { ...FLAT_CHAIN, ...extra };
   return issueServer((query) => {
@@ -568,7 +584,7 @@ function flatServer(extra: Record<string, IssueListPage> = {}) {
     if (query.cursor === undefined && query.category === "closed") {
       return chain.closed ?? page([], null);
     }
-    return chain[String(query.cursor ?? "first")];
+    return fromChain(chain, query);
   });
 }
 
@@ -1332,8 +1348,9 @@ describe("a page that fails during the replay", () => {
     await settleUntil(settled(view.router));
 
     // A retry is the reader asking for the page the restore was already
-    // loading, not for a page past it: the range finishes.
-    expect(cursorsOf(server)).toEqual(["c1", "c1", "c2", "c3"]);
+    // loading, not for a page past it: the range finishes. It reads the list
+    // again down to that page, which a failed read leaves unsure.
+    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
     expect(rowIds(view.container)).toEqual([
       "101",
       "102",

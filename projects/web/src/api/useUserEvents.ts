@@ -8,7 +8,6 @@ import {
   filterIsDecidable,
   type InboxItem,
   type InboxRowState,
-  type IssueListFilter,
   type IssueListItem,
   type IssueListRow,
   type MeEvent,
@@ -21,6 +20,7 @@ import {
 } from "@todou/shared";
 import { useEffect } from "react";
 import { activityKeys } from "@/api/activity-calendar.ts";
+import { inboxRowsDrawn } from "@/api/inbox.ts";
 import { insightsKeys } from "@/api/insights.ts";
 import { issueListDescriptorOf } from "@/api/issues-cache.ts";
 import { api, clientOrigin } from "@/api/queries.ts";
@@ -557,8 +557,8 @@ export function inboxAttentionDiffers(
 /**
  * Does this cache entry hold the row with the right attention fields but an
  * older `updated_at`? That means the title, status, labels or assignees may
- * have moved while the badge did not, which is worth marking stale and not
- * worth a request.
+ * have moved while the badge did not, which is worth a request where the
+ * inbox's rows are on screen and only a stale mark where they are not.
  */
 export function inboxRowContentDiffers(
   data: unknown,
@@ -614,11 +614,7 @@ export function metadataEntryDiffers(
  * window onto it? Only then does "the row is not in here" mean "the row does
  * not match this filter".
  */
-export function pageIsComplete(
-  filter: IssueListFilter,
-  data: unknown,
-): boolean {
-  if (filter.cursor !== undefined) return false;
+export function pageIsComplete(data: unknown): boolean {
   if (typeof data !== "object" || data === null) return false;
   return (data as { next_cursor?: unknown }).next_cursor === null;
 }
@@ -708,15 +704,12 @@ export function entryWantsRefetch(
       case "read":
       case "activity":
         return false;
+      // Never judged against the cached row: a page read again between the
+      // write and this event already carries the new status, and says nothing
+      // about whether the counts were read before it or after (T-1119).
       case "gone":
+      case "fields":
         return true;
-      case "fields": {
-        if (verdict.row.label_ids !== undefined) return true;
-        if (verdict.row.assignee_ids !== undefined) return true;
-        const before = context.cached(verdict.number);
-        if (before === undefined) return true;
-        return before.status.id !== verdict.row.status_id;
-      }
     }
   }
 
@@ -732,7 +725,7 @@ export function entryWantsRefetch(
       // hold the row proves the row does not match its filter. An incomplete
       // one has to ask: the row may have sat beyond the window and moved in
       // when `updated_at` bumped.
-      return holds || !pageIsComplete(filter, data);
+      return holds || !pageIsComplete(data);
     case "fields": {
       if (holds) return true;
       const before = context.cached(verdict.number);
@@ -844,10 +837,11 @@ export function applyInvalidation(
     // described the rows themselves, so the first pass marks only the caches
     // that hold them with the same attention fields and older content, and
     // caches that agree on everything are left as they are — which is what
-    // makes a replayed event cost nothing.
+    // makes a replayed event cost nothing. The badge is as right as it was
+    // after such a change; a list of the rows is not (T-1119).
     queryClient.invalidateQueries({
       queryKey: key,
-      refetchType: "none",
+      refetchType: inboxRowsDrawn(queryClient) ? maxRefetch : "none",
       predicate: (query) =>
         !attention(query.state.data) &&
         verdicts.some((v) =>
