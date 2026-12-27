@@ -69,6 +69,20 @@
   .todou-issue-header:has(.todou-issue-header-controls) .todou-issue-title {
     padding-block: 4px;
   }
+  /* Without it the arrow and the ✕ are in the middle of the title's lines,
+     with as much room over them as under them. */
+  .todou-issue-header:not(:has(.todou-issue-header-controls))
+  :is(.todou-issue-header-back, .todou-issue-header-close) {
+    &::before,
+    &::after {
+      content: "";
+      flex: 1 1 0;
+    }
+    /* What the control's own margin takes back. */
+    &::after {
+      flex-basis: var(--control, 1lh);
+    }
+  }
   .todou-issue-header-body > .todou-issue-title-row:not(:last-child) {
     margin-block-end: 2px;
   }
@@ -112,14 +126,26 @@
   }
   /* in the title bar, not in a gutter beside the column: a face stands in the
      head of what it wrote as well */
-  .todou-return-link--in-gutter {
+  .todou-return-link--in-gutter,
+  .todou-issue-header-back {
     position: static;
+  }
+  .todou-issue-header-back {
+    --control: 28px;
   }
   .todou-card-gutter {
     margin-left: 0;
   }
+  .todou-issue-header,
   .todou-issue-return-row {
-    height: 42px;
+    --title-mirror: 42px;
+  }
+  /* The arrow is a pixel higher beside a first line than in the mirror, and
+     would come down that pixel before the page has moved at all. */
+  .todou-issue-header:has(.todou-issue-header-controls) {
+    --title-mirror: 40px;
+  }
+  .todou-issue-return-row {
     padding: 0 8px;
   }
   .todou-issue-return-row[data-state="shown"] {

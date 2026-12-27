@@ -39,8 +39,16 @@
     /* As wide as the faces below it whatever size of button it is, so that
        the arrow stands on their axis, and at one place beside the title and
        in the bar that stands in for it. */
-    .todou-return-link--in-gutter {
-      @apply mx-0 w-7 md:absolute md:-left-10;
+    .todou-return-link--in-gutter,
+    .todou-issue-header-back .todou-return-link {
+      @apply mx-0 w-7;
+    }
+    .todou-return-link--in-gutter,
+    .todou-issue-header-back {
+      @apply md:absolute md:-left-10;
+    }
+    .todou-issue-header-back {
+      @apply md:inset-y-0;
     }
   }
 }

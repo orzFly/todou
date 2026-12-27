@@ -156,8 +156,9 @@ window less the scrollbar's gutter):
   still         A card beside the inbox scrolled from its top, by a pixel,
                 past its title mirror and to its end: the pane, its first
                 place and its collection never move. And back over the pixels
-                in which the card's heading goes under the header: a ✕ takes
-                the pointer at each of them.
+                in which the card's heading, wrapped on many lines, goes under
+                the header: a ✕ takes the pointer at each of them, all of the
+                time in one place.
   one-switch    At 1880 and 800, a card opened from its inbox row, the
                 first time and a second time, is in <main> at its end when
                 its transition is ready; opened from a row's question badge,
@@ -233,6 +234,8 @@ one at index 0 rather than a history one entry long.
                                 below the toolbar.
   fault-mirror-late             still: the title mirror waits until none of
                                 the heading is left below the header.
+  fault-close-leaves            still: the ✕ goes under the header with the
+                                first line of the heading.
   fault-selection-on-root       close-restyle: a \`::selection\` rule
                                 reaches the root.
   fault-root-restyle-in-update  close-restyle: each transition's update
@@ -4201,6 +4204,11 @@ const MIRROR_LATE = `(() => {
   };
 })();`;
 
+/** The heading's ✕ scrolled away with the line it stands on. */
+const CLOSE_LEAVES = injectStyle(
+  '[data-testid="issue-title-block"] [data-header-follow] { position: static !important; }',
+);
+
 /**
  * Where the pane stands, and the first thing in each of its columns. Not a
  * row: opening a card marks it read, which can move the rows inside a column
@@ -4235,9 +4243,9 @@ function endInAFraction() {
 }
 
 /**
- * The card scrolled a pixel at a time while the last of its heading goes
- * under the header, and how much of the heading was left at each place where
- * no ✕ took the pointer.
+ * The card scrolled a pixel at a time while its heading, made to wrap, goes
+ * under the header: how much of the heading was left at each place where no ✕
+ * took the pointer, and the heights at which one did.
  */
 async function headingLeaves(close) {
   const frames = async () => {
@@ -4258,25 +4266,33 @@ async function headingLeaves(close) {
     }
     return false;
   };
+  const more = document.createElement("span");
+  more.textContent = " and more of the title".repeat(12);
+  heading.querySelector("h1").append(more);
   window.scrollTo(0, 0);
   await frames();
   const gone = window.scrollY + left();
   const lefts = [];
   const bare = [];
-  for (let y = gone - 11; y <= gone + 3; y++) {
+  const heights = new Set();
+  const { height } = heading.getBoundingClientRect();
+  for (let y = gone - height; y <= gone + 3; y++) {
     window.scrollTo(0, y);
     await frames();
     lefts.push(left());
-    if (![...document.querySelectorAll(close)].some(takes)) bare.push(left());
+    const link = [...document.querySelectorAll(close)].find(takes);
+    if (link === undefined) bare.push(left());
+    else heights.add(Math.round(link.getBoundingClientRect().top));
   }
-  return { from: lefts[0], to: lefts.at(-1), bare };
+  more.remove();
+  return { from: lefts[0], to: lefts.at(-1), bare, heights: [...heights] };
 }
 
 /**
  * The pane holds still while the card beside it scrolls: at rest, at the
  * first pixel of scroll, once the card's title mirror is up, and at the
  * page's end (T-931). The card is never without a ✕ while its heading goes
- * under the header (T-1016).
+ * under the header (T-1016), however many lines that has (T-1142).
  */
 async function checkStill(context, fixture, { scripts = [] } = {}) {
   const page = await openPage(context, fixture, 1800, "/", { scripts });
@@ -4348,9 +4364,10 @@ async function checkStill(context, fixture, { scripts = [] } = {}) {
       }
     }
     const heading = await evaluate(page, headingLeaves, CLOSE);
-    if (heading.from > 12 || heading.to > -2)
+    if (heading.from < 60 || heading.to > -2)
       return { failures: ["heading-not-crossed"], coverage: true, heading };
     if (heading.bare.length > 0) failures.push("no-close-under-header");
+    if (heading.heights.length > 1) failures.push("close-moves");
     return { failures, places, heading };
   } finally {
     await page.close();
@@ -5755,6 +5772,15 @@ async function main() {
           caught(
             await guard(() =>
               checkStill(context, fixture, { scripts: [MIRROR_LATE] }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-close-leaves",
+          caught(
+            await guard(() =>
+              checkStill(context, fixture, { scripts: [CLOSE_LEAVES] }),
             ),
           ),
           { fault: true },

@@ -180,6 +180,7 @@ export function IssueReturnRow({
             inert={!shown}
             data-testid="issue-return-row-controls"
             data-state={state}
+            data-with-close={close === undefined ? undefined : ""}
             data-vt-instant=""
             className="todou-issue-return-row-controls flex shrink-0 items-center"
           >

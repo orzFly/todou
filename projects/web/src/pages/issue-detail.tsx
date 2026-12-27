@@ -77,6 +77,7 @@ import {
   EntryActionsMenu,
   QUOTE_HOST,
 } from "@/components/issue/entry-actions-menu.tsx";
+import { HeadingControl } from "@/components/issue/heading-control.tsx";
 import { IssueDetailsSheet } from "@/components/issue/issue-details-sheet.tsx";
 import { IssueReturnRow } from "@/components/issue/issue-return-row.tsx";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
@@ -359,12 +360,13 @@ function IssueDetail() {
                     className="todou-issue-header todou-card-gutter relative flex"
                   >
                     {headingCarriesBack && (
-                      <IssueReturnLink
-                        slug={slug}
-                        collection={backTo}
-                        scale="heading"
-                        gutter
-                      />
+                      <HeadingControl className="todou-issue-header-back">
+                        <IssueReturnLink
+                          slug={slug}
+                          collection={backTo}
+                          scale="heading"
+                        />
+                      </HeadingControl>
                     )}
                     <div className="todou-issue-header-body min-w-0 flex-1">
                       {/* Keyed, as the body below is: one route draws every
@@ -395,10 +397,9 @@ function IssueDetail() {
                       )}
                     </div>
                     {withCollection !== null && (
-                      // On the heading's first line, as tall as it.
-                      <span className="todou-issue-header-close flex h-lh shrink-0 items-center">
+                      <HeadingControl className="todou-issue-header-close">
                         <CollectionCloseLink collection={withCollection} />
-                      </span>
+                      </HeadingControl>
                     )}
                   </div>
                   <BodyBlock

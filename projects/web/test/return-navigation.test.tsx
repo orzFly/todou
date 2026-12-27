@@ -1214,6 +1214,10 @@ describe("where the back control stands (T-461)", () => {
     return screen.getAllByRole("link", { name: /^Back to / });
   }
 
+  /** What places the heading's arrow, as high as the heading (T-1142). */
+  const placeOf = (back: HTMLElement) =>
+    back.closest<HTMLElement>(".todou-issue-header-back") ?? back;
+
   it("closes a card opened from the list with a ✕ beside the list, and draws no arrow (T-936)", async () => {
     setWidth(1800);
     await startAt("/projects/demo");
@@ -1267,7 +1271,7 @@ describe("where the back control stands (T-461)", () => {
     expect(ways).toHaveLength(1);
     const back = ways[0] as HTMLElement;
     expect(back.closest("header") !== null).toBe(host === "header");
-    // Sibling of the heading, not merely somewhere above the testid: what the
+    // Beside the heading, not merely somewhere above the testid: what the
     // band above `sm` asks for is that the control and the title share a box,
     // and a testid that had drifted onto an outer wrapper would still answer
     // yes to an ancestor query.
@@ -1275,7 +1279,9 @@ describe("where the back control stands (T-461)", () => {
       level: 1,
       name: new RegExp(DIG.title),
     });
-    expect(back.parentElement?.contains(heading)).toBe(host === "block");
+    expect(placeOf(back).parentElement?.contains(heading)).toBe(
+      host === "block",
+    );
   });
 
   /**
@@ -1298,9 +1304,10 @@ describe("where the back control stands (T-461)", () => {
     "stands it in the column's own gutter in a window %i wide",
     async (width) => {
       const [back] = await waysBackAt(width);
-      expectInGutter(back as HTMLElement);
+      const place = placeOf(back as HTMLElement);
+      expectInGutter(place);
       // The title's row keeps the gutter itself, and positions the arrow.
-      const heading = (back as HTMLElement).parentElement as HTMLElement;
+      const heading = place.parentElement as HTMLElement;
       expect(heading).toBe(screen.getByTestId("issue-title-block"));
       expect(heading.classList).toContain("relative");
       expect(look.on(heading, { width: 1024 })["margin-left"]).toBe(
@@ -1341,7 +1348,8 @@ describe("where the back control stands (T-461)", () => {
       // after it below `md`, and the two are buttons of different sizes.
       expectInGutter(copy as HTMLElement);
       const measures = (el: HTMLElement) => {
-        const { width, left, position } = look.on(el, { width: 1024 });
+        const { width } = look.on(el, { width: 1024 });
+        const { left, position } = look.on(placeOf(el), { width: 1024 });
         return { width, left, position };
       };
       expect(measures(copy as HTMLElement)).toEqual(

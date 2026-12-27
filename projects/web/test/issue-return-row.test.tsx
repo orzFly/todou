@@ -36,6 +36,7 @@ import { writeReturnEntry } from "../src/lib/return-view-history.ts";
 import { useShellHeader } from "../src/lib/shell-header.ts";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
 import { render, renderWithProviders, testQueryClient } from "./render.tsx";
+import { type Look, todouLook } from "./todou-look.ts";
 
 const SLUG = "p";
 
@@ -147,9 +148,11 @@ function seededClient(
 function Harness({
   mirror,
   controls,
+  close,
 }: {
   mirror?: ReactNode;
   controls?: ReactNode;
+  close?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
@@ -161,6 +164,7 @@ function Harness({
         watchTarget={ref}
         mirror={mirror}
         controls={controls}
+        close={close}
       />
     </>
   );
@@ -286,6 +290,62 @@ describe("IssueReturnRow (T-154)", () => {
       const bar = await underHeader();
       leave(26);
       expect(bar.dataset.state).toBe("hidden");
+    });
+  });
+
+  // The heading's own arrow and ✕ stay at the mirror's height until it takes
+  // over, so that they look like one that never moved.
+  describe("the handover of the arrow and the ✕ (T-1142)", () => {
+    const softly = (look: Look) =>
+      /[1-9]/.test(look["transition-duration"] ?? "0s");
+
+    it("leaves neither of them out for a moment, and brings the words in softly", async () => {
+      const look = await todouLook();
+      const { container } = renderWithProviders(
+        <Harness close={<button type="button">✕</button>} />,
+        seededClient(),
+      );
+      const view = within(container);
+      const bar = await view.findByTestId("floating-title-bar");
+      const controls = view.getByTestId("issue-return-row-controls");
+      const words = bar.querySelector(".todou-compact-issue-identity");
+      const parts = [bar, controls, words as Element];
+      for (const part of parts) {
+        expect(look.on(part)).toMatchObject(look.words("opacity-0"));
+      }
+
+      setIntersecting(false);
+      expect(parts.map((part) => softly(look.on(part)))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+      for (const part of parts) {
+        expect(look.on(part).opacity).toBeUndefined();
+        expect(look.on(part).translate).toBeUndefined();
+      }
+    });
+
+    it("brings a phone's controls in softly, which stood elsewhere", async () => {
+      const look = await todouLook();
+      const { container } = renderWithProviders(
+        <Harness controls={<button type="button">Todo</button>} />,
+        seededClient(),
+      );
+      const controls = await within(container).findByTestId(
+        "issue-return-row-controls",
+      );
+      setIntersecting(false);
+      expect(softly(look.on(controls))).toBe(true);
+    });
+
+    it("tells the heading how tall the mirror is", async () => {
+      const look = await todouLook();
+      const row = look.of(".todou-issue-return-row");
+      expect(row.height).toBe("var(--title-mirror)");
+      expect(look.of(".todou-issue-header")["--title-mirror"]).toBe(
+        row["--title-mirror"],
+      );
     });
   });
 

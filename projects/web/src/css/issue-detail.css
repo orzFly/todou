@@ -11,8 +11,16 @@
     .todou-issue-header-controls {
       @apply gap-1;
     }
+    /* As tall as the button. */
+    .todou-issue-header-back {
+      --control: var(--spacing-control);
+      @media (pointer: coarse) {
+        --control: var(--spacing-field-touch);
+      }
+    }
     /* The title's size, for a box as tall as the title's first line. */
     .todou-issue-header-close {
+      --control: 1lh;
       @apply text-xl leading-6.5;
     }
 
