@@ -374,7 +374,7 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     // ref (T-952), as high as the status menu that makes a real one's height.
     const two = { container: TWO_BANDS };
     expect(look.on(band.firstElementChild as Element, two)).toMatchObject(
-      look.words("h-5"),
+      look.words("h-5.5"),
     );
     expect(look.on(byline.firstElementChild as Element, two)).toMatchObject(
       look.words("h-6"),
@@ -382,7 +382,7 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
     expect(byline.firstElementChild?.classList).toContain(
       "todou-issue-row-ref",
     );
-    // Both are higher under a finger, the title's line and that menu.
+    // That menu is higher under a finger, the title's line is not (T-1114).
     const touch = { ...two, touch: true };
     expect(look.on(band.firstElementChild as Element, touch)).toMatchObject(
       look.words("h-5.5"),

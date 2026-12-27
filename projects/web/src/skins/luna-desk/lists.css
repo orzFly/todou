@@ -305,6 +305,13 @@
     font-weight: 400;
     color: var(--ink);
   }
+  /* the line its marks are centred on */
+  @media not (pointer: coarse) {
+    .todou-issue-row-line {
+      font-size: 13px;
+      line-height: 18px;
+    }
+  }
   /* a finger's room, taken from the line under it and from the head above */
   @media (pointer: coarse) {
     .todou-issue-row-title {

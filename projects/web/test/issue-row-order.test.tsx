@@ -310,15 +310,15 @@ describe("IssueRow's two bands (T-935)", () => {
     expect(look.on(link, ONE)).toMatchObject(look.words("max-h-none"));
   });
 
-  it("writes the title 15px under a finger and 13px under a mouse (T-1085)", async () => {
-    const { link } = await renderRow("after");
-    const size = (media: object) => look.on(link, { ...TWO, ...media });
-    expect(size({ touch: true })).toMatchObject(look.words("text-title"));
-    // Its own size comes from the list it is in.
-    expect(size({})).not.toHaveProperty("font-size");
-    expect(
-      look.on(link.closest(".todou-issue-rows") as Element, TWO),
-    ).toMatchObject(look.words("text-ui"));
+  it("writes the title 15px and medium under a mouse and a finger alike (T-1114)", async () => {
+    const { link, titleBand } = await renderRow("after");
+    const title = look.words("text-title font-medium");
+    for (const media of [ONE, TWO, { ...TWO, touch: true }]) {
+      expect(look.on(link, media)).toMatchObject(title);
+    }
+    // The marks at the line's end are as tall as the line, to centre on it.
+    const line = titleBand.firstElementChild as Element;
+    expect(look.on(line, TWO)).toMatchObject(look.words("text-title"));
   });
 
   it("is as high with nobody on the card as with somebody (T-1085)", async () => {

@@ -310,10 +310,12 @@ describe("UserProfilePage (T-373)", () => {
         row.querySelector(".todou-issue-row-ref"),
       ] as Element[];
       for (const container of [ONE_LINE, TWO_BANDS]) {
-        expect(look.on(title, { container })).toMatchObject(look.words("h-5"));
+        expect(look.on(title, { container })).toMatchObject(
+          look.words("h-5.5"),
+        );
         // No menu opens these rows' byline, so it is the shorter of the two.
         expect(look.on(ref, { container })).toMatchObject(look.words("h-5"));
-        // The title's line is higher under a finger; that status is not.
+        // Neither is higher under a finger (T-1114).
         const touch = { container, touch: true };
         expect(look.on(title, touch)).toMatchObject(look.words("h-5.5"));
         expect(look.on(ref, touch)).toMatchObject(look.words("h-5"));

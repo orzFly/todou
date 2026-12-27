@@ -43,10 +43,10 @@
     }
     /* The line its title would make. */
     .todou-search-group-line[data-loading] {
-      @apply h-5;
+      @apply h-5.5;
     }
     .todou-search-group-title {
-      @apply text-ui font-[560];
+      @apply text-title font-medium;
     }
 
     .todou-search-hit {

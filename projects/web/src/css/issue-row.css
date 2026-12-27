@@ -44,8 +44,13 @@
     .todou-issue-row-cluster {
       @apply float-right ms-2 h-lh gap-1;
     }
+    /* As a card's title on a board is drawn, a size up. The line has the
+       title's size too: the cluster is as tall as the line and centres on it. */
+    .todou-issue-row-line {
+      @apply text-title;
+    }
     .todou-issue-row-title {
-      @apply block overflow-y-clip font-[560] text-foreground;
+      @apply block overflow-y-clip text-title font-medium text-foreground;
     }
     /* In case an engine ends the band at two lines and not the title in it.
        Firefox ends both, and needs the room of a third: it moves a word too
@@ -58,14 +63,8 @@
     .todou-issue-row-title:not([data-loading]) {
       @apply hover:underline;
     }
-    @media (pointer: coarse) {
-      .todou-issue-row-line,
-      .todou-issue-row-title {
-        @apply text-title;
-      }
-    }
     .todou-issue-row-title[data-loading] {
-      @apply h-5;
+      @apply h-5.5;
     }
 
     .todou-issue-row-ref {
@@ -77,11 +76,8 @@
     .todou-issue-row-ref--dense[data-loading] {
       @apply h-5;
     }
-    /* Under a finger the title's line and the status menu are higher. */
+    /* Under a finger the status menu is higher. */
     @media (pointer: coarse) {
-      .todou-issue-row-title[data-loading] {
-        @apply h-5.5;
-      }
       .todou-issue-row-ref[data-loading]:not(.todou-issue-row-ref--dense) {
         @apply h-8;
       }
@@ -143,8 +139,10 @@
       .todou-issue-row-byline:not(:empty) {
         @apply contents;
       }
+      /* A pixel up, where its letters stand on the line of the smaller ones
+         on either side. */
       .todou-issue-row-title {
-        @apply order-2 line-clamp-2 max-h-none min-w-0;
+        @apply order-2 -mt-px mb-px line-clamp-2 max-h-none min-w-0;
       }
       .todou-issue-row-cluster:empty + .todou-issue-row-title,
       .todou-issue-row[data-loading] .todou-issue-row-title {
