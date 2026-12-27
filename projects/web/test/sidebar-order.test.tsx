@@ -517,10 +517,7 @@ describe("adding metadata from ⋯ (T-891)", () => {
 
 describe("Labels from empty (T-891)", () => {
   it("keeps the picker open over the first pick, and closes back onto the value", async () => {
-    vi.spyOn(api, "updateIssue").mockResolvedValue({
-      ...CARD,
-      labels: [BUG],
-    });
+    vi.spyOn(api, "bulkIssueCommands").mockResolvedValue({ issues: [] });
     const getIssue = vi
       .spyOn(api, "getIssue")
       .mockResolvedValue({ ...CARD, labels: [BUG] });

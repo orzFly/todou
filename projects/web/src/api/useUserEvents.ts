@@ -20,6 +20,7 @@ import {
 } from "@todou/shared";
 import { useEffect } from "react";
 import { activityKeys } from "@/api/activity-calendar.ts";
+import { holdRead } from "@/api/drawn-changes.ts";
 import { inboxRowsDrawn } from "@/api/inbox.ts";
 import { insightsKeys } from "@/api/insights.ts";
 import { issueListDescriptorOf } from "@/api/issues-cache.ts";
@@ -1190,6 +1191,7 @@ export function useUserEvents(userId?: number) {
       if (isSharedKey(inv.key)) {
         staleAt.set(JSON.stringify(inv.key), Date.now());
       }
+      if (maxRefetch === "active" && holdRead(queryClient, inv)) return;
       applyInvalidation(queryClient, inv, maxRefetch);
     };
 

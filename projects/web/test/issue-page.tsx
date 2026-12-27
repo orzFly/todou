@@ -52,6 +52,8 @@ export type PageCard = {
   labels?: Label[];
   /** What the reader is in the project; an admin, unless a case says. */
   role?: MemberRole;
+  /** Asked first, for a case whose server keeps what it is sent. */
+  respond?: (url: string, init?: RequestInit) => Promise<Response> | undefined;
 };
 
 export const ISSUE_ID = 4207;
@@ -103,8 +105,10 @@ const json = (body: unknown) =>
 const alice = { ...pageUser, id: 2, login: "alice", display_name: "Alice Liu" };
 
 function stubPage(card: PageCard) {
-  vi.stubGlobal("fetch", (async (input: unknown) => {
+  vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
+    const own = card.respond?.(url, init);
+    if (own !== undefined) return own;
     if (url.endsWith("/api/me")) return json(pageUser);
     if (url.endsWith("/api/projects")) {
       return json([{ id: 1, slug: "p", name: "p" }]);

@@ -36,7 +36,7 @@ import { useBoardMove } from "../src/api/board.ts";
 import { insightsSettingsQuery } from "../src/api/insights.ts";
 import {
   useDeleteIssueMutation,
-  useIssueLabelsMutation,
+  useIssueChangeMutation,
   useIssueStatusMutation,
   useMoveIssueMutation,
   useRestoreIssueMutation,
@@ -884,9 +884,9 @@ describe("a project write the hook then left", () => {
     );
   });
 
-  it("useIssueLabelsMutation resumes onto p", async () => {
+  it("useIssueChangeMutation resumes onto p", async () => {
     const calls = stubFetch();
-    const hook = renderHook(() => useIssueLabelsMutation(), {
+    const hook = renderHook(() => useIssueChangeMutation(), {
       wrapper: wrapperFor(queryClient()),
     });
 
@@ -894,8 +894,12 @@ describe("a project write the hook then left", () => {
     act(() =>
       hook.result.current.mutate({
         slug: "p",
-        issueNumber: 7,
-        labels: [{ id: 3, name: "bug", color: "#ef4444" }],
+        issueNumbers: [7],
+        change: {
+          kind: "label",
+          label: { id: 3, name: "bug", color: "#ef4444" },
+          add: true,
+        },
       }),
     );
     await letTheLoopRun();
@@ -907,7 +911,7 @@ describe("a project write the hook then left", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(writeCalls(calls).length).toBeGreaterThan(0));
-    expect(writeCalls(calls)[0]?.url).toContain("/api/projects/p/issues/7");
+    expect(writeCalls(calls)[0]?.url).toContain("/api/projects/p/issues/bulk");
   });
 
   it("useBoardMove resumes onto p", async () => {
@@ -941,7 +945,6 @@ describe("a project write the hook then left", () => {
       hook.result.current.mutate({
         slug: "p",
         issueNumber: 7,
-        fromStatusId: 1,
         toStatus: statuses[1],
       }),
     );

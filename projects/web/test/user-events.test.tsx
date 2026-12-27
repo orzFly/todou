@@ -19,6 +19,7 @@ import {
   projectActivityCalendarQuery,
   userActivityCalendarQuery,
 } from "../src/api/activity-calendar.ts";
+import { drawChange, settleChange } from "../src/api/drawn-changes.ts";
 import { useInboxRowsDrawn } from "../src/api/inbox.ts";
 import { issuesEntry } from "../src/api/issues-cache.ts";
 import { clientOrigin } from "../src/api/queries.ts";
@@ -2726,6 +2727,37 @@ describe("issue list judgement (T-279)", () => {
     // A producer added later without a declaration loses the optimization,
     // never correctness.
     expect(invalidated(queryClient, UNDECLARED)).toBe(true);
+  });
+
+  // An answer given now would not have the change still on its way, and the
+  // card would lose it on the screen until the next read.
+  it("waits for a change this page has not heard back on (T-1120)", async () => {
+    vi.useFakeTimers();
+    const { queryClient } = setup();
+    await seedColumn(queryClient, 3, [row(7, 3)]);
+    const label = { id: 20, name: "bug", color: "#ef4444" };
+    const change = drawChange(
+      queryClient,
+      {
+        slug: SLUG,
+        issueNumbers: [7],
+        change: { kind: "label", label, add: true },
+      },
+      () => () => {},
+    );
+
+    emit({ kind: "fields", status_id: 5 });
+    expect(columnsInvalidated(queryClient)).toEqual([]);
+
+    // Handed over with the answer, for the reads it calls for.
+    expect(settleChange(queryClient, change, []).map(({ key }) => key)).toEqual(
+      expect.arrayContaining([
+        ["issues", SLUG],
+        ["issue", SLUG, 7],
+      ]),
+    );
+    emit({ kind: "fields", status_id: 5 });
+    expect(columnsInvalidated(queryClient)).toEqual([3]);
   });
 
   it("refetches every entry when the event carries no verdict", async () => {

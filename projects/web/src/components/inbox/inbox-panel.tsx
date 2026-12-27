@@ -41,9 +41,7 @@ import {
 } from "@/api/inbox.ts";
 import {
   issueQuery,
-  toggledById,
-  useIssueAssigneesMutation,
-  useIssueLabelsMutation,
+  useCardTicks,
   useIssueStatusMutation,
 } from "@/api/issues.ts";
 import {
@@ -617,31 +615,7 @@ function InboxGroupSection({
   // inbox draws every project's rows without waiting on each one.
   const canCreateLabels = useCanIfLoaded(slug, "label.create", role);
   const createLabel = useCreateLabel(slug);
-  const labelsMutate = useIssueLabelsMutation().mutate;
-  const assigneesMutate = useIssueAssigneesMutation().mutate;
-  const onToggleLabel = useCallback(
-    (item: InboxItem, label: Label) =>
-      labelsMutate({
-        slug,
-        issueNumber: item.number,
-        labels: toggledById(item.labels, label),
-      }),
-    [labelsMutate, slug],
-  );
-  const onToggleAssignee = useCallback(
-    (item: InboxItem, userId: number) => {
-      const user =
-        item.assignees.find((u) => u.id === userId) ??
-        members.find((m) => m.user.id === userId)?.user;
-      if (!user) return;
-      assigneesMutate({
-        slug,
-        issueNumber: item.number,
-        assignees: toggledById(item.assignees, user),
-      });
-    },
-    [assigneesMutate, members, slug],
-  );
+  const { onToggleLabel, onToggleAssignee } = useCardTicks(slug, members);
   return (
     <IssueRows>
       <GroupHeader className="justify-between">

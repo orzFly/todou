@@ -21,11 +21,7 @@ import type {
 } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
-import {
-  toggledById,
-  useIssueAssigneesMutation,
-  useIssueLabelsMutation,
-} from "../src/api/issues.ts";
+import { useCardTicks } from "../src/api/issues.ts";
 import { api } from "../src/api/queries.ts";
 import {
   IssueRow,
@@ -105,7 +101,7 @@ const page = (item: IssueListItem): IssueListPage =>
 /** A promise per call, settled by the test. */
 function deferredUpdates() {
   const pending: { resolve: () => void; reject: (e: Error) => void }[] = [];
-  const spy = vi.spyOn(api, "updateIssue").mockImplementation(
+  const spy = vi.spyOn(api, "bulkIssueCommands").mockImplementation(
     () =>
       new Promise((resolve, reject) => {
         pending.push({
@@ -126,8 +122,7 @@ function CachedRow({ kind }: { kind: "labels" | "assignees" }) {
     ...boardColumnQuery("p", 1),
     queryFn: () => new Promise<never>(() => {}),
   });
-  const labels = useIssueLabelsMutation();
-  const assignees = useIssueAssigneesMutation();
+  const { onToggleLabel, onToggleAssignee } = useCardTicks("p", MEMBERS);
   const row = column.data?.items[0];
   if (!row) return null;
   return (
@@ -143,16 +138,8 @@ function CachedRow({ kind }: { kind: "labels" | "assignees" }) {
           type="button"
           onClick={() =>
             kind === "labels"
-              ? labels.mutate({
-                  slug: "p",
-                  issueNumber: row.number,
-                  labels: toggledById(row.labels, LABELS[i]),
-                })
-              : assignees.mutate({
-                  slug: "p",
-                  issueNumber: row.number,
-                  assignees: toggledById(row.assignees, MEMBERS[i].user),
-                })
+              ? onToggleLabel(row, LABELS[i])
+              : onToggleAssignee(row, MEMBERS[i].user.id)
           }
         >
           toggle {i}
@@ -179,7 +166,7 @@ function CachedLabelRow({ allLabels }: { allLabels: Label[] }) {
     ...boardColumnQuery("p", 1),
     queryFn: () => new Promise<never>(() => {}),
   });
-  const labels = useIssueLabelsMutation();
+  const { onToggleLabel } = useCardTicks("p", MEMBERS);
   const row = column.data?.items[0];
   if (!row) return null;
   return (
@@ -187,13 +174,7 @@ function CachedLabelRow({ allLabels }: { allLabels: Label[] }) {
       <IssueRowLabels
         issue={row}
         allLabels={allLabels}
-        onToggleLabel={(label) =>
-          labels.mutate({
-            slug: "p",
-            issueNumber: row.number,
-            labels: toggledById(row.labels, label),
-          })
-        }
+        onToggleLabel={(label) => onToggleLabel(row, label)}
       />
     </span>
   );
@@ -207,7 +188,10 @@ describe("row label/assignee writes are optimistic (T-533)", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText("toggle 1"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(spy.mock.calls[1]?.[2]).toEqual({ assignee_ids: [2, 3] });
+    expect(spy.mock.calls[1]?.[1]).toEqual({
+      numbers: [1],
+      commands: [{ type: "assign", user_id: 3 }],
+    });
     expect(screen.getByRole("status").textContent).toBe("bot-one,newcomer");
   });
 
@@ -218,7 +202,11 @@ describe("row label/assignee writes are optimistic (T-533)", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText("toggle 1"));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(spy.mock.calls[1]?.[2]).toEqual({ label_ids: [1, 2] });
+    expect(spy.mock.calls[1]?.[1]).toEqual({
+      numbers: [1],
+      commands: [{ type: "label_add", label_id: 2 }],
+    });
+    expect(screen.getByRole("status").textContent).toBe("area:web,kind:bug");
   });
 
   it("draws a label ticked before the write answers in its sorted place (T-996)", async () => {
@@ -240,8 +228,12 @@ describe("row label/assignee writes are optimistic (T-533)", () => {
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole("option", { name: /urgent/ }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
-    // The request lists the tick last; only the drawing sorts it.
-    expect(spy.mock.calls[0]?.[2]).toEqual({ label_ids: [1, 3] });
+    // The cache holds the tick last; only the drawing sorts it.
+    expect(
+      client
+        .getQueryData<IssueListPage>(boardColumnQuery("p", 1).queryKey)
+        ?.items[0]?.labels.map((label) => label.id),
+    ).toEqual([1, 3]);
     expect(
       [
         ...screen.getByTestId("row").querySelectorAll('[data-slot="badge"]'),
@@ -261,6 +253,20 @@ describe("row label/assignee writes are optimistic (T-533)", () => {
         client.getQueryData<IssueListPage>(boardColumnQuery("p", 1).queryKey)
           ?.items[0]?.assignees,
       ).toEqual([]),
+    );
+  });
+
+  it("puts back a refused toggle and not the one after it (T-1120)", async () => {
+    const { spy, pending } = deferredUpdates();
+    renderCachedRow("labels");
+    fireEvent.click(screen.getByText("toggle 0"));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText("toggle 1"));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    await act(async () => pending[1]?.resolve());
+    await act(async () => pending[0]?.reject(new Error("forbidden")));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe("kind:bug"),
     );
   });
 });

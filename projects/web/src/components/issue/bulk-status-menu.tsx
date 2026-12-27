@@ -8,7 +8,7 @@ import type { Status } from "@todou/shared";
 import { CircleDotIcon } from "lucide-react";
 import { useCallback } from "react";
 import { toast } from "sonner";
-import { useBulkIssueMutation } from "@/api/issues.ts";
+import { useIssueChangeMutation } from "@/api/issues.ts";
 import { statusesQuery } from "@/api/queries.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { useSelectedRows } from "@/lib/use-selected-rows.ts";
@@ -100,7 +100,7 @@ export function useUndoableBulkStatus(
   slug: string,
 ): (moves: readonly BulkMove[], status: Status) => void {
   const queryClient = useQueryClient();
-  const { mutateAsync } = useBulkIssueMutation();
+  const { mutateAsync } = useIssueChangeMutation();
   return useCallback(
     (moves, status) => {
       const send = (issueNumbers: readonly number[], to: Status) =>
@@ -120,8 +120,7 @@ export function useUndoableBulkStatus(
             number,
           ]);
         }
-        // One after another: each move snapshots the cache to roll back to,
-        // and two in flight at once would each restore the other's rows.
+        // One after another, so that a refusal stops the ones behind it.
         for (const [statusId, numbers] of byStatus) {
           const back = known.find((s) => s.id === statusId);
           if (back === undefined) continue;

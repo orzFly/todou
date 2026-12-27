@@ -1,7 +1,7 @@
 import { ToolbarMenuButton } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
-import { useBulkIssueMutation } from "@/api/issues.ts";
+import { useIssueChangeMutation } from "@/api/issues.ts";
 import { membersQuery } from "@/api/queries.ts";
 import { AssigneePicker } from "@/components/issue/assignee-picker.tsx";
 import { coverage } from "@/components/issue/bulk-label-menu.tsx";
@@ -18,7 +18,7 @@ export function BulkAssigneeMenu({
   const members = useQuery(membersQuery(slug)).data ?? [];
   const rows = useSelectedRows(slug, issueNumbers);
   const { all, some } = coverage(rows, (row) => row.assignees);
-  const { mutate } = useBulkIssueMutation();
+  const { mutate } = useIssueChangeMutation();
 
   const toggle = (userId: number) => {
     const user =

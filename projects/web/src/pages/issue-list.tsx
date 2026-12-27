@@ -53,9 +53,7 @@ import {
   issueCountsQuery,
   issueGroupQuery,
   issuesQuery,
-  toggledById,
-  useIssueAssigneesMutation,
-  useIssueLabelsMutation,
+  useCardTicks,
   useIssueStatusMutation,
   useRestoreIssueMutation,
 } from "@/api/issues.ts";
@@ -1301,13 +1299,10 @@ export function ProjectIssueRows({
   onCreateLabel?: (name: string) => Promise<Label>;
 }) {
   const statusMutation = useIssueStatusMutation();
-  const labelsMutation = useIssueLabelsMutation();
-  const assigneesMutation = useIssueAssigneesMutation();
   const statusMutate = statusMutation.mutate;
-  const labelsMutate = labelsMutation.mutate;
-  const assigneesMutate = assigneesMutation.mutate;
   // Already loaded by the page for the filter bar, so this never waits.
   const members = useQuery(membersQuery(slug)).data ?? NO_MEMBERS;
+  const { onToggleLabel, onToggleAssignee } = useCardTicks(slug, members);
   // One read for the whole project, not one per row; every group shares it.
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
   // Status, labels and assignees alike: the server refuses all three below it.
@@ -1322,30 +1317,6 @@ export function ProjectIssueRows({
     (issue: IssueListItem, status: Status) =>
       statusMutate({ slug, issueNumber: issue.number, status }),
     [statusMutate, slug],
-  );
-  const onToggleLabel = useCallback(
-    (issue: IssueListItem, label: Label) => {
-      labelsMutate({
-        slug,
-        issueNumber: issue.number,
-        labels: toggledById(issue.labels, label),
-      });
-    },
-    [labelsMutate, slug],
-  );
-  const onToggleAssignee = useCallback(
-    (issue: IssueListItem, userId: number) => {
-      const user =
-        issue.assignees.find((u) => u.id === userId) ??
-        members.find((m) => m.user.id === userId)?.user;
-      if (!user) return;
-      assigneesMutate({
-        slug,
-        issueNumber: issue.number,
-        assignees: toggledById(issue.assignees, user),
-      });
-    },
-    [assigneesMutate, members, slug],
   );
   // Through a ref, so the callback keeps its identity while the selection
   // changes under it: a click re-renders the rows it flips, not all of them.

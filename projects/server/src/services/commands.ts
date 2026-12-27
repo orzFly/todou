@@ -439,13 +439,16 @@ type FieldState = {
 /**
  * Read inside the transaction, and diffed against as commands apply: the
  * point of incremental semantics is that a concurrent edit by someone else
- * survives this submission.
+ * survives this submission. That takes the row's lock as well (T-1120): the
+ * status read here is written back whether or not a command moves it, and
+ * without the lock that undoes a move committed in between.
  */
 async function readFieldState(tx: Tx, issueId: number): Promise<FieldState> {
   const rows = await tx
     .select({ statusId: issues.statusId })
     .from(issues)
-    .where(eq(issues.id, issueId));
+    .where(eq(issues.id, issueId))
+    .for("no key update");
   const statusId = rows[0]?.statusId;
   if (statusId === undefined) throw new NotFoundError("issue not found");
   const assigned = new Set(

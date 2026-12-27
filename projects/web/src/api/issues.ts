@@ -1,5 +1,4 @@
 import {
-  notifyManager,
   type QueryClient,
   queryOptions,
   useMutation,
@@ -21,7 +20,16 @@ import {
   ISSUE_BULK_MAX_NUMBERS,
   ISSUE_LIST_PAGE_SIZE,
 } from "@todou/shared";
+import { useCallback } from "react";
 import { z } from "zod";
+import {
+  afterEarlier,
+  type CardChange,
+  type DrawnChange,
+  drawChange,
+  settleChange,
+  undrawChange,
+} from "@/api/drawn-changes.ts";
 import { inboxQuery } from "@/api/inbox.ts";
 import {
   type IssuePages,
@@ -31,8 +39,12 @@ import {
 import { issuesEntry } from "@/api/issues-cache.ts";
 import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
-import { applyInvalidation } from "@/api/useUserEvents.ts";
-import { toastFailure } from "@/lib/failure-toast.ts";
+import {
+  applyInvalidation,
+  coalesceBatch,
+  type Invalidation,
+} from "@/api/useUserEvents.ts";
+import { type FailureMessage, toastFailure } from "@/lib/failure-toast.ts";
 
 export const ID_CSV = /^\d+(,\d+)*$/;
 
@@ -453,39 +465,7 @@ export function patchCountsMove(
   return next;
 }
 
-/** Optimistic inline status change from the list/board views. */
-export function useIssueStatusMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: { slug: string; issueNumber: number; status: Status }) =>
-      api.updateIssue(vars.slug, vars.issueNumber, {
-        status_id: vars.status.id,
-      }),
-    onMutate: async (vars) => {
-      const context = await snapshotStatusMove(queryClient, vars.slug);
-      // One notification for every page written, as a bulk move's (T-959):
-      // the row leaves one group and stands in the other in the same render.
-      notifyManager.batch(() =>
-        applyStatusMove(queryClient, vars.slug, vars.issueNumber, vars.status),
-      );
-      return context;
-    },
-    onError: (error, _vars, context) => {
-      restoreStatusMove(queryClient, context);
-      toastFailure("Couldn't change the status", error);
-    },
-    onSettled: (_data, _error, vars) =>
-      invalidateAfterStatusMove(queryClient, vars.slug, [vars.issueNumber]),
-  });
-}
-
-/** One change applied to every card of a selection (T-707, T-775). */
-export type BulkChange =
-  | { kind: "status"; status: Status }
-  | { kind: "label"; label: Label; add: boolean }
-  | { kind: "assignee"; user: UserRef; add: boolean };
-
-function commandOf(change: BulkChange): IssueBulkCommand {
+function commandOf(change: CardChange["change"]): IssueBulkCommand {
   if (change.kind === "status") {
     return { type: "status", status_id: change.status.id };
   }
@@ -499,29 +479,84 @@ function commandOf(change: BulkChange): IssueBulkCommand {
     : { type: "unassign", user_id: change.user.id };
 }
 
-/** A row's labels or assignees after `change`, for the optimistic patch. */
-function rowPatchOf(
-  row: IssueListItem,
-  change: Exclude<BulkChange, { kind: "status" }>,
-): Partial<Pick<IssueListItem, "labels" | "assignees">> {
-  if (change.kind === "label") {
-    const rest = row.labels.filter((l) => l.id !== change.label.id);
-    return { labels: change.add ? [...rest, change.label] : rest };
-  }
-  const rest = row.assignees.filter((u) => u.id !== change.user.id);
-  return { assignees: change.add ? [...rest, change.user] : rest };
+/** What a change writes on each card, by a name two of the same kind share. */
+function placesOf({ slug, issueNumbers, change }: CardChange): string[] {
+  const field =
+    change.kind === "status"
+      ? "status"
+      : change.kind === "label"
+        ? `label ${change.label.id}`
+        : `assignee ${change.user.id}`;
+  return issueNumbers.map((number) => `${slug}/${number} ${field}`);
 }
 
-/**
- * Writes one change into every list page holding each card, from the row as
- * it stands in that page, so the set a burst of toggles builds on is the
- * one already on screen.
- */
-function applyRowChange(
+type Tick = Exclude<CardChange["change"], { kind: "status" }>;
+type CardFields = Pick<IssueListItem, "labels" | "assignees">;
+
+const withItem = <T extends { id: number }>(all: T[], item: T, add: boolean) =>
+  add
+    ? all.some((one) => one.id === item.id)
+      ? all
+      : [...all, item]
+    : all.filter((one) => one.id !== item.id);
+
+/** A card with one label or one person put on it or taken off. */
+function withTick<T extends CardFields>(card: T, change: Tick): T {
+  return change.kind === "label"
+    ? { ...card, labels: withItem(card.labels, change.label, change.add) }
+    : { ...card, assignees: withItem(card.assignees, change.user, change.add) };
+}
+
+/** Every cache entry that may draw one of these cards, or count it. */
+function drawnOn(
   queryClient: QueryClient,
   slug: string,
   issueNumbers: readonly number[],
-  change: Exclude<BulkChange, { kind: "status" }>,
+) {
+  return [
+    ...queryClient.getQueriesData({ queryKey: ["issues", slug] }),
+    ...queryClient.getQueriesData({ queryKey: inboxQuery.queryKey }),
+    ...issueNumbers.flatMap((number) =>
+      queryClient.getQueriesData({
+        queryKey: issueQuery(slug, number).queryKey,
+        exact: true,
+      }),
+    ),
+  ];
+}
+
+/**
+ * Writes one change into every copy of each card: the project's lists, the
+ * inbox, and the open card itself. Each copy is changed from what it holds,
+ * so a change drawn on top of another keeps it. Returns what puts back the
+ * entries it wrote.
+ */
+function drawIssueChange(
+  queryClient: QueryClient,
+  { slug, issueNumbers, change }: CardChange,
+): () => void {
+  const before = drawnOn(queryClient, slug, issueNumbers);
+  if (change.kind === "status") {
+    for (const issueNumber of inServerOrder(queryClient, slug, issueNumbers)) {
+      applyStatusMove(queryClient, slug, issueNumber, change.status);
+    }
+  } else {
+    applyTick(queryClient, slug, issueNumbers, change);
+  }
+  const written = before.filter(
+    ([key, data]) => queryClient.getQueryData(key) !== data,
+  );
+  return () => {
+    for (const [key, data] of written) queryClient.setQueryData(key, data);
+  };
+}
+
+/** Writes a label or an assignee change into every copy of each card. */
+function applyTick(
+  queryClient: QueryClient,
+  slug: string,
+  issueNumbers: readonly number[],
+  change: Tick,
 ) {
   const wanted = new Set(issueNumbers);
   for (const [key, data] of queryClient.getQueriesData<
@@ -532,98 +567,165 @@ function applyRowChange(
     queryClient.setQueryData(key, {
       ...data,
       items: data.items.map((item) =>
-        wanted.has(item.number)
-          ? { ...item, ...rowPatchOf(item, change) }
-          : item,
+        wanted.has(item.number) ? withTick(item, change) : item,
       ),
     });
+  }
+  const mine = (item: InboxPage["items"][number]) =>
+    item.project.slug === slug && wanted.has(item.number);
+  const inbox = queryClient.getQueryData(inboxQuery.queryKey);
+  if (inbox?.items.some(mine)) {
+    queryClient.setQueryData(inboxQuery.queryKey, {
+      ...inbox,
+      items: inbox.items.map((item) =>
+        mine(item) ? withTick(item, change) : item,
+      ),
+    });
+  }
+  for (const number of issueNumbers) {
+    queryClient.setQueryData(
+      issueQuery(slug, number).queryKey,
+      (card) => card && withTick(card, change),
+    );
   }
 }
 
 /**
- * One change for several cards at once (T-707, T-775): the list's and the
- * board's multi-select. One request per `ISSUE_BULK_MAX_NUMBERS` cards, and
- * the server applies each all or nothing, so a failure has no half-moved
- * cards to keep and the whole optimistic patch goes back.
- *
- * Shares the `issue-row` mutation key with the single-card pickers: the bulk
- * pickers stay open across toggles too, and only the last write of a burst
- * may refetch, or an earlier refetch paints a later toggle back out.
+ * Stops the reads that would land on top of a change about to be drawn. The
+ * card's own is left alone while there is no card yet: a page waiting for it
+ * would take the cancelled read for a failure.
  */
-export function useBulkIssueMutation() {
+async function cancelReads(
+  queryClient: QueryClient,
+  slug: string,
+  issueNumbers: readonly number[],
+) {
+  const wanted = new Set<unknown>(issueNumbers);
+  await queryClient.cancelQueries({ queryKey: ["issues", slug] });
+  await queryClient.cancelQueries({ queryKey: inboxQuery.queryKey });
+  await queryClient.cancelQueries({
+    queryKey: ["issue", slug],
+    predicate: (query) =>
+      wanted.has(query.queryKey[2]) && query.state.data !== undefined,
+  });
+}
+
+/**
+ * The one way a page changes a card's status, labels or assignees (T-1120):
+ * from its row, the card's own page, the inbox, a selection or the board.
+ *
+ * Drawn at once, everywhere the card is shown. The pickers stay open across
+ * toggles, and left to the refetch the second of two quick ones would be
+ * decided on a card without the first (T-533). What is sent says only what
+ * changed, never the whole set, so that two of them can pass each other on
+ * the way, and one refused takes nothing else along.
+ */
+export function useCardChange<V, R>({
+  send,
+  changeOf,
+  failure,
+  staleAfter,
+}: {
+  send: (vars: V) => Promise<R>;
+  changeOf: (vars: V) => CardChange;
+  failure: (vars: V) => FailureMessage;
+  /** What the project's lists have to read again; undefined is all of it. */
+  staleAfter?: (vars: V, answer: R) => Invalidation | undefined;
+}) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: ["issue-row", "bulk"],
-    mutationFn: async (vars: {
-      slug: string;
-      issueNumbers: readonly number[];
-      change: BulkChange;
-    }) => {
-      const command = commandOf(vars.change);
-      for (
-        let i = 0;
-        i < vars.issueNumbers.length;
-        i += ISSUE_BULK_MAX_NUMBERS
-      ) {
-        await api.bulkIssueCommands(vars.slug, {
-          numbers: vars.issueNumbers.slice(i, i + ISSUE_BULK_MAX_NUMBERS),
+    mutationFn: (vars: V) =>
+      afterEarlier(queryClient, placesOf(changeOf(vars)), () => send(vars)),
+    onMutate: async (vars: V): Promise<DrawnChange> => {
+      const what = changeOf(vars);
+      await cancelReads(queryClient, what.slug, what.issueNumbers);
+      return drawChange(queryClient, what, () =>
+        drawIssueChange(queryClient, what),
+      );
+    },
+    onError: (error, vars, drawn) => {
+      if (drawn) undrawChange(queryClient, drawn);
+      toastFailure(failure(vars), error);
+    },
+    onSettled: (answer, error, vars, drawn) => {
+      const { slug, issueNumbers } = changeOf(vars);
+      const lists: Invalidation = (error === null
+        ? staleAfter?.(vars, answer as R)
+        : undefined) ?? { key: ["issues", slug], scope: "refetch" };
+      if (lists.scope !== "refetch") {
+        // The verdict speaks for the lists on screen. The others are read
+        // when they are next opened, whatever it would make of them.
+        queryClient.invalidateQueries({
+          queryKey: lists.key,
+          type: "inactive",
+          refetchType: "none",
+        });
+      }
+      const now = settleChange(queryClient, drawn, [
+        lists,
+        { key: inboxQuery.queryKey, scope: "refetch" },
+        ...issueNumbers.flatMap((number): Invalidation[] => [
+          { key: issueQuery(slug, number).queryKey, scope: "refetch" },
+          { key: ["timeline", slug, number], scope: "refetch" },
+        ]),
+      ]);
+      for (const read of coalesceBatch(now)) {
+        applyInvalidation(queryClient, read);
+      }
+    },
+  });
+}
+
+/** Optimistic inline status change from the list, the inbox and the card. */
+export function useIssueStatusMutation() {
+  return useCardChange({
+    send: (vars: { slug: string; issueNumber: number; status: Status }) =>
+      api.updateIssue(vars.slug, vars.issueNumber, {
+        status_id: vars.status.id,
+      }),
+    changeOf: ({ slug, issueNumber, status }) => ({
+      slug,
+      issueNumbers: [issueNumber],
+      change: { kind: "status", status },
+    }),
+    failure: () => "Couldn't change the status",
+  });
+}
+
+/**
+ * One change to one card or to several at once (T-707, T-775). One request
+ * per `ISSUE_BULK_MAX_NUMBERS` cards, and the server applies each all or
+ * nothing, so a failure has no half-moved cards to keep and the whole
+ * change goes back.
+ */
+export function useIssueChangeMutation() {
+  return useCardChange({
+    send: async ({ slug, issueNumbers, change }: CardChange) => {
+      const command = commandOf(change);
+      for (let i = 0; i < issueNumbers.length; i += ISSUE_BULK_MAX_NUMBERS) {
+        await api.bulkIssueCommands(slug, {
+          numbers: issueNumbers.slice(i, i + ISSUE_BULK_MAX_NUMBERS),
           commands: [command],
         });
       }
     },
-    onMutate: async (vars) => {
-      const context = await snapshotStatusMove(queryClient, vars.slug);
-      const { change } = vars;
-      // One notification for every page written (T-959). Each write notifies
-      // in a task of its own, and a board would draw the move once for each.
-      notifyManager.batch(() => {
-        if (change.kind === "status") {
-          const order = inServerOrder(
-            queryClient,
-            vars.slug,
-            vars.issueNumbers,
-          );
-          for (const issueNumber of order) {
-            applyStatusMove(queryClient, vars.slug, issueNumber, change.status);
-          }
-        } else {
-          applyRowChange(queryClient, vars.slug, vars.issueNumbers, change);
-        }
-      });
-      return context;
-    },
-    onError: (error, vars, context) => {
-      restoreStatusMove(queryClient, context);
-      const n = vars.issueNumbers.length;
-      toastFailure(`Couldn't update ${n} issue${n === 1 ? "" : "s"}`, error);
-    },
-    onSettled: (_data, error, vars) => {
-      for (const issueNumber of vars.issueNumbers) {
-        queryClient.invalidateQueries({
-          queryKey: ["issue", vars.slug, issueNumber],
-        });
-      }
-      const { change } = vars;
-      if (change.kind === "status") {
-        // The board drops several cards through here, and a whole-project
-        // refetch would re-read every one of its columns for it (T-708).
-        queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-        invalidateAfterRowMoves(
-          queryClient,
-          vars.slug,
-          error
-            ? undefined
-            : vars.issueNumbers.map((number) => ({
-                number,
-                statusId: change.status.id,
-              })),
-        );
-        return;
-      }
-      // Still counts itself while its own onSettled runs.
-      if (queryClient.isMutating({ mutationKey: ["issue-row"] }) > 1) return;
-      queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
-    },
+    changeOf: (vars) => vars,
+    failure: ({ issueNumbers: { length }, change }) =>
+      length > 1
+        ? `Couldn't update ${length} issues`
+        : `Couldn't change the ${
+            change.kind === "status" ? "status" : `${change.kind}s`
+          }`,
+    staleAfter: ({ slug, issueNumbers, change }) =>
+      change.kind === "status"
+        ? rowMoves(
+            slug,
+            issueNumbers.map((number) => ({
+              number,
+              statusId: change.status.id,
+            })),
+          )
+        : undefined,
   });
 }
 
@@ -655,31 +757,6 @@ function inServerOrder(
     );
   }
   return order;
-}
-
-async function snapshotStatusMove(queryClient: QueryClient, slug: string) {
-  await queryClient.cancelQueries({ queryKey: ["issues", slug] });
-  await queryClient.cancelQueries({ queryKey: inboxQuery.queryKey });
-  return {
-    snapshots: queryClient.getQueriesData<IssueListPage | IssueCounts>({
-      queryKey: ["issues", slug],
-    }),
-    inbox: queryClient.getQueryData(inboxQuery.queryKey),
-  };
-}
-
-function restoreStatusMove(
-  queryClient: QueryClient,
-  context: Awaited<ReturnType<typeof snapshotStatusMove>> | undefined,
-) {
-  notifyManager.batch(() => {
-    for (const [key, data] of context?.snapshots ?? []) {
-      queryClient.setQueryData(key, data);
-    }
-    if (context?.inbox) {
-      queryClient.setQueryData(inboxQuery.queryKey, context.inbox);
-    }
-  });
 }
 
 /**
@@ -742,18 +819,10 @@ function applyStatusMove(
       patchInboxStatus(inbox, slug, issueNumber, status),
     );
   }
-}
-
-function invalidateAfterStatusMove(
-  queryClient: QueryClient,
-  slug: string,
-  issueNumbers: readonly number[],
-) {
-  queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
-  queryClient.invalidateQueries({ queryKey: ["issues", slug] });
-  for (const issueNumber of issueNumbers) {
-    queryClient.invalidateQueries({ queryKey: ["issue", slug, issueNumber] });
-  }
+  queryClient.setQueryData(
+    issueQuery(slug, issueNumber).queryKey,
+    (card) => card && { ...card, status },
+  );
 }
 
 /**
@@ -762,39 +831,25 @@ function invalidateAfterStatusMove(
  * them changed. A move names only the status, so each row's verdict is the
  * same one the change feed would give it (T-279): the column holding the card
  * refetches, a column it left whose optimistic copy already dropped it does
- * not. Pages that are not on screen are marked stale for their next mount,
- * whatever the verdict makes of them.
+ * not.
  *
- * A failed move (`rows` absent) has no row to judge with, and the rollback
- * may have restored a page that the server moved anyway, so it keeps the
- * broad refetch.
+ * For a move that was made. A failed one has no row to judge with, and the
+ * rollback may have restored a page that the server moved anyway, so it keeps
+ * the broad refetch.
  */
-export function invalidateAfterRowMoves(
-  queryClient: QueryClient,
+export const rowMoves = (
   slug: string,
-  rows: readonly { number: number; statusId: number }[] | undefined,
-): void {
-  const key = ["issues", slug];
-  if (rows === undefined) {
-    queryClient.invalidateQueries({ queryKey: key });
-    return;
-  }
-  queryClient.invalidateQueries({
-    queryKey: key,
-    type: "inactive",
-    refetchType: "none",
-  });
-  applyInvalidation(queryClient, {
-    key,
-    scope: {
-      issueRows: rows.map((row) => ({
-        verdict: "fields",
-        number: row.number,
-        row: { kind: "fields", status_id: row.statusId },
-      })),
-    },
-  });
-}
+  rows: readonly { number: number; statusId: number }[],
+): Invalidation => ({
+  key: ["issues", slug],
+  scope: {
+    issueRows: rows.map((row) => ({
+      verdict: "fields",
+      number: row.number,
+      row: { kind: "fields", status_id: row.statusId },
+    })),
+  },
+});
 
 /**
  * Everything a delete or a restore can move: the card itself, every list and
@@ -964,134 +1019,37 @@ export function useMoveIssueMutation() {
   });
 }
 
-/** Pure cache patch for a row's labels or assignees, exported for tests. */
-export function patchIssueItem(
-  page: IssueListPage,
-  issueNumber: number,
-  patch: Partial<Pick<IssueListItem, "labels" | "assignees">>,
-): IssueListPage {
-  return {
-    ...page,
-    items: page.items.map((item) =>
-      item.number === issueNumber ? { ...item, ...patch } : item,
-    ),
-  };
-}
-
-/**
- * The inbox's copy of a label or assignee edit, the row named by slug and
- * number as in `patchInboxStatus`.
- */
-export function patchInboxItem(
-  page: InboxPage,
+/** What the label and assignee pickers do on a card of this project. */
+export function useCardTicks(
   slug: string,
-  issueNumber: number,
-  patch: Partial<Pick<IssueListItem, "labels" | "assignees">>,
-): InboxPage {
-  return {
-    ...page,
-    items: page.items.map((item) =>
-      item.project.slug === slug && item.number === issueNumber
-        ? { ...item, ...patch }
-        : item,
-    ),
-  };
-}
-
-/**
- * Label and assignee edits from a list row, a board card or an inbox row
- * (T-533, T-962).
- *
- * Optimistic because both pickers stay open across toggles, and each toggle
- * computes the next set from the row on screen. Left to the refetch, a second
- * toggle made before the first one's answer lands is computed from the set
- * the first one replaced, and its write takes the first one's change back out.
- *
- * Only the last write of a burst refetches: an earlier one's refetch can land
- * between a later write's patch and its answer and paint the row back.
- */
-function useIssueRowMutation<V extends { slug: string; issueNumber: number }>(
-  field: string,
-  send: (vars: V) => Promise<unknown>,
-  patchOf: (vars: V) => Partial<Pick<IssueListItem, "labels" | "assignees">>,
+  members: readonly { user: UserRef }[],
 ) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationKey: ["issue-row", field],
-    mutationFn: send,
-    onMutate: async (vars: V) => {
-      await queryClient.cancelQueries({ queryKey: ["issues", vars.slug] });
-      await queryClient.cancelQueries({ queryKey: inboxQuery.queryKey });
-      const snapshots = queryClient.getQueriesData<IssueListPage | IssueCounts>(
-        { queryKey: ["issues", vars.slug] },
-      );
-      const inbox = queryClient.getQueryData(inboxQuery.queryKey);
-      const patch = patchOf(vars);
-      for (const [key, data] of snapshots) {
-        if (data && "items" in data) {
-          queryClient.setQueryData(
-            key,
-            patchIssueItem(data, vars.issueNumber, patch),
-          );
-        }
-      }
-      if (inbox) {
-        queryClient.setQueryData(
-          inboxQuery.queryKey,
-          patchInboxItem(inbox, vars.slug, vars.issueNumber, patch),
-        );
-      }
-      return { snapshots, inbox };
-    },
-    onError: (error, _vars, context) => {
-      for (const [key, data] of context?.snapshots ?? []) {
-        queryClient.setQueryData(key, data);
-      }
-      if (context?.inbox) {
-        queryClient.setQueryData(inboxQuery.queryKey, context.inbox);
-      }
-      toastFailure(`Couldn't change the ${field}`, error);
-    },
-    onSettled: (_data, _error, vars) => {
-      queryClient.invalidateQueries({
-        queryKey: ["issue", vars.slug, vars.issueNumber],
+  const { mutate } = useIssueChangeMutation();
+  const onToggleLabel = useCallback(
+    (card: Pick<IssueListItem, "number" | "labels">, label: Label) =>
+      mutate({
+        slug,
+        issueNumbers: [card.number],
+        change: {
+          kind: "label",
+          label,
+          add: !card.labels.some((l) => l.id === label.id),
+        },
+      }),
+    [mutate, slug],
+  );
+  const onToggleAssignee = useCallback(
+    (card: Pick<IssueListItem, "number" | "assignees">, userId: number) => {
+      const assigned = card.assignees.find((u) => u.id === userId);
+      const user = assigned ?? members.find((m) => m.user.id === userId)?.user;
+      if (user === undefined) return;
+      mutate({
+        slug,
+        issueNumbers: [card.number],
+        change: { kind: "assignee", user, add: assigned === undefined },
       });
-      // Still counts itself while its own onSettled runs.
-      if (queryClient.isMutating({ mutationKey: ["issue-row"] }) > 1) return;
-      queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
-      queryClient.invalidateQueries({ queryKey: inboxQuery.queryKey });
     },
-  });
-}
-
-export function useIssueLabelsMutation() {
-  return useIssueRowMutation(
-    "labels",
-    (vars: { slug: string; issueNumber: number; labels: Label[] }) =>
-      api.updateIssue(vars.slug, vars.issueNumber, {
-        label_ids: vars.labels.map((label) => label.id),
-      }),
-    (vars) => ({ labels: vars.labels }),
+    [mutate, members, slug],
   );
-}
-
-export function useIssueAssigneesMutation() {
-  return useIssueRowMutation(
-    "assignees",
-    (vars: { slug: string; issueNumber: number; assignees: UserRef[] }) =>
-      api.updateIssue(vars.slug, vars.issueNumber, {
-        assignee_ids: vars.assignees.map((user) => user.id),
-      }),
-    (vars) => ({ assignees: vars.assignees }),
-  );
-}
-
-/** The set after toggling `item` in or out, by id. */
-export function toggledById<T extends { id: number }>(
-  current: T[],
-  item: T,
-): T[] {
-  return current.some((c) => c.id === item.id)
-    ? current.filter((c) => c.id !== item.id)
-    : [...current, item];
+  return { onToggleLabel, onToggleAssignee };
 }

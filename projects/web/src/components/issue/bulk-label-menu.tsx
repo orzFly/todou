@@ -2,7 +2,7 @@ import { ToolbarMenuButton } from "@orz/ui/components/toolbar";
 import { useQuery } from "@tanstack/react-query";
 import type { IssueListItem, Label } from "@todou/shared";
 import { TagIcon } from "lucide-react";
-import { useBulkIssueMutation } from "@/api/issues.ts";
+import { useIssueChangeMutation } from "@/api/issues.ts";
 import { labelsQuery, useCanIfLoaded } from "@/api/queries.ts";
 import {
   LabelPicker,
@@ -53,7 +53,7 @@ export function BulkLabelMenu({
   const createLabel = useCreateLabel(slug);
   const rows = useSelectedRows(slug, issueNumbers);
   const { all, some } = coverage(rows, (row) => row.labels);
-  const { mutate } = useBulkIssueMutation();
+  const { mutate } = useIssueChangeMutation();
 
   const toggle = (label: Label) =>
     mutate({

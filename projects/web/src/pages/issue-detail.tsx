@@ -111,7 +111,7 @@ import {
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill, statusColor } from "@/components/issue/status-pill.tsx";
-import { useIssuePatch } from "@/components/issue/use-issue-patch.ts";
+import { usePageTicks } from "@/components/issue/use-page-ticks.ts";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
@@ -592,7 +592,7 @@ function AssigneeButton({
   members: Member[];
   editable: boolean;
 }) {
-  const { toggleAssignee } = useIssuePatch(slug, issue);
+  const { toggleAssignee } = usePageTicks(slug, issue, members);
   const name = `Assignees: ${issue.assignees.map(displayNameOf).join(", ")}`;
   const avatars = issue.assignees.map((user) => (
     <UserAvatar key={user.id} user={user} aria-hidden />
@@ -1089,7 +1089,7 @@ export function Sidebar({
   const statusMutation = useIssueStatusMutation();
   const canCreateLabels = useCanCreateLabels(slug);
   const createLabel = useCreateLabel(slug);
-  const { toggleLabel, toggleAssignee } = useIssuePatch(slug, issue);
+  const { toggleLabel, toggleAssignee } = usePageTicks(slug, issue, members);
   const canBlock = useCan(slug, "issue.block") && !trashed;
   // Below it the three fields are read, not opened; one that holds nothing is
   // left out, as in the trash.
@@ -1265,7 +1265,7 @@ export function Sidebar({
               <LabelPicker
                 allLabels={allLabels}
                 selected={issue.labels}
-                onToggle={(label) => toggleLabel(label.id)}
+                onToggle={toggleLabel}
                 onCreate={canCreateLabels ? createLabel : undefined}
                 trigger={
                   <FieldValue

@@ -20,7 +20,7 @@ import {
   boardCountsQuery,
   useBoardMove,
 } from "../src/api/board.ts";
-import { useBulkIssueMutation } from "../src/api/issues.ts";
+import { useIssueChangeMutation } from "../src/api/issues.ts";
 import { issuesEntry } from "../src/api/issues-cache.ts";
 import { api } from "../src/api/queries.ts";
 import { testQueryClient } from "./render.tsx";
@@ -129,7 +129,7 @@ function setup(update: () => Promise<Issue>) {
   return { client, fetched, view, countsKey: counts.queryKey };
 }
 
-const move = { slug: "p", issueNumber: 7, fromStatusId: 1 };
+const move = { slug: "p", issueNumber: 7 };
 
 describe("a board move's refetch (T-691)", () => {
   it("re-reads the column the card landed in and no other", async () => {
@@ -270,7 +270,7 @@ describe("a move's optimistic writes (T-959)", () => {
       </QueryClientProvider>,
     );
     const mutations = renderHook(
-      () => ({ move: useBoardMove(), bulk: useBulkIssueMutation() }),
+      () => ({ move: useBoardMove(), bulk: useIssueChangeMutation() }),
       {
         wrapper: ({ children }: { children: ReactNode }) => (
           <QueryClientProvider client={client}>{children}</QueryClientProvider>

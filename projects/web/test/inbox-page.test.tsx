@@ -1221,7 +1221,9 @@ describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
 
   it("puts a ticked label on the row ahead of the server, and takes it off when refused", async () => {
     const write = deferred<never>();
-    const update = vi.spyOn(api, "updateIssue").mockReturnValue(write.promise);
+    const update = vi
+      .spyOn(api, "bulkIssueCommands")
+      .mockReturnValue(write.promise);
     const view = setup("writer");
     await openLabels(view);
     // The refetch after the failure never answers, so only the rollback can
@@ -1229,8 +1231,9 @@ describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
     vi.mocked(api.getInbox).mockReturnValue(new Promise(() => {}));
     fireEvent.click(view.getByRole("option", { name: /web/ }));
     await waitFor(() =>
-      expect(update).toHaveBeenCalledWith("greenhouse", 42, {
-        label_ids: [1],
+      expect(update).toHaveBeenCalledWith("greenhouse", {
+        numbers: [42],
+        commands: [{ type: "label_add", label_id: 1 }],
       }),
     );
     const row = await rowOf(view);
@@ -1241,7 +1244,7 @@ describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
 
   it("keeps both of two labels ticked before the first answer (T-533)", async () => {
     const writes: ReturnType<typeof deferred<never>>[] = [];
-    const update = vi.spyOn(api, "updateIssue").mockImplementation(() => {
+    const update = vi.spyOn(api, "bulkIssueCommands").mockImplementation(() => {
       const write = deferred<never>();
       writes.push(write);
       return write.promise;
@@ -1252,9 +1255,11 @@ describe("InboxPage · labels and assignees, as on the list (T-962)", () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     fireEvent.click(view.getByRole("option", { name: /bug/ }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
-    // The second write is computed from the row the first one patched.
-    expect(update).toHaveBeenLastCalledWith("greenhouse", 42, {
-      label_ids: [1, 2],
+    // The second write names its own label alone, so neither can undo the
+    // other (T-1120).
+    expect(update).toHaveBeenLastCalledWith("greenhouse", {
+      numbers: [42],
+      commands: [{ type: "label_add", label_id: 2 }],
     });
     const row = await rowOf(view);
     // The first answer's refetch would paint the row back to one label.

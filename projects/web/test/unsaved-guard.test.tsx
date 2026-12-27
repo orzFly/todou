@@ -22,7 +22,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { Issue, Me, QuestionsComponent } from "@todou/shared";
+import type {
+  Issue,
+  IssueBulkResult,
+  Me,
+  QuestionsComponent,
+} from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
   api,
@@ -453,8 +458,8 @@ describe("the surfaces a form loses along with its text", () => {
   });
 
   it("counts a label change that has not landed", async () => {
-    const write = held<Issue>();
-    vi.spyOn(api, "updateIssue").mockReturnValue(write.promise);
+    const write = held<IssueBulkResult>();
+    vi.spyOn(api, "bulkIssueCommands").mockReturnValue(write.promise);
     renderSidebar();
     expect(hasUnsavedWork()).toBe(false);
 
@@ -462,7 +467,7 @@ describe("the surfaces a form loses along with its text", () => {
     fireEvent.click(await screen.findByRole("option", { name: /bug/ }));
 
     await waitFor(() => expect(hasUnsavedWork()).toBe(true));
-    act(() => write.release(CARD));
+    act(() => write.release({ issues: [] }));
     await waitFor(() => expect(hasUnsavedWork()).toBe(false));
   });
 });

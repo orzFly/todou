@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { act, fireEvent, waitFor } from "@testing-library/react";
 import type {
   Issue,
+  IssueBulkInput,
   IssueCounts,
   IssueListItem,
   Label,
@@ -15,8 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type IssueSearch,
   issueCountsQuery,
-  useBulkIssueMutation,
-  useIssueLabelsMutation,
+  useIssueChangeMutation,
   useIssueStatusMutation,
 } from "../src/api/issues.ts";
 import { api } from "../src/api/queries.ts";
@@ -138,7 +138,6 @@ function serve() {
           ...(input.status_id === undefined
             ? {}
             : { status: STATUSES.find((s) => s.id === input.status_id) }),
-          ...(input.label_ids === undefined ? {} : { labels: [BUG] }),
         }),
         body: "",
       } as Issue;
@@ -146,9 +145,13 @@ function serve() {
   );
   vi.spyOn(api, "bulkIssueCommands").mockImplementation((async (
     _slug: string,
-    input: { numbers: number[] },
+    input: IssueBulkInput,
   ) => {
-    for (const n of input.numbers) server.patch(n, { status: NEXT });
+    const change =
+      input.commands[0]?.type === "status"
+        ? { status: NEXT }
+        : { labels: [BUG] };
+    for (const n of input.numbers) server.patch(n, change);
   }) as unknown as typeof api.bulkIssueCommands);
   return server;
 }
@@ -156,8 +159,7 @@ function serve() {
 /** Writes made from somewhere else on the page, as the card beside it does. */
 function Elsewhere({ number }: { number: number }) {
   const move = useIssueStatusMutation();
-  const label = useIssueLabelsMutation();
-  const bulk = useBulkIssueMutation();
+  const change = useIssueChangeMutation();
   return (
     <>
       <button
@@ -171,7 +173,11 @@ function Elsewhere({ number }: { number: number }) {
       <button
         type="button"
         onClick={() =>
-          label.mutate({ slug: "p", issueNumber: number, labels: [BUG] })
+          change.mutate({
+            slug: "p",
+            issueNumbers: [number],
+            change: { kind: "label", label: BUG, add: true },
+          })
         }
       >
         label
@@ -179,7 +185,7 @@ function Elsewhere({ number }: { number: number }) {
       <button
         type="button"
         onClick={() =>
-          bulk.mutate({
+          change.mutate({
             slug: "p",
             issueNumbers: [number, number + 1],
             change: { kind: "status", status: NEXT },

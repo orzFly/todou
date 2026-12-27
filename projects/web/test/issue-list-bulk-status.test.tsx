@@ -28,7 +28,10 @@ import type {
   Status,
 } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { issueSearchSchema, useBulkIssueMutation } from "../src/api/issues.ts";
+import {
+  issueSearchSchema,
+  useIssueChangeMutation,
+} from "../src/api/issues.ts";
 import { AppShell } from "../src/components/shell.tsx";
 import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { partOf } from "./orz-part.ts";
@@ -541,7 +544,7 @@ describe("selecting issues on the list (T-707)", () => {
   });
 });
 
-describe("useBulkIssueMutation", () => {
+describe("useIssueChangeMutation", () => {
   it("rolls the whole move back while the refetch is out", async () => {
     let releaseRefetch: () => void = () => {};
     const refetchHeld = new Promise<void>((resolve) => {
@@ -576,7 +579,7 @@ describe("useBulkIssueMutation", () => {
     });
     client.setQueryData(doneKey, { items: [], next_cursor: null });
 
-    const hook = renderHook(() => useBulkIssueMutation(), {
+    const hook = renderHook(() => useIssueChangeMutation(), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),

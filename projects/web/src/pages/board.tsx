@@ -71,11 +71,7 @@ import {
   boardCountsQuery,
   useBoardMove,
 } from "@/api/board.ts";
-import {
-  toggledById,
-  useIssueAssigneesMutation,
-  useIssueLabelsMutation,
-} from "@/api/issues.ts";
+import { useCardTicks } from "@/api/issues.ts";
 import { useBoardColumnTint, useRefPlacement } from "@/api/prefs.ts";
 import {
   labelsQuery,
@@ -486,7 +482,7 @@ export function BoardPage({
     if (issueNumber === undefined) return;
     const fromStatusId = rows.statusOf.get(issueNumber);
     if (fromStatusId === undefined || fromStatusId === toStatus.id) return;
-    held.move({ slug, issueNumber, fromStatusId, toStatus });
+    held.move({ slug, issueNumber, toStatus });
   }
 
   // After every hook above, so the board's own reads go out meanwhile.
@@ -1431,18 +1427,12 @@ function CardLabelEdit({
   issue: IssueListItem;
   edit: CardEdit;
 }) {
-  const { mutate } = useIssueLabelsMutation();
+  const { onToggleLabel } = useCardTicks(edit.slug, edit.members);
   return (
     <LabelPicker
       allLabels={edit.allLabels}
       selected={issue.labels}
-      onToggle={(label) =>
-        mutate({
-          slug: edit.slug,
-          issueNumber: issue.number,
-          labels: toggledById(issue.labels, label),
-        })
-      }
+      onToggle={(label) => onToggleLabel(issue, label)}
       onCreate={edit.onCreateLabel}
       trigger={
         <MetaEditButton
@@ -1462,22 +1452,12 @@ function CardAssigneeEdit({
   issue: IssueListItem;
   edit: CardEdit;
 }) {
-  const { mutate } = useIssueAssigneesMutation();
+  const { onToggleAssignee } = useCardTicks(edit.slug, edit.members);
   return (
     <AssigneePicker
       members={edit.members}
       selectedIds={issue.assignees.map((user) => user.id)}
-      onToggle={(userId) => {
-        const user =
-          issue.assignees.find((u) => u.id === userId) ??
-          edit.members.find((m) => m.user.id === userId)?.user;
-        if (!user) return;
-        mutate({
-          slug: edit.slug,
-          issueNumber: issue.number,
-          assignees: toggledById(issue.assignees, user),
-        });
-      }}
+      onToggle={(userId) => onToggleAssignee(issue, userId)}
       trigger={
         <MetaEditButton
           label="Edit assignees"
