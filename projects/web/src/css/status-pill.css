@@ -20,8 +20,10 @@
         from var(--orz-control-edge) calc(l * 0.87) c h
       );
     }
-    /* A dark floor is far from the edge whatever the colour. */
-    .dark .todou-status-heading {
+    /* A dark floor is far from the edge whatever the colour. In a column that
+       takes one, orz's board hands down a darker edge itself. */
+    .dark .todou-status-heading,
+    .orz-board-column .todou-status-heading {
       --todou-status-heading-box-edge: var(--orz-control-edge);
     }
     .todou-status-heading-dot {

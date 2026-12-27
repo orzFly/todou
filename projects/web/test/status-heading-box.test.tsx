@@ -1,3 +1,4 @@
+import { cls } from "@orz/ui/names";
 import { render, within } from "@testing-library/react";
 import { CANONICAL_STATUSES } from "@todou/shared";
 import { describe, expect, it } from "vitest";
@@ -13,20 +14,22 @@ import { todouLook } from "./todou-look.ts";
 const look = await todouLook({ orz: ["checkbox", "board"] });
 
 /** The box a status heads a list's group with, or a board column's. */
-function boxOf(apart: boolean): Element {
+function boxOf(apart: boolean, around = ""): Element {
   const { container } = render(
-    <div className="todou-status-heading">
-      <StatusHeading
-        status={{ name: "Todo", color: "#6b7280" }}
-        apart={apart}
-        select={{
-          checked: false,
-          indeterminate: false,
-          disabled: false,
-          onChange: () => {},
-          label: "all of Todo",
-        }}
-      />
+    <div className={around}>
+      <div className="todou-status-heading">
+        <StatusHeading
+          status={{ name: "Todo", color: "#6b7280" }}
+          apart={apart}
+          select={{
+            checked: false,
+            indeterminate: false,
+            disabled: false,
+            onChange: () => {},
+            label: "all of Todo",
+          }}
+        />
+      </div>
     </div>,
   );
   return within(container).getByRole("checkbox");
@@ -46,9 +49,13 @@ const FLOORS: Record<string, string> = {
     .replace("var(--orz-groove-share, 12%)", "12%"),
 };
 
-const EDGE = look.of(".todou-status-heading")[
-  "--todou-status-heading-box-edge"
-] as string;
+/** What each hands its box: a coloured column hands down an edge of orz's. */
+const EDGES: Record<string, string> = {
+  list: look.of(".todou-status-heading")[
+    "--todou-status-heading-box-edge"
+  ] as string,
+  board: look.of(".orz-board")["--orz-board-lane-edge"] as string,
+};
 
 // The built-in ones, and the corners of what a person may pick: with black
 // the floor is as dark as it gets.
@@ -66,12 +73,12 @@ const COLORS = [
 
 const LIGHT = PALETTES.filter((palette) => palette.scheme === "light");
 
-function under3(edge: string): string[] {
+function under3(edges: Record<string, string>): string[] {
   const out: string[] = [];
   for (const { label, tokens } of LIGHT) {
-    const line = evaluateColor(edge, tokens);
-    for (const color of COLORS) {
-      for (const [where, floor] of Object.entries(FLOORS)) {
+    for (const [where, floor] of Object.entries(FLOORS)) {
+      const line = evaluateColor(edges[where] as string, tokens);
+      for (const color of COLORS) {
         const ground = evaluateColor(floor, {
           ...tokens,
           "todou-status": color,
@@ -100,6 +107,17 @@ describe("the box a status heads its cards with (T-1115)", () => {
     }
   });
 
+  it("leaves the edge to orz in a board's column, which darkens it already", () => {
+    expect(look.of(".orz-board-column[data-color]")["--orz-control-edge"]).toBe(
+      "var(--orz-board-lane-edge)",
+    );
+    const box = boxOf(false, cls("orz-board-column"));
+    const heading = box.closest(".todou-status-heading") as Element;
+    expect(look.on(heading)["--todou-status-heading-box-edge"]).toBe(
+      "var(--orz-control-edge)",
+    );
+  });
+
   it("keeps orz's edge in the dark", () => {
     expect(
       look.of(".dark .todou-status-heading")["--todou-status-heading-box-edge"],
@@ -108,11 +126,12 @@ describe("the box a status heads its cards with (T-1115)", () => {
 
   it("keeps the edge at 3:1 or more on the floor, in every light palette and any status's colour", () => {
     expect(LIGHT.length).toBeGreaterThan(20);
-    expect(under3(EDGE)).toEqual([]);
+    expect(under3(EDGES)).toEqual([]);
   });
 
   it("fails on orz's own edge, as T-1115 reported, so it can fail at all", () => {
-    const plain = under3("var(--orz-control-edge)");
+    const edge = "var(--orz-control-edge)";
+    const plain = under3({ list: edge, board: edge });
     expect(plain).toContain("default/light #6b7280 on a list (clip) 2.89:1");
     expect(plain).toContain("default/light #6b7280 on a board (clip) 2.89:1");
   });
