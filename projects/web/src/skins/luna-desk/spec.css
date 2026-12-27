@@ -1,0 +1,623 @@
+@layer components {
+  /* ---- a spec: its bar across the window, its files beside the one that is read ---- */
+  .todou-page-main:has(.todou-spec-toolbar) {
+    padding-top: 0;
+  }
+  .todou-spec-toolbar,
+  .todou-spec-toolbar:not([data-loading]) {
+    margin-bottom: 12px;
+    padding: 7px 0;
+    background: none;
+    border: 0 solid;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
+  }
+  .todou-spec-toolbar--layout-wide {
+    padding: 6px 0;
+  }
+  /* The bar holds 72px free for the arrow, the number and the title, less than
+     the first two take here. Its row starts further in and the title reaches
+     back out, so that it puts a command away before it cuts the title off. */
+  .todou-spec-toolbar {
+    --reach: 30px;
+  }
+  .todou-spec-toolbar:has(.todou-spec-toolbar-staged) {
+    --reach: 0px;
+  }
+  .todou-spec-toolbar:has(.todou-return-link) {
+    --reach: 76px;
+  }
+  .todou-spec-toolbar:not(.todou-spec-toolbar--layout-wide) > .orz-toolbar-row {
+    margin-left: var(--reach);
+  }
+  .todou-spec-toolbar .todou-spec-toolbar-title {
+    gap: 7px;
+    margin-left: calc(-1 * var(--reach));
+  }
+  .todou-spec-toolbar .todou-spec-toolbar-message {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .todou-spec-toolbar .todou-compact-issue-identity {
+    font-size: 15px;
+  }
+  /* Beside its collection a spec has no arrow to reach into the margin. */
+  .todou-spec-toolbar-row:not(:has(> .todou-return-link)) {
+    padding-left: 8px;
+  }
+  .todou-spec-toolbar-count {
+    font-size: 12px;
+  }
+  .todou-spec-toolbar-staged {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--ink) 30%, transparent);
+  }
+
+  /* The files stand in a pane of tasks, whose heading is the name it has. */
+  .todou-page-main nav:has(> .orz-tree) {
+    padding-bottom: 5px;
+    border: 1px solid var(--rule);
+    border-radius: 4px 4px 0 0;
+    background: var(--pane);
+  }
+  .todou-page-main nav:has(> .orz-tree)::before {
+    content: attr(aria-label);
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: block;
+    margin-bottom: 5px;
+    padding: 4px 9px 3px;
+    border-bottom: 1px solid var(--paper);
+    background: var(--heading);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-page-main nav > .orz-tree {
+    margin-inline: 4px;
+  }
+  .todou-page-main nav > .orz-tree .orz-tree-item {
+    gap: 5px;
+    padding-right: 5px;
+  }
+  .todou-page-main
+    nav
+    > .orz-tree
+    .orz-tree-row:not([data-current])
+    :is(
+      .orz-file-status-mark--status-renamed,
+      .orz-file-status-mark--status-added
+    ) {
+    color: var(--g-deep);
+  }
+  /* What a file was called gives way before its name does. */
+  .orz-tree-item:has(> .todou-spec-tree-from) > .orz-tree-label {
+    flex-shrink: 0;
+    max-width: 75%;
+  }
+  /* In the sheet, which says the name itself, they lie on paper. */
+  .orz-sheet-body > nav:has(> .orz-tree) {
+    padding: 4px;
+    border: 1px solid var(--field-edge);
+    background: var(--paper);
+  }
+  .todou-spec-file {
+    border-radius: 6px 6px 0 0;
+  }
+  .todou-spec-file-head {
+    min-height: 28px;
+    padding: 3px 9px;
+    background: var(--heading);
+    backdrop-filter: none;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-spec-file-from {
+    font-weight: 400;
+  }
+  .todou-spec-unchanged:hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .todou-spec-unchanged:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -3px;
+  }
+  .todou-spec-unchanged-chevron,
+  .todou-spec-unchanged-toggle {
+    color: var(--b-deep);
+  }
+  .todou-spec-document {
+    padding: 13px 19px 16px;
+  }
+  .todou-spec-thread--place-source,
+  .todou-spec-anchor {
+    background: var(--info);
+  }
+  .todou-spec-composer {
+    background: var(--wash);
+  }
+  /* A row to each comment, the lines it is on and the time after its name, and
+     at the far end what is to be done about it. */
+  .todou-spec-thread {
+    padding-block: 8px 9px;
+    font-size: 13px;
+    line-height: 19px;
+  }
+  .todou-spec-thread-card .todou-spec-thread-list {
+    padding-block: 1px 2px;
+  }
+  .todou-spec-thread-head {
+    font-size: 12px;
+  }
+  .todou-spec-thread-head .todou-user-chip-name {
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-spec-thread-head > .todou-comment-head-line {
+    flex-basis: 0;
+  }
+  .todou-spec-thread-head > .todou-comment-head-line > span:empty {
+    order: 1;
+  }
+  .todou-spec-thread-head
+    > .todou-comment-head-line
+    > .todou-spec-thread-resolved-mark {
+    order: 2;
+    flex-grow: 1;
+    text-align: right;
+  }
+  .todou-spec-thread--place-source
+    > .todou-spec-thread-head
+    > .todou-comment-head-line
+    > .todou-spec-thread-resolved-mark {
+    order: 0;
+    flex-grow: 0;
+  }
+  /* One line between two of them. */
+  .todou-spec-thread--place-source {
+    margin-top: -1px;
+  }
+  .orz-popover-content.todou-spec-thread-list {
+    padding: 2px 0;
+  }
+  .orz-popover-content.todou-spec-thread-list > * {
+    padding: 8px 8px 9px;
+  }
+  .orz-popover-content .todou-spec-thread-button {
+    padding: 0 6px;
+  }
+  .orz-popover-content .todou-spec-thread-head,
+  .orz-popover-content .todou-comment-head-line {
+    gap: 3px 7px;
+  }
+  /* The time leads to the comment, and there is no room for its number. */
+  .orz-popover-content.todou-spec-thread-list .todou-comment-id {
+    display: none;
+  }
+  .todou-spec-tag {
+    padding: 0 5px 1px;
+    border-radius: 3px;
+    border: 1px solid var(--face-edge);
+    background: var(--face-lite);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 700;
+  }
+  .todou-spec-view-notice,
+  .todou-spec-view-missing {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-spec-view-notice .orz-button {
+    color: var(--ink);
+  }
+  .todou-spec-thread-draft-mark {
+    font-weight: 700;
+    color: var(--b-deep);
+  }
+  .todou-spec-thread-quote {
+    border-radius: 0;
+    border-left: 2px solid var(--rule);
+  }
+  .todou-spec-thread:not([data-draft]) .todou-spec-thread-quote,
+  .todou-spec-composer-quote {
+    border-radius: 0;
+    background: var(--wash);
+  }
+  .todou-spec-thread-button {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--ink);
+  }
+  .todou-spec-thread-button.orz-button--variant-outline.orz-button--size-sm {
+    gap: 4px;
+    min-width: 62px;
+  }
+  .todou-spec-thread-button .todou-spec-thread-button-icon {
+    width: 12px;
+    height: 12px;
+    stroke-width: 3;
+    color: var(--g);
+  }
+  .todou-spec-composer-card {
+    box-shadow: var(--drop);
+  }
+  .todou-spec-anchor-line[data-target] {
+    background: color-mix(in oklab, var(--hot-lite) 45%, var(--paper));
+  }
+
+  .todou-spec-version-menu-item {
+    padding: 6px 12px 7px 8px;
+  }
+  .todou-spec-version-menu-item + .todou-spec-version-menu-item {
+    box-shadow: 0 -1px 0 var(--rule);
+  }
+  :is(.todou-spec-version-menu-byline, .todou-spec-version-menu-withdrawal)
+    .todou-user-avatar {
+    width: 16px;
+    height: 16px;
+  }
+  :is(.todou-spec-version-menu-byline, .todou-spec-version-menu-withdrawal)
+    .todou-user-avatar[data-machine] {
+    width: 17px;
+    height: 18px;
+  }
+  :is(.todou-spec-version-menu-byline, .todou-spec-version-menu-withdrawal)
+    .todou-user-chip--named {
+    padding-left: 17px;
+  }
+  .todou-spec-version-card {
+    border-radius: 6px 6px 0 0;
+  }
+  .todou-spec-version-card .todou-spec-version-card-head {
+    min-height: 29px;
+    padding: 3px 5px 3px 6px;
+    font-size: 13px;
+  }
+  .todou-spec-version-card-icon {
+    width: 15px;
+    height: 15px;
+    color: var(--b);
+  }
+  .todou-spec-version-card-title {
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-spec-version-card .todou-spec-version-card-button {
+    width: 22px;
+    height: 22px;
+    color: var(--b);
+  }
+  .todou-spec-version-card-head > .todou-spec-version-card-totals:last-child {
+    margin-right: 3px;
+  }
+  .todou-spec-version-card .todou-spec-version-card-files {
+    padding: 0;
+  }
+  .todou-spec-version-card-file {
+    font-size: 12px;
+  }
+  .todou-spec-version-card-file:hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .todou-spec-version-card-verdicts,
+  .todou-spec-version-card-withdrawal {
+    border-color: var(--face-dark);
+    background: var(--face-lite);
+  }
+  .todou-spec-version-card-outdated {
+    border: 1px solid var(--face-edge);
+    border-radius: 3px;
+    background: var(--face-lite);
+  }
+  .todou-spec-version-card-review-title {
+    font-weight: 700;
+  }
+
+  .todou-review-submit-title {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-review-submit-verdict {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .todou-revision-history-row {
+    border-radius: 0;
+  }
+  .todou-revision-history-name {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* The balloon that says a newer version is there. */
+  .todou-newer-version {
+    font-family: var(--orz-font-ui);
+  }
+  /* The toaster keeps the box's own edge for itself. */
+  .todou-newer-version-card::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--info-edge);
+    border-radius: 7px;
+    pointer-events: none;
+  }
+  .todou-newer-version-card {
+    gap: 5px;
+    padding: 7px 8px 10px 10px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-newer-version-name {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .todou-newer-version-title {
+    line-height: 20px;
+  }
+  .todou-newer-version .todou-user-avatar {
+    width: 18px;
+    height: 18px;
+  }
+  .todou-newer-version .todou-user-avatar[data-machine] {
+    width: 18px;
+    height: 20px;
+  }
+  .todou-newer-version .todou-user-chip--named {
+    padding-left: 18px;
+  }
+  .todou-newer-version-close {
+    width: 22px;
+    height: 22px;
+    border-radius: 3px;
+  }
+  .todou-newer-version-close:hover {
+    background: var(--paper);
+    box-shadow: var(--glow-hot);
+  }
+  .todou-newer-version-close:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -3px;
+    box-shadow: none;
+  }
+  .todou-newer-version-body {
+    gap: 9px;
+    padding-left: 24px;
+  }
+
+  /* ---- a file by itself: the bar says whose page it is ---- */
+  .todou-attachment-frame-bar,
+  .todou-attachment-frame-bar:not([data-loading]) {
+    min-height: 38px;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--face-edge);
+    background: var(--bar);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-attachment-frame-brand {
+    font-weight: 700;
+    font-style: italic;
+    color: var(--navy);
+  }
+  .todou-attachment-frame-warning {
+    font-weight: 700;
+    color: var(--warn);
+  }
+  .todou-attachment-frame-actions .orz-button svg {
+    color: var(--b);
+  }
+
+  /* the green button, with the ref beside it in one link */
+  .todou-return-link--with-ref {
+    gap: 9px;
+    padding: 0 8px;
+    background: none;
+    font-size: 14px;
+    color: var(--dim);
+  }
+  .todou-return-link--with-ref:hover {
+    background: none;
+    color: var(--b-deep);
+    text-decoration: underline;
+  }
+  .todou-return-link--with-ref .todou-return-link-arrow {
+    box-sizing: border-box;
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+    border: 1px solid var(--g-edge);
+    border-radius: 50%;
+    stroke-width: 3;
+    color: var(--paper);
+    background: radial-gradient(
+      circle at 50% 12%,
+      var(--g-glow) 0,
+      var(--g-lite) 42%,
+      var(--g) 70%,
+      var(--g-lite) 100%
+    );
+    box-shadow:
+      0 0 0 1px var(--paper),
+      1px 2px 2px color-mix(in oklab, var(--b-edge) 40%, transparent);
+  }
+  .todou-return-link--with-ref:hover .todou-return-link-arrow {
+    box-shadow: 0 0 0 2px var(--hot);
+  }
+  .todou-return-link--with-ref.todou-return-link--floating {
+    padding-left: 44px;
+  }
+
+  /* ---- what a comparison and the comments mark in a document ---- */
+  .orz-markdown
+  :is(
+    .spec-ins-block,
+    .spec-del-structure,
+    .spec-del-block,
+    .spec-del-img,
+    .spec-mark-comment-block,
+    .spec-mark-draft-block
+  ) {
+    border-radius: 0;
+  }
+  .orz-markdown
+    > :is(h1, h2, h3, h4, h5, h6):is(
+      .spec-changed,
+      .spec-annotated,
+      .spec-ins-block,
+      .spec-del-structure
+    ) {
+    border-left: revert-layer;
+    padding-left: 8px;
+  }
+  .orz-markdown
+    .spec-del-structure:not(ul, ol, table, tr, blockquote, pre, .orz-frame) {
+    padding-left: 8px;
+  }
+  .orz-markdown
+    ul
+    > li.task-list-item:is(
+      .spec-changed,
+      .spec-annotated,
+      .spec-ins-block,
+      .spec-del-structure
+    ) {
+    padding-left: 29px;
+  }
+  /* A face is no word that was struck out. */
+  .orz-markdown
+    :is(.spec-del-structure, .spec-del, .spec-del-img)
+    .orz-avatar-fallback,
+  .orz-markdown
+    :is(.spec-del-structure, .spec-del, .spec-del-img)
+    .orz-avatar-fallback-glyph {
+    color: var(--paper);
+  }
+  /* A frame, a listing and a table keep the edge they have but for the bar. */
+  .orz-markdown
+  :is(table:not(.orz-markdown-frontmatter), blockquote, pre, .orz-frame):is(
+    .spec-ins-block,
+    .spec-del-structure
+  ):not(.spec-img-compare) {
+    border-left: revert-layer;
+  }
+  .orz-markdown
+    :is(table:not(.orz-markdown-frontmatter), blockquote, pre):is(
+      .spec-ins-block,
+      .spec-del-structure
+    ) {
+    background: revert-layer;
+  }
+  .orz-markdown :is(table, .orz-frame).spec-ins-block {
+    padding-left: 0;
+  }
+  .orz-markdown .orz-markdown-frontmatter.spec-ins-block {
+    border-left: 3px solid
+      color-mix(in oklab, var(--orz-diff-addition) 60%, transparent);
+  }
+  .orz-markdown .orz-markdown-frontmatter.spec-del-structure {
+    border-left: 3px solid
+      color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
+  }
+  /* The file that took another's place stands under it as that one does: a bar,
+     a strip of its wash and the frame. */
+  .orz-markdown
+    .spec-del-structure
+    + .orz-markdown-embed
+    > .orz-frame.spec-ins-block {
+    margin-top: 6px;
+    margin-left: 11px;
+    border-left: 1px solid var(--field-edge);
+    box-shadow:
+      -8px 0 color-mix(in oklab, var(--orz-diff-addition) 12%, var(--paper)),
+      -11px 0 color-mix(in oklab, var(--orz-diff-addition) 60%, var(--paper));
+  }
+  /* What a fence or a picture shows is marked inside it, so its frame stands
+     in line with the words. */
+  .orz-markdown .spec-changed.spec-fence-diff:not(.spec-annotated),
+  .orz-markdown .spec-changed:not(.spec-annotated):has(> .spec-img-compare),
+  .orz-markdown .spec-ins-block:not(.spec-annotated):has(> .spec-img-compare) {
+    border-left-width: 0;
+    padding-left: 0;
+  }
+  /* A row is marked as a paragraph is, by a wash and a bar, each cell of it on
+     its own. */
+  .orz-markdown tr.spec-changed > td:not(.spec-del-cell) {
+    background: color-mix(in oklab, var(--orz-diff-addition) 6%, transparent);
+  }
+  .orz-markdown tr.spec-annotated > td:not(.spec-del-cell) {
+    background: color-mix(
+      in oklab,
+      var(--color-amber-500, var(--hot)) 8%,
+      transparent
+    );
+  }
+  .orz-markdown tr.spec-ins-block > :is(th, td) {
+    background: color-mix(in oklab, var(--orz-diff-addition) 12%, transparent);
+  }
+  .orz-markdown tr:is(.spec-changed, .spec-ins-block) > :first-child {
+    box-shadow: inset 3px 0
+      color-mix(in oklab, var(--orz-diff-addition) 60%, transparent);
+  }
+  .orz-markdown tr.spec-annotated > :first-child {
+    box-shadow: inset 3px 0
+      color-mix(in oklab, var(--color-amber-500, var(--hot)) 60%, transparent);
+  }
+  .orz-markdown tr.spec-del-row > :first-child {
+    box-shadow: inset 3px 0
+      color-mix(in oklab, var(--orz-diff-deletion) 60%, transparent);
+  }
+  .orz-markdown-frontmatter
+    tr:is(.spec-changed, .spec-annotated, .spec-ins-block) {
+    padding-left: 0;
+  }
+  .orz-markdown .spec-fold {
+    grid-template-columns: 30px auto;
+    height: 24px;
+    margin: 9px 0 0;
+    border: 1px solid var(--face-edge);
+    border-radius: 0;
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+    font: 12px / 18px var(--orz-font-ui);
+    color: var(--b-deep);
+  }
+  .orz-markdown .spec-fold::before {
+    border-right: 0;
+    mask-size: 13px 13px;
+  }
+  .orz-markdown .spec-fold:hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+    text-decoration: none;
+  }
+  .orz-markdown .spec-fold:hover::before {
+    background-color: currentColor;
+  }
+  .orz-markdown .spec-fold:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -3px;
+  }
+
+  /* settled: quieter, and still to be read */
+  .todou-spec-thread-card .todou-spec-thread[data-resolved] {
+    opacity: 1;
+    color: var(--dim);
+  }
+  .todou-spec-thread-resolved-mark {
+    font-weight: 700;
+    color: var(--g-deep);
+  }
+  .todou-attachment-frame-separator {
+    color: var(--dim);
+  }
+}

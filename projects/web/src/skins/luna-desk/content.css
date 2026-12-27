@@ -1,0 +1,788 @@
+@layer components {
+  /* ---- words with a meaning of their own ---- */
+  .orz-text-link {
+    color: var(--b-deep);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .orz-text-link:hover {
+    color: var(--r);
+  }
+  .orz-inline-code {
+    padding: 1px 4px;
+    border: 1px solid var(--face-dark);
+    border-radius: 2px;
+    font-size: 12px;
+    color: inherit;
+    background: var(--face);
+  }
+  .orz-matched-text-mark {
+    font-weight: 700;
+    color: inherit;
+    background: none;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 2px;
+  }
+  .orz-query-highlight-key {
+    color: var(--b-deep);
+  }
+  .orz-query-highlight-punct {
+    color: var(--dim);
+  }
+  .orz-query-highlight-value:not([data-verdict="invalid"]) {
+    border-radius: 2px;
+    background: var(--pick);
+    color: var(--ink);
+  }
+  .orz-query-highlight-value[data-verdict="special"] {
+    text-decoration: underline dotted 1.5px;
+    text-underline-offset: 3px;
+  }
+  .orz-query-highlight-value[data-verdict="invalid"] {
+    color: var(--warn);
+    text-decoration: underline wavy 1px;
+    text-underline-offset: 2px;
+  }
+  .orz-timestamp-range {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .orz-link-chip:not([data-wrap]) {
+    display: inline-block;
+    max-width: 100%;
+    margin-block: -2px;
+    overflow-x: clip;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+    vertical-align: baseline;
+  }
+  .orz-link-chip[data-wrap] {
+    display: inline;
+    white-space: nowrap;
+  }
+  .orz-link-chip[data-wrap] .orz-link-chip-label {
+    white-space: normal;
+  }
+  .orz-link-chip[data-boxed] {
+    padding: 1px 4px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--pane);
+    text-decoration: none;
+  }
+  .orz-link-chip[data-wrap][data-boxed] {
+    padding-block: 0;
+  }
+  .orz-link-chip[data-boxed]:hover {
+    border-color: var(--hot-deep);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .orz-link-chip:not([data-boxed]):hover {
+    text-decoration: underline;
+  }
+  .orz-link-chip .orz-link-chip-icon {
+    display: inline;
+    width: 1em;
+    height: 1em;
+    margin-right: 0.24em;
+    vertical-align: top;
+    margin-top: 0.1em;
+  }
+  .orz-link-chip[data-wrap] .orz-link-chip-icon {
+    margin-top: 0;
+    vertical-align: -0.125em;
+  }
+
+  /* A finger's button in a line of words has no baseline to stand on. */
+  @media (pointer: coarse) {
+    .orz-markdown
+      span[data-annotation-ui]:not(.todou-external-image-left-out)
+      > .orz-button {
+      top: 5px;
+    }
+  }
+
+  /* ---- editors ---- */
+  .orz-code-editor {
+    --orz-cm-font: initial;
+    --orz-cm-size: initial;
+    --orz-cm-leading: initial;
+    font-size: 13px;
+    line-height: 18px;
+    background: none;
+  }
+  .orz-code-editor--variant-field {
+    background: var(--paper);
+  }
+  .orz-code-editor[data-read-only],
+  .orz-textarea.orz-markdown-editor[data-read-only] {
+    background: var(--face);
+  }
+  .orz-code-editor .cm-code {
+    --orz-cm-font: var(--orz-font-mono);
+    --orz-cm-size: 13px;
+    --orz-cm-leading: 20px;
+  }
+  .orz-textarea.orz-markdown-editor--variant-document {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .orz-editor-shortcuts-help-content {
+    padding: 8px;
+  }
+  .orz-editor-shortcuts-help-table {
+    display: table;
+    width: auto;
+    margin: 0;
+    border: 0;
+    font-size: 12px;
+  }
+  .orz-editor-shortcuts-help-table tr {
+    background: none;
+  }
+  .orz-editor-shortcuts-help-table .orz-editor-shortcuts-help-keys {
+    height: auto;
+    padding: 3px 14px 3px 0;
+    border: 0;
+    background: none;
+    white-space: nowrap;
+    text-align: left;
+    font-weight: 400;
+  }
+  .orz-editor-shortcuts-help-table .orz-editor-shortcuts-help-text {
+    height: auto;
+    padding: 3px 0;
+    border: 0;
+  }
+  .orz-editor-shortcuts-help-caps {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  /* a file on its way into the words */
+  .orz-staged-token {
+    display: inline-block;
+    max-width: 100%;
+    margin-block: -2px;
+    padding: 1px 4px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--pane);
+    overflow-x: clip;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+    vertical-align: baseline;
+    cursor: default;
+  }
+  .orz-staged-token[data-state="failed"]:not([data-selected]) {
+    border-color: color-mix(in oklab, var(--r) 55%, var(--paper));
+    background: color-mix(in oklab, var(--r) 9%, var(--paper));
+    color: var(--r);
+  }
+  .orz-staged-token[data-selected],
+  .orz-staged-token-space[data-selected] {
+    background: var(--b);
+    color: var(--paper);
+  }
+  .orz-staged-token-icon,
+  .orz-staged-token-alert,
+  .orz-staged-token-thumbnail {
+    margin-top: 0.1em;
+    vertical-align: top;
+  }
+  :is(
+      .orz-staged-token-icon,
+      .orz-staged-token-alert,
+      .orz-staged-token-spinner,
+      .orz-staged-token-hourglass
+    )
+    > svg {
+    display: block;
+  }
+  .orz-staged-token-alert {
+    margin-right: 0.24em;
+  }
+  .orz-staged-token-face,
+  .orz-staged-token-name-head {
+    display: inline-block;
+    vertical-align: top;
+  }
+  .orz-staged-token-name-head {
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .orz-staged-token[data-state="uploading"]
+    :is(.orz-staged-token-icon, .orz-staged-token-thumbnail) {
+    opacity: 0.4;
+  }
+  .orz-staged-token[data-named]
+    > :is(
+      .orz-staged-token-icon,
+      .orz-staged-token-face,
+      .orz-staged-token-thumbnail
+    ) {
+    margin-right: 0.28em;
+  }
+
+  /* ---- a file, a diagram or a document in its frame ---- */
+  .orz-toolbar.orz-frame-bar {
+    --orz-card: var(--face);
+    min-height: 28px;
+    padding: 2px 4px 2px 9px;
+  }
+  .orz-frame-bar .orz-module-marker,
+  .orz-fence-tools :is(.orz-module-marker, .orz-button) {
+    color: var(--b);
+  }
+  /* Code is as small in a file, a diff and a source as it is in a fence. */
+  :is(.orz-frame, .todou-spec-file, .orz-dialog-content) {
+    --diffs-font-size: 12px;
+    --diffs-line-height: 18px;
+    --diffs-bg-separator-override: var(--face);
+  }
+  .orz-frame.orz-fence-frame {
+    box-shadow: none;
+  }
+  /* 8px over the first line and not 16: what is drawn in it has 8px of its
+     own, and brings as much again round itself. */
+  .orz-frame .orz-code-block-view {
+    margin-block: -8px;
+  }
+  /* A patch in a fence brings none, and would lie over the bar. */
+  .orz-frame .orz-code-block-view:has(.orz-patch-view) {
+    margin-block: 0;
+  }
+  .orz-frame .orz-code-block-view .orz-code-block-plain {
+    margin-block: 8px;
+  }
+  /* A long file is laid out ahead of its lines, each of them taken to be 20px:
+     lines of another height would leave it standing off its own place. */
+  :is(.orz-frame, .orz-dialog-content)
+  :is(.orz-code-block-box, .orz-patch-view) {
+    --diffs-line-height: 20px;
+  }
+  .orz-frame > .orz-empty-state {
+    border: 0;
+  }
+  .orz-content-frame-heading {
+    gap: 7px;
+    padding-inline-end: 6px;
+  }
+  .orz-content-header {
+    /* Its row and its bar are drawn apart. */
+  }
+  .orz-content-frame-name {
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .orz-content-frame-name[data-mono],
+  .orz-content-frame-tag {
+    font-family: var(--orz-font-mono);
+  }
+  .orz-content-frame-tag,
+  .orz-content-frame-meta {
+    font-weight: 400;
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-content-frame-link {
+    display: block;
+    text-overflow: ellipsis;
+    color: var(--b-deep);
+    text-decoration: none;
+  }
+  .orz-content-frame-link:hover {
+    text-decoration: underline;
+  }
+  .orz-content-collapse-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 8px;
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+    border-top: 1px solid var(--face-edge);
+    font-size: 12px;
+    text-align: left;
+    color: var(--b-deep);
+    cursor: pointer;
+  }
+  .orz-content-collapse-bar:hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .orz-content-collapse-bar svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+  .orz-document-card-body {
+    padding: 11px 13px;
+  }
+  .orz-document-card-body:has(> [data-content-flush]) {
+    padding: 0;
+  }
+
+  .orz-attachment-link {
+    text-align: left;
+    cursor: pointer;
+  }
+  .orz-attachment-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-inline: 6px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--pane);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-attachment-mark[data-attachment-deleted] > .orz-attachment-mark-name {
+    text-decoration: line-through;
+  }
+  .orz-attachment-mark-pending {
+    color: var(--dim);
+  }
+  .orz-attachment-list--variant-frame {
+    --orz-background: var(--paper);
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    background: var(--paper);
+  }
+  .orz-attachment-list--variant-card {
+    gap: 0;
+    padding-block: 0;
+  }
+  .orz-attachment-list-lid,
+  .orz-attachment-list-card-header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 28px;
+    padding: 0 9px;
+    border-bottom: 1px solid var(--face-edge);
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-attachment-list-card-header {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding-right: 6px;
+  }
+  .orz-attachment-list[data-state="closed"] > .orz-attachment-list-card-header {
+    border-bottom: 0;
+  }
+  .orz-toolbar.orz-attachment-list-card-bar {
+    padding: 0;
+  }
+  .orz-selection-bar.orz-attachment-list-bar {
+    min-height: 0;
+    padding: 2px 4px;
+  }
+  .orz-attachment-list-heading {
+    gap: 7px;
+    padding-inline: 4px;
+  }
+  .orz-attachment-list-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  :is(
+    .orz-attachment-list-clip,
+    .orz-attachment-list-count,
+    .orz-attachment-list-names,
+    .orz-attachment-list-icon,
+    .orz-attachment-list-toggle,
+    .orz-attachment-list-download
+  ) {
+    color: var(--dim);
+  }
+  .orz-attachment-list-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .orz-attachment-list-fold {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 9px;
+    border-bottom: 1px solid var(--face-dark);
+    font-size: 12px;
+    color: var(--b-deep);
+  }
+  .orz-attachment-list-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .orz-attachment-list-rows > :not(:last-child) {
+    border-bottom: 1px solid var(--face-dark);
+  }
+  .orz-attachment-list-row {
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  .orz-attachment-list-row:hover,
+  .orz-attachment-list-fold:hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .orz-attachment-list-select {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 8px 0 9px;
+    cursor: pointer;
+  }
+  .orz-attachment-list-link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 0 6px 9px;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .orz-attachment-list-select + .orz-attachment-list-link {
+    padding-left: 0;
+  }
+  .orz-attachment-list-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--b-deep);
+  }
+  .orz-attachment-list-row:hover .orz-attachment-list-name,
+  .orz-attachment-list-thumbnail-link:hover
+    .orz-attachment-list-thumbnail-name {
+    text-decoration: underline;
+  }
+  .orz-attachment-list-size,
+  .orz-attachment-list-time,
+  .orz-attachment-list-thumbnail-details {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-attachment-list-pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 11px;
+    padding: 11px;
+  }
+  .orz-attachment-list-rows + .orz-attachment-list-pictures {
+    border-top: 1px solid var(--face-dark);
+  }
+  .orz-attachment-list-thumbnail,
+  .orz-attachment-list-thumbnail-link {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-decoration: none;
+  }
+  .orz-attachment-list-picture {
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    background: var(--paper);
+    overflow: hidden;
+  }
+  .orz-attachment-list-thumbnail-link:hover .orz-attachment-list-picture {
+    border-color: var(--hot-deep);
+    box-shadow: 0 0 0 1px var(--hot);
+  }
+  .orz-attachment-list-thumbnail-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--b-deep);
+  }
+  .orz-attachment-list-thumbnail-details {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .orz-attachment-list-thumbnail-download {
+    padding: 2px;
+    color: var(--b);
+  }
+  .orz-attachment-list-toggle {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    cursor: pointer;
+  }
+  .orz-attachment-list-toggle[aria-expanded="true"]
+    > .orz-attachment-list-chevron {
+    rotate: 90deg;
+  }
+  .orz-attachment-list-names,
+  .orz-attachment-list-download {
+    margin-left: 4px;
+  }
+
+  /* ---- playing something ---- */
+  .orz-media-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid var(--face-edge);
+    border-radius: 3px;
+    background: var(--bar);
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  .orz-frame > .orz-media-controls {
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+  .orz-frame-bar + audio + .orz-media-controls {
+    border-width: 0;
+  }
+  /* Out of sight while there is room for what they stand in for. */
+  .orz-media-controls :is(.orz-media-volume-trigger, .orz-media-more) {
+    position: revert-layer;
+  }
+  .orz-media-controls .orz-button--variant-ghost {
+    color: var(--b);
+  }
+  .orz-media-controls-time {
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-media-controls-length {
+    color: var(--dim);
+  }
+  .orz-media-controls-seek {
+    display: flex;
+    align-items: center;
+    margin-inline: 4px;
+  }
+  .orz-media-buffered {
+    background: var(--pick);
+  }
+  .orz-media-marker {
+    background: var(--hot-deep);
+  }
+  .orz-media-volume {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .orz-media-controls-volume-slider {
+    width: 64px;
+  }
+  .orz-media-controls-volume-popover {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    padding: 10px 4px;
+  }
+  .orz-media-controls-volume-fader {
+    height: 96px;
+    min-height: 0;
+  }
+  .orz-media-controls-more-menu {
+    width: auto;
+    min-width: 176px;
+  }
+
+  .orz-media-controls-speed,
+  .orz-media-controls-speed-item,
+  .orz-media-controls-marker-time {
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-attachment-list-thumbnail-select {
+    margin-right: 4px;
+  }
+  .orz-content-collapse-fade {
+    background: linear-gradient(180deg, transparent, var(--paper));
+  }
+  .orz-fence-lang {
+    font-size: 12px;
+  }
+
+  /* ---- a log, and a letter ---- */
+  .orz-ansi-view-head > .orz-ansi-view-strip,
+  .orz-ansi-lid {
+    --orz-card: var(--face-lite);
+    border-color: var(--face-edge);
+    background: var(--face-lite);
+  }
+  .orz-ansi-view {
+    --orz-ansi-yellow: oklch(0.5 0.1 90);
+  }
+  .orz-ansi-search {
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: none;
+  }
+  .orz-ansi-search:focus-within {
+    border-color: var(--b);
+    box-shadow: 0 0 0 1px var(--b-glow);
+  }
+  .orz-ansi-search .orz-ansi-view-search-glass {
+    color: var(--b);
+  }
+  .orz-ansi-view-row[data-level="error"]
+    .orz-ansi-view-run[data-level-word]:not([data-match]) {
+    color: var(--r-edge);
+  }
+  .orz-mail-message-subject {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-mail-message-sender-name {
+    font-weight: 700;
+  }
+  .orz-mail-message .orz-avatar-fallback {
+    background: linear-gradient(
+      180deg,
+      var(--clay-lite) 0,
+      var(--clay) 45%,
+      var(--clay-deep) 100%
+    );
+  }
+
+  /* ---- the window a picture or a file opens in ---- */
+  .orz-attachment-viewer .orz-dialog-title-bar .orz-toolbar-separator {
+    width: 1px;
+    height: 16px;
+    align-self: center;
+    border: 0;
+    background: color-mix(in oklab, var(--paper) 45%, transparent);
+  }
+  .orz-attachment-viewer .orz-dialog-title .orz-module-marker {
+    margin-right: 6px;
+    vertical-align: -2px;
+  }
+  .orz-attachment-viewer .orz-dialog-title-bar .orz-button[aria-label="Close"] {
+    width: 21px;
+    height: 21px;
+    margin-left: 3px;
+    border: 1px solid var(--paper);
+    background: linear-gradient(
+      180deg,
+      var(--r-glow),
+      var(--r-lite) 40%,
+      var(--r)
+    );
+  }
+  .orz-attachment-viewer
+    .orz-dialog-title-bar
+    .orz-button[aria-label="Close"]:hover {
+    box-shadow: 0 0 0 1px var(--hot);
+  }
+  .orz-attachment-viewer
+    .orz-dialog-title-bar
+    .orz-button[aria-label="Close"]
+    svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 3;
+  }
+  .orz-attachment-viewer
+    .orz-dialog-title-bar
+    :is(
+      .orz-attachment-viewer-position,
+      .orz-attachment-viewer-pages-label,
+      .orz-toolbar-item-text
+    ) {
+    color: var(--paper);
+  }
+  .orz-attachment-viewer .orz-attachment-viewer-pane {
+    --orz-background: var(--paper);
+    margin-top: -12px;
+    padding-block: 12px;
+    background: var(--paper);
+  }
+  .orz-attachment-viewer
+    .orz-attachment-viewer-pane:has(> [data-content-flush]) {
+    --orz-content-inset: 14px;
+    padding: 0;
+  }
+
+  /* ---- what a document says, where it says more than a card does ---- */
+  /* A thing to do is a line of words, with links and lists in it: its box
+     hangs before the first of them. */
+  .orz-markdown > :is(h5, h6) {
+    margin: 9px 0 0;
+    font-size: 13px;
+    line-height: 19px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-markdown > h6 {
+    color: var(--dim);
+  }
+  .orz-markdown > h1:not([hidden]) {
+    line-height: 23px;
+  }
+  .orz-markdown > * + details {
+    margin-top: 9px;
+  }
+  .orz-markdown details > * + * {
+    margin-top: 6px;
+  }
+  .orz-markdown summary + * {
+    margin-top: 3px;
+  }
+  .orz-markdown li > :is(p, .orz-markdown-paragraph) + *,
+  .orz-markdown li > * + :is(p, .orz-markdown-paragraph) {
+    margin-top: 6px;
+  }
+  .orz-markdown blockquote > * + * {
+    margin-top: 6px;
+  }
+  .orz-markdown blockquote > * + :is(ul, ol) {
+    margin-top: 0;
+  }
+  /* A file on a line of its own keeps off the lines of words round it. */
+  .orz-markdown
+    :is(p, li, .orz-markdown-paragraph)
+    > :is(.orz-markdown-embed, .orz-markdown-fence, .orz-frame) {
+    margin-block: 6px;
+  }
+  .orz-markdown table td {
+    padding-block: 3px;
+  }
+  .orz-markdown .orz-markdown-frontmatter {
+    min-width: 0;
+    border-color: var(--rule);
+    background: var(--wash);
+    font-size: 12px;
+  }
+  .orz-markdown .orz-markdown-frontmatter :is(th, td) {
+    height: auto;
+    padding: 3px 12px 3px 9px;
+    background: none;
+    line-height: 18px;
+  }
+  .orz-markdown .orz-markdown-frontmatter tr + tr {
+    border-top: 1px solid color-mix(in oklab, var(--rule) 55%, transparent);
+  }
+  /* Before its colours are in, a listing stands as plain words in its place. */
+  .orz-markdown .orz-code-block-plain > pre {
+    padding: revert-layer;
+    border: 0;
+    background: none;
+    overflow: revert-layer;
+  }
+}

@@ -25,7 +25,11 @@ const WIDTH = "--page-scrollbar-width";
  */
 export function trackPageScrollbarWidth(): () => void {
   const root = document.documentElement;
-  root.style.setProperty("scrollbar-gutter", "stable");
+  // A look whose pages scroll inside themselves gives the strip back (T-1075).
+  root.style.setProperty(
+    "scrollbar-gutter",
+    "var(--todou-page-gutter, stable)",
+  );
   const observer = new ResizeObserver(() => {
     if (document.body?.hasAttribute(LOCKED)) return;
     const width = window.innerWidth - root.getBoundingClientRect().width;

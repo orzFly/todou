@@ -1,0 +1,438 @@
+@layer components {
+  /* ---- the board: one Explorer group for each lane ---- */
+  .orz-board {
+    display: flex;
+    gap: 9px;
+    padding: 11px;
+    scroll-padding-inline: 11px;
+    background: linear-gradient(180deg, var(--paper), var(--wash));
+  }
+  .orz-board-column {
+    display: flex;
+    flex-direction: column;
+    background: var(--pane);
+    border: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    box-shadow: none;
+  }
+  .orz-board-column::before {
+    display: none;
+  }
+  .todou-board-column:not([data-folded]) {
+    flex: 1 0 var(--lane);
+    width: auto;
+    min-width: 0;
+    max-width: calc(var(--lane) * 1.6);
+  }
+  .todou-board-column--width-narrow {
+    --lane: 170px;
+  }
+  .todou-board-column--width-medium {
+    --lane: 200px;
+  }
+  .todou-board-column--width-wide {
+    --lane: 260px;
+  }
+  .orz-board-column-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 29px;
+    min-height: 0;
+    padding: 0 6px 0 9px;
+    border: 0;
+    border-bottom: 1px solid var(--paper);
+    border-radius: 5px 5px 0 0;
+    background: var(--heading);
+    box-shadow: inset 0 2px var(--orz-board-column-color, var(--b));
+  }
+  .orz-board-column-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-board-column-title::before {
+    display: none;
+  }
+  .orz-board-column-header .orz-select-slot {
+    grid-template-columns: 11px;
+    width: 11px;
+  }
+  .orz-board-column-title .todou-status-heading-name {
+    font-size: 13px;
+  }
+  .orz-board-column-title .todou-group-count {
+    margin-left: -2px;
+  }
+  .orz-board-column-fold {
+    margin-left: auto;
+  }
+  .orz-board-column .todou-status-heading-name {
+    font-size: 13px;
+  }
+  .orz-board-column .todou-group-count {
+    margin-left: -2px;
+  }
+  .orz-board-column-header .orz-button.orz-button--variant-ghost {
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--paper);
+    border-color: var(--field-edge);
+    color: var(--b-deep);
+    box-shadow: 0 1px 1px color-mix(in oklab, var(--b-edge) 35%, transparent);
+  }
+  .orz-board-column-header .orz-button svg {
+    width: 12px;
+    height: 12px;
+    color: inherit;
+  }
+  .orz-board-column-header .orz-button:hover {
+    border-color: var(--hot-deep);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .orz-board-column[data-folded] .orz-board-column-header {
+    height: auto;
+    padding: 8px 0;
+    border-radius: 5px 5px 0 0;
+    background: none;
+  }
+  .orz-board-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+    padding: 7px;
+    list-style: none;
+  }
+  .orz-board-card {
+    padding: 7px 8px 6px;
+    background: var(--paper);
+    border: 1px solid var(--field-edge);
+    border-radius: 3px;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-board-card > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .orz-board-card .orz-board-card-link {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .orz-board-card[data-unread] .orz-board-card-link {
+    font-weight: 700;
+  }
+  .orz-board-card:hover {
+    border-color: var(--hot-deep);
+    box-shadow:
+      inset 0 0 0 1px var(--hot),
+      inset 0 -2px var(--hot);
+  }
+  .orz-board-card:hover .orz-board-card-link {
+    color: var(--b-deep);
+    text-decoration: underline;
+  }
+  .orz-board-card[data-selected],
+  .orz-board-card[data-state="checked"] {
+    background: var(--pick);
+    border-color: var(--b);
+    box-shadow: inset 0 0 0 1px var(--b);
+  }
+  .orz-board-card[data-current] {
+    outline: 1px dotted var(--ink);
+    outline-offset: -4px;
+    border-color: var(--b);
+    box-shadow: 0 0 0 1px var(--b);
+  }
+  .orz-board-card[data-dragging] {
+    opacity: 0.85;
+    box-shadow: 6px 8px 12px color-mix(in oklab, var(--b-edge) 60%, transparent);
+  }
+  /* title / labels / number … people: the number shares the last line */
+  .todou-board-card-meta {
+    margin: 0;
+    padding: 5px 0 0;
+    gap: 5px 8px;
+  }
+  .todou-board-card-meta::before {
+    content: "";
+    order: 2;
+    flex: 0 0 100%;
+    height: 0;
+    margin-top: -5px;
+  }
+  /* the number stands elsewhere: who has it goes on the labels' last line, or
+     on the number's where there are none */
+  .todou-board-card-meta:not(:has(> .todou-issue-ref))::before {
+    display: none;
+  }
+  .todou-issue-ref
+    + .todou-board-card-meta:has(> .todou-meta-edit:first-child) {
+    margin-top: -26px;
+  }
+  .todou-board-card-meta > .todou-issue-ref {
+    order: 3;
+    flex: 1 0 auto;
+  }
+  .todou-board-card-meta > .todou-meta-edit {
+    order: 4;
+    margin-right: -4px;
+  }
+  .todou-board-card-meta > .todou-board-card-assignees {
+    order: 5;
+    min-height: 24px;
+    margin-left: auto;
+    gap: 2px;
+    padding: 0;
+  }
+  .todou-board-card-meta > .todou-meta-edit:first-child {
+    margin-left: auto;
+  }
+  .todou-board-card-meta
+    > .todou-meta-edit:first-child
+    + .todou-board-card-assignees {
+    margin-left: 0;
+  }
+  /* badges enough to leave the title no room beside them have a line above it */
+  .orz-board-cards {
+    container: lane / inline-size;
+  }
+  @container lane (max-width: 230px) {
+    .todou-board-card-cluster:has(
+        > .orz-badge + .orz-badge,
+        > .orz-badge[href$="/spec"]
+      ) {
+      left: -6px;
+      width: 100%;
+      margin-right: -6px;
+      margin-bottom: 3px;
+    }
+    .todou-board-card-cluster > .orz-badge ~ .todou-mark-read-button-group {
+      margin-left: auto;
+    }
+  }
+  /* the bar that lies over a lane's cards: the track, which its colours are
+     read from, is its one child */
+  .orz-board-cards ~ div > div {
+    --os-handle-bg: linear-gradient(90deg, var(--pane), var(--pick));
+    --os-handle-bg-hover: linear-gradient(90deg, var(--paper), var(--pick));
+    --os-handle-bg-active: var(--field-edge);
+    --os-handle-border: 1px solid var(--field-edge);
+    --os-handle-border-hover: 1px solid var(--b-glow);
+    --os-handle-border-active: 1px solid var(--b);
+    --os-handle-border-radius: 3px;
+  }
+
+  /* ---- lanes and cards still on their way ---- */
+  .todou-board-toolbar[data-loading] {
+    height: 38px;
+  }
+  .todou-board-loading {
+    gap: 8px;
+  }
+  .todou-board-loading > .orz-skeleton {
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--paper) 72%, var(--pane));
+  }
+  [data-kind="board"] {
+    background: linear-gradient(180deg, var(--paper), var(--wash));
+  }
+  /* The tag gives a lane more room than a lane takes here: it is drawn as wide
+     as one, and the next is pulled in beside it. */
+  .todou-page-skeleton-column {
+    --lane: 200px;
+    position: relative;
+    isolation: isolate;
+    margin: 11px calc(var(--lane) + 8px - 85%) 11px 0;
+    background: none;
+  }
+  @media (min-width: 48rem) {
+    .todou-page-skeleton-column {
+      margin-right: calc(var(--lane) + 8px - 14rem);
+    }
+  }
+  .todou-page-skeleton-column:first-child {
+    margin-left: 11px;
+  }
+  .todou-page-skeleton-column:last-child {
+    margin-right: 200vw;
+  }
+  .todou-page-skeleton-column::before,
+  .todou-page-skeleton-column:last-child::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: var(--lane);
+    border: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background:
+      linear-gradient(var(--b-glow), var(--b-glow)) 0 0 / 100% 2px no-repeat,
+      var(--heading) 0 0 / 100% 28px no-repeat,
+      linear-gradient(var(--paper), var(--paper)) 0 28px / 100% 1px no-repeat,
+      var(--pane);
+  }
+  .todou-page-skeleton-column:last-child::after {
+    left: calc(var(--lane) + 9px);
+  }
+  .todou-page-skeleton-column > * {
+    max-width: var(--lane);
+  }
+  .todou-page-skeleton-column-head {
+    height: 30px;
+    gap: 6px;
+    padding: 0 10px;
+  }
+  @media (pointer: coarse) {
+    .todou-page-skeleton-column-head {
+      margin-bottom: -6px;
+    }
+    .todou-page-skeleton-column-head > * {
+      translate: 0 -3px;
+    }
+  }
+  .todou-board-cards[data-loading] {
+    padding: 7px 8px;
+  }
+
+  .orz-board-column-count {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-board-column-empty {
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .orz-board-placeholder {
+    border: 1px dashed var(--b);
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--b) 12%, transparent);
+    cursor: grabbing;
+  }
+  .orz-board[data-settling] .orz-board-placeholder {
+    opacity: 0;
+  }
+  .orz-board-column[data-folded][data-target],
+  .orz-board-column[data-target] {
+    box-shadow: inset 0 0 0 2px var(--b);
+  }
+  .orz-board-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  /* the box stands on the card's corner, and waits for the pointer */
+  .orz-board-card-select:not([data-icon-cell]) {
+    display: inline-flex;
+    opacity: 0;
+  }
+  .orz-board-card-select-icon,
+  .orz-board-card-select-box {
+    display: inline-grid;
+    place-items: center;
+  }
+  .orz-board-card-select-box {
+    opacity: 0;
+  }
+  .orz-board-card-select:not([data-icon-cell]):has(:focus-visible),
+  .orz-board-card:is([data-hovered], [data-selected="true"])
+    :is(
+      .orz-board-card-select:not([data-icon-cell]),
+      .orz-board-card-select-box
+    ),
+  .orz-board[data-selecting]
+    :is(
+      .orz-board-card-select:not([data-icon-cell]),
+      .orz-board-card-select-box
+    ) {
+    opacity: 1;
+  }
+  .orz-board-card:is([data-hovered], [data-selected="true"])
+    .orz-board-card-select-icon,
+  .orz-board[data-selecting] .orz-board-card-select-icon {
+    opacity: 0;
+  }
+  @media (hover: hover) {
+    .orz-board-card:hover
+      :is(
+        .orz-board-card-select:not([data-icon-cell]),
+        .orz-board-card-select-box
+      ) {
+      opacity: 1;
+    }
+    .orz-board-card:hover .orz-board-card-select-icon {
+      opacity: 0;
+    }
+  }
+  .orz-board-ghost {
+    opacity: 0.9;
+  }
+  .orz-board-ghost[data-vanishing],
+  .orz-board-ghost[data-settling] .orz-board-ghost-count {
+    opacity: 0;
+  }
+  .orz-board-ghost-count {
+    display: grid;
+    place-items: center;
+    min-width: 17px;
+    height: 17px;
+    border: 1px solid var(--paper);
+    border-radius: 4px;
+    background: linear-gradient(180deg, var(--r-glow) 0, var(--r) 45%);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--paper);
+  }
+
+  /* folded, a lane is its head stood on end, and all of it unfolds it */
+  .orz-board-column[data-folded] {
+    width: 32px;
+  }
+  .orz-board-column[data-folded] .orz-board-column-header {
+    flex: 1;
+    align-items: center;
+    height: auto;
+    padding: 8px 0;
+    border: 0;
+    border-radius: 5px 5px 0 0;
+    background: linear-gradient(180deg, var(--paper), var(--pick));
+    writing-mode: vertical-rl;
+  }
+  .orz-board-column[data-folded] .orz-board-column-header > * {
+    margin: 0;
+  }
+  .orz-board-column[data-folded] .orz-board-column-fold {
+    position: static;
+    order: -9999;
+  }
+  .orz-board-column[data-folded] .orz-board-column-fold::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .orz-board[data-dragging]
+    .orz-board-column:not([data-folded])
+    .orz-board-column-fold {
+    visibility: hidden;
+  }
+}

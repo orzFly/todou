@@ -1,5 +1,6 @@
 import { builtinThemes } from "@orz/themes";
 import { createThemeStore } from "@orz/ui/theme";
+import { lunaDesk } from "@/skins/luna-desk/theme.ts";
 
 /**
  * The key todou has always kept the theme under. The store reads the slugs
@@ -11,7 +12,7 @@ export const THEME_STORAGE_KEY = "todou-theme";
 export function createTodouThemeStore() {
   return createThemeStore({
     storageKey: THEME_STORAGE_KEY,
-    themes: builtinThemes,
+    themes: [...builtinThemes, lunaDesk],
   });
 }
 

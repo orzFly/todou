@@ -9,7 +9,7 @@
   "scripts": {
     "fmt": "biome check --write .",
     "gen": "node scripts/gen-integration-assets.mjs",
-    "lint": "biome check .",
+    "lint": "biome check . && pnpm --filter @todou/web lint",
     "build": "pnpm -r build",
     "build:cli": "scripts/build-cli.sh",
     "typecheck": "pnpm -r typecheck",

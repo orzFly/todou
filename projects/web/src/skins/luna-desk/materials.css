@@ -1,0 +1,222 @@
+@layer components {
+  :root {
+    --luna: oklch(0.48 0.16 264);
+    --b-glow: oklch(0.72 0.152 264);
+    --b-lite: oklch(0.555 0.221 264);
+    --b: oklch(0.5 0.217 264);
+    --b-deep: oklch(0.435 0.2 264);
+    --b-edge: oklch(0.34 0.152 264);
+    --navy: oklch(0.425 0.168 264);
+    --pane-top: oklch(0.69 0.115 264);
+    --pane-end: oklch(0.56 0.147 273);
+    --tray: oklch(0.5476 0.1628 247.2);
+    --tray-lite: oklch(0.7426 0.1508 247.2);
+    --g-glow: oklch(0.775 0.147 148);
+    --g-lite: oklch(0.595 0.1652 148);
+    --g: oklch(0.531 0.1568 148);
+    --g-deep: oklch(0.445 0.1428 148);
+    --g-edge: oklch(0.365 0.123 148);
+    --r-glow: oklch(0.725 0.128 25);
+    --r-lite: oklch(0.575 0.176 25);
+    --r: oklch(0.515 0.176 25);
+    --r-edge: oklch(0.435 0.16 25);
+    --hot: oklch(0.79 0.15 76.1);
+    --hot-lite: oklch(0.89 0.1 76.1);
+    --hot-deep: oklch(0.68 0.15 76.1);
+    /* a person's picture, where nobody has chosen one */
+    --clay-lite: oklch(0.765 0.126 55);
+    --clay: oklch(0.545 0.142 55);
+    --clay-deep: oklch(0.535 0.141 55);
+    --warn: oklch(0.42 0.09 60);
+    --info: oklch(0.972 0.054 88);
+    --info-edge: #382f17;
+    --paper: #fff;
+    --ink: var(--orz-foreground);
+    --dim: var(--orz-muted-foreground);
+    /* the same two on a ground of its own, whatever row it stands in */
+    --ink-on-paper: oklch(0.21 0.012 264);
+    --dim-on-paper: oklch(0.46 0.012 90);
+    --face: #f5f1e4;
+    --face-lite: #fbf9f4;
+    --face-dark: #e6e2d6;
+    --face-edge: #c0beb4;
+    --pane: #deebff;
+    --pick: #c5dbff;
+    --field-edge: #8aa7de;
+    --input-edge: oklch(0.62 0.09 264);
+    --rule: #adbedc;
+    --etch: 1px 1px 1px color-mix(in oklab, var(--b-edge) 85%, transparent);
+    --drop: 2px 3px 5px color-mix(in oklab, var(--b-edge) 34%, transparent);
+    --caption: linear-gradient(
+      180deg,
+      var(--b-deep) 0,
+      var(--b-glow) 2px,
+      var(--b-lite) 5px,
+      var(--b) 9px,
+      var(--b) 58%,
+      var(--b-lite) calc(100% - 6px),
+      var(--b) calc(100% - 3px),
+      var(--b-edge) 100%
+    );
+    --caption-idle: linear-gradient(
+      180deg,
+      var(--paper) 0,
+      var(--paper) 8%,
+      var(--pick) 100%
+    );
+    --heading: linear-gradient(
+      90deg,
+      var(--paper) 0,
+      var(--paper) 35%,
+      var(--pick) 100%
+    );
+    --push: linear-gradient(
+      180deg,
+      var(--paper) 0,
+      var(--face-lite) 78%,
+      var(--face-dark) 100%
+    );
+    --push-down: linear-gradient(
+      180deg,
+      var(--face-dark) 0,
+      var(--face) 14%,
+      var(--face) 90%,
+      var(--face-lite) 100%
+    );
+    --bar: linear-gradient(
+      180deg,
+      var(--face-lite) 0,
+      var(--face) 80%,
+      var(--face-dark) 100%
+    );
+    --glow-hot:
+      inset 0 1px var(--hot-lite), inset 1px 0 var(--hot), inset -1px 0 var(
+        --hot
+      ), inset 0 2px var(--hot-lite), inset 0 -2px var(--hot-deep);
+    --glow-focus:
+      inset 0 1px var(--pick), inset 1px 0 var(--b-glow), inset -1px 0 var(
+        --b-glow
+      ), inset 0 2px var(--pick), inset 0 -2px var(--b-glow);
+    --titlebar: linear-gradient(
+      180deg,
+      var(--face-lite) 0,
+      var(--face) 80%,
+      var(--face-dark) calc(100% - 1px),
+      var(--face-edge) calc(100% - 1px)
+    );
+    --traybar: linear-gradient(
+      180deg,
+      var(--b-deep) 0,
+      var(--tray-lite) 3px,
+      var(--tray) 8px,
+      var(--tray) 70%,
+      color-mix(in oklab, var(--tray) 75%, var(--tray-lite)) calc(100% - 5px),
+      var(--b-edge) 100%
+    );
+    --wash: #f3f7fe;
+    --hot-wash: color-mix(in oklab, var(--hot-lite) 22%, var(--paper));
+    --hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  }
+  /* What a viewer in its default look, or a part of todou's own, takes its
+     corners and its shadow from. */
+  :root {
+    --orz-radius: 3px;
+    --orz-radius-control: 3px;
+    --orz-radius-chip: 3px;
+    --orz-radius-item: 0px;
+    --orz-radius-frame: 0px;
+    --orz-radius-surface: 0px;
+    --orz-radius-overlay: 0px;
+    --orz-focus-style: dotted;
+    --orz-focus-width: 1px;
+    --orz-focus-offset: 1px;
+    --orz-shadow-tint: var(--b-edge);
+    --orz-shadow-overlay: var(--drop);
+    /* Nothing is sunk here: what holds things is a white box with an edge,
+       and what lies in it goes to that edge. */
+    --orz-spacing-lip: 0px;
+    --orz-color-groove: var(--paper);
+    --orz-shadow-groove: inset 0 0 0 1px var(--field-edge);
+    --orz-shadow-sunken: inset 0 0 0 1px var(--field-edge);
+    --orz-shadow-raised: 0 0 0 1px var(--face-edge);
+    --orz-shadow-raised-hover: 0 0 0 1px var(--hot);
+    --orz-shadow-raised-held: 0 0 0 1px var(--hot);
+    --orz-shadow-pressed: inset 1px 1px 2px
+      color-mix(in oklab, var(--ink) 25%, transparent);
+    --orz-color-card-hover: var(--hot-wash);
+    --orz-color-chosen: var(--pick);
+    --orz-color-pressed: var(--face-dark);
+    /* Read on a blue heading as well as on white. */
+    --orz-diff-addition-ink: var(--g-deep);
+    --orz-diff-deletion-ink: var(--r-edge);
+  }
+
+  /* ---- the ground ---- */
+  :root {
+    background:
+      var(--traybar) repeat-x 0 0 / 40px 40px,
+      var(--paper);
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+  body {
+    font-size: 13px;
+    line-height: 18px;
+    background-color: transparent;
+  }
+  * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  /* A finger scrolls the page itself: there the bars lie over it, and take no
+     room of a phone's. */
+  @media not (pointer: coarse) {
+    ::-webkit-scrollbar {
+      width: 15px;
+      height: 15px;
+    }
+    ::-webkit-scrollbar-track {
+      background: linear-gradient(
+        90deg,
+        var(--face-dark),
+        var(--face-lite) 30%,
+        var(--paper)
+      );
+    }
+    ::-webkit-scrollbar-thumb {
+      border: 1px solid var(--paper);
+      border-radius: 3px;
+      box-shadow: inset 0 0 0 1px var(--field-edge);
+      background:
+        repeating-linear-gradient(
+          180deg,
+          var(--paper) 0 1px,
+          var(--field-edge) 1px 2px
+        )
+        center / 6px 8px no-repeat,
+        linear-gradient(90deg, var(--pane), var(--pick));
+    }
+    ::-webkit-scrollbar-thumb:horizontal {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          var(--paper) 0 1px,
+          var(--field-edge) 1px 2px
+        )
+        center / 8px 6px no-repeat,
+        linear-gradient(180deg, var(--pane), var(--pick));
+    }
+  }
+  html:has(.todou-app-pane, [data-fills-viewport]):not(
+    :has(.todou-issue-dock)
+  ) {
+    --todou-page-gutter: auto;
+  }
+  .todou-page {
+    background: var(--wash);
+  }
+  .todou-page[data-fills-viewport],
+  .todou-page:has(.todou-app-pane) {
+    background: var(--paper);
+  }
+}

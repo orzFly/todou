@@ -8,6 +8,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin, PluginOption } from "vite";
 import svgr from "vite-plugin-svgr";
 import { defineConfig } from "vitest/config";
+import { LUNA_LOOKS } from "./src/skins/luna-desk/looks.ts";
 
 // The browser can't ask git, so the version is baked in at build time.
 // TODOU_BUILD_VERSION comes from environments without a .git directory (the
@@ -70,6 +71,45 @@ function reactScan(): Plugin {
   };
 }
 
+/**
+ * The looks a theme brings along (T-1075), by the name in its `skin`: which of
+ * the default ones make way, and the stylesheet that draws in their place.
+ */
+const SKINS = {
+  "luna-desk": {
+    unstyled: LUNA_LOOKS,
+    css: "src/skins/luna-desk/skin.css",
+  },
+};
+
+type Built = { type: string; originalFileNames?: readonly string[] };
+
+/**
+ * Where this build put each skin's stylesheet. The guard waits for it before
+ * the first frame, and left to itself asks for the address the store last
+ * loaded, which a deploy takes away: the server keeps no older build's files.
+ * Not found is an error, or a renamed file would quietly bring back the flash.
+ */
+export function skinAddresses(
+  bundle: Readonly<Record<string, Built>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(SKINS).map(([name, { css }]) => {
+      const files = Object.entries(bundle).filter(
+        ([, file]) =>
+          file.type === "asset" &&
+          file.originalFileNames?.some((from) => from.endsWith(css)),
+      );
+      if (files.length !== 1) {
+        throw new Error(
+          `${files.length} files in the build come from ${css}, not one`,
+        );
+      }
+      return [name, `/${files[0]?.[0]}`];
+    }),
+  );
+}
+
 const PAINT_GUARD_SLOT = "<!-- theme-paint-guard -->";
 
 // Fills index.html's placeholder with @orz/ui's paint guard, which replays the
@@ -83,13 +123,17 @@ export function themePaintGuard(): Plugin {
     name: "todou-theme-paint-guard",
     // The app's page only: dev also serves the browser fixtures under test/,
     // which mount no theme store and carry no placeholder.
-    transformIndexHtml(html, { path }) {
+    transformIndexHtml(html, { path, bundle }) {
       if (path !== "/index.html") return html;
       if (!html.includes(PAINT_GUARD_SLOT))
         throw new Error(`index.html has no ${PAINT_GUARD_SLOT} placeholder`);
       return html.replace(
         PAINT_GUARD_SLOT,
-        `<script>${themePaintGuardScript({ storageKey: "todou-theme" })}</script>`,
+        `<script>${themePaintGuardScript({
+          storageKey: "todou-theme",
+          // Dev serves each file at one address and has no bundle.
+          skins: bundle && skinAddresses(bundle),
+        })}</script>`,
       );
     },
   };
@@ -109,7 +153,7 @@ export function plugins(): PluginOption[] {
     // Without the layer order it writes at the top of <head>, the order is
     // whichever stylesheet loads first, and the build links Button's look
     // ahead of Tailwind's, which puts it under the preflight.
-    orz(),
+    orz({ skins: SKINS }),
     themePaintGuard(),
     // Each upstream mark hardcodes a <title> ("Claude", "Hermes Agent").
     // titleProp turns that into a prop, which is the only way to *drop* it

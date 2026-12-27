@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "lint": "orzui skin lint --config vite.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

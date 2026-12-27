@@ -1,0 +1,1242 @@
+@layer components {
+  /* ---- a card's page ---- */
+  .todou-page-main:not([data-fills-viewport]) {
+    padding: 0 12px 24px;
+  }
+  .todou-page-main--reading {
+    max-width: 1240px;
+  }
+  .todou-page-main--reading:not(
+    :has(.todou-issue-header, [data-kind="detail"])
+  ) {
+    padding-top: 16px;
+  }
+  .todou-page-main[data-fills-viewport] {
+    padding: 0;
+  }
+  /* a bar across the whole window, whatever column the title sits in, 4px of
+     it in the room under the box, which the page sets */
+  .todou-issue-header {
+    gap: 9px;
+    align-items: center;
+    min-height: 38px;
+    padding: 5px 0 1px;
+    border: 0 solid;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw 4px;
+  }
+  /* A card in the trash: a yellow strip under the taskbar, and the title bar
+     right under that. */
+  .orz-card.todou-issue-trash-banner {
+    min-height: 32px;
+    padding: 6px 0 0;
+    border: 0 solid;
+    border-image:
+      linear-gradient(
+        180deg,
+        var(--info) calc(100% - 1px),
+        var(--face-edge) calc(100% - 1px)
+      )
+      0 fill / 0 / 0 100vw 8px;
+    background: none;
+  }
+  .todou-issue-trash-banner + .todou-issue-header {
+    min-height: 34px;
+    padding: 0 0 4px;
+    border-image-outset: 8px 100vw 4px;
+  }
+  .todou-issue-title-row {
+    align-items: center;
+  }
+  .todou-issue-title {
+    font-size: 17px;
+    line-height: 20px;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+  }
+  .todou-issue-title-row .orz-button svg {
+    color: var(--b);
+  }
+  .todou-issue-title .todou-issue-title-ref {
+    margin-right: 5px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  /* With the status on a line under the title the green button is the title's
+     own, not the two lines'. */
+  .todou-issue-header:has(.todou-issue-header-controls) {
+    align-items: flex-start;
+  }
+  .todou-issue-header:has(.todou-issue-header-controls) .todou-issue-title {
+    padding-block: 4px;
+  }
+  .todou-issue-header-body > .todou-issue-title-row:not(:last-child) {
+    margin-block-end: 2px;
+  }
+  .todou-issue-header-controls > .orz-button:first-child {
+    margin-left: -8px;
+  }
+  .orz-button.todou-return-link {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--g-edge);
+    border-radius: 50%;
+    color: var(--paper);
+    background: radial-gradient(
+      circle at 50% 12%,
+      var(--g-glow) 0,
+      var(--g-lite) 42%,
+      var(--g) 70%,
+      var(--g-lite) 100%
+    );
+    box-shadow:
+      0 0 0 1px var(--paper),
+      1px 2px 2px color-mix(in oklab, var(--b-edge) 40%, transparent);
+  }
+  .orz-button.todou-return-link:is(:hover, :active) {
+    color: var(--paper);
+    border-color: var(--g-edge);
+    background: radial-gradient(
+      circle at 50% 12%,
+      var(--g-glow) 0,
+      var(--g-lite) 42%,
+      var(--g) 70%,
+      var(--g-lite) 100%
+    );
+    box-shadow: 0 0 0 2px var(--hot);
+  }
+  .todou-return-link svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 3;
+  }
+  /* in the title bar, not in a gutter beside the column: a face stands in the
+     head of what it wrote as well */
+  .todou-return-link--in-gutter {
+    position: static;
+  }
+  .todou-card-gutter {
+    margin-left: 0;
+  }
+  .todou-issue-return-row {
+    height: 42px;
+    padding: 0 8px;
+  }
+  .todou-issue-return-row[data-state="shown"] {
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
+  }
+  .todou-sticky-cap::after {
+    background: none;
+  }
+  .todou-compact-issue-identity {
+    gap: 7px;
+    font-size: 17px;
+    line-height: 22px;
+    font-weight: 700;
+  }
+  .todou-compact-issue-identity-title {
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: -0.005em;
+  }
+  .todou-compact-issue-identity-ref {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--dim);
+  }
+  main .orz-separator {
+    display: none;
+  }
+
+  .orz-card-content {
+    padding: 9px 13px 11px;
+  }
+  .todou-comment-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    padding: 6px 5px 5px 7px;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--caption-idle);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  /* The words are as high as the head is, the faces and the buttons reach past
+     them: words on a second line have the same room under them as over them. */
+  .todou-comment-head
+  > :is(.todou-comment-actions, .todou-issue-description-actions) {
+    margin-block: -4px;
+  }
+  .todou-comment-head > .todou-issue-description-actions {
+    margin-block: -2px;
+  }
+  .todou-comment-head-line {
+    gap: 3px 8px;
+  }
+  .todou-comment-head .todou-user-chip-name {
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-comment-meta {
+    gap: 0 8px;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .todou-comment-meta--at-end {
+    margin-left: 0;
+  }
+  .todou-comment-meta .todou-comment-id {
+    order: 2;
+  }
+  .todou-comment-head .orz-button--variant-ghost svg {
+    color: var(--b-deep);
+  }
+  .todou-user-chip--named {
+    padding-left: 24px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-user-chip-name,
+  .todou-comment-head .todou-user-chip-name {
+    margin-left: 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-comment-head .todou-user-chip--named {
+    position: relative;
+    padding-left: 24px;
+  }
+  .todou-comment-head .todou-user-chip-face {
+    inset: 0 auto 0 0;
+  }
+  :is(.todou-event-head-row-icon, .todou-action-item-icon) {
+    width: auto;
+    padding-left: 0;
+  }
+  .todou-timeline-unknown {
+    padding-left: 8px;
+  }
+  .todou-timeline-unit {
+    padding-bottom: 8px;
+  }
+  .orz-card.todou-issue-description {
+    border: 0;
+    padding: 0 3px 3px;
+    border-radius: 8px 8px 0 0;
+    background: var(--b);
+  }
+  .todou-issue-description .todou-comment-head {
+    margin: 0 -3px;
+    padding: 6px 6px 6px 9px;
+    border: 0;
+    border-radius: 8px 8px 0 0;
+    background: var(--caption);
+  }
+  .todou-issue-description
+    .todou-comment-head
+    :is(.todou-user-chip-name, .todou-comment-meta) {
+    color: var(--paper);
+    text-shadow: var(--etch);
+  }
+  .todou-issue-description .todou-comment-head .orz-button {
+    width: 22px;
+    height: 22px;
+    color: var(--paper);
+    border-color: color-mix(in oklab, var(--paper) 75%, transparent);
+    background: linear-gradient(
+      180deg,
+      var(--b-glow),
+      var(--b-lite) 40%,
+      var(--b)
+    );
+  }
+  .todou-issue-description .todou-comment-head .orz-button svg {
+    width: 14px;
+    height: 14px;
+    color: inherit;
+  }
+  .todou-issue-description .todou-comment-head .orz-button:hover {
+    box-shadow: 0 0 0 1px var(--hot);
+  }
+  .todou-issue-description .todou-issue-description-actions {
+    gap: 5px;
+  }
+  /* blue on blue: the hexagon has the white frame the square one has */
+  .todou-issue-description
+    .todou-comment-head
+    .todou-user-avatar[data-machine] {
+    background: var(--paper);
+  }
+  .todou-issue-description .todou-comment-body {
+    background: var(--paper);
+  }
+
+  /* what is written */
+  .orz-markdown {
+    font-size: 13px;
+    line-height: 19px;
+    overflow-wrap: break-word;
+  }
+  .orz-markdown > * + * {
+    margin-top: 9px;
+  }
+  .orz-markdown > :is(h1, h2, h3, h4) {
+    margin: 12px 0 3px;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-markdown > h1 {
+    font-size: 16px;
+  }
+  .orz-markdown > :first-child {
+    margin-top: 0;
+  }
+  .orz-markdown :is(h1, h2, h3, h4) + * {
+    margin-top: 3px;
+  }
+  .orz-markdown :is(ol, ul) {
+    padding-left: 22px;
+  }
+  .orz-markdown li + li {
+    margin-top: 0;
+  }
+  .orz-markdown ul.contains-task-list {
+    padding-left: 0;
+    list-style: none;
+  }
+  /* a line of words, with its box hanging before it */
+  .orz-markdown li.task-list-item {
+    display: block;
+    margin: 0;
+    padding-left: 21px;
+  }
+  .orz-markdown li.task-list-item > input {
+    float: left;
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    margin: 2px 0 0 -21px;
+    border: 1px solid var(--face-edge);
+    background: linear-gradient(135deg, var(--face-dark), var(--paper) 75%);
+  }
+  .orz-markdown li.task-list-item > input:checked::before {
+    content: "";
+    width: 10px;
+    height: 8px;
+    background: var(--g);
+    clip-path: polygon(0 45%, 38% 82%, 100% 0, 100% 32%, 38% 100%, 0 70%);
+  }
+  .orz-markdown a:not([class]) {
+    color: var(--b-deep);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .orz-markdown :not(pre) > code {
+    padding: 1px 4px;
+    border: 1px solid var(--face-dark);
+    border-radius: 2px;
+    font-size: 12px;
+    background: var(--face);
+  }
+  .orz-markdown blockquote {
+    margin-inline: 0;
+    padding: 3px 11px;
+    border: 0;
+    border-left: 3px solid var(--b-glow);
+    background: var(--wash);
+    color: var(--dim);
+  }
+  .orz-markdown table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: fit-content;
+    max-width: 100%;
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    background: var(--paper);
+    font-size: 13px;
+  }
+  .orz-markdown tr {
+    background: none;
+    border: 0;
+  }
+  .orz-markdown th {
+    height: 23px;
+    padding: 0 12px 2px 9px;
+    border: 0;
+    border-bottom: 1px solid var(--face-edge);
+    text-align: left;
+    font-weight: 400;
+    background:
+      linear-gradient(
+        90deg,
+        transparent calc(100% - 2px),
+        var(--face-edge) calc(100% - 2px) calc(100% - 1px),
+        var(--paper) 0
+      )
+      0 3px / 100% 14px no-repeat,
+      var(--bar);
+  }
+  .orz-markdown th:last-child {
+    background: var(--bar);
+  }
+  .orz-markdown td {
+    height: 25px;
+    padding: 0 12px 0 9px;
+    border: 0;
+  }
+  .orz-frame {
+    background: var(--paper);
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .orz-frame-bar {
+    border: 0 solid var(--face-edge);
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+    color: var(--dim);
+  }
+  .orz-frame-bar--side-top {
+    border-bottom-width: 1px;
+  }
+  .orz-frame-bar--side-bottom {
+    border-top-width: 1px;
+  }
+  .orz-frame > .orz-frame-bar:only-child {
+    border-width: 0;
+  }
+  .orz-markdown blockquote > p {
+    margin: 0;
+  }
+  .orz-fence-frame {
+    --orz-background: var(--paper);
+    overflow: hidden;
+    margin: 0;
+    background: var(--paper);
+    box-shadow: inset 1px 1px 2px
+      color-mix(in oklab, var(--b-edge) 16%, transparent);
+  }
+  .orz-fence-tools {
+    --orz-card: var(--face);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    min-height: 0;
+    padding: 0 2px 0 9px;
+    border-bottom: 1px solid var(--face-edge);
+    border-radius: 0;
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-fence-tools .orz-button {
+    height: 20px;
+    margin-left: auto;
+  }
+  @media (pointer: coarse) {
+    .orz-fence-tools {
+      height: 34px;
+    }
+    .orz-fence-tools .orz-button {
+      height: 32px;
+    }
+  }
+  .orz-module-marker {
+    display: inline-flex;
+    flex: none;
+  }
+  .orz-module-marker svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* events: one quiet line each */
+  .todou-event-head-row,
+  .todou-action-item {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--dim);
+  }
+  .todou-event-head-row .todou-event-group-toggle {
+    height: 20px;
+  }
+  /* centred on the small letters, a pill stands a pixel under the words */
+  .todou-event-head-row-sentence
+  :is(.todou-status-pill, .todou-label-chip-group) {
+    position: relative;
+    top: -1px;
+  }
+  .todou-action-item .todou-action-item-menu {
+    height: 20px;
+  }
+  @media (max-width: 639px) {
+    .todou-event-head-row > :first-child {
+      margin-right: 2px;
+    }
+  }
+  /* its faces are as small as the line, and there the light stops above the
+     letters */
+  :is(
+    .todou-event-head-row,
+    .todou-action-item,
+    .todou-event-group,
+    .todou-issue-trash-banner,
+    .todou-questions-card .orz-frame-bar,
+    .todou-spec-version-card-withdrawal,
+    .todou-composer-notice,
+    .todou-metadata-table
+  ) .todou-user-avatar {
+    width: 18px;
+    height: 18px;
+  }
+  :is(
+      .todou-event-head-row,
+      .todou-action-item,
+      .todou-event-group,
+      .todou-issue-trash-banner,
+      .todou-questions-card .orz-frame-bar,
+      .todou-spec-version-card-withdrawal,
+      .todou-composer-notice,
+      .todou-metadata-table
+    )
+    .todou-user-avatar[data-machine] {
+    height: 20px;
+  }
+  :is(
+      .todou-event-head-row,
+      .todou-action-item,
+      .todou-event-group,
+      .todou-issue-trash-banner,
+      .todou-questions-card .orz-frame-bar,
+      .todou-spec-version-card-withdrawal,
+      .todou-composer-notice,
+      .todou-metadata-table
+    )
+    .todou-user-avatar
+    .todou-fallback-glyph {
+    font-size: 9.5px;
+    letter-spacing: -0.03em;
+  }
+  :is(
+      .todou-event-head-row,
+      .todou-action-item,
+      .todou-event-group,
+      .todou-issue-trash-banner,
+      .todou-questions-card .orz-frame-bar,
+      .todou-spec-version-card-withdrawal,
+      .todou-composer-notice,
+      .todou-metadata-table
+    )
+    .todou-user-avatar:not([data-machine])
+    .todou-fallback-glyph {
+    background: linear-gradient(
+      180deg,
+      var(--clay-lite) 0,
+      var(--clay) 26%,
+      var(--clay-deep) 100%
+    );
+  }
+  :is(
+      .todou-event-head-row,
+      .todou-action-item,
+      .todou-event-group,
+      .todou-issue-trash-banner,
+      .todou-questions-card .orz-frame-bar,
+      .todou-spec-version-card-withdrawal,
+      .todou-composer-notice,
+      .todou-metadata-table
+    )
+    .todou-user-chip--named {
+    padding-left: 18px;
+  }
+  .todou-event-head-row > :first-child svg {
+    width: 14px;
+    height: 14px;
+    color: var(--hot-deep);
+  }
+  :is(.todou-event-head-row, .todou-action-item) .todou-user-chip-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .todou-event-head-row-time {
+    font-size: 12px;
+  }
+  /* what it is about, under the name of who did it */
+  .todou-event-group-list {
+    padding-left: 4px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .todou-event-group-item {
+    padding: 1px 0;
+  }
+  .todou-event-group-list > :last-child {
+    padding-bottom: 4px;
+  }
+  :is(.todou-event-group-list, .todou-blocks-row, .todou-hover-card-item)
+    :is(
+      .todou-issue-link-ref,
+      .todou-trashed-blocker-ref,
+      .todou-comment-reference
+    ) {
+    margin-left: 4px;
+  }
+  .todou-event-group-list :is(.todou-attachment-link-icon, .todou-event-icon) {
+    box-sizing: content-box;
+    padding-right: 4px;
+  }
+  .todou-blocks-row-text,
+  .todou-hover-card-item {
+    padding-left: 20px;
+    text-indent: -20px;
+  }
+  .todou-timeline-rule .orz-separator {
+    display: block;
+    height: 1px;
+    background: var(--rule);
+  }
+  .todou-issue-link {
+    font-weight: 400;
+    color: var(--b-deep);
+  }
+  .todou-issue-link-ref {
+    font-size: 12px;
+    color: inherit;
+  }
+
+  /* The balloon: the questions, inside a comment like any other. Yellow while
+     they wait for an answer, paper once they do not. */
+  .orz-frame.todou-questions-card {
+    --balloon: var(--paper);
+    --balloon-edge: var(--field-edge);
+    --balloon-drop: none;
+    --orz-background: var(--balloon);
+    --orz-card: var(--balloon);
+    position: relative;
+    margin: 22px 0 4px;
+    padding: 6px 12px 9px;
+    border: 1px solid var(--balloon-edge);
+    border-radius: 8px;
+    background: var(--balloon);
+    box-shadow: var(--balloon-drop);
+  }
+  .orz-frame.todou-questions-card.orz-frame--intent-warning {
+    --balloon: var(--info);
+    --balloon-edge: var(--info-edge);
+    --balloon-drop: var(--drop);
+  }
+  /* its tip: the edge, and the ground over that */
+  .orz-frame.todou-questions-card::before,
+  .orz-frame.todou-questions-card::after {
+    content: "";
+    position: absolute;
+    left: 17px;
+    top: -14px;
+    width: 19px;
+    height: 15px;
+    background: var(--balloon-edge);
+    clip-path: polygon(0 0, 100% 100%, 0 100%);
+  }
+  .orz-frame.todou-questions-card::after {
+    left: 18px;
+    top: -11.5px;
+    width: 16px;
+    height: 13px;
+    background: var(--balloon);
+  }
+  /* popped out into a window of their own, that window is the balloon */
+  :root:has(> body > div > .todou-questions-card) {
+    background: var(--info);
+  }
+  body > div > .orz-frame.todou-questions-card {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  body > div > .orz-frame.todou-questions-card::before,
+  body > div > .orz-frame.todou-questions-card::after {
+    display: none;
+  }
+  .todou-questions-card .orz-frame-bar {
+    min-height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--dim);
+  }
+  /* Who answered and when is read whole on a phone: the command beside it
+     goes into the menu before the date is cut. */
+  @media (max-width: 639px) {
+    .todou-questions-card
+      .orz-frame-bar--side-top
+      .orz-toolbar-item[data-flex] {
+      padding-right: 40px;
+    }
+  }
+  .todou-questions-card.orz-frame--intent-warning .orz-frame-bar {
+    color: var(--warn);
+  }
+  .todou-questions-card .orz-frame-bar .orz-module-marker {
+    display: none;
+  }
+  .todou-questions-card .orz-frame-bar .todou-user-avatar {
+    margin: 0 3px 0 2px;
+  }
+  /* what is not to be done lightly stands beside the green one as a button */
+  .todou-questions-card
+    .orz-frame-bar--side-bottom
+    .orz-button--variant-ghost:not(:active) {
+    height: 26px;
+    padding: 0 12px;
+    border-color: var(--b-edge);
+    background: var(--push);
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .todou-questions-card .todou-questions-card-submit {
+    opacity: 1;
+  }
+  .todou-questions-card .todou-emphasis {
+    font-weight: 700;
+  }
+  .todou-questions-card-body {
+    padding: 0;
+  }
+  .todou-questions-card .orz-frame-bar--side-bottom {
+    margin-top: 8px;
+  }
+  .todou-questions-card-body > * + * {
+    margin-top: 12px;
+  }
+  .todou-question-prompt,
+  .todou-question-prompt .orz-markdown {
+    font-size: 15px;
+    line-height: 21px;
+    font-weight: 700;
+  }
+  .todou-question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-left: -8px;
+  }
+  .todou-question-options > * {
+    margin: 0;
+  }
+  .todou-question-option {
+    gap: 8px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: none;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-question-option:hover {
+    border-color: var(--hot-deep);
+    background: none;
+  }
+  .todou-question-option[data-selected] {
+    background: var(--paper);
+    border-color: var(--field-edge);
+  }
+  .todou-question-option .todou-question-option-label,
+  .todou-question-option-label .orz-markdown {
+    font-weight: 600;
+  }
+  .todou-question-option .orz-markdown {
+    line-height: 18px;
+  }
+  .todou-question-option-text {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    margin: 0;
+  }
+  .todou-question-option-text > * {
+    margin: 0;
+  }
+  .todou-question-option-hint {
+    font-size: 13px;
+    color: var(--dim);
+  }
+  /* code in a hint is as wide as the answers are */
+  .todou-question-option-hint:has(.orz-frame, pre, table) {
+    flex: 1 0 100%;
+  }
+
+  /* what stands beside it: a box for each thing, headed like the task pane */
+  :root {
+    --todou-details-drop: -16px;
+  }
+  .todou-page-main:has(.todou-issue-trash-banner) {
+    --todou-details-drop: -60px;
+  }
+  /* The title bar's height is the column's own edge and not its `top`: sticky,
+     it stays under that bar beside a timeline shorter than the column is. */
+  aside.orz-pane:has(> .todou-issue-sidebar) {
+    border: 0 solid transparent;
+    border-top-width: 54px;
+  }
+  .todou-page-main:has(.todou-issue-trash-banner)
+    aside.orz-pane:has(> .todou-issue-sidebar) {
+    border-top-width: 98px;
+  }
+  .todou-issue-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-left: -10px;
+    padding: 0;
+    font-size: 13px;
+  }
+  .todou-issue-sidebar > * {
+    margin: 0;
+  }
+  .todou-issue-sidebar
+    > :is(.todou-issue-sidebar-fields, .todou-sidebar-section) {
+    padding: 3px 10px 6px;
+    border: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--pane);
+  }
+  .todou-issue-sidebar > .orz-separator {
+    display: none;
+  }
+  .todou-issue-sidebar-fields > * {
+    min-height: 30px;
+    margin: 0;
+    padding: 3px 0;
+  }
+  .todou-issue-sidebar-fields > * + * {
+    border-top: 1px solid var(--paper);
+  }
+  .todou-issue-sidebar-status .todou-status-pill {
+    font-weight: 700;
+  }
+  .todou-sidebar-section-head {
+    min-height: 25px;
+    margin: -3px -10px 5px;
+    padding: 0 6px 0 10px;
+    border-bottom: 1px solid var(--paper);
+    border-radius: 5px 5px 0 0;
+    background: var(--heading);
+  }
+  .orz-group-heading {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--navy);
+  }
+  .todou-field-value {
+    min-height: 24px;
+    padding: 2px 7px;
+    gap: 5px 8px;
+    font-weight: 400;
+    color: inherit;
+  }
+  /* the status in the words' own line, its colour in the orb alone */
+  .todou-field-value--kind-status {
+    margin-inline: -8px 0;
+    background: none;
+    box-shadow: none;
+  }
+  .todou-field-value--kind-status .todou-status-pill {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .todou-issue-sidebar .orz-button--variant-ghost svg {
+    color: var(--b);
+  }
+  .todou-issue-sidebar .todou-quiet-button {
+    color: var(--navy);
+  }
+  .todou-sidebar-section > .todou-quiet-button svg {
+    color: var(--g);
+    stroke-width: 3;
+  }
+  .todou-sidebar-section[data-sidebar-section="spec"] .orz-badge {
+    margin: 1px 0 4px;
+  }
+  /* it unfolds in its own place, and is no button that stays down */
+  .todou-issue-sidebar .todou-blocks-cleared:not(:hover) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+  .todou-issue-sidebar .todou-blocks-cleared:hover {
+    background: linear-gradient(180deg, var(--paper), var(--face-lite));
+    box-shadow: var(--glow-hot);
+  }
+  .todou-issue-sidebar .todou-blocks-cleared svg {
+    color: var(--b);
+  }
+  .todou-issue-sidebar .orz-button.todou-quiet-button > svg:first-child {
+    margin-left: 0;
+  }
+
+  .todou-issue-dock {
+    border: 0;
+    box-shadow: none;
+    padding: 10px 0 12px;
+    background: linear-gradient(180deg, transparent, var(--wash) 10px);
+  }
+  /* beside a list the page is as white as the list is */
+  .todou-page:has(.todou-app-pane) .todou-issue-dock {
+    background: linear-gradient(180deg, transparent, var(--paper) 10px);
+  }
+  /* one box to write in, and what it can do in a bar under it */
+  .orz-code-editor.orz-code-editor--variant-field {
+    padding-inline: 1px;
+  }
+  .todou-composer {
+    --orz-background: var(--paper);
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: none;
+  }
+  .todou-composer:focus-within {
+    border-color: var(--b);
+    box-shadow: 0 0 0 1px var(--b-glow);
+  }
+  .todou-composer .todou-composer-actions {
+    padding: 5px 7px;
+    border-top: 1px solid var(--face-edge);
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+  }
+  .todou-composer .todou-composer-field {
+    padding: 0;
+  }
+  .todou-composer .orz-code-editor--variant-field.todou-composer-input {
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .todou-composer .todou-composer-field-row > .orz-button {
+    margin: 5px 6px 5px 0;
+  }
+  .todou-composer :is(.todou-composer-error, .todou-composer-summary) {
+    padding: 0 11px 6px;
+  }
+  .todou-composer .todou-composer-notices {
+    padding: 8px 11px 0;
+  }
+  .todou-composer .todou-composer-notice {
+    border: 1px solid var(--face-edge);
+    border-radius: 0;
+    box-shadow: none;
+    padding: 5px 10px;
+    background: var(--wash);
+  }
+  .todou-composer .todou-composer-notice--kind-failed {
+    border-color: color-mix(in oklab, var(--r) 55%, var(--paper));
+    background: color-mix(in oklab, var(--r) 9%, var(--paper));
+  }
+  .todou-composer .orz-button--variant-ghost svg {
+    color: var(--b);
+  }
+  .todou-issue-description .todou-comment-head .todou-revision-history {
+    color: var(--paper);
+  }
+  /* as high as its words, which the badge beside them is centred on */
+  .todou-revision-history-row {
+    min-height: 0;
+    padding: 5px 7px;
+    line-height: 20px;
+  }
+
+  /* the card's spec in one line, which on a phone is two */
+  a.orz-link-card.todou-spec-entry {
+    flex-wrap: wrap;
+    gap: 4px 9px;
+    padding: 8px 11px;
+    line-height: 18px;
+  }
+  .todou-spec-entry > * {
+    flex: none;
+  }
+  .todou-spec-entry-icon {
+    color: var(--b);
+  }
+  .todou-spec-entry :is(.todou-spec-entry-count, .todou-spec-entry-jump) {
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .todou-spec-entry-jump > svg {
+    color: var(--b);
+  }
+  /* files that are ticked: the bar is as wide as the head it stands in */
+  .orz-attachment-list-card-header > .orz-selection-bar,
+  .orz-attachment-list-card-header
+    .orz-selection-bar.orz-attachment-list-bar[data-selecting] {
+    flex: 1;
+    background: none;
+  }
+  .orz-attachment-list > .orz-card-header.orz-attachment-list-card-header {
+    padding: 1px 6px 1px 9px;
+  }
+  @media not (pointer: coarse) {
+    .orz-attachment-list-card-header :is(.orz-selection-bar, .orz-toolbar-row) {
+      min-height: 26px;
+    }
+    .orz-attachment-list-card-header .orz-selection-bar-box {
+      height: 26px;
+    }
+  }
+  .orz-attachment-list-row > .orz-button svg {
+    color: var(--b);
+  }
+  .orz-attachment-list-row[data-selected] {
+    border-bottom-color: var(--b);
+    background: var(--pick);
+    box-shadow:
+      inset 1px 0 var(--b),
+      inset -1px 0 var(--b),
+      0 -1px var(--b);
+  }
+  /* on its way, and no less to be read: the frame is not closed yet */
+  .todou-comment[data-pending],
+  .todou-action-item[data-pending] {
+    opacity: 1;
+  }
+  .todou-comment[data-pending] .orz-card {
+    border-style: dashed;
+  }
+  .todou-comment[data-pending] .todou-comment-head {
+    background: var(--bar);
+  }
+  .todou-comment[data-pending] .todou-comment-body {
+    color: var(--dim);
+  }
+  /* The lines a note is about: a piece of the document, as code is. */
+  .todou-comment-body .todou-spec-anchor {
+    background: var(--paper);
+  }
+  .todou-comment-body .todou-spec-anchor-line[data-target] {
+    background: var(--info);
+  }
+
+  .orz-markdown-paragraph,
+  .orz-markdown-fence,
+  .orz-markdown-embed {
+    /* Blocks among the others, `> * + *` keeps them apart. */
+  }
+  .orz-markdown-source-note {
+    padding: 7px 12px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-markdown :is(details, summary) {
+    margin: 0;
+  }
+  .orz-markdown summary {
+    font-weight: 700;
+    color: var(--navy);
+    cursor: pointer;
+  }
+  .orz-markdown ul {
+    list-style: disc;
+  }
+  .orz-markdown ol {
+    list-style: decimal;
+  }
+  .orz-markdown :is(ul, ol) ul {
+    list-style: circle;
+  }
+  .orz-markdown hr {
+    height: 1px;
+    margin: 12px 0;
+    border: 0;
+    background: var(--rule);
+  }
+  .orz-markdown pre {
+    margin: 0;
+    padding: 7px 10px 8px;
+    border: 1px solid var(--field-edge);
+    background: var(--paper);
+    font-size: 12px;
+    line-height: 18px;
+    overflow-x: auto;
+  }
+  .orz-markdown pre code {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .orz-markdown-frontmatter {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    border: 1px solid var(--rule);
+    background: var(--pane);
+    font-size: 12px;
+  }
+  .orz-markdown-frontmatter :is(tbody, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .orz-markdown-frontmatter tr + tr {
+    border-top: 1px solid var(--paper);
+  }
+  .orz-markdown-frontmatter :is(th, td) {
+    height: auto;
+    padding: 3px 9px;
+    border: 0;
+    background: none;
+    text-align: left;
+    white-space: pre-wrap;
+  }
+  .orz-markdown-frontmatter th {
+    font-family: var(--orz-font-mono);
+    color: var(--dim);
+    white-space: nowrap;
+  }
+
+  .todou-question-answer {
+    border: 1px solid transparent;
+    border-radius: 3px;
+  }
+  .todou-question-answer[data-selected] {
+    border-color: var(--field-edge);
+    background: var(--pane);
+  }
+  .todou-question-answer-check {
+    color: var(--g);
+  }
+
+  /* ---- the metadata of a card: one table, a header for each namespace ---- */
+  .todou-metadata-table {
+    border: 1px solid var(--field-edge);
+    background: var(--paper);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-metadata-diff {
+    --orz-background: var(--info);
+    padding: 7px 10px 9px;
+    border: 1px solid var(--info-edge);
+    border-radius: 0;
+    background: var(--info);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-metadata-table:not(:has(tbody)) {
+    border: 0;
+  }
+  .todou-metadata-table-namespace {
+    padding: 3px 5px 3px 9px;
+    border-bottom: 1px solid var(--face-edge);
+    background: var(--bar);
+    font-size: 13px;
+    line-height: 22px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  tbody:not(:first-of-type) > tr > .todou-metadata-table-namespace {
+    border-top: 1px solid var(--face-edge);
+  }
+  .todou-metadata-table-count {
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .todou-metadata-table
+    :is(
+      .todou-metadata-table-key,
+      .todou-metadata-table-value,
+      .todou-metadata-table-updated--place-cell,
+      .todou-metadata-table-actions
+    ) {
+    padding-block: 4px;
+    border-top: 0;
+    border-bottom: 1px solid var(--face-dark);
+  }
+  /* On a phone who wrote it is a row of its own, and the line is under that. */
+  .todou-metadata-table .todou-metadata-table-updated--place-below {
+    padding: 0 9px 5px;
+    border-bottom: 1px solid var(--face-dark);
+  }
+  .todou-metadata-table
+    tr:has(+ tr > .todou-metadata-table-updated--place-below)
+    > :is(
+      .todou-metadata-table-key,
+      .todou-metadata-table-value,
+      .todou-metadata-table-actions
+    ) {
+    border-bottom: 0;
+  }
+  .todou-metadata-table .todou-metadata-table-key {
+    padding-left: 9px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .todou-metadata-table-value-text {
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .todou-metadata-table .todou-metadata-table-actions {
+    padding-right: 5px;
+  }
+  .todou-metadata-table .orz-button svg {
+    color: var(--b);
+  }
+  .todou-metadata-table .todou-metadata-table-show-all {
+    min-width: 0;
+    padding: 0;
+    color: var(--b-deep);
+  }
+
+  .todou-questions-card .orz-markdown-fence {
+    margin-inline: 0;
+  }
+
+  /* ---- before any of it is there: the same bar, heads as high, the same pane ---- */
+  [data-kind="detail"] > :first-child > :first-child {
+    min-height: 38px;
+    padding: 5px 0 1px;
+    border: 0 solid;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw 4px;
+  }
+  [data-kind="detail"]
+    > :first-child
+    > :first-child
+    > :first-child:not(:last-child) {
+    max-height: 22px;
+  }
+  [data-kind="detail"] > :first-child > :first-child > :nth-child(2) {
+    max-height: 26px;
+  }
+  .todou-comment-head[data-loading] > * {
+    max-height: 18px;
+  }
+  .todou-issue-sidebar[data-loading] {
+    margin-top: 54px;
+    padding: 10px;
+    border: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--pane);
+  }
+}

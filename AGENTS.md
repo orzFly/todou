@@ -198,8 +198,9 @@ The web client is built from `@orz/ui`: its components, hooks, theme store and s
 - A part of todou's own (an issue row, a comment, a setting row) is drawn from
   `projects/web/src/css/<module>.css`, on a class `todou-<module>` or `todou-<module>-<role>`, in
   `@layer components`'s `default` or `context`. Its tag keeps layout: display, position, order,
-  width, outer margin, touch sizes. `projects/web/test/look-on-tags.guard.test.ts` decides which is
-  which; it reads the source as text, so `vitest related` never lists it.
+  width, outer margin, touch sizes. Layout that a skin has to change goes into `src/css` too, since
+  a skin never wins over a utility on a tag. `projects/web/test/look-on-tags.guard.test.ts` decides
+  which is which; it reads the source as text, so `vitest related` never lists it.
 - A component `@orz/ui` lacks, or a bug in one, is a card on the orzui project (`-p orzui`, its
   cards read `UI-<n>`), linked from the todou card with blocked-by. Do not draw a local copy in the
   meantime.

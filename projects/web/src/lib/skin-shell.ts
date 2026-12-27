@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { LUNA_SHELL } from "@/skins/luna-desk/shell.ts";
 
 /**
  * What a look asks of the shell's layout (T-1075). Most of a look is its
@@ -28,11 +29,10 @@ export const DEFAULT_SHELL: SkinShell = {
   cardKeepsSidebar: true,
 };
 
-/**
- * By the name of a theme's skin, which an orz that has skins writes on the root
- * while the theme shows.
- */
-const SHELLS: ReadonlyMap<string, SkinShell> = new Map();
+/** By the name of a theme's skin, which orz writes on the root while it shows. */
+const SHELLS: ReadonlyMap<string, SkinShell> = new Map([
+  ["luna-desk", LUNA_SHELL],
+]);
 
 export function shellOf(skin: string | undefined): SkinShell {
   return SHELLS.get(skin ?? "") ?? DEFAULT_SHELL;

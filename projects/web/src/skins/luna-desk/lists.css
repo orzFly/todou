@@ -1,0 +1,1390 @@
+@layer components {
+  /* ---- bars ---- */
+  .orz-pane--variant-toolbar {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+  }
+  .orz-toolbar {
+    display: flex;
+    align-items: center;
+    padding: 5px 12px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+  }
+  .orz-toolbar
+    .orz-button--variant-ghost:not(
+      .orz-button--size-icon,
+      .orz-button--size-icon-sm,
+      .orz-button--size-icon-xs
+    ) {
+    padding: 0 5px;
+  }
+  .orz-toolbar .orz-button--variant-ghost svg {
+    color: var(--b);
+  }
+  .orz-toolbar
+    .orz-button
+    svg:is(.orz-toolbar-menu-chevron, .orz-segmented-control-chevron) {
+    width: 12px;
+    height: 12px;
+    margin: 0 -3px 0 -1px;
+    color: var(--dim);
+  }
+  .orz-toolbar-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .orz-toolbar-item[data-flex],
+  .orz-toolbar-spacer {
+    flex: 1;
+  }
+  .orz-segmented-control {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .orz-segmented-control-items {
+    display: inline-flex;
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    background: var(--push);
+    margin-right: 6px;
+  }
+  .orz-segmented-control-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  .orz-segmented-control-item + .orz-segmented-control-item {
+    border-left: 1px solid var(--face-edge);
+  }
+  .orz-segmented-control-item svg {
+    width: 14px;
+    height: 14px;
+    margin-left: -2px;
+    color: var(--b);
+  }
+  .orz-segmented-control-item:hover {
+    box-shadow: var(--glow-hot);
+  }
+  .orz-segmented-control-item:is(
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [data-state="on"]
+  ) {
+    font-weight: 700;
+    color: var(--navy);
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--b) 40%, var(--paper)) 0,
+      var(--pick) 5px,
+      var(--pick) 100%
+    );
+    box-shadow: inset 1px 1px 2px
+      color-mix(in oklab, var(--b-edge) 40%, transparent);
+  }
+  .orz-segmented-control-item:focus-visible {
+    outline: 1px dotted var(--ink);
+    outline-offset: -4px;
+  }
+  .orz-segmented-control-count {
+    display: inline-flex;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--dim);
+  }
+  .orz-segmented-control-item[aria-pressed="true"]
+    .orz-segmented-control-count {
+    color: inherit;
+  }
+  .orz-segmented-control-count::before {
+    content: "(";
+  }
+  .orz-segmented-control-count::after {
+    content: ")";
+  }
+  /* ---- the grouped file view ---- */
+  .orz-card {
+    --orz-background: var(--paper);
+    font-size: 13px;
+    line-height: 18px;
+    background: var(--paper);
+    border: 1px solid var(--field-edge);
+    border-radius: 7px 7px 0 0;
+  }
+  .todou-app-pane {
+    background: var(--paper);
+    padding: 0;
+  }
+  .todou-app-pane-content {
+    padding: 0 0 20px;
+  }
+  .todou-issue-list > *,
+  .todou-inbox > *,
+  .todou-inbox-groups > * {
+    margin-block: 0;
+  }
+  .todou-inbox-bar {
+    margin: 0;
+    min-height: 39px;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--face-edge);
+    background: var(--bar);
+  }
+  .todou-page-title {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-issue-list-bar,
+  .todou-board-bar {
+    margin: 0;
+    padding: 0;
+    background: var(--bar);
+    border-bottom: 1px solid var(--face-edge);
+  }
+  .todou-filter-bar,
+  .todou-board-toolbar {
+    min-height: 38px;
+    padding: 6px 8px 5px;
+  }
+  .todou-issue-rows.orz-list[data-framed] {
+    margin: 0 12px;
+    padding: 12px 0 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+    container-type: inline-size;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-issue-list-head {
+    margin: 0 0 4px;
+    padding: 0;
+    background: var(--paper);
+  }
+  .todou-issue-list-head .todou-group-header,
+  .todou-group-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 26px;
+    min-height: 0;
+    padding: 0 8px 2px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: 13px;
+  }
+  .todou-group-header::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      var(--b) 0,
+      var(--b-glow) 30%,
+      transparent 86%
+    );
+  }
+  .todou-status-heading-name,
+  .todou-group-header .todou-inbox-project,
+  .todou-activity-card-list-day {
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-group-header .orz-button svg {
+    color: var(--b);
+  }
+  /* in a card the card is its box */
+  .orz-card .todou-issue-rows.orz-list[data-framed] {
+    margin: -9px -13px -11px;
+    padding: 0;
+  }
+  .todou-status-heading-box {
+    margin: 0;
+    opacity: 1;
+  }
+  .todou-issue-rows > .todou-group-header {
+    margin-bottom: 4px;
+  }
+  .todou-group-count {
+    margin-left: -3px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .todou-group-count::before {
+    content: "(";
+  }
+  .todou-group-count::after {
+    content: ")";
+  }
+  /* the box and the orb stand side by side, the box always there */
+  .todou-issue-list-head .orz-select-slot {
+    display: inline-flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    height: auto;
+  }
+  .todou-issue-list-head
+    .orz-select-slot
+    :is(.orz-select-slot-box, .orz-select-slot-icon):nth-child(n) {
+    position: static;
+    display: inline-flex;
+    opacity: 1;
+  }
+  .todou-status-pill-dot,
+  .todou-status-heading-dot,
+  .orz-board-column-title::before {
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background-image: radial-gradient(
+      circle at 38% 26%,
+      color-mix(in oklab, var(--paper) 85%, transparent) 0,
+      color-mix(in oklab, var(--paper) 40%, transparent) 26%,
+      transparent 62%
+    );
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 25%, transparent);
+  }
+  .todou-status-pill {
+    gap: 6px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+  }
+
+  .todou-issue-row {
+    position: relative;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 2px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-issue-row .orz-checkbox {
+    opacity: 1;
+    background-color: transparent;
+  }
+  .todou-issue-row-title {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  /* a finger's room, taken from the line under it and from the head above */
+  @media (pointer: coarse) {
+    .todou-issue-row-title {
+      position: relative;
+      z-index: 1;
+      padding-block: 3px;
+    }
+    .todou-issue-row-byline:not(:empty) {
+      margin-top: 1px;
+    }
+  }
+  .todou-issue-row[data-unread] .todou-issue-row-title {
+    font-weight: 700;
+  }
+  .todou-issue-row:not([data-loading]):hover {
+    color: var(--ink);
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .todou-issue-row:hover .todou-issue-row-title {
+    color: var(--b-deep);
+    text-decoration: underline;
+  }
+  .todou-issue-row[data-selected],
+  .todou-issue-row[data-selected]:hover {
+    background: var(--pick);
+    box-shadow: inset 0 0 0 1px var(--b);
+  }
+  /* The one whose card is open beside the list: blue, as the current item is
+     in every list here. Its words take their colours from the same names, so
+     white is said once; a label's chip has a ground of its own. */
+  .todou-issue-row[data-current],
+  .todou-issue-row[data-current]:not([data-loading]):hover,
+  .todou-issue-row[data-current][data-selected]:hover {
+    --ink: var(--paper);
+    --dim: color-mix(in oklab, var(--paper) 86%, var(--b));
+    --b-deep: var(--paper);
+    --warn: var(--paper);
+    --orz-foreground: var(--paper);
+    --orz-muted-foreground: var(--dim);
+    background: var(--b);
+    color: var(--paper);
+    outline: 1px dotted var(--hot-lite);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+  .todou-issue-row[data-current] .todou-issue-row-title {
+    font-weight: 700;
+  }
+  .todou-issue-row[data-current] :is(.orz-checkbox, .orz-badge) {
+    --ink: var(--ink-on-paper);
+    --dim: var(--dim-on-paper);
+    --orz-foreground: var(--ink-on-paper);
+    --orz-muted-foreground: var(--dim-on-paper);
+  }
+  .todou-issue-row[data-current] .todou-meta-edit:hover {
+    background: var(--b-lite);
+    border-color: var(--b-glow);
+  }
+  /* one line between two of them, and no row moves as it is ticked */
+  .todou-issue-row[data-selected]
+  + .todou-issue-row[data-selected]:not([data-current]) {
+    box-shadow:
+      inset 1px 0 var(--b),
+      inset -1px 0 var(--b),
+      inset 0 -1px var(--b);
+  }
+  .todou-issue-ref,
+  .todou-issue-title-ref {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .todou-label-chip-group,
+  .todou-label-chip-values {
+    align-items: center;
+    gap: 3px;
+  }
+  .todou-label-chip-scope {
+    height: auto;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .todou-meta-edit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: var(--b-deep);
+    cursor: pointer;
+    opacity: 0;
+  }
+  /* there to be seen in a list, waiting for the pointer on a card */
+  .todou-issue-row .todou-meta-edit {
+    opacity: 0.4;
+  }
+  .todou-meta-edit > svg {
+    width: 14px;
+    height: 14px;
+  }
+  @media (hover: none) {
+    .todou-meta-edit {
+      opacity: 0.4;
+    }
+  }
+  :is(.todou-issue-row, .orz-board-card):is(
+      :hover,
+      :focus-within,
+      [data-current]
+    )
+    .todou-meta-edit,
+  .todou-meta-edit[aria-expanded="true"] {
+    opacity: 1;
+  }
+  .todou-meta-edit:hover {
+    background: linear-gradient(180deg, var(--paper), var(--face-lite));
+    border-color: var(--face-edge);
+    box-shadow: var(--glow-hot);
+  }
+  .todou-issue-row-assignees {
+    gap: 2px;
+    margin-left: auto;
+  }
+  .todou-issue-row-assignees:not(:last-child) {
+    margin-right: 5px;
+  }
+  .todou-inbox-time {
+    margin-left: 6px;
+  }
+  /* the orb at the line's start stands on the title's own edge */
+  .todou-issue-row-status:first-child > .orz-button {
+    padding-left: 8px;
+  }
+
+  /* One line to a row wants more room where a status, or a time as well, is on
+     it: such a list says it is that much narrower than it is. */
+  .todou-issue-rows > ul:first-child,
+  .todou-inbox .todou-issue-rows > ul {
+    --more: 160px;
+    container-type: inline-size;
+    padding-right: var(--more);
+  }
+  .todou-inbox .todou-issue-rows > ul {
+    --more: 300px;
+  }
+  .todou-issue-rows > ul:first-child > .todou-issue-row,
+  .todou-inbox .todou-issue-row {
+    margin-right: calc(-1 * var(--more));
+  }
+  @container (min-width: 700px) {
+    /* box, name, number, status, labels, what waits on you, people: every row's columns start in one place */
+    .todou-issue-rows,
+    .todou-issue-row {
+      /* as wide for a short number as for a long one: every group has a list
+         of its own, and their columns are to stand under one another. A digit
+         of the row's type is that much wider than one of the number's. */
+      --num: max(51px, var(--issue-ref-width, 4ch) * 0.82 + 1px);
+      --status: 112px;
+      --rest: max(398px, 36%);
+      --box: 0px;
+      --people: 24px;
+    }
+    .todou-inbox .todou-issue-row {
+      --rest: 540px;
+    }
+    .todou-issue-row:has(.todou-issue-row-title > .todou-issue-ref) {
+      --num: 0px;
+    }
+    .todou-issue-row:has(.todou-issue-row-assignees > .todou-meta-edit) {
+      --people: 50px;
+    }
+    /* nobody yet: the room for one stays, and what is before it with it */
+    .todou-issue-row-assignees:has(> .todou-meta-edit:last-child) {
+      padding-right: 28px;
+    }
+    .todou-issue-row .todou-inbox-time {
+      margin-left: 8px;
+    }
+    .todou-meta-edit + .todou-inbox-time {
+      margin-left: 34px;
+    }
+    .todou-issue-row-assignees > .todou-inbox-time:first-child {
+      margin-left: 32px;
+    }
+    :is(.todou-issue-list-head, .todou-status-heading) + ul > .todou-issue-row {
+      --status: 0px;
+    }
+    .todou-issue-row:has(> .todou-issue-row-select-area) {
+      --box: 22px;
+    }
+    .todou-issue-row {
+      display: grid;
+      align-items: center;
+      min-height: 30px;
+      padding: 0 8px;
+      grid-template-columns:
+        var(--box) calc(
+          100% -
+          var(--box) -
+          var(--num) -
+          var(--status) -
+          var(--rest) -
+          16px
+        ) calc(var(--num) + 16px) var(--status) minmax(0, 1fr) auto
+        minmax(var(--people), auto);
+    }
+    .todou-issue-row > .todou-issue-row-select-area {
+      position: static;
+      inset: auto;
+      width: 14px;
+      margin: 0;
+      padding: 0;
+      grid-area: 1 / 1;
+      align-self: stretch;
+    }
+    .todou-issue-row-band,
+    .todou-issue-row-line,
+    .todou-issue-row-byline:not(:empty) {
+      display: contents;
+    }
+    .todou-issue-row-title {
+      grid-area: 1 / 2;
+      display: block;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .todou-issue-row-byline > .todou-issue-ref {
+      grid-area: 1 / 3;
+      margin: 0;
+      padding-left: 16px;
+    }
+    .todou-issue-row-status:first-child > .orz-button {
+      margin-left: 5px;
+      padding-left: 4px;
+    }
+    .todou-issue-row-status {
+      grid-area: 1 / 4;
+      margin-left: 0;
+    }
+    .todou-issue-row-status .orz-button {
+      height: 22px;
+      padding: 0 4px;
+      margin-left: -4px;
+      font-size: 13px;
+    }
+    .todou-issue-row-above,
+    .todou-issue-row-above:not([data-above]) {
+      grid-area: 1 / 5;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-start;
+      max-width: none;
+      gap: 3px 8px;
+      padding: 3px 0 3px 8px;
+    }
+    /* a line full of labels lets the mark that edits them hang over its end */
+    .todou-issue-row-above > [data-label-picker] {
+      order: 0;
+      margin: 0;
+    }
+    .todou-issue-row-above .todou-meta-edit {
+      margin-inline: -4px -14px;
+    }
+    .todou-issue-row-cluster {
+      grid-area: 1 / 6;
+      float: none;
+      height: auto;
+      margin: 0 4px 0 8px;
+      gap: 4px;
+    }
+    .todou-issue-row-assignees {
+      grid-area: 1 / 7;
+      min-width: 0;
+      margin-left: 4px;
+    }
+    /* a group's head has said the status: the orb that changes it waits for the pointer */
+    .todou-issue-list-head + ul .todou-issue-row-status {
+      grid-area: 1 / 5;
+      justify-self: end;
+      opacity: 0;
+    }
+    .todou-issue-list-head
+      + ul
+      .todou-issue-row:is(:hover, :focus-within, :has([aria-expanded="true"]))
+      .todou-issue-row-status {
+      opacity: 1;
+    }
+    .todou-issue-list-head + ul .todou-issue-row-status .orz-button {
+      width: 22px;
+      margin: 0;
+      padding: 0;
+    }
+    .todou-issue-list-head + ul .todou-issue-row-status .todou-status-pill {
+      gap: 0;
+      font-size: 0;
+    }
+  }
+
+  @container (max-width: 699.98px) {
+    /* two lines, and the orb alone: the group's head has said the status */
+    .todou-issue-row-status {
+      margin-left: 0;
+    }
+    .todou-issue-row-status .orz-button {
+      padding: 0 4px;
+      font-size: 13px;
+    }
+    .todou-issue-list-head + ul .todou-status-pill {
+      gap: 0;
+      font-size: 0;
+    }
+  }
+  @media not (pointer: coarse) {
+    @container (max-width: 699.98px) {
+      .todou-issue-row:has(> .todou-issue-row-select-area),
+      .todou-issue-list .todou-issue-row[data-loading] {
+        padding-left: 30px;
+      }
+      .todou-issue-row > .todou-issue-row-select-area {
+        left: 0;
+        width: 30px;
+        padding: 8px 0 0 8px;
+      }
+      .todou-issue-row .todou-issue-row-select {
+        margin-bottom: auto;
+      }
+    }
+  }
+  /* no pane beside it: the page is the window's white from edge to edge */
+  .todou-page:has(
+    .todou-page-main :is(.todou-issue-list, .todou-inbox, [data-kind="trash"])
+  ) {
+    background: var(--paper);
+  }
+  .todou-page
+    .todou-page-main.todou-page-main:has(
+      .todou-issue-list,
+      .todou-inbox,
+      [data-kind="trash"]
+    ) {
+    padding: 0 0 24px;
+  }
+  @media (width < 48rem) {
+    .todou-issue-rows.orz-list[data-framed] {
+      margin-inline: 4px;
+    }
+  }
+
+  /* ---- a list still on its way: as high, line for line, as the one that comes ---- */
+  .todou-issue-row[data-loading] {
+    display: grid;
+    grid-template-rows: 18px 22px;
+    row-gap: 4px;
+    align-items: center;
+  }
+  .todou-issue-row[data-loading] > .orz-skeleton {
+    clip-path: inset(5px 0 round 2px);
+  }
+  .todou-issue-row[data-loading] > .orz-skeleton + div {
+    translate: 0 -2px;
+  }
+  /* a person's cards, which only report, and what is in the trash */
+  div.todou-issue-row[data-loading] {
+    grid-template-rows: 18px 18px;
+  }
+  [data-kind="trash"] .todou-issue-row[data-loading] {
+    grid-template-rows: 18px 26px;
+  }
+  .todou-muted-row[data-loading] {
+    padding-block: 7px;
+  }
+  @container (min-width: 700px) {
+    .todou-issue-row.todou-issue-row[data-loading] {
+      grid-template-rows: 30px;
+      row-gap: 0;
+    }
+    .todou-issue-list .todou-issue-row[data-loading] {
+      --box: 22px;
+    }
+    .todou-issue-row[data-loading] > .orz-skeleton {
+      grid-area: 1 / 2;
+    }
+    .todou-issue-row[data-loading] > .orz-skeleton + div {
+      grid-area: 1 / 3 / auto / -1;
+      padding-left: 16px;
+    }
+    /* the group's head says the status */
+    :is(.todou-issue-list-head, .todou-status-heading)
+      + ul
+      > .todou-issue-row[data-loading]
+      > div
+      > span {
+      visibility: hidden;
+    }
+  }
+  @media not (pointer: coarse) {
+    :is(.todou-filter-bar, .todou-board-toolbar)[data-loading] {
+      padding-block: 5px;
+    }
+  }
+  /* the bar of the trash, which has no class of its own while it loads */
+  [data-kind="trash"] > :first-child {
+    padding: 0 8px 5px 12px;
+    background: var(--titlebar) 0 0 / 100% 39px no-repeat;
+  }
+  [data-kind="trash"] > .todou-issue-rows {
+    margin-top: -21px;
+  }
+
+  /* ---- the list beside an open card: a window's pane of its own ---- */
+  .todou-app-pane[style] {
+    border-right: 1px solid var(--rule);
+  }
+  .todou-app-pane[style]
+    :is(.todou-filter-bar, .orz-selection-bar, .todou-inbox-bar) {
+    min-height: 42px;
+  }
+
+  /* ---- tables: the report view ---- */
+  .orz-table-container {
+    position: relative;
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    background: var(--paper);
+  }
+  .orz-table-container::after {
+    display: none;
+  }
+  .orz-table-container[data-fill] {
+    border-width: 0 0 1px;
+  }
+  .orz-table-scroller {
+    border-radius: 0;
+    background: none;
+  }
+  .orz-table {
+    padding: 0;
+    border-spacing: 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-table-head {
+    height: 23px;
+    padding: 0 12px 2px 9px;
+    border-bottom: 1px solid var(--face-edge);
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+    color: var(--ink);
+    background:
+      linear-gradient(
+        90deg,
+        transparent calc(100% - 2px),
+        var(--face-edge) calc(100% - 2px) calc(100% - 1px),
+        var(--paper) 0
+      )
+      0 3px / 100% 14px no-repeat,
+      var(--bar);
+  }
+  .orz-table-head:last-child {
+    background: var(--bar);
+  }
+  .orz-table-cell {
+    height: 32px;
+    padding: 4px 12px 4px 9px;
+    vertical-align: middle;
+    white-space: nowrap;
+    background: none;
+  }
+  .orz-table--variant-prose .orz-table-cell {
+    height: 25px;
+    padding-block: 3px;
+    vertical-align: top;
+    white-space: normal;
+  }
+  .orz-table--variant-data .orz-table-row:hover .orz-table-cell {
+    background: var(--hot-wash);
+    box-shadow:
+      inset 0 1px var(--hot),
+      inset 0 -1px var(--hot);
+  }
+  .orz-table .orz-table-row[data-state="selected"] .orz-table-cell {
+    background: var(--pick);
+  }
+  .orz-table .orz-table-row[data-current] .orz-table-cell {
+    background: var(--b);
+    color: var(--paper);
+  }
+  .orz-table-footer {
+    color: var(--dim);
+  }
+  .orz-table-row-link {
+    color: var(--b-deep);
+  }
+  .orz-table-row-link:hover {
+    text-decoration: underline;
+  }
+  .orz-table-caption {
+    padding: 5px 9px;
+    text-align: left;
+    font-size: 12px;
+    color: var(--dim);
+  }
+
+  /* ---- lists of anything: a row under the pointer is framed, not filled ---- */
+  .orz-list {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-list[data-framed] {
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    background: var(--paper);
+    overflow: hidden;
+  }
+  .orz-list-item {
+    border-radius: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .orz-list-item--variant-collection:not(:first-child) {
+    border-top: 1px solid var(--face-dark);
+  }
+  :is(
+    .orz-list-item--variant-collection:is(a, button),
+    .orz-list-item--variant-menu
+  ):hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .orz-list-item--variant-listbox:not(.todou-issue-row):is(
+    :hover,
+    [data-highlighted],
+    [data-current]
+  ),
+  .orz-list-item--variant-collection[data-current],
+  .orz-list-item--variant-menu:is([data-current], [aria-current="page"]) {
+    background: var(--b);
+    color: var(--paper);
+  }
+  .orz-list-item:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -2px;
+  }
+  .orz-list-set {
+    /* The rows that are not open stand as they do; the open one is blue. */
+  }
+  .orz-list-label {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-load-more {
+    text-align: center;
+  }
+  .orz-load-more-failure {
+    display: contents;
+  }
+  .orz-load-more-footer-failure {
+    justify-content: center;
+  }
+  .orz-load-failure,
+  .orz-refresh-failure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 9px;
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+  .orz-load-failure {
+    color: var(--r);
+  }
+  .orz-refresh-failure {
+    color: var(--warn);
+  }
+  .orz-load-failure-state {
+    overflow-wrap: anywhere;
+  }
+
+  .orz-description-list {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-description-list--variant-facts,
+  .orz-description-list--variant-keys {
+    display: grid;
+    align-items: center;
+    gap: 6px 16px;
+  }
+  .orz-description-list--variant-facts {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .orz-description-list--variant-keys {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .orz-description-list--variant-figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+  }
+  .orz-description-item {
+    display: contents;
+  }
+  .orz-description-list--variant-figures .orz-description-item {
+    display: grid;
+  }
+  :is(
+      .orz-description-list--variant-facts,
+      .orz-description-list--variant-figures
+    )
+    .orz-description-list-term {
+    color: var(--dim);
+  }
+  .orz-description-list--variant-keys .orz-description-list-value {
+    justify-self: end;
+  }
+  .orz-description-list--variant-figures .orz-description-list-value {
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 700;
+    color: var(--navy);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .orz-reorder-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    flex: none;
+    color: var(--field-edge);
+    cursor: grab;
+  }
+  .orz-reorder-handle > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .orz-reorder-handle:hover {
+    color: var(--b-deep);
+  }
+  .orz-reorder-buttons {
+    display: flex;
+    flex: none;
+    gap: 2px;
+  }
+  .orz-reorder-item[data-lifted] {
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--b),
+      6px 8px 12px color-mix(in oklab, var(--b-edge) 60%, transparent);
+  }
+
+  /* ---- trees: the folders pane ---- */
+  .orz-tree,
+  .orz-tree-section {
+    display: flex;
+    flex-direction: column;
+  }
+  .orz-tree-pin {
+    background: var(--orz-tree-ground, var(--orz-background));
+  }
+  .orz-tree-row {
+    align-items: stretch;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  .orz-tree-row:not([data-loading]):hover .orz-tree-label {
+    color: var(--b-deep);
+    text-decoration: underline;
+  }
+  .orz-tree-row:not([data-loading])[data-selected="true"]:not([data-current]) {
+    background: var(--pick);
+  }
+  .orz-tree-row:not([data-loading])[data-current],
+  .orz-tree-row[data-current]:hover .orz-tree-label {
+    background: var(--b);
+    color: var(--paper);
+  }
+  .orz-tree-row:is([data-drop-inside], [data-drop-target]) {
+    background: var(--pick);
+    box-shadow: inset 0 0 0 1px var(--b);
+  }
+  .orz-tree-row:is([data-drop-before], [data-drop-after]) {
+    position: relative;
+  }
+  .orz-tree-row[data-drop-before]::before,
+  .orz-tree-row[data-drop-after]::after {
+    content: "";
+    position: absolute;
+    z-index: 10;
+    inset-inline: 8px 0;
+    height: 2px;
+    background: var(--b);
+  }
+  .orz-tree-row[data-drop-before]::before {
+    top: -1px;
+  }
+  .orz-tree-row[data-drop-after]::after {
+    bottom: -1px;
+  }
+  .orz-tree-toggle,
+  .orz-tree-select {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .orz-tree-chevron {
+    width: 12px;
+    height: 12px;
+    color: var(--b);
+  }
+  .orz-tree-row[data-expanded] .orz-tree-chevron {
+    rotate: 90deg;
+  }
+  .orz-tree-row[data-current] :is(.orz-tree-chevron, .orz-tree-count, svg) {
+    color: var(--paper);
+  }
+  .orz-tree-item {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 6px;
+    padding-right: 8px;
+    border-radius: 0;
+    text-align: left;
+    text-decoration: none;
+    color: inherit;
+  }
+  .orz-tree-item:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -2px;
+  }
+  .orz-tree-item svg {
+    flex: none;
+  }
+  .orz-tree-label {
+    text-overflow: ellipsis;
+  }
+  .orz-tree-row[data-renaming] .orz-tree-label {
+    visibility: hidden;
+  }
+  .orz-tree-row:is([data-cut], [data-dragging]) .orz-tree-item {
+    opacity: 0.55;
+  }
+  .orz-tree-count {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-tree-heading {
+    display: flex;
+    align-items: center;
+    height: 25px;
+    padding: 0 10px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+    background: var(--heading);
+  }
+  .orz-tree-loading,
+  .orz-tree-rename-box,
+  .orz-tree-drag-line,
+  .orz-tree-row-menu-cell {
+    display: flex;
+    align-items: center;
+  }
+  .orz-tree-loading-bar {
+    width: 50%;
+    height: 10px;
+  }
+  .orz-tree-row-menu {
+    visibility: hidden;
+  }
+  .orz-tree-row:is(:hover, :focus-within, [data-current]) .orz-tree-row-menu,
+  .orz-tree-row-menu[aria-expanded="true"] {
+    visibility: visible;
+  }
+  .orz-tree-drag-image {
+    display: flex;
+    padding: 3px 8px;
+    border: 1px solid var(--b);
+    background: var(--paper);
+    font-size: 13px;
+    color: var(--ink);
+    box-shadow: var(--drop);
+  }
+  .orz-tree-drag-count {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--b);
+    font-size: 11px;
+    color: var(--paper);
+  }
+  .orz-file-status-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .orz-file-status-mark:is(
+    .orz-file-status-mark--status-added,
+    .orz-file-status-mark--status-renamed,
+    .orz-file-status-mark--status-untracked
+  ) {
+    color: var(--g);
+  }
+  .orz-file-status-mark--status-modified {
+    color: oklch(0.5 0.12 60);
+  }
+  .orz-file-status-mark--status-deleted {
+    color: var(--r);
+  }
+  .orz-tree-row[data-current] .orz-file-status-mark {
+    color: var(--paper);
+  }
+  .orz-file-tree-status-dot {
+    border-radius: 50%;
+    background: var(--field-edge);
+  }
+  .orz-file-tree-separator {
+    color: var(--dim);
+  }
+  .orz-file-tree-item[data-file-status="deleted"] > .orz-file-tree-label {
+    text-decoration: line-through;
+  }
+
+  /* ---- what to do with the rows that are ticked ---- */
+  .orz-selection-bar {
+    flex: none;
+    min-height: 38px;
+    padding: 6px 8px 5px 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  /* over the rows' own boxes, and no higher than a bar without it */
+  @media not (pointer: coarse) {
+    .orz-selection-bar-box {
+      width: 26px;
+      height: 26px;
+    }
+  }
+  .orz-selection-bar[data-selecting] {
+    background: linear-gradient(180deg, var(--paper), var(--pick));
+  }
+  .orz-selection-bar-count {
+    padding-inline: 4px 8px;
+    font-weight: 700;
+    color: var(--navy);
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-selection-action {
+    display: flex;
+    gap: 6px;
+  }
+  .orz-pane.orz-selection-action {
+    --orz-background: var(--bar);
+    padding: 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--face-edge);
+    background: var(--bar);
+  }
+  .orz-pane.orz-selection-action > * {
+    flex: 1;
+  }
+
+  .orz-toolbar-separator {
+    width: 2px;
+    height: 18px;
+    margin-inline: 4px;
+    border-left: 1px solid var(--face-edge);
+    background: var(--paper);
+  }
+  .orz-toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
+  .orz-toolbar-item-text {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-toolbar-item-text,
+  .orz-toolbar-menu-value,
+  .orz-attachment-list-names,
+  .orz-content-frame-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* a pressed one is a box with an edge, and its icon stands off it */
+  .orz-toolbar .orz-button[aria-pressed] > svg:first-child {
+    margin-left: 0;
+  }
+  .orz-toolbar-button,
+  .orz-toolbar-label,
+  .orz-toolbar-menu-value,
+  .orz-toolbar-shell {
+    /* A button and its words. */
+  }
+  .orz-toolbar-count {
+    font-size: 12px;
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .orz-toolbar-overflow-trigger {
+    position: relative;
+  }
+  .todou-muted-row-name {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-watcher-stack > span + span > .todou-watcher-stack-avatar--size-20 {
+    margin-left: 5px;
+  }
+  .todou-watcher-stack-count {
+    min-width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--b-deep);
+    box-shadow: 0 0 0 1px var(--paper);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--paper);
+  }
+  .orz-toolbar-overflow-count {
+    height: 15px;
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  .orz-tree-guide {
+    background: var(--rule);
+  }
+  .orz-tree-heading-text {
+    text-overflow: ellipsis;
+  }
+  .orz-tree-rename {
+    height: 20px;
+    padding: 0 4px;
+    border: 1px solid var(--b);
+    background: var(--paper);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-tree-rename-popover {
+    width: auto;
+    max-width: 288px;
+    padding: 5px 8px;
+    border: 1px solid var(--info-edge);
+    background: var(--info);
+    font-size: 12px;
+    color: var(--r);
+  }
+  .orz-file-tree-item[data-file-status="ignored"]:not([data-current])
+    > :is(.orz-file-tree-icon, .orz-file-tree-label) {
+    opacity: 0.6;
+  }
+  .orz-table-row {
+    /* Its cells carry the ground and the frame. */
+  }
+
+  .orz-toolbar-overflow-trigger[data-counted] {
+    gap: 3px;
+    width: auto;
+    padding-inline: 4px;
+  }
+  .orz-toolbar-overflow-content {
+    width: auto;
+    min-width: 176px;
+  }
+  .orz-toolbar-overflow-name[data-marked],
+  .orz-toolbar-overflow-value[data-active],
+  .orz-toolbar-overflow-label[data-active] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .orz-toolbar-overflow-value:not([data-active]) {
+    color: var(--dim);
+  }
+  .orz-dropdown-menu-sub-trigger:is([data-highlighted], [data-state="open"])
+    .orz-toolbar-overflow-value {
+    color: var(--paper);
+  }
+  .orz-toolbar-active-mark {
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .orz-toolbar-search {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .orz-toolbar-search-field {
+    display: flex;
+    align-items: center;
+  }
+  .orz-toolbar-search-glass {
+    width: 14px;
+    height: 14px;
+    color: var(--b);
+  }
+  .orz-toolbar-search-input {
+    height: 24px;
+    padding-inline-start: 25px;
+    border: 1px solid var(--input-edge);
+    border-radius: 0;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .orz-toolbar-search[data-filled] .orz-toolbar-search-input {
+    padding-inline-end: 28px;
+  }
+  .orz-toolbar-search-clear {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 3px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    translate: 0 -50%;
+  }
+  .orz-reorder-group {
+    /* What is in it is put in order; it draws nothing. */
+  }
+
+  .orz-tree-item > svg,
+  .orz-file-tree-icon {
+    width: 15px;
+    height: 15px;
+    color: var(--b);
+  }
+
+  /* ---- the lists that are not a project's own ---- */
+  .todou-page-main > .orz-empty-state:only-child {
+    padding-top: 48px;
+  }
+  :is(.todou-issue-list, .todou-inbox, .todou-app-pane) .orz-empty-state {
+    border: 0;
+  }
+  .todou-issue-list-title {
+    height: auto;
+    min-height: 39px;
+    padding: 5px 8px 4px 12px;
+    border-bottom: 1px solid var(--face-edge);
+    background: var(--bar);
+  }
+  @container (min-width: 700px) {
+    .todou-issue-list-trashed,
+    .todou-issue-row-project {
+      grid-area: 1 / 7;
+      margin-left: 8px;
+    }
+    .todou-issue-row:has(.todou-issue-list-trashed, .todou-issue-row-project) {
+      --status: 0px;
+      --rest: max(400px, 36%);
+    }
+  }
+}

@@ -60,9 +60,8 @@ import {
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { classesIn, partLayers } from "../../projects/web/test/look-css.ts";
-import { startBrowser } from "../lib/browser-cdp.mjs";
-import { stopProcessGroup } from "../lib/browser-stack.mjs";
 import { comparePage } from "./lib/compare.mjs";
+import { ENVIRONMENTS, loadUnits, pagesOf } from "./lib/pages.mjs";
 import { report } from "./lib/report.mjs";
 import {
   attributeTests,
@@ -72,7 +71,7 @@ import {
   shorten,
   statefulParts,
 } from "./lib/sheets.mjs";
-import { Side } from "./lib/side.mjs";
+import { Slot } from "./lib/slot.mjs";
 import { startStack } from "./lib/stack.mjs";
 import { NoRoom, takeTurn, waitForMemory } from "./lib/turn.mjs";
 import { sheetsOf } from "./units.mjs";
@@ -80,13 +79,6 @@ import { sheetsOf } from "./units.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 const SRC = join(ROOT, "projects/web/src");
 const SCRATCH = join(ROOT, ".tmp/look-compare");
-
-const ENVIRONMENTS = [
-  { name: "mouse-1280-light", width: 1280, height: 900, motion: true },
-  { name: "mouse-700-dark", width: 700, height: 900, dark: true },
-  { name: "touch-390-dark", width: 390, height: 844, touch: true, dark: true },
-  { name: "touch-820-light", width: 820, height: 1180, touch: true },
-];
 
 const HELP = `node scripts/look-compare/run.mjs --before <dist> (--after <dist> | --self)
 
@@ -117,16 +109,6 @@ function variablesSet() {
     }
   }
   return [...found].filter((name) => !name.startsWith("--tw-"));
-}
-
-async function loadUnits() {
-  const dir = join(import.meta.dirname, "units");
-  const units = [];
-  for (const file of readdirSync(dir).sort()) {
-    const number = /^(\d\d)-.*\.mjs$/.exec(file)?.[1];
-    if (number) units.push([Number(number), await import(join(dir, file))]);
-  }
-  return units;
 }
 
 /** Changes with anything a page of the run could show. */
@@ -305,14 +287,7 @@ async function compareAll(run) {
   say(`seeded and served in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 
   const names = args.pages ? new RegExp(args.pages) : null;
-  const pages = units
-    .flatMap(([, unit]) => unit.pages?.(seeded) ?? [])
-    .filter(({ name }) => names === null || names.test(name));
-  const twice = pages.filter(
-    (p, i) => pages.findIndex((q) => q.name === p.name) !== i,
-  );
-  if (twice.length > 0)
-    throw new Error(`two pages are called ${twice[0].name}`);
+  const pages = pagesOf(units, seeded, names);
   if (args.list) {
     for (const { name, path } of pages) console.log(name.padEnd(28), path);
     return 0;
@@ -435,7 +410,7 @@ async function compareAll(run) {
 
   await Promise.all(
     Array.from({ length: Math.min(jobs, queue.length) }, async (_, i) => {
-      const slot = new Slot(i, run, served);
+      const slot = new Slot(i, { dir, turn, say, served });
       try {
         for (;;) {
           // The next page for the kind of pointer this browser has, or for
@@ -597,84 +572,6 @@ function coverageOf({ rules, hits, mine, units, judged }) {
         ]
       : [],
   };
-}
-
-/** One of the browsers, started again when it needs the other pointer. */
-class Slot {
-  #browser = null;
-  #touch = null;
-  #open = null;
-
-  constructor(number, { dir, turn }, served) {
-    this.dir = join(dir, `browser-${number}`);
-    this.turn = turn;
-    this.served = served;
-  }
-
-  static #last = Promise.resolve();
-  /** One browser at a time, so that each sees the memory the last one took. */
-  static #afterTheOthers(options) {
-    const started = Slot.#last.then(async () => {
-      await waitForMemory(say);
-      return await startBrowser(options);
-    });
-    Slot.#last = started.catch(() => {});
-    return started;
-  }
-
-  fits = ({ environment }) =>
-    this.#touch === null || this.#touch === (environment.touch ?? false);
-
-  /** The tabs of an environment: before, after, and one more of before. */
-  async sides(environment) {
-    if (this.#open?.name === environment.name) return this.#open.sides;
-    const touch = environment.touch ?? false;
-    if (this.#touch !== touch) {
-      await this.close();
-      mkdirSync(this.dir, { recursive: true });
-      // Headless Chromium has neither a mouse nor a finger unless told.
-      const pointer = touch
-        ? "primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"
-        : "primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2";
-      this.#browser = await Slot.#afterTheOthers({
-        dir: this.dir,
-        args: [
-          `--blink-settings=${pointer}`,
-          "--lang=en-US",
-          // Pages gone by, six to a tab, are most of what a browser holds.
-          "--disable-features=BackForwardCache",
-          "--disable-renderer-backgrounding",
-          "--disable-background-timer-throttling",
-          "--disable-backgrounding-occluded-windows",
-          "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-        ],
-        registerChild: (child) => {
-          this.turn.adopt(child);
-          return () => stopProcessGroup(child);
-        },
-      });
-      this.#touch = touch;
-    }
-    const sides = {};
-    for (const name of ["before", "after", "control"]) {
-      await this.#open?.sides[name].page.context.close();
-      sides[name] = await Side.open(
-        this.#browser,
-        this.served[name],
-        environment,
-      );
-    }
-    this.#open = { name: environment.name, sides };
-    return sides;
-  }
-
-  async close() {
-    const browser = this.#browser;
-    this.#browser = null;
-    this.#open = null;
-    if (browser === null) return;
-    await browser.close();
-  }
 }
 
 main().then(

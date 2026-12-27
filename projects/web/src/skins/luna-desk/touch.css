@@ -1,0 +1,30 @@
+@layer components {
+  @media (pointer: coarse) {
+    /* A phone zooms the whole page into a field whose words are smaller than
+       this, and leaves it so. */
+    .orz-input,
+    .orz-textarea,
+    .orz-number-input-field,
+    .orz-password-input-field,
+    .orz-search-input-field,
+    .orz-query-box-input,
+    .orz-highlighted-input-field,
+    .orz-highlighted-input-mirror,
+    .orz-dropdown-menu-filter-input,
+    .orz-code-editor.orz-code-editor {
+      font-size: 16px;
+      line-height: 24px;
+    }
+    .orz-code-editor .cm-code {
+      --orz-cm-size: initial;
+      --orz-cm-leading: initial;
+    }
+    /* Its two buttons lie beside each other here, and leave the number room. */
+    .orz-number-input {
+      min-width: min-content;
+    }
+    .orz-number-input-field {
+      min-width: calc(var(--orz-value-room, 0px) + 12px);
+    }
+  }
+}

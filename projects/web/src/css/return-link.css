@@ -40,7 +40,7 @@
        the arrow stands on their axis, and at one place beside the title and
        in the bar that stands in for it. */
     .todou-return-link--in-gutter {
-      @apply w-7;
+      @apply mx-0 w-7 md:absolute md:-left-10;
     }
   }
 }

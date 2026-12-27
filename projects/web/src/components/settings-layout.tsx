@@ -119,7 +119,7 @@ export function SettingsLayout({
         <div
           className={
             wide
-              ? "todou-settings-layout-pane mx-auto max-w-6xl"
+              ? "todou-settings-layout-pane"
               : "todou-settings-layout flex flex-col"
           }
         >

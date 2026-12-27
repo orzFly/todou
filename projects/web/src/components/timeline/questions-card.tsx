@@ -322,7 +322,7 @@ export function QuestionsCard({
   // lid's words — the one cell whose content the verdict decides — wait as
   // a skeleton, and the failure is named below when /questions failed.
   return (
-    <Frame className="todou-questions-card mt-1">
+    <Frame className="todou-questions-card">
       <QuestionsLid>
         {!status.isError && (
           <DelayedSkeleton>
@@ -398,7 +398,7 @@ function SettledCard({
   const reason =
     settlement.kind === "withdrawn" ? settlement.withdrawal.reason : null;
   return (
-    <Frame className="todou-questions-card mt-1">
+    <Frame className="todou-questions-card">
       <QuestionsLid
         action={
           hasDescriptions && (
@@ -670,7 +670,7 @@ function AnswerForm({
         if (!pip.window) setOnPage(element);
       }}
       intent="warning"
-      className="todou-questions-card @container mt-1"
+      className="todou-questions-card @container"
     >
       <QuestionsLid
         action={
@@ -780,11 +780,7 @@ function AnswerForm({
   if (!pip.window) return form;
   return (
     <>
-      <Frame
-        ref={setOnPage}
-        intent="warning"
-        className="todou-questions-card mt-1"
-      >
+      <Frame ref={setOnPage} intent="warning" className="todou-questions-card">
         <FrameBar aria-label="Questions">
           <ToolbarItem flex keepChars={TITLE_KEEP_CHARS} className="gap-2">
             <ModuleMarker icon={<PictureInPicture2Icon />} />

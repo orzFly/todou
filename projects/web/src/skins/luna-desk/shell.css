@@ -1,0 +1,1100 @@
+@layer components {
+  /* ---- the taskbar ---- */
+  .orz-masthead {
+    --orz-background: var(--b);
+    --orz-color-groove: var(--b-deep);
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: var(--caption);
+    color: var(--paper);
+  }
+  .todou-masthead-row {
+    gap: 0;
+    height: 40px;
+    padding: 0;
+  }
+  .todou-masthead-project-row {
+    gap: 0;
+    min-height: 36px;
+    padding: 0 8px;
+  }
+  .todou-masthead-breadcrumb {
+    align-self: stretch;
+    gap: 0;
+  }
+  .todou-masthead-brand {
+    align-self: stretch;
+    gap: 6px;
+    padding: 0 20px 2px 11px;
+    margin-right: 12px;
+    font-size: 19px;
+    line-height: 1;
+    color: var(--paper);
+    border-radius: 0 12px 12px 0 / 0 20px 20px 0;
+    background: linear-gradient(
+      180deg,
+      var(--g-deep) 0,
+      var(--g-glow) 3px,
+      var(--g-lite) 8px,
+      var(--g) 45%,
+      var(--g) 70%,
+      var(--g-lite) calc(100% - 5px),
+      var(--g-deep) 100%
+    );
+    box-shadow:
+      inset -3px 0 5px -2px var(--g-deep),
+      1px 0 1px var(--b-edge),
+      3px 0 5px -1px var(--b-edge);
+  }
+  /* its name, where the project's still has room beside it */
+  @media (min-width: 56rem) {
+    .todou-masthead-brand::after {
+      content: attr(aria-label);
+      font-weight: 700;
+      font-style: italic;
+      letter-spacing: -0.01em;
+      text-shadow: 1px 2px 2px var(--g-edge);
+    }
+  }
+  .todou-masthead-brand > :nth-child(2) {
+    display: none;
+  }
+  .todou-masthead-brand:hover {
+    filter: brightness(1.1);
+  }
+  .todou-masthead-brand:active {
+    filter: brightness(0.9);
+  }
+  .todou-masthead-separator {
+    display: none;
+  }
+  /* back, on a phone: the round green one, as beside a card's title */
+  .todou-return-link--scale-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    margin-right: 8px;
+    border: 1px solid var(--g-edge);
+    border-radius: 50%;
+    color: var(--paper);
+    background: radial-gradient(
+      circle at 50% 12%,
+      var(--g-glow) 0,
+      var(--g-lite) 42%,
+      var(--g) 75%,
+      var(--g-deep) 100%
+    );
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--paper) 45%, transparent);
+  }
+  .todou-return-link--scale-nav:hover {
+    color: var(--paper);
+    filter: brightness(1.12);
+  }
+  .todou-return-link--scale-nav:focus-visible {
+    outline: 1px dotted var(--paper);
+    outline-offset: -4px;
+  }
+  .todou-return-link--scale-nav > svg {
+    width: 14px;
+    height: 14px;
+    stroke-width: 3;
+  }
+  .todou-project-switcher {
+    gap: 7px;
+    height: 28px;
+    padding: 0 4px;
+    color: var(--paper);
+    font-weight: 700;
+    font-size: 14px;
+    text-shadow: var(--etch);
+  }
+  .todou-project-switcher:hover .todou-project-switcher-name {
+    text-decoration: underline;
+  }
+  .orz-masthead .todou-quiet-button {
+    width: 20px;
+    min-width: 0;
+    height: 26px;
+    margin-right: 12px;
+    color: var(--paper);
+  }
+  .orz-masthead .todou-quiet-button svg {
+    width: 14px;
+    height: 14px;
+  }
+  .orz-masthead .todou-quiet-button:is(:hover, [aria-expanded="true"]) {
+    background: var(--b-lite);
+    border-color: var(--b-glow);
+    box-shadow: none;
+  }
+
+  .orz-masthead .todou-account-button-unavailable {
+    color: var(--paper);
+    font-size: 13px;
+  }
+  .orz-tab-nav {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: 3px;
+    margin: 0 10px 0 0;
+    padding: 0 0 0 10px;
+    border-left: 1px solid var(--b-edge);
+    box-shadow: inset 1px 0 var(--b-glow);
+  }
+  .orz-tab-nav-link {
+    display: flex;
+    align-items: center;
+    min-width: 78px;
+    height: 28px;
+    padding: 0 12px 1px;
+    border: 0;
+    border-radius: 3px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--paper);
+    text-shadow: var(--etch);
+    background: linear-gradient(
+      180deg,
+      var(--b-glow) 0,
+      var(--b-lite) 4px,
+      var(--b-lite) 82%,
+      var(--b) 100%
+    );
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--b-glow) 45%, transparent),
+      0 1px 1px var(--b-edge);
+  }
+  .orz-tab-nav-link:hover {
+    box-shadow:
+      inset 0 0 0 1px var(--hot),
+      inset 0 -2px var(--hot);
+  }
+  .orz-tab-nav-link[data-current] {
+    font-weight: 700;
+    background: linear-gradient(
+      180deg,
+      var(--b-edge) 0,
+      var(--b-deep) 5px,
+      var(--b-deep) 100%
+    );
+    box-shadow:
+      inset 1px 2px 3px var(--b-edge),
+      inset 0 -1px var(--b-lite);
+  }
+  .orz-tab-nav-link:focus-visible {
+    outline: 1px dotted var(--paper);
+    outline-offset: -4px;
+  }
+
+  .todou-masthead-search {
+    max-width: 206px;
+    margin-right: 10px;
+  }
+  /* open, it grows over the tabs and no further: not over the project's name */
+  .todou-search-box--floating {
+    max-width: calc(100vw - 560px);
+  }
+  .orz-query-box {
+    color: var(--ink);
+  }
+  .orz-query-box-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 24px;
+    min-height: 0;
+    border: 1px solid var(--b-edge);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: inset 1px 1px 2px
+      color-mix(in oklab, var(--b-edge) 25%, transparent);
+  }
+  .orz-query-box-field:focus-within {
+    box-shadow: 0 0 0 2px var(--hot);
+  }
+  .orz-query-box-leading {
+    position: absolute;
+    left: 6px;
+    display: flex;
+    color: var(--b);
+  }
+  .orz-query-box-leading svg {
+    width: 14px;
+    height: 14px;
+  }
+  .orz-highlighted-input {
+    flex: 1;
+  }
+  .orz-query-box-input {
+    padding: 0 6px 0 25px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-query-box-input::placeholder {
+    color: var(--dim);
+    opacity: 1;
+  }
+  .orz-kbd {
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--dim-on-paper);
+    background: var(--push);
+    border: 1px solid var(--face-edge);
+    border-radius: 2px;
+    box-shadow: 0 1px var(--face-edge);
+  }
+  .todou-masthead-search > .orz-kbd {
+    right: 4px;
+  }
+
+  /* the search's own panel */
+  .orz-query-box-panel {
+    --orz-background: var(--paper);
+    padding: 2px;
+    border: 1px solid var(--face-edge);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: var(--drop);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  .orz-query-box-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 25px;
+    padding: 0 10px 0 8px;
+    border-radius: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  .orz-query-box-option-icon {
+    color: var(--b);
+  }
+  .orz-query-box-option-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .orz-query-box-option-hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .orz-query-box-option:is([data-highlighted], [aria-selected="true"]),
+  .orz-query-box-option:is([data-highlighted], [aria-selected="true"]) > * {
+    background: var(--b);
+    color: var(--paper);
+  }
+
+  /* the notification area, to the window's edge */
+  .todou-masthead-actions {
+    gap: 0;
+    align-self: stretch;
+  }
+  .orz-masthead .orz-button-group {
+    margin-right: 12px;
+  }
+  .orz-masthead .orz-button--variant-default {
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--paper) 45%, transparent);
+  }
+  .orz-masthead .orz-button--variant-default:hover {
+    box-shadow: var(--glow-hot);
+  }
+  .orz-masthead .todou-masthead-actions > .orz-button.orz-button {
+    align-self: stretch;
+    width: 38px;
+    margin: 0;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    color: var(--paper);
+    text-shadow: var(--etch);
+    background: var(--traybar);
+  }
+  @media not (pointer: coarse) {
+    .orz-masthead .todou-masthead-actions > .orz-button.orz-button {
+      width: 34px;
+    }
+  }
+  .todou-masthead-actions > .orz-button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .todou-masthead-project-row .todou-masthead-actions > .orz-button.orz-button {
+    align-self: center;
+    height: 26px;
+    margin-right: 6px;
+    border-radius: 3px;
+    background: none;
+  }
+  /* its near edge, by whatever stands first in it */
+  .orz-masthead
+    .todou-masthead-actions
+    > .orz-button-group
+    + .orz-button.orz-button,
+  .todou-masthead-row
+    .todou-masthead-actions
+    > .orz-button.orz-button:first-child:not(:has(~ .orz-button-group)) {
+    width: 42px;
+    padding-left: 6px;
+    border-left: 1px solid var(--b-edge);
+    box-shadow: inset 2px 0 1px -1px var(--tray-lite);
+  }
+  /* what is looked for is not in the tray where New issue comes after it */
+  .orz-masthead
+    .todou-masthead-actions
+    > .orz-button.orz-button:has(~ .orz-button-group) {
+    align-self: center;
+    height: 26px;
+    margin-right: 6px;
+    border-radius: 3px;
+    background: none;
+  }
+  .orz-masthead
+    .todou-masthead-actions
+    > .orz-button.orz-button:has(~ .orz-button-group):is(
+      :hover,
+      :active,
+      [aria-expanded="true"]
+    ) {
+    background: var(--b-lite);
+    box-shadow: inset 0 0 0 1px var(--hot);
+    filter: none;
+  }
+  /* the account on its way, or not to be had */
+  .todou-account-button-loading,
+  .todou-account-button-unavailable {
+    align-self: stretch;
+    gap: 7px;
+    height: auto;
+    padding: 0 14px 0 6px;
+    background: var(--traybar);
+    text-shadow: var(--etch);
+  }
+  .todou-account-button-loading > .orz-skeleton {
+    background: color-mix(in oklab, var(--paper) 55%, transparent);
+  }
+  .todou-account-button-loading-avatar {
+    width: 24px;
+    height: 24px;
+  }
+  .orz-masthead
+    .todou-masthead-actions
+    > .orz-button:is(:hover, :active, [aria-expanded="true"]) {
+    background: var(--traybar);
+    filter: brightness(1.1);
+    box-shadow: none;
+  }
+  .todou-masthead-actions > .orz-button:focus-visible {
+    box-shadow: none;
+    outline-color: var(--paper);
+  }
+  .orz-masthead .todou-masthead-actions > .todou-account-button.orz-button {
+    width: auto;
+    padding: 0 14px 0 6px;
+  }
+  .orz-masthead
+    .orz-button--variant-ghost:is(:hover, :active, [aria-expanded="true"]) {
+    color: var(--paper);
+  }
+  .todou-account-button .todou-user-chip-name {
+    margin-left: 7px;
+  }
+  .todou-masthead-unread {
+    top: 5px;
+    right: 2px;
+  }
+  /* a phone's row: the project's name before the room beside it */
+  @media (width < 48rem) {
+    .todou-masthead-brand {
+      margin-right: 6px;
+    }
+    .orz-masthead .todou-quiet-button {
+      margin-right: 4px;
+    }
+    .orz-masthead .todou-masthead-actions > .todou-account-button.orz-button {
+      padding-right: 10px;
+    }
+  }
+  /* a tablet's: the project's name before the tabs' even width */
+  @media (48rem <= width < 56rem) {
+    .todou-masthead-brand {
+      padding-right: 14px;
+      margin-right: 6px;
+    }
+    .orz-tab-nav-link {
+      min-width: 0;
+    }
+  }
+  /* ---- the task pane ---- */
+  .orz-pane--variant-sidebar {
+    --orz-background: var(--pane);
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: linear-gradient(180deg, var(--pane-top), var(--pane-end));
+    color: var(--navy);
+  }
+  .todou-home-sidebar-places {
+    padding: 13px 11px 10px;
+  }
+  .orz-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-pane--variant-sidebar nav[aria-label="Home"] > div::before,
+  .orz-nav-list-heading {
+    display: flex;
+    align-items: center;
+    height: 25px;
+    min-height: 0;
+    padding: 0 10px;
+    border-radius: 5px 5px 0 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+    background: var(--heading);
+  }
+  .orz-pane--variant-sidebar nav[aria-label="Home"] > div::before {
+    content: "Home";
+  }
+  .orz-nav-list-heading {
+    margin: 14px 0 0;
+  }
+  .orz-nav-list-heading a:hover {
+    text-decoration: underline;
+  }
+  .orz-nav-list-link {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 26px;
+    min-height: 0;
+    padding: 0 11px;
+    border: solid var(--paper);
+    border-width: 0 1px;
+    border-radius: 0;
+    background-color: var(--pane);
+    box-shadow: none;
+    font-weight: 400;
+    color: var(--navy);
+    opacity: 1;
+  }
+  .orz-nav-list-link > svg {
+    width: 18px;
+    height: 16px;
+    padding: 0 1px;
+    color: var(--b);
+  }
+  .orz-nav-list-link:hover {
+    background-color: var(--pane);
+  }
+  .orz-nav-list-link:hover > span:first-of-type {
+    text-decoration: underline;
+  }
+  .orz-nav-list-link:hover > svg {
+    color: var(--hot-deep);
+  }
+  .orz-nav-list-link:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -4px;
+    box-shadow: none;
+  }
+  .orz-nav-list-link[data-current] {
+    font-weight: 700;
+    color: var(--paper);
+    background-image: linear-gradient(var(--b), var(--b));
+    background-size: calc(100% - 8px) 24px;
+    background-position: center bottom 1px;
+    background-repeat: no-repeat;
+  }
+  .orz-nav-list-link[data-current] > svg {
+    color: inherit;
+  }
+  .orz-nav-list > li:first-child > .orz-nav-list-link {
+    height: 30px;
+    padding-top: 4px;
+  }
+  .orz-nav-list
+    > li:is(:last-child, :has(+ li > .orz-nav-list-heading))
+    > .orz-nav-list-link {
+    height: 31px;
+    padding-bottom: 4px;
+    border-bottom-width: 1px;
+  }
+  .orz-nav-list .orz-nav-list > li:last-child > .orz-nav-list-link {
+    height: 26px;
+    padding-bottom: 0;
+    border-bottom-width: 0;
+  }
+  .orz-nav-list .orz-nav-list > li:only-child > .orz-nav-list-link {
+    height: 30px;
+  }
+  .orz-nav-list
+    > li:is(:last-child, :has(+ li > .orz-nav-list-heading))
+    > .orz-nav-list-link[data-current] {
+    background-position: center top 1px;
+  }
+  .orz-nav-list > li:only-child > .orz-nav-list-link[data-current] {
+    background-position: center top 3px;
+  }
+  /* A finger's rows are as high as they are in every look. */
+  @media (pointer: coarse) {
+    .orz-nav-list-link,
+    .orz-nav-list .orz-nav-list > li:last-child > .orz-nav-list-link {
+      height: 36px;
+    }
+    .orz-nav-list > li:first-child > .orz-nav-list-link,
+    .orz-nav-list .orz-nav-list > li:only-child > .orz-nav-list-link {
+      height: 40px;
+    }
+    .orz-nav-list
+      > li:is(:last-child, :has(+ li > .orz-nav-list-heading))
+      > .orz-nav-list-link {
+      height: 41px;
+    }
+    .orz-nav-list-link[data-current] {
+      background-size: calc(100% - 8px) 34px;
+    }
+  }
+  .todou-home-sidebar-place[data-never-visited] {
+    opacity: 1;
+  }
+  /* projects still on their way, or not to be had: on the group's own ground */
+  .todou-home-sidebar-loading,
+  .todou-home-sidebar-failure {
+    margin: 0;
+    padding: 4px 11px 0;
+    border: solid var(--paper);
+    border-width: 0 1px;
+    background: var(--pane);
+  }
+  .todou-home-sidebar-loading > * {
+    margin-block: 0;
+  }
+  .todou-home-sidebar-failure {
+    padding-block: 7px 5px;
+  }
+  .todou-home-sidebar-loading-row {
+    gap: 7px;
+    height: 26px;
+  }
+  /* the whole of it on its way: the places and the projects, a head on each */
+  .todou-app-pane-loading {
+    padding: 13px 11px;
+  }
+  .todou-app-pane-loading > .todou-home-sidebar-loading-row {
+    position: relative;
+    margin-block: 0;
+    padding: 0 11px;
+    border: solid var(--paper);
+    border-width: 0 1px;
+    background: var(--pane);
+  }
+  .todou-app-pane-loading > .todou-home-sidebar-loading-row:nth-child(3n + 1) {
+    height: 30px;
+    margin-top: 39px;
+    padding-top: 4px;
+  }
+  .todou-app-pane-loading > .todou-home-sidebar-loading-row:first-child {
+    margin-top: 25px;
+  }
+  .todou-app-pane-loading > .todou-home-sidebar-loading-row:nth-child(3n) {
+    height: 31px;
+    padding-bottom: 4px;
+    border-bottom-width: 1px;
+  }
+  .todou-app-pane-loading
+    > .todou-home-sidebar-loading-row:nth-child(3n + 1)::before {
+    content: "";
+    position: absolute;
+    inset: -25px -1px auto;
+    height: 25px;
+    border-radius: 5px 5px 0 0;
+    background: var(--heading);
+  }
+  /* the same pane, laid over a narrow page */
+  .todou-home-sidebar-places--host-sheet {
+    padding-top: 36px;
+    background: linear-gradient(180deg, var(--pane-top), var(--pane-end));
+  }
+  .todou-home-sidebar-places--host-sheet > .orz-nav-list::before {
+    content: "Home";
+    display: flex;
+    align-items: center;
+    height: 25px;
+    padding: 0 10px;
+    border-radius: 5px 5px 0 0;
+    font-weight: 700;
+    color: var(--navy);
+    background: var(--heading);
+  }
+  /* the same groups for the categories of a page of settings, in a pane of
+     their own or on the page; the first of them may have no heading */
+  :is(
+      .todou-settings-layout-sidebar-nav,
+      .todou-settings-layout--on-paper > nav
+    )
+    > div:first-child
+    > .orz-nav-list:first-child:not(:has(> .orz-nav-list-heading)) {
+    border-top: 1px solid var(--paper);
+    border-radius: 5px 5px 0 0;
+    background: var(--pane);
+    overflow: hidden;
+  }
+  :is(
+      .todou-settings-layout-sidebar-nav,
+      .todou-settings-layout--on-paper > nav
+    )
+    .orz-nav-list-heading {
+    margin-top: 0;
+  }
+  /* one page beside the pane, with an edge and no corner of its own */
+  .todou-page-paper {
+    background: none;
+    box-shadow: none;
+  }
+  .todou-page-corner {
+    display: none;
+  }
+  .orz-pane-group {
+    background: none;
+  }
+  [data-pane] {
+    z-index: 31;
+  }
+  /* The bars of the page beside it run past their column, and would lie over
+     the pane while the page slides. */
+  [data-pane] ~ .todou-page {
+    overflow-x: clip;
+  }
+  /* the web's version, where the server's is another */
+  .todou-footer-version:where([data-mismatch]) {
+    color: var(--warn);
+  }
+  .todou-app-pane-footer {
+    padding: 0 13px 10px;
+    text-align: start;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .todou-app-pane-footer a {
+    color: var(--paper);
+  }
+
+  /* a project's letters, on the colour it has or on none */
+  .orz-avatar--shape-square .todou-fallback-glyph--generator-colorful {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--ink-on-paper) 30%, transparent),
+      inset 0 7px 6px -5px color-mix(in oklab, var(--paper) 60%, transparent),
+      inset 0 0 0 99px color-mix(in oklab, var(--ink-on-paper) 15%, transparent);
+  }
+  .orz-avatar--shape-square
+    .todou-fallback-glyph:not(.todou-fallback-glyph--generator-colorful) {
+    color: var(--b-edge);
+    text-shadow: none;
+    background: linear-gradient(180deg, var(--paper), var(--pick));
+  }
+
+  /* unread counts, the way the mail client wrote them */
+  .orz-nav-list :is(.todou-unread-badge, .orz-nav-list-count) {
+    display: inline-block;
+    min-width: 0;
+    height: auto;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--b);
+  }
+  .orz-nav-list :is(.todou-unread-badge, .orz-nav-list-count)::before {
+    content: "(";
+  }
+  .orz-nav-list :is(.todou-unread-badge, .orz-nav-list-count)::after {
+    content: ")";
+  }
+  .orz-nav-list-link[data-current]
+    :is(.todou-unread-badge, .orz-nav-list-count) {
+    color: inherit;
+  }
+  .orz-nav-list .orz-nav-list-count {
+    font-weight: 400;
+    color: var(--navy);
+  }
+  /* somebody is there: a lamp, lit whatever row it is on */
+  .orz-nav-list-link[data-current] .todou-online-dot {
+    background: var(--g-glow);
+    box-shadow: 0 0 0 1px var(--paper);
+  }
+
+  /* ---- the way here, and the title that stays as it scrolls away ---- */
+  .orz-breadcrumb-list {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .orz-breadcrumb-item,
+  .orz-breadcrumb-overflow {
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  .orz-breadcrumb-text,
+  .orz-breadcrumb-page,
+  .orz-breadcrumb-link {
+    display: inline-flex;
+    align-items: center;
+    height: auto;
+    margin: 0;
+    padding: 0 5px;
+    border: 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-breadcrumb-text {
+    color: var(--dim);
+  }
+  .orz-breadcrumb-link {
+    color: var(--b-deep);
+  }
+  .orz-breadcrumb-link:hover {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    text-decoration: underline;
+  }
+  .orz-breadcrumb-page {
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .orz-breadcrumb-words[data-cut] {
+    text-overflow: ellipsis;
+  }
+  .orz-breadcrumb-separator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--field-edge);
+  }
+  .orz-breadcrumb-separator > svg {
+    width: 13px;
+    height: 13px;
+  }
+  .orz-breadcrumb-menu-trigger {
+    width: 18px;
+    color: var(--field-edge);
+  }
+  .orz-breadcrumb-menu-trigger[aria-expanded="true"]
+    > .orz-breadcrumb-menu-icon {
+    rotate: 90deg;
+  }
+
+  .orz-sticky-title-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding-block: 0;
+    border-bottom: 1px solid var(--face-edge);
+    background: var(--bar);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-sticky-title[data-state="hidden"] > .orz-sticky-title-bar {
+    opacity: 0;
+  }
+  .orz-sticky-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  .orz-sticky-title-section {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    color: var(--dim);
+  }
+  .orz-sticky-title-section-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .orz-sticky-title-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ---- the small parts of the above ---- */
+  .orz-tab-nav-link-text {
+    /* The link draws it. */
+  }
+  .orz-tab-nav-overflow-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 28px;
+    border-radius: 3px;
+    color: var(--paper);
+  }
+  .orz-tab-nav-overflow-trigger:is(:hover, [aria-expanded="true"]) {
+    background: var(--b-lite);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .orz-tab-nav-overflow-content,
+  .orz-breadcrumb-overflow-content,
+  .orz-breadcrumb-menu-content,
+  .orz-breadcrumb-menu-sub-content {
+    min-width: 176px;
+  }
+  .orz-nav-list-group-row {
+    display: flex;
+    align-items: stretch;
+    border: solid var(--paper);
+    border-width: 0 1px;
+    background: var(--pane);
+  }
+  .orz-nav-list-group-row .orz-nav-list-link {
+    flex: 1;
+    border: 0;
+    padding-right: 4px;
+  }
+  .orz-nav-list-group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--navy);
+  }
+  .orz-nav-list-group-toggle:not([data-icon-only]) {
+    flex: 1;
+    padding: 4px 11px;
+    text-align: left;
+  }
+  .orz-nav-list-group-toggle:hover {
+    text-decoration: underline;
+  }
+  .orz-nav-list-group-toggle[data-icon-only] {
+    flex: none;
+    justify-content: center;
+    padding-inline: 5px;
+  }
+  .orz-nav-list-group-toggle-text {
+    text-overflow: ellipsis;
+  }
+  .orz-nav-list-group-toggle-box {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+  }
+  .orz-nav-list-group-chevron {
+    flex: none;
+    color: var(--b);
+  }
+  .orz-nav-list-group[data-state="open"] .orz-nav-list-group-chevron {
+    rotate: 90deg;
+  }
+  .orz-pane-group {
+    background: none;
+    color: var(--ink);
+  }
+  .orz-query-group-heading {
+    padding: 5px 8px 3px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-query-box-option-text {
+    flex: 1;
+    text-overflow: ellipsis;
+  }
+  .orz-query-box-option-value {
+    text-overflow: ellipsis;
+  }
+  .orz-query-value-leading {
+    display: flex;
+    justify-content: center;
+  }
+  .orz-query-value-trailing {
+    display: flex;
+    margin-left: auto;
+    color: var(--dim);
+  }
+  .orz-query-value-trailing svg {
+    width: 14px;
+    height: 14px;
+  }
+  .orz-query-status {
+    padding: 6px 8px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-query-status:only-child {
+    padding-block: 14px;
+    text-align: center;
+  }
+  .orz-query-history-remove {
+    margin-block: -4px;
+    color: var(--dim);
+  }
+  @media (hover: hover) {
+    .orz-query-history-remove {
+      visibility: hidden;
+    }
+    .orz-query-history-row:is(:hover, [aria-selected="true"])
+      .orz-query-history-remove {
+      visibility: visible;
+    }
+  }
+
+  /* ---- a page with a title and no more: the same bar, to the window's edges ---- */
+  .todou-page
+  .todou-page-main.todou-page-main:has(
+    > div > div > .todou-page-title,
+    > div > .todou-page-title,
+    form > .todou-page-title,
+    > div:is([data-kind="muted"], [data-kind="new-issue"], [data-kind="search"])
+  ) {
+    padding-top: 0;
+  }
+  .todou-page-skeleton-section {
+    border: 1px solid var(--field-edge);
+    border-radius: 7px 7px 0 0;
+    background: var(--paper);
+  }
+  .todou-page-main > div > div:has(> .todou-page-title),
+  [data-kind="muted"] > :first-child {
+    position: relative;
+    isolation: isolate;
+    padding-bottom: 5px;
+  }
+  .todou-page-main > div > div:has(> .todou-page-title)::before,
+  [data-kind="muted"] > :first-child::before,
+  [data-kind="new-issue"]::before,
+  [data-kind="search"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 39px;
+    border: 0 solid;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
+  }
+  .todou-page-main > div > .todou-page-title,
+  form > .todou-page-title {
+    padding: 9px 0 10px;
+    border: 0 solid;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
+  }
+  .todou-page-main
+    > div
+    > div:has(> .todou-page-title)
+    + :has(.todou-project-card) {
+    margin-top: -8px;
+  }
+  /* The title of a new card stands over its details as well, where they are
+     beside it: out of the form, and the room for it over them both. */
+  div:has(> form > .todou-page-title) {
+    position: relative;
+    padding-top: 51px;
+  }
+  form > .todou-page-title {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+  .orz-toolbar.todou-new-issue-tools {
+    padding: 0;
+  }
+  /* a new card's details, in the boxes a card has them in */
+  .todou-new-issue-side {
+    font-size: 13px;
+  }
+  .todou-new-issue-side:not([data-loading]) > * {
+    margin-block: 0;
+  }
+  .todou-new-issue-side > .orz-separator {
+    display: none;
+  }
+  .todou-new-issue-side[data-loading],
+  .todou-new-issue-side
+    > :is(.todou-new-issue-side-fields, .todou-sidebar-section) {
+    padding: 3px 10px 6px;
+    border: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--pane);
+  }
+  .todou-new-issue-side[data-loading] {
+    align-self: start;
+    padding: 10px 10px 12px;
+  }
+  .todou-new-issue-side > .orz-separator + * {
+    margin-top: 12px;
+  }
+  .todou-new-issue-side-fields > * {
+    min-height: 30px;
+    margin-block: 0;
+    padding: 3px 0;
+  }
+  .todou-new-issue-side-fields > * + * {
+    border-top: 1px solid var(--paper);
+  }
+  .todou-new-issue-side-status .todou-status-pill {
+    font-weight: 700;
+  }
+  .todou-new-issue-side .orz-button--variant-ghost svg {
+    color: var(--b);
+  }
+  [data-kind="search"],
+  [data-kind="new-issue"] {
+    position: relative;
+    isolation: isolate;
+    padding-top: 17px;
+  }
+  [data-kind="search"] > .orz-skeleton:first-child {
+    translate: 0 -8px;
+  }
+  [data-kind="new-issue"] {
+    padding-top: 51px;
+  }
+  [data-kind="new-issue"] > :first-child > .orz-skeleton:first-child {
+    position: absolute;
+    top: 9px;
+  }
+}

@@ -66,7 +66,7 @@ pnpm workspace, packages under `projects/*`:
 
 ```bash
 pnpm fmt        # format + fix
-pnpm lint       # check formatting and lints
+pnpm lint       # check formatting and lints, and the skins' stylesheets
 pnpm typecheck  # tsc --noEmit in every package
 pnpm test       # vitest in every package
 pnpm build      # build the web app to projects/web/dist

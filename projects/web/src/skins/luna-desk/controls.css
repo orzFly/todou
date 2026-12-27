@@ -1,0 +1,1385 @@
+@layer components {
+  /* ---- where the keyboard is: a dotted line, whatever it stands on ---- */
+  :focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: 1px;
+  }
+  /* What only holds the thing that has it, or shows it in a way of its own. */
+  :is(
+    .orz-dialog-content,
+    .orz-dropdown-menu-content,
+    .orz-dropdown-menu-sub-content,
+    .orz-dropdown-menu-filter-input,
+    .orz-dropdown-menu-sheet-list,
+    .orz-filter-menu-list,
+    .orz-highlighted-input-field,
+    .orz-hover-card-content,
+    .orz-modal-page-content,
+    .orz-popover-content,
+    .orz-query-box-panel,
+    .orz-select-content,
+    .orz-select-viewport,
+    .orz-sheet-content
+  ):focus-visible {
+    outline: none;
+  }
+
+  /* ---- buttons ---- */
+  .orz-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 26px;
+    min-width: 0;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: none;
+    box-shadow: none;
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+    color: inherit;
+    cursor: pointer;
+  }
+  .orz-button svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+  .orz-button:not(
+      .orz-button--size-icon,
+      .orz-button--size-icon-sm,
+      .orz-button--size-icon-xs
+    )
+    > svg:first-child {
+    margin-left: -3px;
+  }
+  .orz-button--size-xs {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .orz-button--size-xs svg {
+    width: 13px;
+    height: 13px;
+  }
+  .orz-button--size-lg {
+    height: 34px;
+    padding: 0 22px;
+    border-radius: 4px;
+    font-size: 15px;
+  }
+  .orz-button--variant-ghost {
+    padding: 0 8px;
+  }
+  .orz-button:is(.orz-button--size-icon, .orz-button--size-icon-sm) {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+  }
+  .orz-button.orz-button--size-icon-xs {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+  }
+  .orz-button:is(.orz-button--variant-outline, .orz-button--variant-secondary) {
+    background: var(--push);
+    border-color: var(--b-edge);
+    color: var(--ink);
+  }
+  .orz-button:is(
+    .orz-button--variant-default,
+    .orz-button--variant-destructive,
+    .orz-button--variant-outline,
+    .orz-button--variant-secondary
+  ):is(.orz-button--size-default, .orz-button--size-sm) {
+    min-width: 74px;
+  }
+  .orz-button:hover {
+    box-shadow: var(--glow-hot);
+  }
+  .orz-button--variant-ghost:hover {
+    background: linear-gradient(180deg, var(--paper), var(--face-lite));
+    border-color: var(--face-edge);
+    color: var(--ink);
+  }
+  .orz-button:is(:active, [aria-expanded="true"], [aria-pressed="true"]) {
+    color: var(--ink);
+    background: var(--push-down);
+    border-color: var(--face-edge);
+    box-shadow: inset 1px 1px 2px
+      color-mix(in oklab, var(--ink) 25%, transparent);
+  }
+  .orz-button:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -4px;
+    box-shadow: var(--glow-focus);
+  }
+  .orz-button:is(
+    .orz-button--variant-default,
+    .orz-button--variant-destructive
+  ) {
+    font-weight: 700;
+    color: var(--paper);
+    border-color: var(--g-edge);
+    text-shadow: 0 1px 1px var(--g-edge);
+    background: linear-gradient(
+      180deg,
+      var(--g-glow) 0,
+      var(--g-lite) 4px,
+      var(--g) 8px,
+      var(--g) 88%,
+      var(--g-lite) 100%
+    );
+  }
+  .orz-button:is(
+    .orz-button--variant-destructive,
+    .orz-button--variant-default.orz-button--intent-danger
+  ) {
+    border-color: var(--r-edge);
+    text-shadow: 0 1px 1px var(--r-edge);
+    background: linear-gradient(
+      180deg,
+      var(--r-glow) 0,
+      var(--r-lite) 5px,
+      var(--r) 55%,
+      var(--r) 80%,
+      var(--r-lite) 100%
+    );
+  }
+  .orz-button--variant-default:is(
+    :active,
+    [aria-expanded="true"],
+    [aria-pressed="true"]
+  ) {
+    color: var(--paper);
+    border-color: var(--g-edge);
+    background: linear-gradient(
+      180deg,
+      var(--g-edge) 0,
+      var(--g-deep) 5px,
+      var(--g-deep) 100%
+    );
+    box-shadow: inset 1px 2px 3px var(--g-edge);
+  }
+  .orz-button:is(
+    .orz-button--variant-destructive,
+    .orz-button--variant-default.orz-button--intent-danger
+  ):is(:active, [aria-expanded="true"], [aria-pressed="true"]) {
+    border-color: var(--r-edge);
+    color: var(--paper);
+    background: var(--r-edge);
+  }
+  /* a verdict is in the words' colour, whatever the button does */
+  .orz-button:not(.orz-button--variant-default).orz-button--intent-success {
+    color: var(--g-deep);
+  }
+  .orz-button:not(.orz-button--variant-default).orz-button--intent-warning {
+    color: var(--warn);
+  }
+  .orz-button:not(.orz-button--variant-default).orz-button--intent-danger {
+    color: var(--r);
+  }
+  /* a link that is a button: words, and nothing pushed */
+  .orz-button.orz-button--variant-link,
+  .orz-button.orz-button--variant-link:is(
+    :hover,
+    :active,
+    [aria-expanded="true"]
+  ) {
+    padding: 0 4px;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    color: var(--b-deep);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .orz-button.orz-button--variant-link:hover {
+    color: var(--r);
+  }
+  /* the way out, where it stands beside the button that says yes */
+  :is(
+    .orz-dialog-footer,
+    .orz-sheet-footer,
+    .orz-save-bar,
+    .todou-project-settings-add-person,
+    .todou-setting-row-editor-foot
+  ) .orz-button--variant-ghost {
+    min-width: 74px;
+    border-color: var(--b-edge);
+    background: var(--push);
+  }
+  .orz-button.orz-button:is(:disabled, [aria-disabled="true"]) {
+    color: color-mix(in oklab, var(--dim) 72%, var(--face));
+    text-shadow: 1px 1px var(--paper);
+    font-weight: 400;
+    background: var(--face-lite);
+    border-color: var(--face-edge);
+    box-shadow: none;
+    cursor: default;
+  }
+  .orz-button:is(.orz-button--variant-ghost, .orz-button--variant-link):is(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: transparent;
+    background: none;
+  }
+  .orz-button.orz-button:is(:disabled, [aria-disabled="true"]) svg {
+    color: inherit;
+  }
+  .orz-button-group {
+    display: inline-flex;
+  }
+  .orz-button-group > .orz-button:first-child {
+    border-radius: 3px 0 0 3px;
+  }
+  .orz-button-group > .orz-button + .orz-button {
+    width: 22px;
+    min-width: 0;
+    margin-left: -1px;
+    border-radius: 0 3px 3px 0;
+  }
+  .orz-button-group > .orz-button + .orz-button svg {
+    width: 13px;
+    height: 13px;
+  }
+  /* ---- labels, badges, faces ---- */
+  .orz-badge {
+    flex: none;
+    overflow: clip;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 18px;
+    min-width: 0;
+    padding: 0 6px 1px;
+    border: 1px solid var(--face-edge);
+    border-radius: 3px;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--dim-on-paper);
+    background: var(--face-lite);
+    box-shadow: none;
+  }
+  .orz-badge svg {
+    width: 13px;
+    height: 13px;
+    margin-left: -2px;
+  }
+  .orz-badge--variant-default {
+    border-color: var(--b-edge);
+    color: var(--paper);
+    background: linear-gradient(180deg, var(--b-lite), var(--b) 55%);
+  }
+  .orz-badge--variant-secondary {
+    background: var(--face);
+  }
+  .orz-badge--intent-success {
+    border-color: color-mix(in oklab, var(--g) 55%, var(--paper));
+    color: var(--g-deep);
+    background: color-mix(in oklab, var(--g) 12%, var(--paper));
+  }
+  .orz-badge--variant-destructive,
+  .orz-badge--intent-danger {
+    border-color: color-mix(in oklab, var(--r) 55%, var(--paper));
+    color: var(--r-edge);
+    background: color-mix(in oklab, var(--r) 10%, var(--paper));
+  }
+  .orz-badge--intent-warning {
+    height: 18px;
+    padding: 0 6px 1px;
+    border: 1px solid var(--info-edge);
+    border-radius: 3px;
+    font-size: 12px;
+    color: var(--warn);
+    background: var(--info);
+    box-shadow: none;
+  }
+  .orz-badge--variant-marker {
+    --tag: var(--orz-tag-ink, var(--orz-tag-gray));
+    font-weight: 400;
+    color: var(--tag);
+    border-color: color-mix(in oklab, var(--tag) 45%, var(--paper));
+    background: linear-gradient(
+      180deg,
+      var(--paper) 0,
+      color-mix(in oklab, var(--tag) 7%, var(--paper)) 48%,
+      color-mix(in oklab, var(--tag) 17%, var(--paper)) 100%
+    );
+  }
+  .orz-badge--variant-dot {
+    --tag: var(--orz-tag-ink, var(--orz-tag-gray));
+    gap: 5px;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: inherit;
+    color: inherit;
+  }
+  .orz-badge--variant-dot::before {
+    content: "";
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--tag) 55%, var(--paper)),
+      var(--tag) 55%
+    );
+  }
+  .orz-badge--variant-ghost {
+    border-color: transparent;
+    background: none;
+  }
+  .orz-badge--variant-link {
+    border-color: transparent;
+    background: none;
+    color: var(--b-deep);
+    text-decoration: underline;
+  }
+  /* on a card or a row the count is a count, not an alarm */
+  .todou-mark-read-button {
+    min-width: 0;
+    height: 20px;
+    border-radius: 3px;
+  }
+  @media (pointer: coarse) {
+    .todou-mark-read-button {
+      height: 24px;
+    }
+  }
+  .todou-mark-read-button .todou-unread-badge {
+    display: inline-block;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--b);
+  }
+  .todou-mark-read-button .todou-unread-badge::before {
+    content: "(";
+  }
+  .todou-mark-read-button .todou-unread-badge::after {
+    content: ")";
+  }
+
+  .orz-avatar {
+    /* its own colours, in a row that is lit too */
+    --ink: var(--ink-on-paper);
+    --orz-foreground: var(--ink-on-paper);
+    container-type: size;
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--paper);
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--b-edge) 60%, var(--paper));
+  }
+  .orz-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: max(11px, 40cqw);
+    line-height: 1;
+    font-weight: 700;
+    color: var(--paper);
+    text-shadow: none;
+  }
+  .todou-user-avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .orz-avatar--shape-circle .todou-fallback-glyph {
+    background: linear-gradient(
+      180deg,
+      var(--clay-lite) 0,
+      var(--clay) 36%,
+      var(--clay-deep) 100%
+    );
+  }
+  .orz-avatar--shape-hexagon {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--b-edge);
+    clip-path: var(--hex);
+  }
+  .todou-user-avatar[data-machine] {
+    width: 24px;
+    height: 26px;
+  }
+  .orz-avatar--shape-hexagon :is(.orz-avatar-fallback, img) {
+    position: absolute;
+    inset: 1px;
+    /* said, for a picture whose own size is what `auto` would be */
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    clip-path: var(--hex);
+  }
+  .orz-avatar--shape-hexagon .todou-fallback-glyph {
+    font-size: max(10.5px, 38cqw);
+    letter-spacing: -0.01em;
+    background: linear-gradient(
+      180deg,
+      var(--b-glow) 0,
+      var(--b-lite) 34%,
+      var(--b) 60%,
+      var(--b-deep) 100%
+    );
+  }
+  .todou-project-icon {
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--paper) 70%, transparent);
+  }
+  .orz-avatar--shape-square .orz-avatar-fallback {
+    font-size: max(10px, 42cqw);
+    letter-spacing: -0.05em;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--ink-on-paper) 30%, transparent),
+      inset 0 5px 4px -4px color-mix(in oklab, var(--paper) 60%, transparent),
+      inset 0 0 0 100px
+      color-mix(in oklab, var(--ink-on-paper) 14%, transparent);
+    border-radius: 4px;
+  }
+  /* a project's letters without a colour of its own: grey, as its people are
+     all orange */
+  .orz-avatar--shape-square
+  .todou-fallback-glyph:not(.todou-fallback-glyph--generator-colorful) {
+    background: var(--dim-on-paper);
+  }
+  /* ---- fields and choices ---- */
+  .orz-input,
+  .orz-textarea,
+  .orz-code-editor--variant-field,
+  .orz-select-trigger {
+    background: var(--paper);
+    border: 1px solid var(--input-edge);
+    border-radius: 0;
+    box-shadow: none;
+    padding-inline: 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-input {
+    height: 24px;
+    min-height: 0;
+  }
+  :is(.orz-input, .orz-textarea, .orz-code-editor--variant-field):hover {
+    border-color: var(--hot-deep);
+  }
+  :is(.orz-input, .orz-textarea):focus-visible,
+  .orz-code-editor--variant-field:focus-within {
+    border-color: var(--b);
+    box-shadow: 0 0 0 1px var(--b-glow);
+    outline: none;
+  }
+  .orz-checkbox,
+  .orz-radio-group-item {
+    width: 14px;
+    height: 14px;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid color-mix(in oklab, var(--b-edge) 82%, var(--paper));
+    border-radius: 0;
+    background: linear-gradient(135deg, var(--face-dark), var(--paper) 75%);
+    box-shadow: none;
+    color: var(--g);
+  }
+  .orz-radio-group-item {
+    border-radius: 50%;
+  }
+  .orz-radio-group-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, var(--g-glow), var(--g) 60%);
+    box-shadow: 0 0 0 0.5px var(--g-deep);
+  }
+  .orz-checkbox:hover,
+  .orz-radio-group-item:hover {
+    box-shadow: inset 0 0 0 2px var(--hot);
+  }
+  .orz-checkbox:active,
+  .orz-radio-group-item:active {
+    background: var(--face-dark);
+  }
+  .orz-checkbox:focus-visible,
+  .orz-radio-group-item:focus-visible {
+    outline: 1px dotted var(--ink);
+    outline-offset: 2px;
+    box-shadow: inset 0 0 0 2px var(--b-glow);
+  }
+  :is(.orz-checkbox, .orz-checkbox-mark, .orz-radio-group-item):is(
+    :disabled,
+    [data-disabled]
+  ),
+  [data-disabled] > .orz-checkbox-mark {
+    border-color: var(--face-edge);
+    background: var(--face-lite);
+    box-shadow: none;
+    color: color-mix(in oklab, var(--g) 55%, var(--paper));
+    cursor: default;
+  }
+  .orz-checkbox svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 4;
+  }
+
+  .orz-select-trigger {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    min-height: 0;
+    padding: 0 2px 0 6px;
+  }
+  .orz-select-icon {
+    margin-left: auto;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: calc(100% - 4px);
+    border-radius: 2px;
+    color: var(--navy);
+    background: linear-gradient(
+      180deg,
+      var(--pane),
+      color-mix(in oklab, var(--b) 34%, var(--paper))
+    );
+    box-shadow:
+      inset 0 0 0 1px var(--field-edge),
+      inset 0 0 0 2px color-mix(in oklab, var(--paper) 55%, transparent);
+  }
+  .orz-select-icon svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 3;
+  }
+  .orz-switch {
+    position: relative;
+    flex: none;
+    display: inline-block;
+    width: 42px;
+    height: 16px;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid var(--face-edge);
+    border-radius: 3px;
+    background: var(--paper);
+    box-shadow: inset 0 2px 2px color-mix(in oklab, var(--dim) 45%, transparent);
+  }
+  .orz-switch-thumb {
+    position: absolute;
+    top: -4px;
+    left: -1px;
+    width: 12px;
+    height: 22px;
+    margin: 0;
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    background: var(--push);
+    box-shadow: none;
+    /* The base pushes it over by its own width; `transform: none` beside this
+       would make the minifier leave it out. */
+    translate: 0 0;
+  }
+  .orz-switch[data-state="checked"] {
+    border-color: var(--g-edge);
+    box-shadow: none;
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--paper) 60%, transparent) 0,
+        transparent 45%,
+        transparent 75%,
+        color-mix(in oklab, var(--paper) 30%, transparent) 100%
+      ),
+      repeating-linear-gradient(
+        90deg,
+        var(--paper) 0 2px,
+        var(--g-lite) 2px 7px
+      );
+  }
+  .orz-switch[data-state="checked"] .orz-switch-thumb {
+    left: auto;
+    right: -1px;
+    box-shadow:
+      inset 0 2px var(--g-lite),
+      inset 0 -2px var(--g-lite);
+  }
+  .orz-switch:hover .orz-switch-thumb {
+    box-shadow:
+      inset 0 2px var(--hot),
+      inset 0 -2px var(--hot);
+  }
+  .orz-switch:focus-visible {
+    outline: 1px dotted var(--ink);
+    outline-offset: 5px;
+  }
+  .orz-switch:active .orz-switch-thumb {
+    background: var(--push-down);
+  }
+  .orz-switch:disabled {
+    border-color: var(--face-edge);
+    background-color: var(--face);
+    opacity: 0.55;
+    cursor: default;
+  }
+  .orz-switch:disabled .orz-switch-thumb {
+    box-shadow: none;
+  }
+  .orz-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+  }
+
+  /* ---- the other fields: a box that holds its input and its buttons ---- */
+  .orz-number-input,
+  .orz-password-input,
+  .orz-search-input {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid var(--input-edge);
+    border-radius: 0;
+    background: var(--paper);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  :is(.orz-number-input, .orz-password-input, .orz-search-input):hover {
+    border-color: var(--hot-deep);
+  }
+  :is(.orz-number-input, .orz-password-input, .orz-search-input):focus-within {
+    border-color: var(--b);
+    box-shadow: 0 0 0 1px var(--b-glow);
+  }
+  :is(.orz-number-input, .orz-password-input, .orz-search-input):has(
+    input:disabled
+  ) {
+    border-color: var(--face-edge);
+    background: var(--face);
+    color: var(--dim);
+  }
+  .orz-number-input-field,
+  .orz-password-input-field,
+  .orz-search-input-field {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    outline: none;
+    font-size: 13px;
+    line-height: 18px;
+    color: inherit;
+  }
+  :is(
+    .orz-number-input-field,
+    .orz-password-input-field,
+    .orz-search-input-field,
+    .orz-input,
+    .orz-textarea
+  )::placeholder {
+    color: var(--dim);
+    opacity: 1;
+  }
+  .orz-search-input-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-left: 6px;
+    color: var(--b);
+  }
+  .orz-search-input-clear,
+  .orz-password-input-toggle {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    color: var(--dim);
+  }
+  .orz-number-input-steps {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    margin: 1px;
+  }
+  .orz-number-input-step {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    width: 16px;
+    min-height: 0;
+    border: 0;
+    border-radius: 2px;
+    color: var(--navy);
+    background: linear-gradient(
+      180deg,
+      var(--pane),
+      color-mix(in oklab, var(--b) 34%, var(--paper))
+    );
+    box-shadow: inset 0 0 0 1px var(--field-edge);
+  }
+  .orz-number-input-step:hover {
+    box-shadow: inset 0 0 0 1px var(--hot-deep);
+  }
+  .orz-number-input-step svg {
+    width: 9px;
+    height: 9px;
+    stroke-width: 4;
+  }
+  .orz-number-input-step:disabled {
+    color: var(--face-edge);
+    background: var(--face-lite);
+  }
+  .orz-textarea {
+    min-height: 60px;
+    padding: 4px 6px;
+  }
+  :is(.orz-input, .orz-textarea):disabled {
+    border-color: var(--face-edge);
+    background: var(--face);
+    color: var(--dim);
+    opacity: 1;
+  }
+  :is(.orz-input, .orz-textarea)[readonly] {
+    background: var(--face-lite);
+  }
+  :is(.orz-input, .orz-textarea)[aria-invalid="true"],
+  .orz-code-editor[aria-invalid="true"] {
+    border-color: var(--r);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--r) 35%, transparent);
+  }
+
+  .orz-field--variant-form {
+    display: grid;
+    gap: 3px;
+  }
+  .orz-field--variant-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .orz-field-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .orz-field-body {
+    display: grid;
+    gap: 2px;
+  }
+  .orz-field-description {
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-field-error {
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--r);
+  }
+  .orz-group-description {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--dim);
+  }
+  .orz-radio-group {
+    display: grid;
+    gap: 6px 16px;
+  }
+  .orz-checkbox-indicator {
+    display: grid;
+    place-items: center;
+  }
+  /* some of them: a green block that leaves the box its edge */
+  :is(.orz-checkbox, .orz-checkbox-mark) .orz-checkbox-indeterminate-icon {
+    width: 8px;
+    height: 8px;
+    border-radius: 0;
+    background: linear-gradient(135deg, var(--g-lite), currentColor);
+    color: inherit;
+    stroke: none;
+  }
+
+  /* a groove and a key to slide in it, the green line where it stands */
+  .orz-slider {
+    display: flex;
+    align-items: center;
+  }
+  .orz-slider-track {
+    border: 1px solid var(--face-edge);
+    border-radius: 2px;
+    background: var(--paper);
+    box-shadow: inset 1px 1px 1px
+      color-mix(in oklab, var(--dim) 35%, transparent);
+  }
+  .orz-slider-range {
+    background: var(--pick);
+  }
+  .orz-slider-thumb {
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    background: var(--push);
+  }
+  .orz-slider-thumb::before {
+    content: "";
+    width: 3px;
+    height: 10px;
+    background: var(--g);
+  }
+  .orz-slider--orientation-vertical .orz-slider-thumb::before {
+    width: 10px;
+    height: 3px;
+  }
+  .orz-slider-thumb:hover {
+    box-shadow: var(--glow-hot);
+  }
+  .orz-slider[data-disabled] :is(.orz-slider-range, .orz-slider-thumb) {
+    border-color: var(--face-edge);
+    background: var(--face-dark);
+    box-shadow: none;
+  }
+  .orz-slider[data-disabled] .orz-slider-thumb::before {
+    background: var(--face-edge);
+  }
+  .orz-slider-thumb:focus-visible {
+    outline: 1px dotted var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* as high as the buttons beside it, whatever size it is asked for */
+  .orz-segmented-control.orz-segmented-control {
+    height: 26px;
+    min-height: 0;
+  }
+  /* a run of segments that stands in no toolbar is its own box */
+  .orz-segmented-control:not([data-in-toolbar], .orz-theme-menu-modes) {
+    display: inline-flex;
+    width: fit-content;
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    background: var(--push);
+  }
+  .orz-segmented-control:disabled:not(.orz-theme-menu-modes) {
+    border-color: var(--face-edge);
+    --pick: var(--face-dark);
+  }
+  /* a verdict's own colour, in the mark and, once chosen, in the words */
+  .orz-segmented-control-item--intent-success {
+    --b: var(--g-deep);
+    --navy: var(--g-deep);
+  }
+  .orz-segmented-control-item--intent-warning {
+    --b: var(--warn);
+    --navy: var(--warn);
+  }
+  .orz-segmented-control-item--intent-danger {
+    --b: var(--r);
+    --navy: var(--r-edge);
+  }
+  .orz-segmented-control-item:first-child {
+    border-radius: 2px 0 0 2px;
+  }
+  .orz-segmented-control-item:last-child {
+    border-radius: 0 2px 2px 0;
+  }
+  .orz-segmented-control-item:not(:disabled):active {
+    background: var(--push-down);
+    box-shadow: inset 1px 1px 2px
+      color-mix(in oklab, var(--ink) 25%, transparent);
+  }
+
+  /* so much of it done, in blocks */
+  .orz-meter {
+    height: 13px;
+    border: 1px solid var(--face-edge);
+    border-radius: 3px;
+    background: var(--paper);
+    box-shadow: inset 0 1px 2px color-mix(in oklab, var(--dim) 40%, transparent);
+    overflow: hidden;
+  }
+  .orz-meter-fill {
+    --bar: var(--g-lite);
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--paper) 55%, transparent),
+        transparent 45%
+      ),
+      repeating-linear-gradient(90deg, var(--bar) 0 6px, var(--paper) 6px 8px);
+  }
+  .orz-meter--intent-warning .orz-meter-fill {
+    --bar: var(--hot-deep);
+  }
+  .orz-meter--intent-danger .orz-meter-fill {
+    --bar: var(--r-lite);
+  }
+
+  .orz-file-drop-highlight[data-drag] {
+    border-radius: 0;
+    background: color-mix(in oklab, var(--b) 8%, transparent);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+  .orz-file-drop-highlight[data-drag="over"] {
+    background: color-mix(in oklab, var(--b) 16%, transparent);
+    box-shadow: inset 0 0 0 2px var(--b);
+  }
+
+  /* where something is on its way */
+  .orz-skeleton {
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--rule) 55%, var(--paper));
+  }
+
+  /* ---- colours ---- */
+  .orz-color-picker {
+    display: grid;
+    gap: 9px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .orz-color-picker-area {
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  .orz-color-picker-area-canvas,
+  .orz-color-picker-hue-canvas,
+  .orz-color-picker-trigger-fill,
+  .orz-color-picker-slider-thumb {
+    display: block;
+  }
+  .orz-color-picker-area-thumb,
+  .orz-color-picker-slider-thumb {
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+  .orz-color-picker-slider {
+    display: flex;
+    align-items: center;
+  }
+  .orz-color-picker-slider-track {
+    border: 1px solid var(--field-edge);
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .orz-color-picker-row,
+  .orz-color-picker-gamut-row,
+  .orz-color-picker-contrast-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .orz-color-picker-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--field-edge);
+    overflow: hidden;
+  }
+  .orz-color-picker-channels {
+    display: grid;
+    gap: 6px;
+  }
+  .orz-color-picker-channel {
+    display: grid;
+    gap: 2px;
+    text-align: center;
+  }
+  .orz-color-picker-channel-label,
+  .orz-color-picker-swatch-label {
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .orz-color-picker-chips {
+    display: grid;
+    gap: 4px;
+  }
+  .orz-color-picker-chip {
+    padding: 1px 6px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    background: var(--paper);
+    font-weight: 700;
+    color: var(--g);
+  }
+  .orz-color-picker-chip:is([data-gamut="p3"], [data-contrast="aa-large"]) {
+    color: var(--warn);
+  }
+  .orz-color-picker-chip:is([data-gamut="out"], [data-contrast="fails"]) {
+    color: var(--r);
+  }
+  .orz-color-picker-swatch-group {
+    display: grid;
+    gap: 4px;
+  }
+  .orz-color-picker-swatches {
+    gap: 4px;
+  }
+  .orz-color-picker-swatch {
+    border: 1px solid color-mix(in oklab, var(--ink) 45%, transparent);
+    border-radius: 2px;
+  }
+  .orz-color-picker-swatch:hover {
+    box-shadow:
+      0 0 0 1px var(--paper),
+      0 0 0 2px var(--hot);
+  }
+  .orz-color-picker-swatch:is(
+    [data-selected],
+    [aria-checked="true"],
+    [aria-selected="true"]
+  ) {
+    box-shadow:
+      0 0 0 1px var(--paper),
+      0 0 0 3px var(--b);
+  }
+  .orz-color-picker-trigger-swatch {
+    border: 1px solid color-mix(in oklab, var(--ink) 45%, transparent);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .orz-color-picker-value {
+    flex: 1;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--input-edge);
+    border-radius: 0;
+    background: var(--paper);
+    font-size: 12px;
+  }
+
+  /* ---- the small parts of the above ---- */
+  .orz-avatar-image {
+    object-fit: cover;
+  }
+  .orz-avatar-fallback-glyph {
+    white-space: nowrap;
+    line-height: 1;
+  }
+  .orz-avatar-badge {
+    display: none;
+  }
+  .orz-avatar-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .orz-avatar-group-count {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--dim);
+  }
+  .orz-field-button {
+    color: var(--dim);
+  }
+  .orz-checkbox-check-icon {
+    width: 12px;
+    height: 12px;
+    stroke-width: 4;
+  }
+  .orz-number-input-chevron,
+  .orz-number-input-sign {
+    flex: none;
+  }
+  .orz-highlighted-input-mirror,
+  .orz-highlighted-input-field {
+    padding: 0 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .orz-highlighted-input-field {
+    background: none;
+    color: transparent;
+  }
+  .orz-highlighted-input-field::placeholder {
+    color: var(--dim);
+  }
+  .orz-highlighted-input-field[data-composing] {
+    color: var(--ink);
+  }
+  .orz-highlighted-input-mirror[data-composing] span {
+    color: transparent;
+  }
+  .orz-select-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    min-height: 0;
+    padding: 0 2px 0 6px;
+    border: 1px solid var(--input-edge);
+    border-radius: 0;
+    background: var(--paper);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink);
+  }
+  :is(.orz-select-trigger, .orz-select-button) > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+  }
+  :is(.orz-select-trigger, .orz-select-button):hover {
+    border-color: var(--hot-deep);
+  }
+  :is(.orz-select-trigger, .orz-select-button):focus-visible {
+    border-color: var(--b);
+    outline: none;
+    box-shadow: 0 0 0 1px var(--b-glow);
+  }
+  :is(.orz-select-trigger, .orz-select-button):is(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    border-color: var(--face-edge);
+    background: var(--face);
+    color: var(--dim);
+  }
+  :is(.orz-select-trigger, .orz-select-button)[aria-invalid="true"] {
+    border-color: var(--r);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--r) 35%, transparent);
+  }
+  :is(.orz-select-trigger, .orz-select-button):hover .orz-select-icon {
+    box-shadow:
+      inset 0 0 0 1px var(--hot-deep),
+      inset 0 0 0 2px var(--hot-lite);
+  }
+  :is(.orz-select-trigger, .orz-select-button):is(
+      :active,
+      [aria-expanded="true"]
+    )
+    .orz-select-icon {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--b) 34%, var(--paper)),
+      var(--pane)
+    );
+  }
+  :is(.orz-select-trigger, .orz-select-button):is(
+      :disabled,
+      [aria-disabled="true"]
+    )
+    .orz-select-icon {
+    color: var(--dim);
+    background: var(--face-dark);
+    box-shadow: inset 0 0 0 1px var(--face-edge);
+  }
+  :is(.orz-select-trigger, .orz-select-button)[data-placeholder] {
+    color: var(--dim);
+  }
+  .orz-meter-cells {
+    --orz-meter-cell: calc(100% / var(--orz-meter-cells, 10));
+  }
+  .orz-save-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .orz-save-bar[data-sticky] {
+    --orz-background: var(--face);
+    padding: 8px 12px;
+    border-top: 1px solid var(--face-edge);
+    background: var(--face);
+  }
+  .orz-save-bar-status {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--warn);
+  }
+  .orz-split-button-action,
+  .orz-split-button-trigger {
+    /* A button beside a button: `.orz-button-group` joins them. */
+  }
+  .orz-color-picker-trigger,
+  .orz-color-picker-channel-input,
+  .orz-color-picker-content {
+    /* A button, a field and a popover. */
+  }
+  .orz-color-picker-map {
+    margin-left: auto;
+    font-weight: 700;
+    color: var(--b-deep);
+    text-decoration: underline;
+  }
+  .orz-color-picker-surfaces {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .orz-color-picker-x-axis,
+  .orz-color-picker-y-axis {
+    padding-inline: 5px;
+    border-radius: 2px;
+    background: var(--ink);
+    font-size: 10px;
+    line-height: 16px;
+    color: var(--paper);
+  }
+
+  .orz-delayed-skeleton {
+    /* The bars in it draw. */
+  }
+
+  .todou-agent-badge {
+    padding: 0 5px;
+    font-weight: 400;
+  }
+  /* the box takes the orb's place where the pointer or a tick asks for it */
+  .orz-select-slot {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+  }
+  .orz-select-slot > * {
+    grid-area: 1 / 1;
+  }
+  .orz-select-slot-icon,
+  .orz-select-slot-box {
+    display: inline-grid;
+    place-items: center;
+  }
+  .orz-select-slot-box,
+  .orz-select-slot:is(
+      [data-revealed],
+      :has(:focus-visible, [data-state="checked"], [data-state="indeterminate"])
+    )
+    .orz-select-slot-icon {
+    opacity: 0;
+  }
+  .orz-select-slot:is(
+      [data-revealed],
+      :has(:focus-visible, [data-state="checked"], [data-state="indeterminate"])
+    )
+    .orz-select-slot-box {
+    opacity: 1;
+  }
+
+  .todou-agent-badge--session {
+    color: var(--ink-on-paper);
+  }
+
+  /* ---- counts of what is unread: a number in brackets, red only where it has to be seen from another window ---- */
+  .todou-unread-badge {
+    display: inline-block;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--b);
+  }
+  .todou-unread-badge::before {
+    content: "(";
+  }
+  .todou-unread-badge::after {
+    content: ")";
+  }
+  .todou-masthead-unread {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 4px;
+    background: linear-gradient(
+      180deg,
+      var(--r-glow) 0,
+      var(--r) 45%,
+      var(--r) 100%
+    );
+    box-shadow: 0 0 0 1px var(--paper);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--paper);
+    text-shadow: none;
+  }
+  .todou-masthead-unread::before,
+  .todou-masthead-unread::after {
+    content: none;
+  }
+
+  /* ---- a finger's room: what a mouse needs less of ---- */
+  /* Words are what is selected, and not the parts one works the page with. */
+  .orz-button,
+  .orz-avatar,
+  .orz-toolbar,
+  .orz-nav-list-link,
+  .orz-tree-item,
+  .orz-dropdown-menu-item,
+  .orz-select-trigger,
+  .orz-fence-tools {
+    user-select: none;
+  }
+  @media (pointer: coarse) {
+    .orz-input,
+    .orz-select-trigger,
+    .orz-select-button,
+    .orz-number-input,
+    .orz-password-input,
+    .orz-search-input {
+      height: var(--orz-spacing-field-touch);
+    }
+    .orz-number-input-steps {
+      flex-direction: row;
+      gap: 1px;
+    }
+    .orz-number-input-step {
+      width: var(--orz-spacing-touch);
+    }
+    .orz-number-input-step svg {
+      width: 12px;
+      height: 12px;
+    }
+  }
+}

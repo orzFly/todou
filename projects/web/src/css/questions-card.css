@@ -126,7 +126,8 @@
       @apply mx-0;
     }
     .todou-questions-card {
-      /* Drawn by orz's frame. */
+      /* Drawn by orz's frame, under the words of the comment. */
+      @apply mt-1;
     }
     /* Not orz's own `disabled`: the button is pressed to be shown the first
        question without an answer. */

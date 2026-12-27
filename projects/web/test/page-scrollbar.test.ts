@@ -50,7 +50,9 @@ afterEach(() => {
 describe("trackPageScrollbarWidth (T-821)", () => {
   it("reserves the gutter on the root and observes the root", () => {
     const stop = trackPageScrollbarWidth();
-    expect(root.style.getPropertyValue("scrollbar-gutter")).toBe("stable");
+    expect(root.style.getPropertyValue("scrollbar-gutter")).toBe(
+      "var(--todou-page-gutter, stable)",
+    );
     expect(only().observed).toEqual([root]);
     stop();
   });

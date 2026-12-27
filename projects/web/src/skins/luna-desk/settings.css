@@ -1,0 +1,598 @@
+@layer components {
+  /* ---- a card with a heading of its own: charts, settings ---- */
+  .orz-module-grid {
+    display: grid;
+    /* no wider than the page, whatever a chart in it was last measured at */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .orz-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .orz-card-title ~ .orz-button {
+    margin-left: auto;
+  }
+  .orz-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 10px;
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    background: var(--push);
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  .orz-toggle svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  .orz-toggle:hover {
+    box-shadow: var(--glow-hot);
+  }
+  .orz-toggle:focus-visible {
+    outline-offset: -4px;
+    box-shadow: var(--glow-focus);
+  }
+  .orz-toggle:is([aria-pressed="true"], [data-state="on"]) {
+    font-weight: 700;
+    color: var(--navy);
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--b) 40%, var(--paper)) 0,
+      var(--pick) 5px,
+      var(--pick) 100%
+    );
+  }
+  .orz-toggle:active {
+    background: var(--push-down);
+    box-shadow: inset 1px 1px 2px
+      color-mix(in oklab, var(--ink) 25%, transparent);
+  }
+  .orz-toggle:disabled {
+    border-color: var(--face-edge);
+    background: var(--face-lite);
+    box-shadow: none;
+    color: color-mix(in oklab, var(--dim) 72%, var(--face));
+    text-shadow: 1px 1px var(--paper);
+    cursor: default;
+  }
+  .orz-card-header:not(.todou-comment-head, .todou-group-header) {
+    min-height: 29px;
+    padding: 4px 9px;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--heading);
+  }
+  .orz-card-title {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .orz-card-footer {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 7px;
+    border: 0;
+    border-top: 1px solid var(--face-edge);
+    border-radius: 0;
+    background: linear-gradient(180deg, var(--face-lite), var(--face));
+  }
+
+  /* a button that stands on blue stays on blue */
+  .todou-issue-description
+    .todou-comment-head
+    .orz-button:is(:hover, :active, [aria-expanded="true"]) {
+    color: var(--paper);
+    border-color: var(--paper);
+    background: linear-gradient(
+      180deg,
+      var(--b-glow),
+      var(--b-lite) 40%,
+      var(--b)
+    );
+  }
+
+  .orz-card-action {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .orz-separator-line {
+    background: var(--face-edge);
+  }
+
+  /* ---- pages of settings, of people and of projects ---- */
+  .todou-settings-group-head {
+    min-height: 26px;
+  }
+  /* What the categories lead to is no wider than reads well, and starts at
+     its left edge however wide the window. */
+  .todou-page-main--reading:has(.todou-settings-layout) {
+    max-width: none;
+  }
+  .todou-page-main--own-sidebar:not([data-fills-viewport]) {
+    padding: 0;
+  }
+  .todou-settings-layout {
+    gap: 16px;
+  }
+  .todou-settings-layout--on-paper {
+    gap: 12px;
+  }
+  .todou-settings-layout--on-paper {
+    margin: 0;
+    padding: 0;
+  }
+  .todou-settings-layout-pane {
+    max-width: 1088px;
+    margin: 0;
+    padding: 16px 12px 24px;
+  }
+  /* The account's and the deployment's stand in the window's own task pane. */
+  .todou-settings-layout-sidebar-nav {
+    padding: 13px 11px 10px;
+  }
+
+  /* the page's own bar, to the window's edges as every page's is */
+  @media (min-width: 48rem) {
+    :is(
+        .todou-page-main:has(> .todou-settings-layout),
+        .todou-page-main--own-sidebar .todou-page-paper
+      ):has(.todou-page-title) {
+      padding-top: 0;
+      background: var(--titlebar) 0 0 / 100% 39px no-repeat;
+    }
+    .todou-settings-layout-pane:has(.todou-page-title) {
+      padding-top: 0;
+    }
+    .todou-settings-layout--on-paper:has(.todou-page-title) > nav {
+      margin-top: 51px;
+    }
+    :is(.todou-settings-layout-pane, .todou-settings-layout--on-paper)
+      .todou-page-title:not(:has(+ .orz-button)),
+    :is(.todou-settings-layout-pane, .todou-settings-layout--on-paper)
+      :has(> .todou-page-title + .orz-button) {
+      display: flex;
+      align-items: center;
+      min-height: 39px;
+      margin-bottom: 12px;
+    }
+  }
+
+  /* back to the list this one came from: the green round of a card's page */
+  :is(.todou-settings-layout-pane, .todou-settings-layout--on-paper)
+    a.orz-button--variant-ghost
+    > svg:first-child {
+    width: 20px;
+    height: 20px;
+    padding: 3px;
+    border: 1px solid var(--g-edge);
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 50% 12%,
+      var(--g-glow) 0,
+      var(--g-lite) 42%,
+      var(--g) 70%,
+      var(--g-lite) 100%
+    );
+    color: var(--paper);
+    stroke-width: 3;
+  }
+  /* a board as it stands has a ground of its own, to the frame round it */
+  .todou-profile-settings-sample:has(.todou-appearance-previews-board) {
+    padding: 0;
+  }
+
+  /* A group of settings is a sheet under a caption of its own. */
+  .todou-settings-group:has(
+    > .orz-group-heading,
+    > .todou-settings-group-head > .orz-group-heading
+  ) {
+    padding: 0 14px 14px;
+    border: 1px solid var(--field-edge);
+    border-radius: 7px 7px 0 0;
+    background: var(--paper);
+  }
+  .todou-settings-group > .orz-group-heading,
+  .todou-settings-group > .todou-settings-group-head:has(> .orz-group-heading) {
+    display: flex;
+    align-items: center;
+    min-height: 29px;
+    margin-inline: -14px;
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--heading);
+  }
+  /* a setting that stands before the groups has a sheet too */
+  .todou-page-title + .todou-profile-settings-columns {
+    padding: 7px 7px 7px 14px;
+    border: 1px solid var(--field-edge);
+    background: var(--paper);
+  }
+  .todou-page-title + .todou-profile-settings-columns > * {
+    grid-column: 1 / -1;
+  }
+  .todou-project-card {
+    transition: none;
+  }
+  .todou-project-card:hover {
+    border-color: var(--hot-deep);
+    background: var(--paper);
+    box-shadow:
+      inset 0 0 0 1px var(--hot),
+      inset 0 -2px var(--hot);
+  }
+  .todou-project-card:hover .todou-project-card-name {
+    text-decoration: underline;
+  }
+  .todou-chart-tooltip {
+    padding: 5px 9px;
+    border: 1px solid var(--info-edge);
+    border-radius: 0;
+    background: var(--info);
+    box-shadow: var(--drop);
+    font-size: 12px;
+    color: var(--ink);
+  }
+  .todou-chart-tooltip-total {
+    border-color: var(--info-edge);
+    font-weight: 700;
+  }
+  .todou-chart-legend:not([data-loading]) {
+    font-size: 12px;
+  }
+  .todou-setting-row--list-label:not(
+    [data-open],
+    [data-readonly],
+    [data-loading]
+  ):hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  @media (pointer: coarse) {
+    .todou-setting-row--list-label .todou-setting-row-name {
+      min-height: 32px;
+    }
+  }
+  .todou-setting-row--list-macro .todou-setting-row-name {
+    font-weight: 700;
+  }
+  .todou-setting-row-editor-label,
+  .todou-project-settings-term {
+    line-height: 18px;
+    font-weight: 400;
+  }
+  .todou-project-settings-term {
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .todou-setting-row-editor-field > .orz-button {
+    align-self: start;
+    justify-self: start;
+  }
+
+  /* rows, or a table, right under the caption run to the sheet's edges: the
+     sheet is their box */
+  .todou-settings-group
+  > .orz-group-heading:has(
+    + :is(.orz-list[data-framed], .orz-table-container, .orz-empty-state):not(
+        [class*="max-w-"]
+      )
+  ) {
+    margin-bottom: 0;
+  }
+  .todou-settings-group
+    > .orz-group-heading
+    + :is(.orz-list[data-framed], .orz-table-container, .orz-empty-state):not(
+      [class*="max-w-"]
+    ) {
+    margin-inline: -14px;
+    border-width: 0 0 1px;
+  }
+  .todou-settings-group
+    > .orz-group-heading
+    + :is(.orz-list[data-framed], .orz-table-container, .orz-empty-state):not(
+      [class*="max-w-"]
+    ):last-child {
+    margin-bottom: -14px;
+    border-bottom-width: 0;
+  }
+
+  /* a table in a frame, and nothing where one would be: the frame is the box */
+  .todou-settings-layout .orz-frame .orz-table-container,
+  .todou-settings-layout .orz-frame .orz-empty-state {
+    border: 0;
+  }
+  /* a name of many words wraps before the table is wider than its frame */
+  .todou-token-table-row .todou-token-table-name {
+    min-width: 9em;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .todou-token-table-row:not(:last-child) .orz-table-cell {
+    border-bottom: 1px solid var(--face-dark);
+  }
+  @container (width < 66rem) {
+    .todou-token-table-row
+      :is(.todou-token-table-cell, .todou-token-table-actions),
+    .todou-token-table-head .orz-table-head {
+      padding-inline: 6px 5px;
+    }
+  }
+  @container (width < 52rem) {
+    .todou-token-table-row .todou-token-table-name {
+      min-width: 4em;
+    }
+    .todou-token-table-row .todou-token-table-date {
+      min-width: 63px;
+      line-height: 16px;
+      white-space: normal;
+    }
+    .todou-token-table-actions .orz-button:not(.orz-button--size-icon-sm) {
+      min-width: 0;
+      padding-inline: 8px;
+    }
+  }
+  /* a token's row, stacked where the table has no room for its columns */
+  @container (width < 36rem) {
+    .todou-token-table-row {
+      padding: 8px 10px;
+    }
+    .todou-token-table-row:not(:last-child) {
+      border-bottom: 1px solid var(--face-dark);
+    }
+    .todou-token-table-row
+      :is(.todou-token-table-cell, .todou-token-table-actions).orz-table-cell {
+      height: auto;
+      padding: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .todou-token-table-row:hover
+      :is(.todou-token-table-cell, .todou-token-table-actions) {
+      background: none;
+      box-shadow: none;
+    }
+  }
+
+  /* with its scopes it is stacked in two columns until it has room for all */
+  @container (36rem <= width < 53.75rem) {
+    .todou-token-table--scopes .todou-token-table-row {
+      padding: 8px 10px;
+    }
+    .todou-token-table--scopes .todou-token-table-row:not(:last-child) {
+      border-bottom: 1px solid var(--face-dark);
+    }
+    .todou-token-table--scopes
+      .todou-token-table-row
+      :is(.todou-token-table-cell, .todou-token-table-actions).orz-table-cell {
+      height: auto;
+      padding: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .todou-token-table--scopes
+      .todou-token-table-row:hover
+      :is(.todou-token-table-cell, .todou-token-table-actions) {
+      background: none;
+      box-shadow: none;
+    }
+  }
+
+  /* ---- signing in, and letting something in ---- */
+  /* Before anybody is in there is no desk yet: the blue it stands on, between
+     two dark bands, and one sheet on it. */
+  html:has(.todou-auth-page--kind-sign-in) {
+    --todou-page-gutter: auto;
+  }
+  .todou-auth-page--kind-sign-in {
+    --band: 76px;
+    background:
+      linear-gradient(90deg, transparent, var(--pick) 45%, transparent) 0
+      var(--band) / 100% 2px no-repeat,
+      linear-gradient(90deg, transparent, var(--hot) 45%, transparent) 0
+      calc(100% - var(--band)) / 100% 2px no-repeat,
+      linear-gradient(var(--b-edge), var(--b-edge)) 0 0 / 100% var(--band)
+      no-repeat,
+      linear-gradient(var(--b-edge), var(--b-edge)) 0 100% / 100% var(--band)
+      no-repeat,
+      radial-gradient(
+        110% 130% at 12% 12%,
+        var(--pane-top),
+        var(--pane-end) 60%
+      );
+  }
+  .todou-auth-page--kind-sign-in .orz-card {
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    box-shadow: 3px 4px 10px color-mix(in oklab, var(--b-edge) 60%, transparent);
+  }
+  /* In here it is a window with a question in it. */
+  .todou-auth-page .orz-card:has(.todou-auth-page-title) {
+    --orz-background: var(--face);
+    overflow: clip;
+    border: solid var(--b);
+    border-width: 0 3px 3px;
+    border-radius: 8px 8px 0 0;
+    background: var(--face);
+    box-shadow: 3px 4px 10px color-mix(in oklab, var(--ink) 45%, transparent);
+  }
+  .todou-auth-page-title {
+    order: -1;
+    align-self: stretch;
+    margin: 0;
+    padding: 6px 0;
+    border: 0 solid;
+    border-image: var(--caption) 0 fill / 0 / 0 100vw;
+    text-align: start;
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--paper);
+    text-shadow: var(--etch);
+  }
+  .todou-auth-page-body:has(.todou-auth-page-title) {
+    padding-top: 0;
+  }
+  .todou-auth-page-text {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-auth-page-error {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--r);
+  }
+  /* a request that is refused before it is a window */
+  .todou-auth-page--kind-cli.todou-auth-page-error {
+    margin-top: 64px;
+    padding: 14px 16px;
+    border: 1px solid color-mix(in oklab, var(--r) 45%, var(--paper));
+    background: color-mix(in oklab, var(--r) 8%, var(--paper));
+  }
+  .todou-auth-page-subject {
+    border: 1px solid var(--rule);
+    border-radius: 0;
+    background: var(--pane);
+  }
+  .todou-auth-warning {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--warn);
+  }
+  /* A row is a choice, and a choice is not a menu's: the pointer's orange
+     round the one it is on, blue round the one that is made. */
+  .todou-auth-targets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .todou-auth-target--kind-account {
+    padding: 6px 11px;
+  }
+  .todou-auth-target--kind-account:not([data-loading]):hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+    color: var(--ink);
+  }
+  .todou-auth-target--kind-account:is(
+    [aria-selected="true"],
+    [data-selected],
+    :has([data-state="checked"])
+  ) {
+    background: var(--pick);
+    box-shadow: inset 0 0 0 1px var(--b);
+    color: var(--ink);
+  }
+  .todou-auth-target-input {
+    height: 24px;
+  }
+
+  /* ---- what a search finds: a group of rows for each card ---- */
+  .todou-search-group {
+    padding: 5px 10px;
+    border-radius: 6px 6px 0 0;
+    background: var(--heading);
+  }
+  .todou-search-group .todou-byline[data-byline="wide"] {
+    margin-block: -4px;
+  }
+  /* a card found by its title alone is a row: no caption without a list */
+  .todou-search-hits:has(li:only-child) {
+    border-radius: 0;
+  }
+  li:only-child > .todou-search-group {
+    border-radius: 0;
+    background: var(--paper);
+  }
+  .todou-search-group-line[data-loading] {
+    height: 18px;
+  }
+  .todou-search-group-title {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .todou-search-hit {
+    padding: 5px 10px;
+  }
+  .todou-search-hit-snippet {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .todou-search-group:not([data-loading]):hover,
+  .todou-search-hit:not([data-loading]):hover {
+    background: var(--hot-wash);
+    box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  .todou-search-group:not([data-loading]):hover .todou-search-group-title {
+    text-decoration: underline;
+  }
+
+  /* ---- insights, and a person ---- */
+  /* the bar of the page, to the window's edges as every page's is */
+  .todou-page-main--reading:has(.todou-insights-bar) {
+    padding-top: 0;
+  }
+  .todou-insights-bar {
+    min-height: 38px;
+    padding: 0 4px;
+    border: 0 solid;
+    border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
+    background: none;
+  }
+  .orz-card-header > .orz-toolbar {
+    padding: 4px;
+  }
+  /* nothing in a card: the card is its box */
+  .orz-card .orz-empty-state:not(.orz-empty-state--tone-destructive) {
+    border: 0;
+  }
+
+  /* the pages and the boxes here write in one size */
+  .todou-settings-layout,
+  .todou-auth-page,
+  .todou-search-filter,
+  .todou-search-syntax,
+  .orz-dialog-content,
+  .orz-popover-content,
+  .orz-sheet-content,
+  .orz-card {
+    --text-sm: 13px;
+    --text-sm--line-height: calc(18 / 13);
+  }
+  /* a name stands in the middle of the picture beside it, which the space
+     after it, a line of its own height, would push it out of */
+  .todou-user-chip-space {
+    line-height: 0;
+  }
+  .todou-agent-projects-summary-icons .orz-avatar--shape-square {
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--paper) 70%, transparent);
+  }
+  .todou-profile-settings-sample .todou-issue-rows.orz-list[data-framed] {
+    margin: 0;
+  }
+  .todou-setting-row-role-locked {
+    color: var(--dim);
+    opacity: 1;
+  }
+}

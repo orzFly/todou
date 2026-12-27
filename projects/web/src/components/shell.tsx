@@ -448,7 +448,11 @@ export function AppShell({
                             ? "contents"
                             : browsing
                               ? "hidden"
-                              : "flex min-w-0 flex-col",
+                              : clsx(
+                                  "flex min-w-0 flex-col",
+                                  // It slides over the collection as well.
+                                  layout.card === "framed" && "todou-page",
+                                ),
                       )}
                     >
                       {/* A filling page runs from the header to the window's

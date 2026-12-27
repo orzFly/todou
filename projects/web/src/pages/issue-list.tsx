@@ -608,7 +608,7 @@ export function TrashView({
 
   return (
     <div ref={rootRef} className="todou-issue-list">
-      <div className="flex h-11 items-center justify-between gap-2">
+      <div className="todou-issue-list-title flex items-center justify-between">
         <h1 className="todou-page-title">Trash</h1>
         <Button variant="ghost" asChild>
           {/* Exact: the list is this route with no search, and a way back is
