@@ -35,6 +35,23 @@ export type AppEnv = {
 };
 
 /**
+ * The names of all the headers `authMiddleware` resolves an identity from. A
+ * request made on behalf of another is the same caller only with every one
+ * of them copied: without the groups, say, it is refused admission. Forward
+ * mode's are found by the `_header` their settings end in, so that a new one
+ * is not left out.
+ */
+export function identityHeaders(config: Config): string[] {
+  const { mode, forward } = config.auth;
+  const forwarded = Object.entries(mode === "forward" ? forward : {})
+    .filter(([setting]) => setting.endsWith("_header"))
+    .map(([, name]) => name);
+  return ["cookie", "authorization", ACT_AS_HEADER, ...forwarded].filter(
+    (name): name is string => typeof name === "string" && name !== "",
+  );
+}
+
+/**
  * Resolves the request identity: Bearer PAT first, then session cookie.
  * A malformed or invalid PAT is a hard 401 — it never falls through to the
  * cookie or to any implicit identity, in every auth mode.

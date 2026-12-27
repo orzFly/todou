@@ -6,7 +6,12 @@ import {
   batchRoutes,
   rejectBatchTarget,
 } from "../src/routes/batch.ts";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  type TestApp,
+  testConfig,
+} from "./helpers.ts";
 
 /**
  * The route mounted against a hand-written dispatcher instead of the real
@@ -23,8 +28,7 @@ function batchFakeApp(
       return respond(url.pathname.replace(/^\/api/, "") + url.search);
     },
   };
-  // Only what forwardedHeaderNames reads: auth mode decides the header set.
-  const appCtx = { config: { auth: { mode: "single" } } } as AppContext;
+  const appCtx = { config: testConfig() } as AppContext;
   const app = new OpenAPIHono<{ Variables: { appCtx: AppContext } }>();
   app.use("*", async (c, next) => {
     c.set("appCtx", appCtx);

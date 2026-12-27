@@ -170,16 +170,53 @@ export type PeerTrust =
   | { trusted: false; reason: "no-peer" }
   | { trusted: false; reason: "not-listed"; addr: string };
 
+/**
+ * What a request's connection and its forwarded headers settle about it.
+ * Only `arrivalOf` goes by them; whatever else asks about a request asks it.
+ */
+type Arrival = {
+  trust: PeerTrust;
+  proto: "http" | "https";
+  host: string;
+  selfHosts: ReadonlySet<string>;
+  clientAddress: string | null;
+};
+
+/** A symbol, so nothing a client sends can name it. */
+const ARRIVAL = Symbol("arrival");
+
+function arrivalOf(c: RequestLike, config: Config): Arrival {
+  const settled = (c.env as { [ARRIVAL]?: Arrival } | undefined)?.[ARRIVAL];
+  if (settled !== undefined) return settled;
+  const trust = readPeerTrust(c, config);
+  return {
+    trust,
+    proto: readProto(c, trust),
+    host: readHost(c, trust),
+    selfHosts: readSelfHosts(c, trust, config),
+    clientAddress: readClientAddress(c, config),
+  };
+}
+
+/**
+ * The env for a request the server makes to itself to answer `c`: it is
+ * taken to have arrived as `c` did, neither more trusted nor less, and its
+ * own headers have no say in that.
+ */
+export function envOnBehalfOf(c: RequestLike, config: Config): object {
+  return { ...(c.env as object | undefined), [ARRIVAL]: arrivalOf(c, config) };
+}
+
 export function peerTrust(c: RequestLike, config: Config): PeerTrust {
+  return arrivalOf(c, config).trust;
+}
+
+function readPeerTrust(c: RequestLike, config: Config): PeerTrust {
   const addr = remoteAddrOf(c);
   if (addr === null) return { trusted: false, reason: "no-peer" };
   return config.isTrustedPeer(addr)
     ? { trusted: true, addr }
     : { trusted: false, reason: "not-listed", addr };
-}
-
-export function isTrustedRequest(c: RequestLike, config: Config): boolean {
-  return peerTrust(c, config).trusted;
 }
 
 /** Chained proxies append to X-Forwarded-*; the first token is the origin-facing value. */
@@ -188,7 +225,11 @@ function firstToken(value: string): string {
 }
 
 export function requestProto(c: RequestLike, config: Config): "http" | "https" {
-  if (isTrustedRequest(c, config)) {
+  return arrivalOf(c, config).proto;
+}
+
+function readProto(c: RequestLike, trust: PeerTrust): "http" | "https" {
+  if (trust.trusted) {
     const forwarded = c.req.header("x-forwarded-proto");
     if (forwarded !== undefined && firstToken(forwarded) === "https") {
       return "https";
@@ -203,7 +244,11 @@ export function requestProto(c: RequestLike, config: Config): "http" | "https" {
  * proxy's X-Forwarded-Host, else the Host header.
  */
 export function requestHost(c: RequestLike, config: Config): string {
-  const forwardedHost = isTrustedRequest(c, config)
+  return arrivalOf(c, config).host;
+}
+
+function readHost(c: RequestLike, trust: PeerTrust): string {
+  const forwardedHost = trust.trusted
     ? c.req.header("x-forwarded-host")
     : undefined;
   return (
@@ -239,12 +284,20 @@ export function requestHostname(c: RequestLike, config: Config): string | null {
  * that declares nothing still has the Host the browser sent. Lowercased,
  * port kept, as URL.host renders them.
  */
-export function selfHosts(c: RequestLike, config: Config): Set<string> {
+export function selfHosts(c: RequestLike, config: Config): ReadonlySet<string> {
+  return arrivalOf(c, config).selfHosts;
+}
+
+function readSelfHosts(
+  c: RequestLike,
+  trust: PeerTrust,
+  config: Config,
+): Set<string> {
   const hosts = new Set<string>();
   if (config.http.public_origin !== undefined) {
     hosts.add(new URL(config.http.public_origin).host);
   }
-  const forwardedHost = isTrustedRequest(c, config)
+  const forwardedHost = trust.trusted
     ? c.req.header("x-forwarded-host")
     : undefined;
   if (forwardedHost !== undefined) {
@@ -263,6 +316,10 @@ export function selfHosts(c: RequestLike, config: Config): Set<string> {
  * ignored, and a malformed entry ends the walk at the proxy that sent it.
  */
 export function clientAddress(c: RequestLike, config: Config): string | null {
+  return arrivalOf(c, config).clientAddress;
+}
+
+function readClientAddress(c: RequestLike, config: Config): string | null {
   const peer = remoteAddrOf(c);
   if (peer === null) return null;
   let client = normalizeMapped(peer);
