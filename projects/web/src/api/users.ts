@@ -7,6 +7,8 @@ import {
 } from "@todou/shared";
 import {
   type IssuePages,
+  LIST_PAGING,
+  pagedMeta,
   readIssuePages,
   shareIssuePages,
 } from "@/api/issue-pages.ts";
@@ -82,9 +84,10 @@ export function userSearchParams(search: Record<string, unknown>) {
 export const userIssuesQuery = ({ ref, role, state }: UserIssuesFilters) =>
   queryOptions({
     queryKey: ["user-issues", ref, role, state],
+    meta: pagedMeta(LIST_PAGING),
     structuralSharing: shareIssuePages,
     queryFn: (context): Promise<IssuePages<UserIssueItem>> =>
-      readIssuePages(context, ISSUE_LIST_PAGE_SIZE, async (after, limit) => {
+      readIssuePages(context, LIST_PAGING, async (after, limit) => {
         const page = await api.listUserIssues(ref, {
           role,
           state,

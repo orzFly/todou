@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { ISSUE_LIST_MAX_LIMIT, type Status } from "@todou/shared";
 import {
   type IssuePages,
+  type Paging,
   readIssuePages,
   shareIssuePages,
 } from "@/api/issue-pages.ts";
@@ -14,8 +15,12 @@ import {
 import { issuesEntry } from "@/api/issues-cache.ts";
 import { api } from "@/api/queries.ts";
 
-/** The server's own ceiling on `limit`. */
-export const BOARD_PAGE_SIZE = ISSUE_LIST_MAX_LIMIT;
+/**
+ * The server's own ceiling on `limit`, so a card held in reserve would be a
+ * second request for every long column. What a move leaves short is the end
+ * of a hundred cards, which is seldom on screen while it is read (T-1136).
+ */
+const COLUMN_PAGING: Paging = { pageSize: ISSUE_LIST_MAX_LIMIT, reserve: 0 };
 
 /** Every page a column has read (T-813). */
 export type BoardColumnPage = IssuePages;
@@ -30,13 +35,14 @@ export const boardCountsQuery = (slug: string) =>
 
 export const boardColumnQuery = (slug: string, statusId: number) =>
   queryOptions({
-    ...issuesEntry(["issues", slug, { board: statusId }], {
-      kind: "page",
-      filter: { status: [statusId] },
-    }),
+    ...issuesEntry(
+      ["issues", slug, { board: statusId }],
+      { kind: "page", filter: { status: [statusId] } },
+      COLUMN_PAGING,
+    ),
     structuralSharing: shareIssuePages,
     queryFn: (context): Promise<BoardColumnPage> =>
-      readIssuePages(context, BOARD_PAGE_SIZE, (cursor, limit) =>
+      readIssuePages(context, COLUMN_PAGING, (cursor, limit) =>
         api.listIssues(slug, {
           status: [statusId],
           limit,

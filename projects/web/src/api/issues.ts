@@ -33,6 +33,8 @@ import {
 import { inboxQuery } from "@/api/inbox.ts";
 import {
   type IssuePages,
+  LIST_PAGING,
+  type Paging,
   readIssuePages,
   shareIssuePages,
 } from "@/api/issue-pages.ts";
@@ -201,9 +203,12 @@ export function toggleId(ids: number[], id: number): number[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
 
+/** The trash has no Load more, so nothing would ever show what is held back. */
+const TRASH_PAGING: Paging = { ...LIST_PAGING, reserve: 0 };
+
 /**
- * One request of a list's paging. The first page names no `limit`: how long a
- * page is belongs to the server.
+ * One request of a list's paging. One of a page's length names no `limit`:
+ * how long a page is belongs to the server.
  */
 const listPage =
   (slug: string, params: ListParams) =>
@@ -214,20 +219,19 @@ const listPage =
       ...(cursor === undefined ? {} : { cursor }),
     });
 
-export const issuesQuery = (slug: string, search: IssueSearch) =>
-  queryOptions({
-    ...issuesEntry(["issues", slug, search], {
-      kind: "page",
-      filter: listFilter(search),
-    }),
+export const issuesQuery = (slug: string, search: IssueSearch) => {
+  const paging = search.deleted ? TRASH_PAGING : LIST_PAGING;
+  return queryOptions({
+    ...issuesEntry(
+      ["issues", slug, search],
+      { kind: "page", filter: listFilter(search) },
+      paging,
+    ),
     structuralSharing: shareIssuePages,
     queryFn: (context): Promise<IssuePages> =>
-      readIssuePages(
-        context,
-        ISSUE_LIST_PAGE_SIZE,
-        listPage(slug, listParams(search)),
-      ),
+      readIssuePages(context, paging, listPage(slug, listParams(search))),
   });
+};
 
 /**
  * Candidates for the editor's `#`/`T-` completion (T-161): the most recently
@@ -299,12 +303,13 @@ export const issueGroupQuery = (
         },
       ],
       { kind: "page", filter: groupFilter(search, statusId) },
+      LIST_PAGING,
     ),
     structuralSharing: shareIssuePages,
     queryFn: (context): Promise<IssuePages> =>
       readIssuePages(
         context,
-        ISSUE_LIST_PAGE_SIZE,
+        LIST_PAGING,
         listPage(slug, {
           status: [statusId],
           q: search.q,

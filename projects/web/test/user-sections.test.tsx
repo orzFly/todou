@@ -704,11 +704,13 @@ describe("User profile section failures (T-420)", () => {
     expect(listIssues).toHaveBeenNthCalledWith(1, "alice", {
       role: "any",
       state: "open",
+      limit: 60,
     });
     expect(listIssues).toHaveBeenCalledTimes(2);
     expect(listIssues).toHaveBeenNthCalledWith(2, "alice", {
       role: "any",
       state: "open",
+      limit: 60,
     });
     expect(listProjects).toHaveBeenCalledTimes(3);
     expect(listProjects).toHaveBeenNthCalledWith(1, "alice");
@@ -769,19 +771,37 @@ describe("User profile section failures (T-420)", () => {
         client.getQueryData<UserIssuesPage>(cardsKey)?.items[0]?.title,
       ).toBe("First private card");
       expect(listIssues).toHaveBeenCalledTimes(3);
-      expect(listIssues).toHaveBeenNthCalledWith(2, "alice", {
-        role: "any",
-        state: "open",
-        after: "2:cursor",
-      });
-      // Both pages in one request (T-1121).
+      expect(listIssues).toHaveBeenNthCalledWith(
+        2,
+        "alice",
+        expect.objectContaining({ after: "2:cursor" }),
+      );
+      // Both pages, and the one held in reserve, in one request (T-1121).
       expect(listIssues).toHaveBeenNthCalledWith(3, "alice", {
         role: "any",
         state: "open",
-        limit: 60,
+        limit: 90,
       });
     },
   );
+
+  it("hides the cards when the read behind a Load more is refused (T-1136)", async () => {
+    const cards = Array.from({ length: 60 }, (_, i) =>
+      makeItem("todou", i + 1, { title: `Private card ${i + 1}` }),
+    );
+    vi.spyOn(api, "listUserIssues")
+      .mockResolvedValueOnce(page(cards, "60:cursor"))
+      .mockRejectedValue(
+        Object.assign(new Error("cards refused"), { status: 403 }),
+      );
+    vi.spyOn(api, "listUserProjects").mockResolvedValue(noProjects());
+    const view = renderAt("/users/alice", clientWithUser());
+    expect(await view.findByText("Private card 30")).toBeTruthy();
+    expect(view.queryByText("Private card 31")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Load more" }));
+    expect(await view.findByText("Couldn't load these cards")).toBeTruthy();
+    expect(view.queryByText("Private card 1")).toBeNull();
+  });
 
   it("shows empty states with refresh notices after successful empty reads fail", async () => {
     const listIssues = vi
@@ -850,6 +870,7 @@ describe("User profile section failures (T-420)", () => {
     expect(listIssues).toHaveBeenNthCalledWith(2, "alice", {
       role: "any",
       state: "open",
+      limit: 60,
     });
     expect(listProjects).toHaveBeenNthCalledWith(2, "alice");
   });
@@ -919,6 +940,7 @@ describe("User profile section failures (T-420)", () => {
     expect(listIssues).toHaveBeenCalledWith("alice", {
       role: "assignee",
       state: "open",
+      limit: 60,
     });
 
     fireEvent.click(view.getByRole("button", { name: "Created" }));
@@ -929,6 +951,7 @@ describe("User profile section failures (T-420)", () => {
     expect(listIssues).toHaveBeenCalledWith("alice", {
       role: "author",
       state: "open",
+      limit: 60,
     });
 
     fireEvent.click(view.getByRole("button", { name: "Assigned" }));
@@ -946,6 +969,7 @@ describe("User profile section failures (T-420)", () => {
       expect(listIssues).toHaveBeenCalledWith("bob", {
         role: "assignee",
         state: "open",
+        limit: 60,
       }),
     );
     expect(view.queryByText("Created card")).toBeNull();
@@ -972,6 +996,7 @@ describe("User profile section failures (T-420)", () => {
     expect(listIssues).toHaveBeenCalledWith("bob", {
       role: "assignee",
       state: "open",
+      limit: 60,
     });
     expect(listProjects).toHaveBeenCalledWith("bob");
   });
@@ -1006,6 +1031,7 @@ describe("User profile section failures (T-420)", () => {
     expect(listIssues).toHaveBeenNthCalledWith(2, "alice", {
       role: "any",
       state: "open",
+      limit: 60,
     });
 
     await act(async () => {

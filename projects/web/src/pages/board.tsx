@@ -686,7 +686,7 @@ const StatusColumn = memo(function StatusColumn({
   const showMore =
     column.data !== undefined &&
     column.data.next_cursor !== null &&
-    !(total !== undefined && remaining === 0);
+    !(total !== undefined && remaining === 0 && more.error === null);
   // Named like the column's scrolling region; lanes and regions are separate
   // registries, so the shared name is only for whoever reads a snapshot.
   useRegisterReturnLane({

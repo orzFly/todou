@@ -23,6 +23,7 @@ import { activityKeys } from "@/api/activity-calendar.ts";
 import { holdRead } from "@/api/drawn-changes.ts";
 import { inboxRowsDrawn } from "@/api/inbox.ts";
 import { insightsKeys } from "@/api/insights.ts";
+import { fillShortLists } from "@/api/issue-pages.ts";
 import { issueListDescriptorOf } from "@/api/issues-cache.ts";
 import { api, clientOrigin } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
@@ -978,6 +979,9 @@ export function applyInvalidation(
       );
     },
   });
+  // What this tab's own move took out of a list is no reason to read the
+  // list again, only to bring in what stands behind it (T-1136).
+  if (maxRefetch !== "none") fillShortLists(queryClient, key);
 }
 
 /**

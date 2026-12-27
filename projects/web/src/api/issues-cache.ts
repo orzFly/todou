@@ -1,4 +1,5 @@
 import type { IssueListCacheDescriptor } from "@todou/shared";
+import { type Paging, pagedMeta } from "@/api/issue-pages.ts";
 
 /**
  * The `meta` key a cached issue-list entry declares its contents under.
@@ -22,8 +23,13 @@ const META_KEY = "issueList";
 export function issuesEntry<const K extends readonly unknown[]>(
   queryKey: K,
   descriptor: IssueListCacheDescriptor,
+  /** For an entry read a page at a time, how. */
+  paging?: Paging,
 ): { queryKey: K; meta: Record<string, unknown> } {
-  return { queryKey, meta: { [META_KEY]: descriptor } };
+  return {
+    queryKey,
+    meta: { [META_KEY]: descriptor, ...(paging && pagedMeta(paging)) },
+  };
 }
 
 /**

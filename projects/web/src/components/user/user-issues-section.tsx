@@ -24,6 +24,12 @@ import type {
 } from "@todou/shared";
 import { ListTodoIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
+import {
+  hasMoreIssues,
+  isFillFailure,
+  LIST_PAGING,
+  shownIssues,
+} from "@/api/issue-pages.ts";
 import { userIssuesQuery } from "@/api/users.ts";
 import {
   IssueRow,
@@ -112,11 +118,14 @@ export function UserIssuesSection({
   const more = useMoreIssues(query.queryKey, list);
   const hasContent = list.data !== undefined;
   const { replace, notice } = useReadFailure(
-    [list.isError ? list.error : null],
+    [list.isError && !isFillFailure(list.error) ? list.error : null],
     hasContent,
     query.queryKey,
   );
-  const items = list.data?.items ?? NO_CARDS;
+  const items = useMemo(
+    () => (list.data ? shownIssues(list.data, LIST_PAGING) : NO_CARDS),
+    [list.data],
+  );
   const rows = useRef<HTMLUListElement>(null);
   useResortedRows(rows, items);
   const projects = useMemo(() => items.map((item) => item.project), [items]);
@@ -271,7 +280,7 @@ export function UserIssuesSection({
               ))}
             </ul>
           </IssueRows>
-          {list.data?.next_cursor != null && (
+          {list.data && hasMoreIssues(list.data, LIST_PAGING) && (
             <LoadMoreFooter
               pending={more.pending}
               error={more.error}

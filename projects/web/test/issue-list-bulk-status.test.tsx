@@ -501,6 +501,24 @@ describe("selecting issues on the list (T-707)", () => {
     expect(checked()).toEqual(["select #51", "select #52"]);
   });
 
+  it("selects the cards on screen, and none held in reserve (T-1136)", async () => {
+    const server = statefulServer();
+    server.cards.clear();
+    for (let n = 1; n <= 45; n++) server.cards.set(n, todo);
+    mountList(server);
+    await screen.findByText("card 30");
+    expect(screen.queryByText("card 31")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("select every issue in Todo"));
+    expect(checked()).toHaveLength(30);
+    await chooseStatus("Next");
+    await waitFor(() => expect(server.bulks).toHaveLength(1));
+    expect(server.bulks[0]?.numbers).toHaveLength(30);
+    // The ones that come up in their place are not selected either.
+    expect(await screen.findByText("card 45")).toBeTruthy();
+    expect(checked()).toEqual([]);
+  });
+
   it("gives the bar to the selection while anything is selected (T-778, T-797)", async () => {
     mountList(statefulServer(), { role: "admin" });
     await screen.findByText("card 22");

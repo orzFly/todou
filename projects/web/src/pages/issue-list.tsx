@@ -44,7 +44,12 @@ import {
   useRef,
   useState,
 } from "react";
-import type { IssuePages } from "@/api/issue-pages.ts";
+import {
+  hasMoreIssues,
+  type IssuePages,
+  LIST_PAGING,
+  shownIssues,
+} from "@/api/issue-pages.ts";
 import {
   csvToIds,
   effectiveCategory,
@@ -923,6 +928,24 @@ export function narrowByTitle(
 }
 
 /**
+ * The rows a list draws. The first stage of the search looks through all it
+ * holds, the cards held in reserve included (T-1136).
+ */
+function useShownRows(
+  page: IssuePages | undefined,
+  typed: string,
+  narrowing: boolean,
+): IssueListItem[] {
+  return useMemo(() => {
+    if (page === undefined) return NO_ISSUES;
+    return shownIssues(
+      narrowing ? { ...page, items: narrowByTitle(page.items, typed) } : page,
+      LIST_PAGING,
+    );
+  }, [page, typed, narrowing]);
+}
+
+/**
  * Whether the rows on screen are still the first stage's answer: either the
  * debounce has not written the URL yet, or it has and this list's own query
  * is still showing the previous search's rows. Past both windows the server's
@@ -1028,12 +1051,8 @@ function IssueGroup({
     placeholderData: keepPreviousData,
   });
   const more = useMoreIssues(query.queryKey, group);
-  const items = group.data?.items ?? NO_ISSUES;
   const narrowing = isNarrowing(typed, search, group.isPlaceholderData);
-  const shown = useMemo(
-    () => (narrowing ? narrowByTitle(items, typed) : items),
-    [narrowing, items, typed],
-  );
+  const shown = useShownRows(group.data, typed, narrowing);
   useReportShown(`status:${status.id}`, shown);
   const selection = useContext(SelectionContext);
   const numbers = useMemo(() => shown.map((issue) => issue.number), [shown]);
@@ -1042,10 +1061,11 @@ function IssueGroup({
   const refWidth = useRefColumnWidth(
     numbers.map((number) => ({ slug, number })),
   );
-  const hasMore = (group.data?.next_cursor ?? null) !== null;
+  const hasMore =
+    group.data !== undefined && hasMoreIssues(group.data, LIST_PAGING);
   // An optimistic move can leave the loaded rows one ahead of `total` until
   // the server refetch settles; clamp so the button never offers "0 more".
-  const remaining = Math.max(total - items.length, 0);
+  const remaining = Math.max(total - shown.length, 0);
 
   const hasAnswered = group.data !== undefined;
   useEffect(() => {
@@ -1139,7 +1159,7 @@ function IssueGroup({
         {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
-        {!narrowing && hasMore && remaining > 0 && (
+        {!narrowing && hasMore && (remaining > 0 || more.error !== null) && (
           <div className="todou-issue-list-more flex items-center justify-center">
             <LoadMoreFooter
               pending={more.pending}
@@ -1200,11 +1220,7 @@ function IssueList({
   more: MoreIssues;
   onCreateLabel?: (name: string) => Promise<Label>;
 }) {
-  const items = page.items;
-  const shown = useMemo(
-    () => (narrowing ? narrowByTitle(items, typed) : items),
-    [narrowing, items, typed],
-  );
+  const shown = useShownRows(page, typed, narrowing);
   useReportShown("flat", shown);
   const rows = useRef<HTMLUListElement>(null);
   useResortedRows(rows, shown);
@@ -1242,7 +1258,7 @@ function IssueList({
           />
         </ul>
       </IssueRows>
-      {!narrowing && page.next_cursor !== null && (
+      {!narrowing && hasMoreIssues(page, LIST_PAGING) && (
         <LoadMoreFooter
           pending={more.pending}
           error={more.error}

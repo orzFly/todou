@@ -7,7 +7,6 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
-  useNavigate,
 } from "@tanstack/react-router";
 import {
   act,
@@ -466,10 +465,13 @@ const entryOf = (router: Parameters<typeof readCurrentReturnEntry>[0]) =>
 
 // ————— the project list —————
 
+/** Longer than any case here reads to. */
+const LONG = 240;
+
 const COUNTS: IssueCounts = {
-  open: 12,
+  open: 2 * LONG,
   closed: 0,
-  by_status: { "2": 4, "5": 8 },
+  by_status: { "2": LONG, "5": LONG },
 };
 
 /** Everything the list page reads that this file is not about. */
@@ -548,53 +550,57 @@ function mountList({
   return { ...view, router, client, who };
 }
 
-/** Five pages of a flat list, each linked to the next by a live cursor. */
-const FLAT_CHAIN: Record<string, IssueListPage> = {
-  first: page([item(101, "one", todo), item(102, "two", todo)], "c1"),
-  c1: page([item(103, "three", todo), item(104, "four", todo)], "c2"),
-  c2: page([item(105, "five", todo), item(106, "six", todo)], "c3"),
-  c3: page([item(107, "seven", todo), item(108, "eight", todo)], "c4"),
-  c4: page([item(109, "nine", todo), item(110, "ten", todo)], null),
-};
+/** `count` ids from `from` on, as `rowIds` spells them. */
+const ids = (from: number, count: number): string[] =>
+  Array.from({ length: count }, (_, i) => String(from + i));
+
+/** That many cards of one status, numbered from `from` on. */
+const cards = (from: number, status: Status): IssueListItem[] =>
+  Array.from({ length: LONG }, (_, i) =>
+    item(from + i, `card ${from + i}`, status),
+  );
+
+/**
+ * What the server answers for a list of `all`: the cursor `c60` stands after
+ * the sixtieth card.
+ */
+function pageOf(all: IssueListItem[], prefix: string, query: Query = {}) {
+  const from = Number(String(query.cursor ?? `${prefix}0`).slice(1));
+  const to = from + Number(query.limit ?? ISSUE_LIST_PAGE_SIZE);
+  return page(all.slice(from, to), to < all.length ? `${prefix}${to}` : null);
+}
+
+const FLAT = cards(101, todo);
+
+/** The list's first read: the page it shows, and the one in reserve. */
+const FLAT_FIRST = pageOf(FLAT, "c", { limit: 60 });
+
+/**
+ * What a list asks for on its way to three pages more. The first two are here
+ * already, so each read is for what follows them; the last is waited for.
+ */
+const THREE_MORE = ["c60", "c90", "c100"];
 
 const FLAT_SEARCH = { group: "none" } as const;
 
-/** A page of the chain, or as many as `limit` asks for in one answer. */
-function fromChain(
-  chain: Record<string, IssueListPage>,
-  query: Query,
-): IssueListPage {
-  const asked = Number(query.limit ?? ISSUE_LIST_PAGE_SIZE);
-  let at = chain[String(query.cursor ?? "first")];
-  const items = [...at.items];
-  for (let left = asked / ISSUE_LIST_PAGE_SIZE - 1; left > 0; left--) {
-    if (at.next_cursor === null) break;
-    at = chain[at.next_cursor];
-    items.push(...at.items);
-  }
-  return page(items, at.next_cursor);
-}
-
-function flatServer(extra: Record<string, IssueListPage> = {}) {
-  const chain = { ...FLAT_CHAIN, ...extra };
+function flatServer(
+  extra: { potato?: IssueListPage; closed?: IssueListPage } = {},
+) {
   return issueServer((query) => {
     if (query.cursor === undefined && query.q === "pot") {
-      return chain.potato ?? page([], null);
+      return extra.potato ?? page([], null);
     }
     if (query.cursor === undefined && query.category === "closed") {
-      return chain.closed ?? page([], null);
+      return extra.closed ?? page([], null);
     }
-    return fromChain(chain, query);
+    return pageOf(FLAT, "c", query);
   });
 }
 
 /** The flat list, seeded with page one and a snapshot that read `depth` more. */
 function mountFlat(depth: number, over: Parameters<typeof mountList>[0] = {}) {
   const client = listClient();
-  client.setQueryData(
-    issuesQuery("alpha", FLAT_SEARCH).queryKey,
-    FLAT_CHAIN.first,
-  );
+  client.setQueryData(issuesQuery("alpha", FLAT_SEARCH).queryKey, FLAT_FIRST);
   return mountList({
     client,
     pending: snapshot({ pages: [{ lane: "flat", extraPages: depth }] }),
@@ -623,8 +629,8 @@ describe("nothing is read or written before the account lands", () => {
     // the reader was unknown takes the pending restore out of the entry on
     // its way past, and the account arriving then finds nothing left to do —
     // silently, with the list sitting on page one.
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
-    expect(rowIds(view.container)).toHaveLength(8);
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
+    expect(rowIds(view.container)).toHaveLength(120);
   });
 
   it("leaves the entry exactly as it found it while the reader is unknown", async () => {
@@ -657,20 +663,11 @@ describe("a flat list comes back as deep as it was read", () => {
     // The cursors, not the count: a replay that reused cursors the snapshot
     // was written with — rather than following the chain the CURRENT first
     // page answers with — would load pages nobody is looking at.
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
     expect(server.peakPagesInFlight).toBe(1);
     // Every row once, in order: merging replayed pages by anything other than
     // issue id doubles up whatever the first page already held.
-    expect(rowIds(view.container)).toEqual([
-      "101",
-      "102",
-      "103",
-      "104",
-      "105",
-      "106",
-      "107",
-      "108",
-    ]);
+    expect(rowIds(view.container)).toEqual(ids(101, 120));
   });
 
   it("hands the reader's own Load more the cursor the replay ended on", async () => {
@@ -681,14 +678,12 @@ describe("a flat list comes back as deep as it was read", () => {
     await settleUntil(settled(view.router));
 
     fireEvent.click(view.getByRole("button", { name: "Load more" }));
-    await settleUntil(() => rowIds(view.container).includes("109"));
+    await settleUntil(() => rowIds(view.container).length > 120);
 
-    // `c4`, the fourth page's own next cursor — a click that re-appended a
-    // page the replay already loaded would ask for `c3` and duplicate rows.
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3", "c4"]);
-    expect(rowIds(view.container).filter((id) => id === "109")).toEqual([
-      "109",
-    ]);
+    // `c150`, where the replay's last read ended — a click that re-appended a
+    // page the replay already loaded would ask for `c100` and duplicate rows.
+    expect(cursorsOf(server)).toEqual([...THREE_MORE, "c150"]);
+    expect(rowIds(view.container)).toEqual(ids(101, 150));
   });
 });
 
@@ -696,21 +691,21 @@ describe("a flat list comes back as deep as it was read", () => {
 
 const GROUP_SEARCH = {} as const;
 
-/** Two groups, read to different depths, on cursor chains of their own. */
-const GROUP_CHAIN: Record<string, IssueListPage> = {
-  "5:first": page([item(501, "next one", next)], "n1"),
-  "5:n1": page([item(502, "next two", next)], "n2"),
-  "5:n2": page([item(503, "next three", next)], "n3"),
-  "5:n3": page([item(504, "next four", next)], "n4"),
-  "2:first": page([item(201, "todo one", todo)], "t1"),
-  "2:t1": page([item(202, "todo two", todo)], "t2"),
-  "2:t2": page([item(203, "todo three", todo)], "t3"),
+/** Two groups, read to different depths, with cursors of their own. */
+const GROUPS: Record<number, { all: IssueListItem[]; prefix: string }> = {
+  5: { all: cards(5001, next), prefix: "n" },
+  2: { all: cards(2001, todo), prefix: "t" },
 };
+
+function groupPage(status: number, query: Query): IssueListPage {
+  const { all, prefix } = GROUPS[status];
+  return pageOf(all, prefix, query);
+}
 
 const groupServer = () =>
   issueServer((query) => {
-    const status = Array.isArray(query.status) ? query.status[0] : "?";
-    return GROUP_CHAIN[`${status}:${String(query.cursor ?? "first")}`];
+    const [status] = query.status as number[];
+    return groupPage(status, query);
   });
 
 function mountGrouped(statuses: Status[]) {
@@ -719,7 +714,7 @@ function mountGrouped(statuses: Status[]) {
   for (const status of statuses.filter((s) => s.category === "open")) {
     client.setQueryData(
       issueGroupQuery("alpha", status.id, GROUP_SEARCH).queryKey,
-      GROUP_CHAIN[`${status.id}:first`],
+      groupPage(status.id, { limit: 60 }),
     );
   }
   return mountList({
@@ -743,15 +738,11 @@ describe("a grouped list comes back one depth per group", () => {
 
     // Different depths on purpose: with both groups three deep, a driver that
     // crossed the lanes — or kept one count for the whole page — would pass.
-    expect(groupCursorsOf(server, 5)).toEqual(["n1", "n2", "n3"]);
-    expect(groupCursorsOf(server, 2)).toEqual(["t1"]);
+    expect(groupCursorsOf(server, 5)).toEqual(["n60", "n90", "n100"]);
+    expect(groupCursorsOf(server, 2)).toEqual(["t60"]);
     expect(rowIds(view.container)).toEqual([
-      "501",
-      "502",
-      "503",
-      "504",
-      "201",
-      "202",
+      ...ids(5001, 120),
+      ...ids(2001, 60),
     ]);
   });
 
@@ -762,7 +753,7 @@ describe("a grouped list comes back one depth per group", () => {
     const view = mountGrouped([todo, { ...next, name: "Up next" }, done]);
     await settleUntil(settled(view.router));
 
-    expect(groupCursorsOf(server, 5)).toEqual(["n1", "n2", "n3"]);
+    expect(groupCursorsOf(server, 5)).toEqual(["n60", "n90", "n100"]);
   });
 });
 
@@ -775,7 +766,7 @@ describe("a new search word starts from page one", () => {
     });
     // Held so the reader types while pages are still owed: with the replay
     // already finished there would be no count left to inherit.
-    server.hold("c2");
+    server.hold("c90");
     const view = mountFlat(3);
     await settle(150);
 
@@ -790,7 +781,7 @@ describe("a new search word starts from page one", () => {
     // Past the 300ms debounce, so the new word reaches the URL and its own
     // first page lands with a cursor of its own to be tempted by.
     await settle(500);
-    server.release("c2");
+    server.release("c90");
     await settle(120);
 
     const forNewWord = server.calls.filter((call) => call.q === "pot");
@@ -809,7 +800,7 @@ describe("a page that lands too late", () => {
     const server = flatServer({
       closed: page([item(901, "closed one", done)], "z1"),
     });
-    server.hold("c1");
+    server.hold("c60");
     const view = mountFlat(3);
     await settle(80);
 
@@ -821,7 +812,7 @@ describe("a page that lands too late", () => {
       });
     });
     await settle(80);
-    server.release("c1");
+    server.release("c60");
     await settle(150);
 
     // The replayed page belongs to a filter the reader has left; appending it
@@ -837,7 +828,7 @@ describe("a page that lands too late", () => {
 
   it("is not appended after the reader left the page", async () => {
     const server = flatServer();
-    server.hold("c1");
+    server.hold("c60");
     const view = mountFlat(3);
     await settle(80);
 
@@ -848,13 +839,13 @@ describe("a page that lands too late", () => {
       });
     });
     expect(view.getByText("a card")).toBeTruthy();
-    server.release("c1");
+    server.release("c60");
     await settle(150);
 
     // Nothing of the list is on screen, and the restore it belonged to is not
     // still walking the chain from somewhere off-page.
     expect(rowIds(view.container)).toEqual([]);
-    expect(cursorsOf(server)).toEqual(["c1"]);
+    expect(cursorsOf(server)).toEqual(["c60"]);
   });
 });
 
@@ -907,8 +898,8 @@ describe("the three ways a reader takes a restore over", () => {
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const server = flatServer();
     const listeners = vi.spyOn(window, "addEventListener");
-    server.hold("c1");
-    server.hold("c2");
+    server.hold("c60");
+    server.hold("c90");
     const view = mountFlat(3, {
       pending: snapshot({
         pages: [{ lane: "flat", extraPages: 3 }],
@@ -919,7 +910,7 @@ describe("the three ways a reader takes a restore over", () => {
       expect(listeners.mock.calls.some(([type]) => type === "wheel")).toBe(
         true,
       );
-      expect(cursorsOf(server)).toEqual(["c1"]);
+      expect(cursorsOf(server)).toEqual(["c60"]);
     });
     // T-456: the reader takes over while the response is held, independently
     // of how long rendering this page takes.
@@ -927,30 +918,21 @@ describe("the three ways a reader takes a restore over", () => {
       window.dispatchEvent(new Event("wheel"));
     });
     expect(entryOf(view.router).pending?.locate).toBe(false);
-    await act(async () => server.release("c1"));
+    await act(async () => server.release("c60"));
     await waitFor(() => {
-      expect(cursorsOf(server)).toEqual(["c1", "c2"]);
-      expect(rowIds(view.container)).toEqual(["101", "102", "103", "104"]);
+      expect(cursorsOf(server)).toEqual(["c60", "c90"]);
+      expect(rowIds(view.container)).toEqual(ids(101, 90));
     });
     expect(entryOf(view.router).pending?.locate).toBe(false);
     expect(server.pagesInFlight).toBe(1);
     expect(restoreScrolls(scrollTo)).toEqual([]);
-    await act(async () => server.release("c2"));
+    await act(async () => server.release("c90"));
     await waitFor(() => {
-      expect(rowIds(view.container)).toEqual([
-        "101",
-        "102",
-        "103",
-        "104",
-        "105",
-        "106",
-        "107",
-        "108",
-      ]);
+      expect(rowIds(view.container)).toEqual(ids(101, 120));
       expect(entryOf(view.router).pending).toBeUndefined();
     });
 
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
     expect(server.peakPagesInFlight).toBe(1);
     expect(server.pagesInFlight).toBe(0);
     expect(restoreScrolls(scrollTo)).toEqual([]);
@@ -984,7 +966,7 @@ describe("the three ways a reader takes a restore over", () => {
       };
       const listeners = vi.spyOn(window, "addEventListener");
       const server = flatServer();
-      server.hold("c1");
+      server.hold("c60");
       const view = mountFlat(1, {
         pending: snapshot({
           pages: [{ lane: "flat", extraPages: 1 }],
@@ -1014,11 +996,11 @@ describe("the three ways a reader takes a restore over", () => {
         expect(listeners.mock.calls.some(([type]) => type === "wheel")).toBe(
           true,
         );
-        expect(cursorsOf(server)).toEqual(["c1"]);
+        expect(cursorsOf(server)).toEqual(["c60"]);
       });
-      await act(async () => server.release("c1"));
+      await act(async () => server.release("c60"));
       await waitFor(() => {
-        expect(rowIds(view.container)).toEqual(["101", "102", "103", "104"]);
+        expect(rowIds(view.container)).toEqual(ids(101, 60));
         expect(frames.size).toBeGreaterThan(0);
       });
       expect(entryOf(view.router).pending?.locate).toBe(true);
@@ -1037,8 +1019,8 @@ describe("the three ways a reader takes a restore over", () => {
         runFrame();
       });
       await waitFor(() => expect(entryOf(view.router).pending).toBeUndefined());
-      expect(cursorsOf(server)).toEqual(["c1"]);
-      expect(rowIds(view.container)).toEqual(["101", "102", "103", "104"]);
+      expect(cursorsOf(server)).toEqual(["c60"]);
+      expect(rowIds(view.container)).toEqual(ids(101, 60));
       expect(server.peakPagesInFlight).toBe(1);
       expect(restoreScrolls(scrollTo)).toEqual(
         timing === "none"
@@ -1065,7 +1047,7 @@ describe("the three ways a reader takes a restore over", () => {
     });
     // The filter changes mid-replay, which is the only state in which there is
     // anything left to stop.
-    server.hold("c2");
+    server.hold("c90");
     const view = mountFlat(3);
     await settle(150);
 
@@ -1076,7 +1058,7 @@ describe("the three ways a reader takes a restore over", () => {
         search: { group: "none", category: "closed" },
       });
     });
-    server.release("c2");
+    server.release("c90");
     await settle(250);
 
     // The new filter's own first page arrives and nothing pages it up: the
@@ -1095,7 +1077,7 @@ describe("the three ways a reader takes a restore over", () => {
     const server = flatServer();
     // The second replayed page is still out, so the click lands while the
     // restore is mid-replay — the only moment at which the two can collide.
-    server.hold("c2");
+    server.hold("c90");
     const view = mountFlat(3, {
       pending: snapshot({
         pages: [{ lane: "flat", extraPages: 3 }],
@@ -1114,9 +1096,11 @@ describe("the three ways a reader takes a restore over", () => {
     expect(restoreScrolls(scrollTo)).toEqual([]);
 
     fireEvent.click(view.getByRole("button", { name: "Loading…" }));
-    server.release("c2");
-    await settleUntil(() => rowIds(view.container).includes("105"));
-    // And a moment past it, so a restore that carried on to `c3` regardless
+    server.release("c90");
+    await settleUntil(
+      () => view.queryByRole("button", { name: "Load more" }) !== null,
+    );
+    // And a moment past it, so a restore that carried on to `c100` regardless
     // has had the time to say so.
     await settle(100);
 
@@ -1124,10 +1108,8 @@ describe("the three ways a reader takes a restore over", () => {
     // page in flight lands exactly once rather than twice, nothing carries on
     // to the third, and the remembered position is not put back on top of
     // where they have paged themselves to.
-    expect(rowIds(view.container).filter((id) => id === "105")).toEqual([
-      "105",
-    ]);
-    expect(cursorsOf(server)).toEqual(["c1", "c2"]);
+    expect(rowIds(view.container)).toEqual(ids(101, 90));
+    expect(cursorsOf(server)).toEqual(["c60", "c90"]);
     expect(entryOf(view.router).pending).toBeUndefined();
     expect(restoreScrolls(scrollTo)).toEqual([]);
   });
@@ -1235,9 +1217,11 @@ describe("a gesture inside a modal dialog is not the reader taking over", () => 
     </Dialog>
   );
 
+  // Two pages: the first is here already, and the second is what a held read
+  // keeps the restore waiting for.
   const owedRestore = () => ({
     pending: snapshot({
-      pages: [{ lane: "flat", extraPages: 1 }],
+      pages: [{ lane: "flat", extraPages: 2 }],
       scroll: [region({ region: "window", y: 900 })],
     }),
     extra: diffDialog,
@@ -1251,7 +1235,7 @@ describe("a gesture inside a modal dialog is not the reader taking over", () => 
     );
     const host = document.querySelector("[data-diff-host]");
     expect(host).not.toBeNull();
-    expect(cursorsOf(server)).toEqual(["c1"]);
+    expect(cursorsOf(server)).toEqual(["c60"]);
     return host as Element;
   }
 
@@ -1266,7 +1250,7 @@ describe("a gesture inside a modal dialog is not the reader taking over", () => 
       );
       vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
       const server = flatServer();
-      server.hold("c1");
+      server.hold("c60");
       const view = mountFlat(1, owedRestore());
       const host = await openDiff(server);
 
@@ -1274,9 +1258,9 @@ describe("a gesture inside a modal dialog is not the reader taking over", () => 
       act(() => GESTURES[gesture](code, host));
       expect(entryOf(view.router).pending?.locate).toBe(true);
 
-      await act(async () => server.release("c1"));
+      await act(async () => server.release("c60"));
       await settleUntil(settled(view.router));
-      expect(rowIds(view.container)).toEqual(["101", "102", "103", "104"]);
+      expect(rowIds(view.container)).toEqual(ids(101, 90));
       expect(entryOf(view.router).pending).toBeUndefined();
       expect(restoreScrolls(scrollTo)).toEqual([{ top: 900 }]);
     },
@@ -1293,7 +1277,7 @@ describe("a gesture inside a modal dialog is not the reader taking over", () => 
       );
       vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
       const server = flatServer();
-      server.hold("c1");
+      server.hold("c60");
       const view = mountFlat(1, owedRestore());
       const host = await openDiff(server);
 
@@ -1303,9 +1287,9 @@ describe("a gesture inside a modal dialog is not the reader taking over", () => 
       act(() => GESTURES[gesture](code, host));
       expect(entryOf(view.router).pending?.locate).toBe(false);
 
-      await act(async () => server.release("c1"));
+      await act(async () => server.release("c60"));
       await settleUntil(settled(view.router));
-      expect(rowIds(view.container)).toEqual(["101", "102", "103", "104"]);
+      expect(rowIds(view.container)).toEqual(ids(101, 90));
       expect(entryOf(view.router).pending).toBeUndefined();
       expect(restoreScrolls(scrollTo)).toEqual([]);
     },
@@ -1319,7 +1303,7 @@ describe("a page that fails during the replay", () => {
     const server = flatServer();
     // The list's second page, which is the replay's first: failing it is the
     // case the card names, and it needs no page to have landed first.
-    server.failing.add("c1");
+    server.failing.add("c60");
     const view = mountFlat(3);
     await settleUntil(
       () => view.queryByRole("button", { name: "Retry" }) !== null,
@@ -1336,31 +1320,22 @@ describe("a page that fails during the replay", () => {
 
   it("finishes the range once a retry succeeds", async () => {
     const server = flatServer();
-    server.failing.add("c1");
+    server.failing.add("c60");
     const view = mountFlat(3);
     await settleUntil(
       () => view.queryByRole("button", { name: "Retry" }) !== null,
     );
     expect(view.getByText(/Couldn't load more/)).toBeTruthy();
 
-    server.failing.delete("c1");
+    server.failing.delete("c60");
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     await settleUntil(settled(view.router));
 
     // A retry is the reader asking for the page the restore was already
     // loading, not for a page past it: the range finishes. It reads the list
     // again down to that page, which a failed read leaves unsure.
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
-    expect(rowIds(view.container)).toEqual([
-      "101",
-      "102",
-      "103",
-      "104",
-      "105",
-      "106",
-      "107",
-      "108",
-    ]);
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
+    expect(rowIds(view.container)).toEqual(ids(101, 120));
   });
 });
 
@@ -1376,12 +1351,12 @@ describe("a reload in the middle of a restore", () => {
 
   it("still owes three pages when only one has landed", async () => {
     const first = flatServer();
-    first.hold("c2");
+    first.hold("c90");
     const view = mountFlat(3);
     await settle(150);
     const state = reloadState(view.router);
     view.unmount();
-    first.release("c2");
+    first.release("c90");
     vi.restoreAllMocks();
 
     // A reload keeps the entry and nothing else — fresh cache, fresh page —
@@ -1390,13 +1365,13 @@ describe("a reload in the middle of a restore", () => {
     const revived = reopen(state);
     await settleUntil(settled(revived.router));
 
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
-    expect(rowIds(revived.container)).toHaveLength(8);
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
+    expect(rowIds(revived.container)).toHaveLength(120);
   });
 
   it("brings the pages back but not a position the reader scrolled away from", async () => {
     const first = flatServer();
-    first.hold("c2");
+    first.hold("c90");
     const view = mountFlat(3, {
       pending: snapshot({
         pages: [{ lane: "flat", extraPages: 3 }],
@@ -1407,8 +1382,8 @@ describe("a reload in the middle of a restore", () => {
     // the restore installs, and a wheel dispatched while the router is still
     // resolving the route is a wheel over a blank page, which no reader can
     // perform. Waiting for the first replayed page puts it where the case
-    // means it — mid-replay, with `c2` still held.
-    await settleUntil(() => rowIds(view.container).includes("103"));
+    // means it — mid-replay, with `c90` still held.
+    await settleUntil(() => rowIds(view.container).includes("131"));
     act(() => {
       window.dispatchEvent(new Event("wheel"));
     });
@@ -1418,15 +1393,15 @@ describe("a reload in the middle of a restore", () => {
     expect(entryOf(view.router).pending?.locate).toBe(false);
     const state = reloadState(view.router);
     view.unmount();
-    first.release("c2");
+    first.release("c90");
     vi.restoreAllMocks();
 
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const server = flatServer();
     const revived = reopen(state);
-    await settleUntil(() => rowIds(revived.container).length >= 8);
+    await settleUntil(() => rowIds(revived.container).length >= 120);
 
-    expect(cursorsOf(server)).toEqual(["c1", "c2", "c3"]);
+    expect(cursorsOf(server)).toEqual(THREE_MORE);
     expect(restoreScrolls(scrollTo)).toEqual([]);
   });
 });
@@ -1438,11 +1413,24 @@ const userItem = (id: number, title: string): UserIssueItem => ({
   project: { id: 1, slug: "alpha", name: "Alpha" },
 });
 
-const USER_PAGES: Record<string, UserIssuesPage> = {
-  first: { items: [userItem(11, "u one")], next_cursor: "u1", has_more: true },
-  u1: { items: [userItem(12, "u two")], next_cursor: "u2", has_more: true },
-  u2: { items: [userItem(13, "u three")], next_cursor: null, has_more: false },
-};
+const USER_CARDS = Array.from({ length: LONG }, (_, i) =>
+  userItem(11 + i, `u ${i + 1}`),
+);
+
+/** The server's answer: this one says apart from the cursor whether to go on. */
+function userPage(query: Query = {}): UserIssuesPage {
+  const from = Number(String(query.after ?? "u0").slice(1));
+  const to = from + Number(query.limit ?? ISSUE_LIST_PAGE_SIZE);
+  return {
+    items: USER_CARDS.slice(from, to),
+    next_cursor: `u${to}`,
+    has_more: to < USER_CARDS.length,
+  };
+}
+
+/** Two pages of one card, for the cases about where one row stands. */
+const ONE_CARD = userPage({ limit: 1 });
+const ANOTHER_CARD = userPage({ after: "u1", limit: 1 });
 
 function userCalendar(
   input: Parameters<typeof api.getUserActivityCalendar>[1],
@@ -1536,7 +1524,7 @@ function mountUser(
     options.issues ??
       (async (_ref, query) => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        return USER_PAGES[String((query as Query)?.after ?? "first")];
+        return userPage(query as Query);
       }),
   );
 
@@ -1594,7 +1582,7 @@ describe("the user page", () => {
       }),
     );
     await settleUntil(
-      () => rowIds(view.container).length === 3 && settled(view.router)(),
+      () => rowIds(view.container).length === 90 && settled(view.router)(),
     );
 
     const asked = view.listUserIssues.mock.calls.map(([ref, query]) => ({
@@ -1602,11 +1590,11 @@ describe("the user page", () => {
       ...(query as Query),
     }));
     expect(asked).toEqual([
-      { ref: "alice", role: "assignee", state: "all" },
-      { ref: "alice", role: "assignee", state: "all", after: "u1" },
-      { ref: "alice", role: "assignee", state: "all", after: "u2" },
+      { ref: "alice", role: "assignee", state: "all", limit: 60 },
+      { ref: "alice", role: "assignee", state: "all", after: "u60" },
+      { ref: "alice", role: "assignee", state: "all", after: "u90", limit: 10 },
     ]);
-    expect(rowIds(view.container)).toEqual(["11", "12", "13"]);
+    expect(rowIds(view.container)).toEqual(ids(11, 90));
     expect(entryOf(view.router).pending).toBeUndefined();
   });
 
@@ -1644,7 +1632,7 @@ describe("the user page", () => {
     // lane to remember and no row to put a returning reader back on. The
     // address is still the whole of what this page is, dates included.
     expect(rowIds(first.container)).toEqual([]);
-    expect(first.queryByText("u one")).toBeNull();
+    expect(first.queryByText("u 1")).toBeNull();
     act(() => fireEvent.pointerDown(first.container));
     const captured = entryOf(first.router).view;
     // This assertion reads UserProfilePage's actual hook output. Copying URL
@@ -1713,7 +1701,7 @@ describe("the user page", () => {
         calendar: async () => base.promise,
       });
       try {
-        await view.findByText("u one");
+        await view.findByText("u 1");
         const row = view.container.querySelector<HTMLElement>(
           '[data-return-id="11"]',
         );
@@ -1736,7 +1724,7 @@ describe("the user page", () => {
           });
         }
         await waitFor(() => expect(view.calendar).toHaveBeenCalled());
-        const input = view.calendar.mock.calls[0]![1];
+        const input = view.calendar.mock.calls[0]?.[1];
         // The grid takes its height once the window lands, which is what
         // moves the rows underneath it — so the measurement the restore ends
         // up making is the one taken after that.
@@ -1775,6 +1763,7 @@ describe("the user page", () => {
         if (refreshing) await refetch.promise;
         return userCalendar(input, true);
       },
+      issues: async () => ONE_CARD,
     });
     try {
       await settleUntil(
@@ -1875,9 +1864,7 @@ describe("the user page", () => {
             return userCalendar(input, true);
           },
           issues: async (_ref, query) =>
-            (query as Query)?.after === "u1"
-              ? replay.promise
-              : USER_PAGES.first!,
+            (query as Query)?.after === "u1" ? replay.promise : ONE_CARD,
         },
       );
       try {
@@ -1927,13 +1914,13 @@ describe("the user page", () => {
           ).not.toBeNull();
         }
         expect(entryOf(view.router).pending?.locate).toBe(true);
-        await act(async () => replay.resolve(USER_PAGES.u1!));
+        await act(async () => replay.resolve(ANOTHER_CARD));
         await settleUntil(() => rowIds(view.container).includes("12"));
         expect(rowIds(view.container)).toEqual(["11", "12"]);
-        expect(view.getByText("u two")).toBeTruthy();
+        expect(view.getByText("u 2")).toBeTruthy();
         expect(view.listUserIssues.mock.calls).toEqual([
-          ["alice", { role: "assignee", state: "all" }],
-          ["alice", { role: "assignee", state: "all", after: "u1" }],
+          ["alice", expect.not.objectContaining({ after: "u1" })],
+          ["alice", expect.objectContaining({ after: "u1" })],
         ]);
         expect(
           view.client.isFetching({ queryKey: ["activity-user"] }),
@@ -1961,7 +1948,7 @@ describe("the user page", () => {
         expect(view.router.state.location.search).toEqual(search);
         expect(restoreScrolls(scrollTo)).toEqual([{ top: 950 - 56 - 25 }]);
       } finally {
-        replay.resolve(USER_PAGES.u1!);
+        replay.resolve(ANOTHER_CARD);
         refetch.resolve();
         view.unmount();
       }
@@ -1983,8 +1970,8 @@ describe("the user page", () => {
     await settle(150);
     expect(entryOf(view.router).pending?.locate).toBe(true);
     expect(restoreScrolls(scrollTo)).toEqual([]);
-    await act(async () => rows.resolve(USER_PAGES.first!));
-    await view.findByText("u one");
+    await act(async () => rows.resolve(ONE_CARD));
+    await view.findByText("u 1");
     await settleUntil(settled(view.router));
     expect(entryOf(view.router).pending).toBeUndefined();
     expect(restoreScrolls(scrollTo)).toHaveLength(1);
@@ -2630,12 +2617,12 @@ describe("a card closing back to the page waits for its restore (T-962)", () => 
   it("is told once the page stands where it was left", async () => {
     settleReports.length = 0;
     const server = flatServer();
-    server.hold("c1");
-    const view = mountFlat(1);
-    await waitFor(() => expect(cursorsOf(server)).toEqual(["c1"]));
+    server.hold("c60");
+    const view = mountFlat(2);
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c60"]));
     // Still owed a page: the restore has nowhere to put the reader yet.
     expect(settleReports).toEqual([]);
-    await act(async () => server.release("c1"));
+    await act(async () => server.release("c60"));
     await settleUntil(settled(view.router));
     expect(settleReports).toEqual(["collection"]);
   });
@@ -2644,7 +2631,7 @@ describe("a card closing back to the page waits for its restore (T-962)", () => 
     settleReports.length = 0;
     flatServer();
     const view = mountList();
-    await view.findByText("one");
+    await view.findByText("card 101");
     expect(settleReports).toEqual(["collection"]);
   });
 });
@@ -2755,18 +2742,18 @@ describe("a restored place is held until the reader's first input (T-975)", () =
   it("is never taken up when the reader pressed while the page was restoring", async () => {
     const scrollTo = windowOf(5_000);
     const server = flatServer();
-    server.hold("c1");
-    const view = mountFlat(1, {
+    server.hold("c60");
+    const view = mountFlat(2, {
       pending: snapshot({
-        pages: [{ lane: "flat", extraPages: 1 }],
+        pages: [{ lane: "flat", extraPages: 2 }],
         scroll: [region({ region: "window", y: 900 })],
       }),
     });
-    await waitFor(() => expect(cursorsOf(server)).toEqual(["c1"]));
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c60"]));
     act(() => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
-    await act(async () => server.release("c1"));
+    await act(async () => server.release("c60"));
     await settleUntil(settled(view.router));
     // A press is not a takeover: the first placement still happens.
     expect(restoreScrolls(scrollTo)).toEqual([{ top: 900 }]);
@@ -2807,8 +2794,8 @@ describe("a restored place is held until the reader's first input (T-975)", () =
     const observer = observerOf(document.body);
     expect(observer?.disconnected).toBe(false);
     fireEvent.click(view.getByRole("button", { name: "Load more" }));
-    await settleUntil(() => rowIds(view.container).includes("103"));
-    expect(rowIds(view.container)).toContain("103");
+    await settleUntil(() => rowIds(view.container).includes("131"));
+    expect(rowIds(view.container)).toContain("131");
     expect(observer?.disconnected).toBe(true);
     view.unmount();
 

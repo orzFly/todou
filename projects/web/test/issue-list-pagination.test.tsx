@@ -1,9 +1,5 @@
 import { act, fireEvent, waitFor } from "@testing-library/react";
-import type {
-  IssueListItem,
-  IssueListPage as IssueListPageData,
-  Status,
-} from "@todou/shared";
+import type { IssueListItem, IssueListPage, Status } from "@todou/shared";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IssueSearch } from "../src/api/issues.ts";
@@ -67,22 +63,23 @@ function item(id: number, title: string, status: Status): IssueListItem {
   };
 }
 
-type Pages = Record<string, IssueListPageData>;
-
-/** The list's first page under the empty cursor, and one more after it. */
-const TWO_PAGES: Pages = {
-  "": { items: [item(1, "first", open)], next_cursor: "c1" },
-  c1: { items: [item(2, "second", open)], next_cursor: null },
-};
+/** `count` titles under one word: "first 1", "first 2" and so on. */
+const cards = (word: string, count: number) =>
+  Array.from({ length: count }, (_, i) => `${word} ${i + 1}`);
 
 /**
- * Serves GET /issues from a cursor → page map, picked by the category asked
- * for; everything else 404s. A `limit` is answered as the server does, with
- * that many pages of 30 in one. `on` runs before a page past the first is
- * answered, to hold it or to fail it.
+ * Longer than the page shown and the one held in reserve behind it (T-1136),
+ * so that a Load more has something to ask the server for.
+ */
+const LONG = 95;
+
+/**
+ * Serves GET /issues, picked by the category asked for, as the server pages:
+ * a cursor is a place in the list. Everything else 404s. `on` runs before a
+ * read past a list's first one is answered, to hold it or to fail it.
  */
 function serve(
-  pages: Pages | { open: Pages; closed: Pages },
+  lists: { open: string[]; closed?: string[] },
   on: () => Promise<void> | void = () => {},
 ) {
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
@@ -91,27 +88,25 @@ function serve(
       return new Response("{}", { status: 404 });
     }
     const query = url.searchParams;
-    const chain: Pages =
-      "open" in pages
-        ? (pages as { open: Pages; closed: Pages })[
-            query.get("category") === "closed" ? "closed" : "open"
-          ]
-        : (pages as Pages);
-    const asked = Number(query.get("limit") ?? 30) / 30;
-    if (query.has("cursor") || asked > 1) {
+    const closed = query.get("category") === "closed";
+    const all = (closed ? lists.closed : lists.open) ?? [];
+    const from = Number(query.get("cursor") ?? 0);
+    const to = from + Number(query.get("limit") ?? 30);
+    if (to > 60) {
       try {
         await on();
       } catch {
         return new Response("{}", { status: 500 });
       }
     }
-    let at = chain[query.get("cursor") ?? ""] as IssueListPageData;
-    const items = [...at.items];
-    for (let left = asked - 1; left > 0 && at.next_cursor !== null; left--) {
-      at = chain[at.next_cursor] as IssueListPageData;
-      items.push(...at.items);
-    }
-    return new Response(JSON.stringify({ ...at, items }), {
+    const first = (closed ? 1000 : 0) + from + 1;
+    const page: IssueListPage = {
+      items: all
+        .slice(from, to)
+        .map((title, i) => item(first + i, title, closed ? done : open)),
+      next_cursor: to < all.length ? String(to) : null,
+    };
+    return new Response(JSON.stringify(page), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -178,16 +173,6 @@ function CategoryHarness() {
   );
 }
 
-const CLOSED_AND_OPEN = {
-  closed: {
-    "": { items: [item(11, "done one", done)], next_cursor: "c1" },
-    c1: { items: [item(12, "done two", done)], next_cursor: null },
-  },
-  open: {
-    "": { items: [item(21, "open one", open)], next_cursor: null },
-  },
-};
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -197,23 +182,28 @@ describe("issue list Load More pagination state", () => {
     // T-78: the last fetched page's null next_cursor must not fall back to
     // the first page's cursor — that resurrects the button and re-appends
     // page 2 on every further click, forever.
-    serve(TWO_PAGES);
+    serve({ open: cards("first", LONG) });
     const view = renderWithProviders(<List />);
-    fireEvent.click(await view.findByText("Load more"));
-    await view.findByText("second");
-    expect(view.getByText("first")).toBeTruthy();
+    for (const last of [60, 90, 95]) {
+      fireEvent.click(await view.findByText("Load more"));
+      await view.findByText(`first ${last}`);
+    }
+    expect(view.container.querySelectorAll("[data-return-id]")).toHaveLength(
+      LONG,
+    );
     expect(view.queryByText("Load more")).toBeNull();
   });
 
   it("keeps loaded rows and replaces Load more after an append failure", async () => {
-    serve(TWO_PAGES, refuse);
+    serve({ open: cards("first", LONG) }, refuse);
     const view = renderWithProviders(<List />);
     fireEvent.click(await view.findByText("Load more"));
 
     // The retained row matters: this must be an append failure, not a cold
     // failure that replaces the content already on screen.
     expect(await view.findByText(/Couldn't load more/)).toBeTruthy();
-    expect(view.getByText("first")).toBeTruthy();
+    expect(view.getByText("first 1")).toBeTruthy();
+    expect(view.getByText("first 60")).toBeTruthy();
     expect(view.queryByText("Load more")).toBeNull();
     // Said once, at the foot where it was asked for: the pages share one
     // query, whose failure the page's own notice also reads.
@@ -223,12 +213,8 @@ describe("issue list Load More pagination state", () => {
 
   it("recovers a failed append through Retry", async () => {
     let failing = true;
-    serve(
-      {
-        ...TWO_PAGES,
-        c1: { items: [item(2, "second", open)], next_cursor: "c2" },
-      },
-      () => (failing ? refuse() : undefined),
+    serve({ open: cards("first", LONG) }, () =>
+      failing ? refuse() : undefined,
     );
     const view = renderWithProviders(<List />);
     fireEvent.click(await view.findByText("Load more"));
@@ -236,15 +222,17 @@ describe("issue list Load More pagination state", () => {
 
     failing = false;
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
-    expect(await view.findByText("second")).toBeTruthy();
     await waitFor(() =>
       expect(view.queryByText(/Couldn't load more/)).toBeNull(),
     );
-    expect(view.getByRole("button", { name: "Load more" })).toBeTruthy();
+    // The page asked for is up already; the retry is not for another.
+    expect(view.queryByText("first 61")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Load more" }));
+    expect(await view.findByText("first 90")).toBeTruthy();
   });
 
   it("moves focus to Retry when the append control is replaced", async () => {
-    serve(TWO_PAGES, refuse);
+    serve({ open: cards("first", LONG) }, refuse);
     const view = renderWithProviders(
       <>
         <button type="button">unrelated action</button>
@@ -257,7 +245,7 @@ describe("issue list Load More pagination state", () => {
   });
 
   it("keeps search focus when an existing failure remounts after narrowing", async () => {
-    serve(TWO_PAGES, refuse);
+    serve({ open: cards("first", LONG) }, refuse);
     const view = renderWithProviders(<FocusHarness />);
     fireEvent.click(await view.findByText("Load more"));
     const retry = await view.findByRole("button", { name: "Retry" });
@@ -276,7 +264,7 @@ describe("issue list Load More pagination state", () => {
 
   it("does not deliver focus late after the reader leaves an in-flight append", async () => {
     const request = deferred<void>();
-    serve(TWO_PAGES, () => request.promise.then(refuse));
+    serve({ open: cards("first", LONG) }, () => request.promise.then(refuse));
     const view = renderWithProviders(<FocusHarness />);
     fireEvent.click(await view.findByText("Load more"));
     const search = view.getByRole("textbox", { name: "search" });
@@ -287,7 +275,7 @@ describe("issue list Load More pagination state", () => {
     await act(async () => request.resolve());
     fireEvent.change(search, { target: { value: "" } });
     expect(await view.findByRole("button", { name: "Retry" })).toBeTruthy();
-    expect(view.getByText("first")).toBeTruthy();
+    expect(view.getByText("first 1")).toBeTruthy();
     expect(document.activeElement).toBe(search);
 
     // The rejected handoff was consumed. A later ordinary remount must not
@@ -302,7 +290,7 @@ describe("issue list Load More pagination state", () => {
 
   it("does not deliver focus late after the reader leaves an in-flight Retry", async () => {
     let request = Promise.resolve();
-    serve(TWO_PAGES, () => request.then(refuse));
+    serve({ open: cards("first", LONG) }, () => request.then(refuse));
     const view = renderWithProviders(<FocusHarness />);
     fireEvent.click(await view.findByText("Load more"));
     const retry = await view.findByRole("button", { name: "Retry" });
@@ -319,7 +307,7 @@ describe("issue list Load More pagination state", () => {
     await act(async () => pendingRetry.resolve());
     fireEvent.change(search, { target: { value: "" } });
     expect(await view.findByRole("button", { name: "Retry" })).toBeTruthy();
-    expect(view.getByText("first")).toBeTruthy();
+    expect(view.getByText("first 1")).toBeTruthy();
     expect(document.activeElement).toBe(search);
 
     // Declining the handoff must still consume it on the Retry path.
@@ -332,22 +320,13 @@ describe("issue list Load More pagination state", () => {
   });
 
   it("clears an append failure when the filter state changes", async () => {
-    serve(
-      {
-        ...CLOSED_AND_OPEN,
-        open: {
-          "": { items: [item(21, "open one", open)], next_cursor: "c1" },
-          c1: { items: [], next_cursor: null },
-        },
-      },
-      refuse,
-    );
+    serve({ closed: cards("done", LONG), open: cards("open", LONG) }, refuse);
     const view = renderWithProviders(<CategoryHarness />);
     fireEvent.click(await view.findByText("Load more"));
     expect(await view.findByText(/Couldn't load more/)).toBeTruthy();
 
     fireEvent.click(view.getByText("switch to open"));
-    await view.findByText("open one");
+    await view.findByText("open 1");
     await waitFor(() =>
       expect(view.queryByText(/Couldn't load more/)).toBeNull(),
     );
@@ -356,17 +335,17 @@ describe("issue list Load More pagination state", () => {
 
   it("appends an in-flight page only once when Load more is clicked twice", async () => {
     const request = deferred<void>();
-    const fetch = serve(TWO_PAGES, () => request.promise);
+    const fetch = serve({ open: cards("first", LONG) }, () => request.promise);
     const view = renderWithProviders(<List />);
     const loadMore = await view.findByText("Load more");
     fetch.mockClear();
     fireEvent.click(loadMore);
     fireEvent.click(loadMore);
     await act(async () => request.resolve());
-    await view.findByText("second");
-    await waitFor(() => expect(view.queryByText("Load more")).toBeNull());
+    await view.findByText("Load more");
 
-    expect(view.getAllByText("second")).toHaveLength(1);
+    expect(view.getAllByText("first 60")).toHaveLength(1);
+    expect(view.queryByText("first 61")).toBeNull();
     const asked = fetch.mock.calls.filter(([url]) =>
       /cursor=/.test(String(url)),
     );
@@ -376,36 +355,39 @@ describe("issue list Load More pagination state", () => {
   it("discards loaded pages when the filter state changes", async () => {
     // T-78: pages appended under ?category=closed lingered after switching
     // to Open, so Done rows showed in the open list.
-    serve(CLOSED_AND_OPEN);
+    serve({ closed: cards("done", 45), open: cards("open", 1) });
     const view = renderWithProviders(<CategoryHarness />);
     fireEvent.click(await view.findByText("Load more"));
-    await view.findByText("done two");
+    await view.findByText("done 45");
 
     fireEvent.click(view.getByText("switch to open"));
-    await view.findByText("open one");
+    await view.findByText("open 1");
     await waitFor(() => {
-      expect(view.queryByText("done one")).toBeNull();
-      expect(view.queryByText("done two")).toBeNull();
+      expect(view.queryByText("done 1")).toBeNull();
+      expect(view.queryByText("done 45")).toBeNull();
     });
   });
 
   it("lands a page asked for under one filter in that filter's list alone", async () => {
     const request = deferred<void>();
-    serve(CLOSED_AND_OPEN, () => request.promise);
+    serve(
+      { closed: cards("done", LONG), open: cards("open", 1) },
+      () => request.promise,
+    );
     const view = renderWithProviders(<CategoryHarness />);
     fireEvent.click(await view.findByText("Load more"));
     fireEvent.click(view.getByText("switch to open"));
-    await view.findByText("open one");
+    await view.findByText("open 1");
     await act(async () => request.resolve());
 
     // Assert the old filter's identity, not just the number of rows:
     // this fixture happens to gain a row when the stale page leaks.
-    expect(view.queryByText("done two")).toBeNull();
+    expect(view.queryByText("done 60")).toBeNull();
 
     // Back under it, the page the reader asked for is there, and once.
     fireEvent.click(view.getByText("switch to closed"));
-    expect(await view.findAllByText("done two")).toHaveLength(1);
-    expect(view.getAllByText("done one")).toHaveLength(1);
-    expect(view.queryByText("open one")).toBeNull();
+    expect(await view.findAllByText("done 60")).toHaveLength(1);
+    expect(view.getAllByText("done 1")).toHaveLength(1);
+    expect(view.queryByText("open 1")).toBeNull();
   });
 });

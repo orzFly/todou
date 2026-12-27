@@ -5,7 +5,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type RefObject, useRef, useState } from "react";
-import { type IssuePages, loadMoreIssues } from "@/api/issue-pages.ts";
+import {
+  hasMoreIssues,
+  type IssuePages,
+  isFillFailure,
+  LIST_PAGING,
+  loadMoreIssues,
+  refillIssues,
+} from "@/api/issue-pages.ts";
 import { useCancelReturnRestore } from "@/components/shared/return-context.tsx";
 
 export type MoreIssues = {
@@ -28,7 +35,7 @@ export type MoreIssues = {
  */
 export function useMoreIssues(
   queryKey: QueryKey,
-  list: Pick<UseQueryResult, "dataUpdatedAt">,
+  list: Pick<UseQueryResult<IssuePages>, "dataUpdatedAt" | "error">,
 ): MoreIssues {
   const queryClient = useQueryClient();
   const cancelRestore = useCancelReturnRestore();
@@ -48,10 +55,11 @@ export function useMoreIssues(
   // date, so the failed page is no longer what its foot shows. The time is
   // read only while there is a failure: once read, every write redraws the
   // list, one that changes nothing included.
-  const error =
+  const failedPage =
     mine !== null && mine.error !== null && mine.failedAt === list.dataUpdatedAt
       ? mine.error
       : null;
+  const error = failedPage ?? (isFillFailure(list.error) ? list.error : null);
 
   function loadNextPage() {
     if (inFlight.current === key) return;
@@ -76,7 +84,10 @@ export function useMoreIssues(
                   : (queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0),
             },
       );
-    loadMoreIssues(queryClient, queryKey)
+    // Where the page asked for is up and only what follows it is missing, a
+    // retry may not bring a page more.
+    const read = isFillFailure(error) ? refillIssues : loadMoreIssues;
+    read(queryClient, queryKey)
       .then(
         () => settle(null),
         (caught: unknown) =>
@@ -115,13 +126,14 @@ export function useMoreIssues(
  */
 export function returnLane(
   list: {
-    data?: Pick<IssuePages, "next_cursor" | "pages">;
+    data?: IssuePages;
     isPlaceholderData: boolean;
   },
   more: MoreIssues,
   narrowing = false,
 ) {
-  const exhausted = (list.data?.next_cursor ?? null) === null;
+  const exhausted =
+    list.data === undefined || !hasMoreIssues(list.data, LIST_PAGING);
   return {
     loaded: list.isPlaceholderData ? 0 : (list.data?.pages ?? 1) - 1,
     canLoadMore:

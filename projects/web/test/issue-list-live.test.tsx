@@ -348,7 +348,7 @@ describe("a card Load more brought, changed by another client (T-1119)", () => {
     await view.hear({ verdict: "activity", number: 45 });
     await view.findByText("renamed");
     expect(view.server.reads).toEqual([
-      { status: TRIAGE.id, cursor: undefined, limit: 60 },
+      { status: TRIAGE.id, cursor: undefined, limit: 90 },
     ]);
   });
 });
