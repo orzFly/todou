@@ -15,7 +15,17 @@
     /* The row that a status heads its cards from: the head of a list's group,
        of a board's column. */
     .todou-status-heading {
-      /* Drawn by the header it stands on and by what is in it. */
+      /* The edge of its box until that is ticked. orz keeps one at 3:1 on a
+         plain groove. A status's colour takes up to 12% off the lightness of
+         a light floor, black the most, so the edge gives up as much, and 1%
+         more for what a browser rounds. */
+      --todou-status-heading-box-edge: oklch(
+        from var(--orz-control-edge) calc(l * 0.87) c h
+      );
+    }
+    /* A dark floor is far from the edge whatever the colour. */
+    .dark .todou-status-heading {
+      --todou-status-heading-box-edge: var(--orz-control-edge);
     }
     .todou-status-heading-dot {
       @apply h-3.5 w-1 rounded-full;
@@ -26,6 +36,9 @@
   }
 
   @layer context {
+    .todou-status-heading .orz-checkbox {
+      --orz-control-edge: var(--todou-status-heading-box-edge);
+    }
     .todou-status-heading-box {
       @apply mr-0.75;
     }
