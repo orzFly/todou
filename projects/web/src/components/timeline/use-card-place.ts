@@ -24,7 +24,7 @@ const SCROLL_IDLE_MS = 150;
 const READER_INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"];
 
 export type CardPlacing = {
-  /** The place the entry carried when the card mounted. */
+  /** The place the entry carries, until the card is first drawn at it. */
   arrived: CardPlace | null;
   /** The place being put back and held right now. */
   placing: CardPlace | null;
@@ -67,18 +67,17 @@ export function useCardPlace({
     return place?.card === card ? place : null;
   }, [router, card]);
   // Read while rendering: the first pass of the timeline is drawn from it.
-  const [arrived] = useState(placeHere);
-  const [placing, setPlacing] = useState<CardPlace | null>(null);
   // Until it is put back, so the anchor stands aside from the first render
   // the timeline is drawn in, and no longer afterwards: an anchor the reader
   // follows later, inside this card, is theirs.
-  const [arrivalOwed, setArrivalOwed] = useState(arrived !== null);
+  const [arrived, setArrived] = useState(placeHere);
+  const [placing, setPlacing] = useState<CardPlace | null>(null);
   const holding = useRef(false);
   const latestOnPlace = useRef(onPlace);
   latestOnPlace.current = onPlace;
 
   const start = useCallback((place: CardPlace) => {
-    setArrivalOwed(false);
+    setArrived(null);
     // A copy, so putting back the place already held starts it over.
     setPlacing({ ...place });
   }, []);
@@ -133,7 +132,8 @@ export function useCardPlace({
   }, [router, viewerId, listRef, pathname, card]);
 
   // Back and Forward between two entries of this card leave it mounted: a
-  // `#comment-` link inside it adds one.
+  // `#comment-` link inside it adds one. So does an address of the card opened
+  // from outside the page, on an entry that says nothing of a place.
   useEffect(() => {
     const { history } = router;
     let previous = history.location;
@@ -150,9 +150,11 @@ export function useCardPlace({
       // The page stands still across an attachment viewer's steps.
       if (isViewerStep(at(from), at(location))) return;
       const place = placeHere();
-      if (place !== null) start(place);
+      // Nothing is drawn yet: the first drawing lands on what is said now.
+      if (listRef.current === null) setArrived(place);
+      else if (place !== null) start(place);
     });
-  }, [router, pathname, placeHere, start]);
+  }, [router, pathname, placeHere, start, listRef]);
 
   // An effect on the place rather than a hold begun once from the landing:
   // Strict Mode cleans every effect up just after it mounts, and a hold let
@@ -203,9 +205,30 @@ export function useCardPlace({
       // Not a newer place started in the same batch.
       setPlacing((current) => (current === place ? null : current));
     };
+    // By what the entry says as well as by its index: an address opened from
+    // outside the page makes an entry without state, which the router counts
+    // as index 0, the same as the one a card opened in a new tab is on. The
+    // reader touches nothing in the page on that way, so no input lets the
+    // hold go either (T-1129).
     const stopEntry = router.history.subscribe(() => {
-      if (router.history.location.state.__TSR_index !== index) letGo();
+      if (
+        router.history.location.state.__TSR_index !== index ||
+        placeHere() === null
+      ) {
+        letGo();
+      }
     });
+    // Firefox fires no event for the address the page is already on: the
+    // window scrolls, and the entry has lost its state.
+    if (window.history.state !== null) {
+      window.addEventListener(
+        "scroll",
+        () => {
+          if (window.history.state === null) letGo();
+        },
+        { passive: true, signal: controller.signal },
+      );
+    }
     for (const type of READER_INPUTS) {
       window.addEventListener(type, letGo, {
         capture: true,
@@ -214,12 +237,12 @@ export function useCardPlace({
       });
     }
     return stop;
-  }, [placing, router, listRef]);
+  }, [placing, router, listRef, placeHere]);
 
   return {
     arrived,
     placing,
-    yieldAnchor: placing !== null || arrivalOwed,
+    yieldAnchor: placing !== null || arrived !== null,
     start,
   };
 }

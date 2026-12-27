@@ -1,8 +1,9 @@
+import { createBrowserHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { TimelinePage } from "@todou/shared";
 import { DEFAULT_REFERENCE_CONFIG } from "@todou/shared";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ReturnViewProvider } from "../src/components/shared/return-context.tsx";
 import { Timeline } from "../src/components/timeline/timeline.tsx";
 import type { CardPlace } from "../src/lib/card-place.ts";
@@ -85,13 +86,26 @@ type Options = {
   strict?: boolean;
   /** The entry's state before the card first mounts, as a reload finds it. */
   state?: Record<string, unknown>;
+  /** On the window's own history, where `openAddress` can reach it. */
+  inBrowser?: boolean;
 };
+
+function browserHistory(entry: string) {
+  window.history.replaceState(null, "", entry);
+  const history = createBrowserHistory();
+  onTestFinished(() => {
+    history.destroy();
+    window.history.replaceState(null, "", "/");
+  });
+  return history;
+}
 
 async function open({
   viewer = 1,
   initialEntry = "/",
   strict = false,
   state,
+  inBrowser = false,
 }: Options = {}) {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const idle: IdleRequestCallback[] = [];
@@ -206,6 +220,7 @@ async function open({
   const view = renderWithProviders(withViewer, client, {
     initialEntry,
     strict,
+    ...(inBrowser ? { history: browserHistory(initialEntry) } : {}),
   });
   const { router } = view;
   if (state !== undefined) {
@@ -279,6 +294,30 @@ async function open({
       fireEvent.wheel(window);
       moveTo(y);
       fireEvent.scroll(window);
+    },
+    /**
+     * The reader opens an address of this card from outside the page, as from
+     * the address bar: nothing pressed in the page, and an entry of the
+     * browser's making, which carries no state (T-1129). Past the router's own
+     * `pushState`, as the browser goes. The address the page is already on
+     * replaces its entry, and in Firefox only the scroll says so.
+     */
+    openAddress: async (hash: string, { silent = false } = {}) => {
+      const { prototype } = History;
+      const again = hash === window.location.hash;
+      await act(async () => {
+        (again ? prototype.replaceState : prototype.pushState).call(
+          window.history,
+          null,
+          "",
+          hash,
+        );
+        document.getElementById(hash.slice(1))?.scrollIntoView();
+        if (!silent) {
+          window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+        }
+        fireEvent.scroll(window);
+      });
     },
     /** The reader stops scrolling, long enough for the entry to be written. */
     pause: () =>
@@ -420,11 +459,8 @@ describe("the card writes where the reader stands on its entry", () => {
 /** c3's top this far below the header when the reader leaves. */
 const LEFT_AT = -120;
 
-/**
- * The reader reads down to c3, stops, follows a link to another page, and
- * comes back with Back.
- */
-async function readLeaveAndReturn(card: Page) {
+/** The reader reads down to c3, stops, and follows a link to another page. */
+async function readAndLeave(card: Page) {
   await fillAll(card);
   card.readerAt(yFor(3, LEFT_AT));
   await card.pause();
@@ -436,6 +472,11 @@ async function readLeaveAndReturn(card: Page) {
   await waitFor(() => expect(card.mounted()).toBe(false));
   card.scrollTo.mockClear();
   card.scrollIntoView.mockClear();
+}
+
+/** `readAndLeave`, and back with Back. */
+async function readLeaveAndReturn(card: Page) {
+  await readAndLeave(card);
   await act(async () => {
     card.history.back();
   });
@@ -614,5 +655,97 @@ describe("returning to the entry puts the reader back", () => {
 
     expect(card.offsetOf(3)).toBe(LEFT_AT);
     expect(card.unfilled()).toBe(2);
+  });
+});
+
+describe("an address of the card opened from outside the page (T-1129)", () => {
+  /** The page has rendered, been drawn, and grown since. */
+  async function settle(card: Page) {
+    await card.rendered();
+    card.runFrames();
+    card.grown.set(1, 340);
+    card.resizePage();
+  }
+
+  it("lands on its comment after a return, and stays there", async () => {
+    const card = await open({ inBrowser: true });
+    await readLeaveAndReturn(card);
+    await waitFor(() => expect(card.offsetOf(3)).toBe(LEFT_AT));
+
+    await card.openAddress("#comment-18");
+    await settle(card);
+
+    expect(card.offsetOf(18)).toBe(0);
+    expect(document.querySelector(".anchor-flash")?.textContent).toContain(
+      "c18",
+    );
+  });
+
+  it.each([
+    ["with a popstate, as in Chromium", false],
+    ["without one, as in Firefox", true],
+  ])(
+    "lands on the comment the returned entry already names, %s",
+    async (_, silent) => {
+      const card = await open({ inBrowser: true, initialEntry: "/#comment-5" });
+      await readLeaveAndReturn(card);
+      await waitFor(() => expect(card.offsetOf(3)).toBe(LEFT_AT));
+
+      await card.openAddress("#comment-5", { silent });
+      await card.rendered();
+      card.runFrames();
+      card.resizePage();
+
+      expect(card.offsetOf(5)).toBe(0);
+      // And that is where a later return finds the reader.
+      await card.pause();
+      expect(card.place()).toMatchObject({ unit: "comment-5", offset: 0 });
+    },
+  );
+
+  it("lands on its comment when the timeline was still being read", async () => {
+    const card = await open({ inBrowser: true });
+    await readAndLeave(card);
+    card.client.removeQueries({ queryKey: ["timeline"] });
+    let answer = () => {};
+    const { fetch } = window;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      if (String(args[0]).includes("/timeline")) {
+        await new Promise<void>((done) => {
+          answer = done;
+        });
+      }
+      return fetch(...args);
+    });
+    await act(async () => {
+      card.history.back();
+    });
+    await waitFor(() => expect(card.history.location.pathname).toBe("/"));
+    await card.rendered();
+    expect(card.mounted()).toBe(false);
+
+    await card.openAddress("#comment-18");
+    await act(async () => answer());
+    await card.view.findByText("c18");
+    await settle(card);
+
+    expect(card.offsetOf(18)).toBe(0);
+  });
+
+  it("leaves the entry before it saying where the reader stood", async () => {
+    const card = await open({ inBrowser: true });
+    await readLeaveAndReturn(card);
+    await waitFor(() => expect(card.offsetOf(3)).toBe(LEFT_AT));
+    await card.openAddress("#comment-18");
+    await card.rendered();
+    expect(card.offsetOf(18)).toBe(0);
+
+    await act(async () => {
+      card.history.back();
+    });
+    await waitFor(() => expect(card.history.location.hash).toBe(""));
+    await card.rendered();
+
+    expect(card.offsetOf(3)).toBe(LEFT_AT);
   });
 });

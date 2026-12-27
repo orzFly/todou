@@ -6,6 +6,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  type RouterHistory,
   RouterProvider,
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
@@ -77,8 +78,11 @@ export function renderWithProviders(
     initialEntry = "/",
     mountAt = "/",
     strict = false,
+    history = createMemoryHistory({ initialEntries: [initialEntry] }),
   }: {
     initialEntry?: string;
+    /** Instead of the memory history, whose entries are all the router's own. */
+    history?: RouterHistory;
     /**
      * The whole tree under Strict Mode, as `main.tsx` renders the app. One
      * around `ui` alone runs no effect twice: `ui` mounts inside the router.
@@ -161,7 +165,7 @@ export function renderWithProviders(
         newIssueRoute,
       ]),
     ]),
-    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    history,
   });
   const tree = (
     <ShellHeaderContext.Provider value={DOCUMENT_HEADER}>
