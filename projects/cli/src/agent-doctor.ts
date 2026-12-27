@@ -17,7 +17,11 @@ import {
   ownedStateAttempt,
 } from "./harness/messaging.ts";
 import { isOmpWorker } from "./harness/omp.ts";
-import { ompStateDir, publishedStatePids } from "./harness/omp-state.ts";
+import {
+  ompStateDir,
+  ompStateDirRefused,
+  publishedStatePids,
+} from "./harness/omp-state.ts";
 import { type ProcessTreeIo, readAncestors } from "./harness/process-tree.ts";
 import { INTEGRATIONS } from "./integrations/registry.ts";
 import { alive } from "./pid.ts";
@@ -363,7 +367,9 @@ async function pushLines(
       "published",
       `${ompStateDir(input.env)}: ${
         pids.length === 0
-          ? "nothing"
+          ? (await ompStateDirRefused(input.env))
+            ? "ignored, because another user owns it or can write to it"
+            : "nothing"
           : pids
               .map((pid) => `${pid} (${alive(pid) ? "alive" : "dead"})`)
               .join(", ")

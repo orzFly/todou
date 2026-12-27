@@ -1,7 +1,7 @@
 // The `process` global of the tjs build: the members design.md's subset table
 // lists, with Node's semantics where the CLI can observe them.
 import { Buffer } from "buffer";
-import { arch, platform } from "./platform.ts";
+import { arch, platform, uid } from "./platform.ts";
 import { DatabaseSync } from "./sqlite.ts";
 
 type Listener = (...args: unknown[]) => void;
@@ -217,7 +217,7 @@ class Process extends Emitter {
   }
 
   getuid(): number {
-    return tjs.system.userInfo.userId;
+    return uid ?? tjs.system.userInfo.userId;
   }
 
   /**

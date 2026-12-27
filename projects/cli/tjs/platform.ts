@@ -43,6 +43,26 @@ export let arch: NodeJS.Architecture = "x64";
 /** `os.release()`'s first three components, as Node's tty code reads them. */
 export let osRelease = "";
 
+/** What `process.getuid()` answers, on Linux. */
+export let uid: number | undefined;
+
+/**
+ * `userInfo` looks the uid up in the accounts and fails where it has none, as
+ * in a container started with `-u 1234` or for an account that only a
+ * directory service knows. The owner of this process's entry in /proc is the
+ * same number.
+ */
+async function detectUid(): Promise<number | undefined> {
+  try {
+    return tjs.system.userInfo.userId;
+  } catch {
+    return tjs.stat("/proc/self").then(
+      (self) => self.uid,
+      () => undefined,
+    );
+  }
+}
+
 export async function detectPlatform(): Promise<void> {
   const hints = await userAgentData.getHighEntropyValues([
     "architecture",
@@ -58,4 +78,5 @@ export async function detectPlatform(): Promise<void> {
         ? "x64"
         : "ia32";
   osRelease = hints.platformVersion ?? "";
+  if (platform === "linux") uid = await detectUid();
 }

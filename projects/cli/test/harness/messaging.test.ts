@@ -14,6 +14,7 @@ import {
 } from "../../src/harness/messaging.ts";
 import type { ProcessTreeIo } from "../../src/harness/process-tree.ts";
 import { procTree, scratchDir } from "./proc-fixture.ts";
+import "../private-files.ts";
 
 /** No ancestors to attribute a marker to, so the environment alone decides. */
 const NO_TREE: Partial<ProcessTreeIo> = {

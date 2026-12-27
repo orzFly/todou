@@ -29,6 +29,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   chmodSync,
+  lstatSync,
   mkdirSync,
   renameSync,
   rmSync,
@@ -327,8 +328,28 @@ export default function todou(
     return result;
   }
 
-  /** Where this process's pair of files live, created on first use. */
-  function paths(): { state: string; socket: string } {
+  /**
+   * Whether only this user can put anything in `dir`, by the rule the reader in
+   * `harness/omp-state.ts` applies to it.
+   */
+  function onlyOurs(dir: string): boolean {
+    if (process.platform === "win32") return true;
+    const uid = process.getuid?.();
+    const target = statSync(dir);
+    return (
+      lstatSync(dir).uid === uid &&
+      target.uid === uid &&
+      (target.mode & 0o022) === 0
+    );
+  }
+
+  /**
+   * Where this process's pair of files live, created on first use. Undefined
+   * where somebody else made the directory: they could replace the record, and
+   * a link they left under its name would have this write to a file of ours
+   * (T-1063).
+   */
+  function paths(): { state: string; socket: string } | undefined {
     // Not the agent directory: a unix socket path is capped near 108 bytes,
     // and an agent directory holding an encoded project path clears that
     // easily. The bind then fails with EINVAL, which is indistinguishable
@@ -336,6 +357,7 @@ export default function todou(
     // not be able to imitate.
     const dir = join(process.env.XDG_RUNTIME_DIR || tmpdir(), "todou-omp");
     mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!onlyOurs(dir)) return undefined;
     return {
       state: join(dir, `${process.pid}.json`),
       socket: join(dir, `${process.pid}.sock`),
@@ -589,11 +611,9 @@ export default function todou(
     created.listen(path, () => {
       if (!current()) return;
       // Node creates the node under the process umask, so it lands group- and
-      // world-writable on a machine with a permissive one, leaving the 0700
-      // directory above as the only fence — and `mkdirSync`'s mode does not
-      // correct a directory an earlier run created under a looser umask. Done
-      // here rather than after `listen()` because the node does not exist
-      // until this callback fires.
+      // world-writable on a machine with a permissive one, leaving the
+      // directory above as the only fence. Done here rather than after
+      // `listen()` because the node does not exist until this callback fires.
       try {
         chmodSync(path, 0o600);
       } catch {
@@ -653,7 +673,11 @@ export default function todou(
    */
   function claim(here: SessionIdentity | undefined): void {
     closed = false;
-    const { state, socket } = paths();
+    const files = paths();
+    // No record and no socket: todou falls back to what it does without this
+    // extension.
+    if (files === undefined) return;
+    const { state, socket } = files;
     statePath = state;
     socketPath = socket;
     token = randomBytes(TOKEN_BYTES).toString("hex");

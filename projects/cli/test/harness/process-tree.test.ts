@@ -7,6 +7,7 @@ import {
 } from "../../src/harness/index.ts";
 import type { ProcessTreeIo } from "../../src/harness/process-tree.ts";
 import { noTree, type Proc, procTree, scratchDir } from "./proc-fixture.ts";
+import "../private-files.ts";
 
 /* Only same-uid ancestors are attributable, so fixtures speak as us. */
 const UID = process.getuid?.() ?? 0;

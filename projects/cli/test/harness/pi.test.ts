@@ -16,6 +16,7 @@ import {
 import { piAgentDir, piHostAncestor } from "../../src/harness/pi.ts";
 import { fakeFetch, loggedInEnv, runCli } from "../harness.ts";
 import { procTree, scratchDir } from "./proc-fixture.ts";
+import "../private-files.ts";
 
 /*
  * An unreadable tree pins these tests to what the environment alone can say.

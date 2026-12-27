@@ -1,6 +1,6 @@
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import type { Env } from "../config.ts";
 import { alive } from "../pid.ts";
 
@@ -76,6 +76,32 @@ export function isSessionId(value: string): boolean {
 }
 
 /**
+ * Whether only this user can put anything at `path`: it is theirs, and neither
+ * its group nor anyone else may write to it. Without `XDG_RUNTIME_DIR` the
+ * records are kept in a temporary directory that every user of the machine may
+ * share, and a record says which profile a command uses and where a watch
+ * pushes what it reads (T-1063).
+ *
+ * The extension refuses the same directories before it writes, by its own copy
+ * of this. A link has to be this user's as well as what it leads to: whoever
+ * owns the link chooses where it leads next.
+ *
+ * Windows has no such owner to ask about, and a temporary directory per user.
+ */
+async function onlyOurs(path: string): Promise<boolean> {
+  if (process.platform === "win32") return true;
+  try {
+    const uid = process.getuid?.();
+    const [named, target] = await Promise.all([lstat(path), stat(path)]);
+    return (
+      named.uid === uid && target.uid === uid && (target.mode & 0o022) === 0
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The session id omp itself published, from the state file the todou omp
  * extension writes (`todou integration install omp`).
  *
@@ -120,6 +146,11 @@ export async function readOmpStateAt(
     socket?: unknown;
     token?: unknown;
   };
+  // The directory first: once nobody else can write to it, nobody can swap the
+  // file between these checks and the read.
+  if (!(await onlyOurs(dirname(path))) || !(await onlyOurs(path))) {
+    return undefined;
+  }
   try {
     record = JSON.parse(await readFile(path, "utf8"));
   } catch {
@@ -237,17 +268,29 @@ export function ompStateDir(env: Env): string {
   return join(env.XDG_RUNTIME_DIR || tmpdir(), "todou-omp");
 }
 
+/** Whether the directory is there and passed over, because it is not only ours. */
+export async function ompStateDirRefused(env: Env): Promise<boolean> {
+  const dir = ompStateDir(env);
+  const exists = await lstat(dir).then(
+    () => true,
+    () => false,
+  );
+  return exists && !(await onlyOurs(dir));
+}
+
 /**
  * The pids that have published a record, from one listing of the directory.
  *
  * This exists to be the cheap half of the lookup: a machine that never
- * installed the extension answers with one failed `readdir` and no process
- * tree walked at all.
+ * installed the extension answers with one failed lookup and no process tree
+ * walked at all.
  */
 export async function publishedStatePids(env: Env): Promise<readonly number[]> {
+  const dir = ompStateDir(env);
+  if (!(await onlyOurs(dir))) return [];
   let names: string[];
   try {
-    names = await readdir(ompStateDir(env));
+    names = await readdir(dir);
   } catch {
     return []; // No extension has ever published here.
   }

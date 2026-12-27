@@ -15,6 +15,7 @@ import {
 } from "../../src/harness/index.ts";
 import { readOmpStateAt } from "../../src/harness/omp-state.ts";
 import { fakeFetch, loggedInEnv, runCli } from "../harness.ts";
+import "../private-files.ts";
 
 /*
  * omp asks for its host process, so every case here would otherwise read the

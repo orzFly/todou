@@ -261,6 +261,9 @@ These hold against anyone below instance admin, the anonymous visitor included:
 - Other Unix users on the machine cannot read the stored token, and cannot receive what the browser
   delivers to a login that is waiting for it. What they can see of that login, its process arguments
   and its port, does not let them deliver to it themselves or make it give up the port.
+- Other Unix users on the machine cannot choose the agent session the CLI takes itself to be in, and
+  with it the profile a command uses and where a watch sends what it reads. The CLI reads a session
+  record, and the agent extensions write one, only where nobody else can write.
 - A CLI login is approved by a signed-in person, by hand, on todou's own page. The page shows
   truthfully who is asking and which account the token will belong to. An approval cannot be
   triggered from another site or inside a frame. A `--no-browser` login is approved only after the

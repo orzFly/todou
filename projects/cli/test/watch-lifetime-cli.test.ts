@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { socketTmpdir } from "./socket-dir.ts";
+import "./private-files.ts";
 
 const cli = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const ownerFixture = fileURLToPath(

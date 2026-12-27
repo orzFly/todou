@@ -1,10 +1,11 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { harnessRoute } from "../src/agent-doctor.ts";
 import { saveCliConfig } from "../src/config.ts";
 import { procTree, scratchDir } from "./harness/proc-fixture.ts";
 import { runCli } from "./harness.ts";
+import "./private-files.ts";
 
 const SERVER = "https://todou.example";
 
@@ -203,7 +204,7 @@ describe("agent doctor", () => {
       new RegExp(`^published +.*todou-omp: ${fx.ompPid} \\(alive\\)$`, "m"),
     );
     expect(out).toContain(
-      "  omp: installed v1, current is v8 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
+      "  omp: installed v1, current is v9 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
     );
     expect(out).toMatch(/^ {2}pi: not installed · /m);
 
@@ -270,6 +271,22 @@ describe("agent doctor", () => {
     );
     expect(out).toMatch(/^candidates +none /m);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "says when the directory of the records is passed over",
+    async () => {
+      const fx = await ompService();
+      chmodSync(dirname(fx.record), 0o777);
+      const out = await doctor({
+        env: fx.env,
+        home: fx.home,
+        processTree: fx.processTree,
+      });
+      expect(out).toMatch(
+        /^published +.*todou-omp: ignored, because another user owns it or can write to it$/m,
+      );
+    },
+  );
 
   it("still prints a route this report has no wording for", () => {
     const trace = {
