@@ -37,16 +37,6 @@ import {
  * look.on(rendered, { touch: true, container: 400 }, "::after");
  * ```
  *
- * A row of cards is drawn on one line or on two by how wide its list is, so a
- * rule of `issue-row.css` cannot be weighed without a width. Say one where
- * the look is made, and another where a test is about the other form:
- *
- * ```ts
- * const look = await todouLook({ container: ONE_LINE });
- * look.of("li.todou-issue-row");
- * look.of("li.todou-issue-row", { container: TWO_BANDS });
- * ```
- *
  * The answer holds the declaration that wins for each property, taking
  * layers, specificity and order into account, with its value as the sheet
  * writes it: `var(--orz-primary)`, never a colour. A shorthand is taken apart
@@ -96,10 +86,6 @@ export type Media = {
 };
 
 export type Containers = number | Record<string, number>;
-
-/** A list of cards wide enough to hold a row on one line, and one that is not. */
-export const ONE_LINE = { rows: 900 };
-export const TWO_BANDS = { rows: 400 };
 
 export type TodouLook = {
   /**

@@ -18,7 +18,7 @@ import {
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -375,18 +375,11 @@ describe("ActivityCardList cards", () => {
       expect(byline.firstElementChild?.textContent).toBe(ref);
       expect(byline.children[1]?.contains(status)).toBe(true);
       // Grey, as the project and the time are: this list only reports.
-      for (const container of [ONE_LINE, TWO_BANDS]) {
-        expect(look.on(byline.children[1], { container })).toMatchObject(
-          look.words("text-muted-foreground"),
-        );
-      }
-      // At the far edge, pushed there on two bands and last on the one line.
-      expect(look.on(trailing, { container: TWO_BANDS })).toMatchObject(
-        look.words("ml-auto"),
+      expect(look.on(byline.children[1])).toMatchObject(
+        look.words("text-muted-foreground"),
       );
-      expect(look.on(trailing, { container: ONE_LINE })).toMatchObject(
-        look.words("order-6 shrink-0"),
-      );
+      // At the far edge.
+      expect(look.on(trailing)).toMatchObject(look.words("ml-auto"));
       expect(trailing.contains(status)).toBe(false);
     }
   });
@@ -703,20 +696,13 @@ describe("ActivityCardList selection and request states", () => {
     // and breaks a word with no break point anywhere (T-935, T-954); the
     // byline wraps.
     const band = link.parentElement?.parentElement as HTMLElement;
-    const two = { container: TWO_BANDS };
-    expect(look.on(band, two)).toMatchObject({
+    expect(look.on(band)).toMatchObject({
       ...look.words("line-clamp-2 wrap-anywhere"),
       ...look.words("overflow-visible"),
     });
-    expect(look.on(link, two)).toMatchObject(look.words("block"));
+    expect(look.on(link)).toMatchObject(look.words("block"));
     const byline = link.closest("li")?.lastElementChild as Element;
-    expect(look.on(byline, two)).toMatchObject(look.words("flex flex-wrap"));
-    // On one line the title clamps itself, and gives way to what follows it.
-    const one = { container: ONE_LINE };
-    expect(look.on(link, one)).toMatchObject(
-      look.words("line-clamp-2 min-w-0"),
-    );
-    expect(look.on(band, one)).toMatchObject(look.words("wrap-anywhere"));
+    expect(look.on(byline)).toMatchObject(look.words("flex flex-wrap"));
     // The project is capped rather than shrunk. A trailing group that gave way
     // with the title divided the flexible track between them in proportion,
     // and on a long title that cut `Refract Engine` down to `F`. No `min-w-0`

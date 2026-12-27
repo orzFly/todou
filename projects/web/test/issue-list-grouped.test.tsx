@@ -8,7 +8,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GroupedIssueList, groupStatuses } from "../src/pages/issue-list.tsx";
 import { renderWithProviders } from "./render.tsx";
-import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook({ orz: ["load-failure"] });
 
@@ -361,29 +361,22 @@ describe("GroupedIssueList · a group still loading (T-762)", () => {
       expect(own).not.toEqual([]);
       for (const name of own) expect([...box.classList]).toContain(name);
     }
-    for (const container of [ONE_LINE, TWO_BANDS]) {
-      const at = { container };
-      expect(look.on(row, at)["min-height"]).toBe(
-        look.on(real, at)["min-height"],
-      );
-      expect(look.on(byline, at).display).toBe(
-        look.on(realByline as Element, at).display,
-      );
-    }
+    expect(look.on(byline).display).toBe(
+      look.on(realByline as Element).display,
+    );
     // What stands in them: the title a line high, and the byline opened by the
     // ref (T-952), as high as the status menu that makes a real one's height.
-    const two = { container: TWO_BANDS };
-    expect(look.on(band.firstElementChild as Element, two)).toMatchObject(
+    expect(look.on(band.firstElementChild as Element)).toMatchObject(
       look.words("h-5.5"),
     );
-    expect(look.on(byline.firstElementChild as Element, two)).toMatchObject(
+    expect(look.on(byline.firstElementChild as Element)).toMatchObject(
       look.words("h-6"),
     );
     expect(byline.firstElementChild?.classList).toContain(
       "todou-issue-row-ref",
     );
     // That menu is higher under a finger, the title's line is not (T-1114).
-    const touch = { ...two, touch: true };
+    const touch = { touch: true };
     expect(look.on(band.firstElementChild as Element, touch)).toMatchObject(
       look.words("h-5.5"),
     );

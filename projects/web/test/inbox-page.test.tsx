@@ -29,7 +29,7 @@ import { api } from "../src/api/queries.ts";
 import { InboxPanel as InboxPage } from "../src/components/inbox/inbox-panel.tsx";
 import { partOf } from "./orz-part.ts";
 import { render, renderWithProviders, testQueryClient } from "./render.tsx";
-import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
 const look = await todouLook();
@@ -1095,12 +1095,7 @@ describe("InboxPage · row controls (T-561)", () => {
     // last of all (T-962). The status is behind the ref (T-981).
     const byline = row.lastElementChild as HTMLElement;
     const group = byline.lastElementChild as HTMLElement;
-    expect(look.on(group, { container: TWO_BANDS })).toMatchObject(
-      look.words("ml-auto"),
-    );
-    expect(look.on(group, { container: ONE_LINE })).toMatchObject(
-      look.words("order-6 ml-1.5 justify-end"),
-    );
+    expect(look.on(group)).toMatchObject(look.words("ml-auto"));
     const children = [...group.children];
     expect(group.contains(assigned)).toBe(true);
     expect(children.at(-2)).toBe(

@@ -22,13 +22,12 @@ const HELP = `sweep-select-smoke — drag across checkboxes to select (T-772)
 
 Usage: node scripts/sweep-select-smoke.mjs [--keep] [--shots DIR] [--help]
 
-Drives a real mouse over the issue list, in the wide window where its boxes have
-a column of their own and in a narrow one where they hang on the rows' edge, the
-board and an issue's attachments: a sweep from an unchecked box adds the rows it crosses, one from
-a checked box removes them, a release back on the first box keeps it, a press
-that never moves is a click, a drag from a title still selects text, a sweep
-across board cards never picks a card up, and a drag from a card's body
-still moves it.
+Drives a real mouse over the issue list, whose boxes hang on the rows' edge, the
+board and an issue's attachments: a sweep from an unchecked box adds the rows it
+crosses, one from a checked box removes them, a release back on the first box
+keeps it, a press that never moves is a click, a drag from a title still selects
+text, a sweep across board cards never picks a card up, and a drag from a card's
+body still moves it.
 
 Then a fault run strips every sweep start marker, and every sweep case must
 turn red, so a pass is evidence the checks can fail.
@@ -39,14 +38,6 @@ Exit codes: 0 pass, 1 assertion, 2 infrastructure error.
 `;
 
 const VIEWPORT = { width: 1280, height: 900, deviceScaleFactor: 1 };
-/**
- * The two forms of a row and where its box stands in each (T-1085). `inside`:
- * whether the whole of the box is in its row, or the row's edge runs through it.
- */
-const LISTS = [
-  { name: "list", viewport: VIEWPORT, inside: true },
-  { name: "list-narrow", viewport: { ...VIEWPORT, width: 700 }, inside: false },
-];
 const FAULT = `(() => {
   const strip = () => {
     for (const el of document.querySelectorAll("[data-sweep-start]"))
@@ -268,16 +259,10 @@ function withMouse(dir, chromium) {
   return launcher;
 }
 
-async function openPage(
-  context,
-  fixture,
-  url,
-  fault,
-  { scope, viewport = VIEWPORT } = {},
-) {
+async function openPage(context, fixture, url, fault, scope) {
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
-    viewport,
+    viewport: VIEWPORT,
     cookie: {
       name: fixture.cookie.slice(0, equals),
       value: fixture.cookie.slice(equals + 1),
@@ -362,111 +347,93 @@ async function main() {
       };
       const on = (list) => list.filter((r) => r.checked).map((r) => r.key);
 
-      // Issue list, in both of its forms.
-      for (const { name, viewport, inside } of LISTS) {
-        const context = await browser.newContext();
-        try {
-          const page = await openPage(
-            context,
-            fixture,
-            fixture.listUrl,
-            fault,
-            {
-              viewport,
-            },
-          );
-          const mouse = new Mouse(page);
-          let r = await evaluate(page, rows);
-          const keys = r.map((row) => row.key);
-          // Not a sweep's doing, so not asked of the fault run.
-          if (!fault) {
-            check(
-              `${name}:boxes-where-the-form-has-them`,
-              r.every((row) =>
-                inside
-                  ? row.boxLeft > row.edge
-                  : row.boxLeft < row.edge && row.boxRight > row.edge,
-              ),
-              r.map(({ boxLeft, boxRight, edge }) => ({
-                boxLeft,
-                boxRight,
-                edge,
-              })),
-            );
-          }
-          await mouse.press(r[0].box);
-          await mouse.move(r[1].box);
-          await mouse.move(r[2].title);
-          await mouse.move(r[3].title);
-          await shoot(page, `${name}-1-adding-mid-sweep`);
-          await mouse.release();
-          r = await evaluate(page, rows);
-          let state = await evaluate(page, pageState);
-          check(`${name}:adds`, on(r).join() === keys.slice(0, 4).join(), {
-            on: on(r),
-          });
-          check(`${name}:no-text-selected`, state.selection === "", state);
+      // Issue list.
+      let context = await browser.newContext();
+      try {
+        const page = await openPage(context, fixture, fixture.listUrl, fault);
+        const mouse = new Mouse(page);
+        let r = await evaluate(page, rows);
+        const keys = r.map((row) => row.key);
+        // Not a sweep's doing, so not asked of the fault run.
+        if (!fault) {
           check(
-            `${name}:stayed`,
-            state.path === `/projects/${fixture.slug}`,
-            state,
+            "list:boxes-on-the-rows-edge",
+            r.every((row) => row.boxLeft < row.edge && row.boxRight > row.edge),
+            r.map(({ boxLeft, boxRight, edge }) => ({
+              boxLeft,
+              boxRight,
+              edge,
+            })),
           );
-          await shoot(page, `${name}-2-added`);
-
-          await mouse.press(r[2].box);
-          await mouse.move(r[5].box);
-          await shoot(page, `${name}-3-removing-mid-sweep`);
-          await mouse.release();
-          r = await evaluate(page, rows);
-          check(`${name}:removes`, on(r).join() === keys.slice(0, 2).join(), {
-            on: on(r),
-          });
-
-          await mouse.press(r[5].box);
-          await mouse.move(r[6].box);
-          await mouse.move(r[5].box);
-          await mouse.release();
-          r = await evaluate(page, rows);
-          check(
-            `${name}:release-on-start-keeps`,
-            on(r).join() === [...keys.slice(0, 2), keys[5], keys[6]].join(),
-            { on: on(r) },
-          );
-          await shoot(page, `${name}-4-after-return-to-start`);
-
-          // These two hold whether or not a sweep can start, so the fault
-          // run leaves them out rather than asking them to go red.
-          if (!fault) {
-            await mouse.press(r[7].box);
-            await mouse.release();
-            r = await evaluate(page, rows);
-            check(`${name}:click-still-toggles`, r[7].checked, { on: on(r) });
-
-            const before = on(r).join();
-            // On the ref that opens the byline: a press on the link itself
-            // would start the browser's link drag rather than a text
-            // selection, and the row's padding left of the title is the box's
-            // hit area.
-            await mouse.press(r[0].ref);
-            await mouse.move({ x: r[1].title.x, y: r[1].title.y });
-            await mouse.release();
-            r = await evaluate(page, rows);
-            state = await evaluate(page, pageState);
-            check(
-              `${name}:title-drag-selects-text`,
-              state.selection.length > 0 && on(r).join() === before,
-              { selection: state.selection, on: on(r) },
-            );
-            await shoot(page, `${name}-5-title-drag-selects-text`);
-          }
-          await page.close();
-        } finally {
-          await context.close();
         }
+        await mouse.press(r[0].box);
+        await mouse.move(r[1].box);
+        await mouse.move(r[2].title);
+        await mouse.move(r[3].title);
+        await shoot(page, "list-1-adding-mid-sweep");
+        await mouse.release();
+        r = await evaluate(page, rows);
+        let state = await evaluate(page, pageState);
+        check("list:adds", on(r).join() === keys.slice(0, 4).join(), {
+          on: on(r),
+        });
+        check("list:no-text-selected", state.selection === "", state);
+        check("list:stayed", state.path === `/projects/${fixture.slug}`, state);
+        await shoot(page, "list-2-added");
+
+        await mouse.press(r[2].box);
+        await mouse.move(r[5].box);
+        await shoot(page, "list-3-removing-mid-sweep");
+        await mouse.release();
+        r = await evaluate(page, rows);
+        check("list:removes", on(r).join() === keys.slice(0, 2).join(), {
+          on: on(r),
+        });
+
+        await mouse.press(r[5].box);
+        await mouse.move(r[6].box);
+        await mouse.move(r[5].box);
+        await mouse.release();
+        r = await evaluate(page, rows);
+        check(
+          "list:release-on-start-keeps",
+          on(r).join() === [...keys.slice(0, 2), keys[5], keys[6]].join(),
+          { on: on(r) },
+        );
+        await shoot(page, "list-4-after-return-to-start");
+
+        // These two hold whether or not a sweep can start, so the fault
+        // run leaves them out rather than asking them to go red.
+        if (!fault) {
+          await mouse.press(r[7].box);
+          await mouse.release();
+          r = await evaluate(page, rows);
+          check("list:click-still-toggles", r[7].checked, { on: on(r) });
+
+          const before = on(r).join();
+          // On the ref that opens the byline: a press on the link itself
+          // would start the browser's link drag rather than a text
+          // selection, and the row's padding left of the title is the box's
+          // hit area.
+          await mouse.press(r[0].ref);
+          await mouse.move({ x: r[1].title.x, y: r[1].title.y });
+          await mouse.release();
+          r = await evaluate(page, rows);
+          state = await evaluate(page, pageState);
+          check(
+            "list:title-drag-selects-text",
+            state.selection.length > 0 && on(r).join() === before,
+            { selection: state.selection, on: on(r) },
+          );
+          await shoot(page, "list-5-title-drag-selects-text");
+        }
+        await page.close();
+      } finally {
+        await context.close();
       }
 
       // Board.
-      let context = await browser.newContext();
+      context = await browser.newContext();
       try {
         const page = await openPage(context, fixture, fixture.boardUrl, fault);
         const mouse = new Mouse(page);
@@ -556,7 +523,7 @@ async function main() {
           fixture,
           `${fixture.issueUrl}#attachments`,
           fault,
-          { scope: "#attachments" },
+          "#attachments",
         );
         const mouse = new Mouse(page);
         let r = await evaluate(page, rows, "#attachments");
@@ -623,11 +590,9 @@ async function main() {
 
 // Every case a sweep alone can satisfy; the fault run must turn each red.
 const SWEEP_CASES = [
-  ...LISTS.flatMap(({ name }) => [
-    `${name}:adds`,
-    `${name}:removes`,
-    `${name}:release-on-start-keeps`,
-  ]),
+  "list:adds",
+  "list:removes",
+  "list:release-on-start-keeps",
   "board:adds-across-columns",
   "attachments:adds",
 ];

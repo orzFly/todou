@@ -3464,8 +3464,6 @@ function followedRow(scope, skip, stays, wrap) {
 /**
  * The rows before the row `id` in the column whose labels are up on a line
  * of their own; with `inView`, only those that are at least partly in sight.
- * Read off where they are drawn: a list wide enough for a row on one line has
- * them beside the status whatever was last decided of them (T-1085).
  * A row wholly above the column's top edge that changes height moves
  * nothing under it: Chromium's scroll anchoring makes up the difference, so
  * its labels moving or not proves nothing about the row kept in place.
@@ -3478,11 +3476,7 @@ function labelsUp(id, inView) {
   return rows
     .slice(0, Math.max(at, 0))
     .filter((row) => {
-      const up = row.querySelector("[data-above]");
-      const status = row.querySelector(".todou-issue-row-status");
-      if (up === null || status === null) return false;
-      const over = up.getBoundingClientRect();
-      if (over.bottom > status.getBoundingClientRect().top + 1) return false;
+      if (row.querySelector("[data-above]") === null) return false;
       if (!inView) return true;
       const r = row.getBoundingClientRect();
       return r.bottom > box.top && r.top < box.bottom;
@@ -4974,9 +4968,9 @@ const ROOT_RESTYLE_IN_UPDATE = `(() => {
 
 /**
  * Draws every row lower than it is until a second after the first is there. A
- * row on one line has its height before its controls arrive (T-1085), so
- * nothing on the page is sure to grow after the restore's first placement any
- * more, and a restore that is not held would come back just as well.
+ * row has its height before its controls arrive (T-1085), so nothing on the
+ * page is sure to grow after the restore's first placement any more, and a
+ * restore that is not held would come back just as well.
  */
 const ROWS_GROW_LATE = `(() => {
   const low = new CSSStyleSheet();

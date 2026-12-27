@@ -35,7 +35,7 @@ import {
 } from "../src/components/issue/issue-row.tsx";
 import { BoardCardContent, type CardEdit } from "../src/pages/board.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { TWO_BANDS, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -500,9 +500,7 @@ describe("the assignee icon leads the avatars (T-536)", () => {
     // byline's start, behind the ref (T-981).
     expectLeads(button);
     const group = button.parentElement as HTMLElement;
-    expect(look.on(group, { container: TWO_BANDS })).toMatchObject(
-      look.words("ml-auto"),
-    );
+    expect(look.on(group)).toMatchObject(look.words("ml-auto"));
     expect(group.lastElementChild?.textContent).not.toContain(status.name);
     const statusTrigger = view.getByRole("button", { name: status.name });
     expect(group.contains(statusTrigger)).toBe(false);

@@ -30,13 +30,7 @@ import {
 import { router } from "../src/router.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders } from "./render.tsx";
-import {
-  NO_BORDER,
-  ONE_LINE,
-  type TodouLook,
-  TWO_BANDS,
-  todouLook,
-} from "./todou-look.ts";
+import { NO_BORDER, type TodouLook, todouLook } from "./todou-look.ts";
 
 const KINDS: PageSkeletonKind[] = [
   "list",
@@ -59,7 +53,6 @@ let look: TodouLook;
 beforeAll(async () => {
   look = await todouLook({
     orz: ["skeleton", "button"],
-    container: ONE_LINE,
   });
 });
 
@@ -406,21 +399,14 @@ describe("the shared skeletons (T-762)", () => {
     expect(row.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("opens with its box at every width where a real row is one line (T-1085)", () => {
+  it("draws no box: a real row's waits for the pointer (T-1118)", () => {
     const view = render(
       <ul>
         <IssueListRowSkeleton select />
       </ul>,
     );
-    const row = view.getByTestId("issue-list-row-skeleton");
-    const box = row.querySelector(".todou-issue-row-select-area") as Element;
-    const at = (rows: number) => ({
-      oneLine: look.on(row, { container: { rows } }).display === "flex",
-      box: look.on(box, { container: { rows } }).display !== "none",
-    });
-    const widths = [400, 671, 672, 895, 896, 1200].map(at);
-    for (const width of widths) expect(width.box).toBe(width.oneLine);
-    expect(new Set(widths.map((width) => width.oneLine)).size).toBe(2);
+    const box = view.container.querySelector(".todou-issue-row-select-area");
+    expect(look.on(box as Element)).toMatchObject(look.words("hidden"));
   });
 
   it("bars a row's byline as the ref, then the status's stake and name (T-981)", () => {
@@ -500,13 +486,11 @@ describe("the shared skeletons (T-762)", () => {
       const { container } = render(waiting);
       const parts = [...container.querySelectorAll("[data-loading]")];
       for (const part of parts) {
-        for (const container of [ONE_LINE, TWO_BANDS]) {
-          const rest = look.on(part, { container });
-          expect(rest).not.toHaveProperty("cursor");
-          // The wait's own is a fade, which orz gives the outermost box.
-          expect(rest).not.toHaveProperty("transition-property");
-          expect(look.on(part, { container, state: ":hover" })).toEqual(rest);
-        }
+        const rest = look.on(part);
+        expect(rest).not.toHaveProperty("cursor");
+        // The wait's own is a fade, which orz gives the outermost box.
+        expect(rest).not.toHaveProperty("transition-property");
+        expect(look.on(part, { state: ":hover" })).toEqual(rest);
       }
       // `sections` stands for no part of ours.
       expect(parts.length > 0).toBe(!container.querySelector("section"));

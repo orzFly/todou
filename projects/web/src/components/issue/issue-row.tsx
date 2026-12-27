@@ -65,7 +65,7 @@ export function IssueRows({
       framed
       beside
       data-colored={status === undefined ? undefined : ""}
-      className={clsx("todou-issue-rows @container/rows", className)}
+      className={clsx("todou-issue-rows", className)}
       style={
         status === undefined ? style : { ...statusColor(status), ...style }
       }
@@ -101,11 +101,10 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
 
 /**
  * One issue row, worn by every list of cards (T-118, T-935): the project
- * list, the trash, the inbox, a user's page and a day of their calendar. How
- * wide its list is decides which of two forms `issue-row.css` lays it out in
- * (T-1085). What is in the document is the narrow one, a phone's and that of
- * the column beside a card: two bands and nothing to the left of them, so
- * every row starts its title at the same edge whatever it carries:
+ * list, the trash, the inbox, a user's page and a day of their calendar. It is
+ * laid out alike however wide its list is (T-1118): two bands and nothing to
+ * the left of them, so every row starts its title at the same edge whatever it
+ * carries:
  *
  * - The title, up to two lines, and floated at the end of its first line the
  *   cluster: what waits on the reader (a question, a spec review, a mention)
@@ -119,11 +118,6 @@ export type IssueRowIssue = Pick<IssueListItem, "id" | "number" | "title"> &
  *
  * Where the list can select, the row's box hangs on the row's left edge
  * (T-732, T-952), outside both bands.
- *
- * In a list 56rem wide or more the bands are no boxes and their parts stand in
- * one line: the row's box in a column of its own, the ref, the title with its
- * cluster right behind it, and at the far edge the status, the blocks and
- * labels, then `trailing`. What edits a row waits there for the pointer.
  *
  * `slug` comes per row, not from a page-level context: the inbox mixes
  * projects, and every link, ref prefix and mark-read call is project-scoped.

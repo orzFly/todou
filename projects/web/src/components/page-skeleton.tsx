@@ -410,8 +410,8 @@ export function IssueListBodySkeleton({
 }
 
 /**
- * An issue row as bars, in the row's own boxes, so that a list lays the two
- * out alike: two bands (T-935), or one line where it is wide enough (T-1085).
+ * An issue row as bars, in the row's own two bands (T-935), so that a list
+ * lays the two out alike.
  * The byline is as tall as the status menu that opens it, or with `dense`,
  * for the lists that only report, as the bare status.
  */
@@ -463,8 +463,8 @@ export function IssueListRowSkeleton({
   width?: string;
   dense?: boolean;
   /**
-   * The list can select, so a row on one line opens with its box. Drawn before
-   * the reader's role is known, for the many who may.
+   * The list can select: a place for the row's box, for a skin that always
+   * shows it. Drawn before the reader's role is known, for the many who may.
    */
   select?: boolean;
   className?: string;
@@ -480,7 +480,7 @@ export function IssueListRowSkeleton({
         >
           {select && (
             <span
-              className="todou-issue-row-select-area @max-4xl/rows:hidden touch:hidden"
+              className="todou-issue-row-select-area touch:hidden"
               data-loading=""
             >
               <Skeleton className="todou-page-skeleton-box" />

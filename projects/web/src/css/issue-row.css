@@ -21,8 +21,7 @@
       );
     }
 
-    /* Two bands, the title over the byline: a list too narrow to hold a row on
-       one line, a phone's or the column beside a card. */
+    /* Two bands, the title over the byline, however wide the list is. */
     .todou-issue-row {
       @apply px-3 py-2 text-ui;
     }
@@ -31,6 +30,11 @@
     }
     .todou-issue-row-select-area:not([data-loading]) {
       @apply cursor-pointer;
+    }
+    /* The box shows for the pointer alone, so a row that loads has none. A skin
+       that always shows it draws this one too. */
+    .todou-issue-row-select-area[data-loading] {
+      @apply hidden;
     }
 
     /* The band ends the title at two lines but cuts nothing off: what stands
@@ -123,74 +127,6 @@
     .todou-meta-edit > svg {
       @apply size-3.5;
     }
-
-    /* One line: the box, the ref, the title and what waits, then at the far
-       edge the status, the labels and the people. A long title still takes a
-       second line, and the row grows by it. */
-    @container rows (width >= 56rem) {
-      .todou-issue-row {
-        @apply flex min-h-10.5 items-center gap-2 py-1.25;
-      }
-      .todou-issue-row-select-area {
-        @apply static -my-1.25 -ml-3 w-auto self-stretch pr-1 pl-3;
-      }
-      .todou-issue-row-band,
-      .todou-issue-row-line,
-      .todou-issue-row-byline:not(:empty) {
-        @apply contents;
-      }
-      /* A pixel up, where its letters stand on the line of the smaller ones
-         on either side. */
-      .todou-issue-row-title {
-        @apply order-2 -mt-px mb-px line-clamp-2 max-h-none min-w-0;
-      }
-      .todou-issue-row-cluster:empty + .todou-issue-row-title,
-      .todou-issue-row[data-loading] .todou-issue-row-title {
-        @apply mr-auto;
-      }
-      .todou-issue-row-ref {
-        @apply order-1 mr-1.5;
-      }
-      .todou-issue-row-cluster {
-        @apply order-3 float-none mr-auto ml-0 h-auto shrink-0;
-      }
-      .todou-issue-row-status {
-        @apply order-4;
-      }
-      .todou-issue-row .todou-issue-row-above {
-        @apply order-5 flex max-w-[46%] shrink-0 basis-auto flex-wrap items-center justify-end gap-x-3.5 gap-y-1;
-      }
-      .todou-issue-row .todou-issue-row-above > [data-label-picker] {
-        @apply order-first -mr-1.5;
-      }
-      .todou-issue-row-project,
-      .todou-issue-row-assignees,
-      .todou-issue-list-trashed {
-        @apply order-6 ml-1.5 shrink-0 whitespace-nowrap;
-      }
-      .todou-issue-row-assignees {
-        @apply min-w-12.5 justify-end;
-      }
-      /* The group's head has said the status. What changes it waits with the
-         other two for the pointer, its name for a screen reader alone. */
-      .todou-issue-rows[data-colored] .todou-issue-row-status {
-        @apply mr-0;
-      }
-      .todou-issue-rows[data-colored] .todou-status-pill-name {
-        @apply sr-only;
-      }
-    }
-    @container rows (width >= 56rem) {
-      @media (hover: hover) {
-        .todou-issue-row:not(:hover, :focus-within, [data-current])
-          :is(
-            .todou-meta-edit,
-            .todou-issue-rows[data-colored] .todou-issue-row-status
-          ):not([aria-expanded="true"]) {
-          @apply opacity-0;
-        }
-      }
-    }
   }
 
   @layer context {
@@ -213,17 +149,6 @@
     }
     @media (hover: hover) {
       .todou-issue-row:hover .todou-issue-row-select {
-        @apply opacity-100;
-      }
-    }
-    /* On one line the box has a column of its own: faint until the pointer or
-       a selection asks for it. */
-    @container rows (width >= 56rem) {
-      .todou-issue-row:not(:hover, :focus-within, [data-current])
-        .todou-issue-row-select:not([data-state="checked"]) {
-        @apply opacity-55 in-data-selecting:opacity-100;
-      }
-      .todou-issue-row-select {
         @apply opacity-100;
       }
     }

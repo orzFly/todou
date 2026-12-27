@@ -1,10 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import {
-  ONE_LINE,
-  type TodouLook,
-  TWO_BANDS,
-  todouLook,
-} from "./todou-look.ts";
+import { type TodouLook, todouLook } from "./todou-look.ts";
 
 /**
  * The reader of `src/css` answers for assertions that used to read a class
@@ -249,40 +244,26 @@ describe("the row of a list", () => {
     return host.querySelectorAll("li")[1];
   }
 
-  it("leaves its ground to orz's list in every state and at every width", async () => {
+  it("leaves its ground to orz's list in every state", async () => {
     const look = await todouLook({ orz: ["list"] });
     const ours = await todouLook();
-    for (const container of [ONE_LINE, TWO_BANDS]) {
-      for (const state of STATES) {
-        expect(
-          ours.of(`li.todou-issue-row${state}`, { container }),
-          state,
-        ).not.toHaveProperty("background-color");
-      }
-      const ground = (state: string) =>
-        look.on(drawnRow(state), { container })["background-color"];
-      expect(ground("")).toBe("var(--orz-list-row)");
-      expect(ground("data-selected")).toBe("var(--orz-list-row-picked)");
-      // The open row stands on a shape of its own, which has its point.
-      expect(ground("data-current")).toBe("#0000");
-      expect(ground("data-selected data-current")).toBe("#0000");
+    for (const state of STATES) {
+      expect(ours.of(`li.todou-issue-row${state}`), state).not.toHaveProperty(
+        "background-color",
+      );
     }
-  });
-
-  it("is one line in a wide list and two bands in a narrow one", async () => {
-    const look = await todouLook({ container: ONE_LINE });
-    const row = "li.todou-issue-row";
-    expect(look.of(row).display).toBe("flex");
-    expect(look.of(row, { container: TWO_BANDS }).display).not.toBe("flex");
-    const at = (px: number) =>
-      look.of(row, { container: { rows: px } }).display === "flex";
-    expect([895, 896].map(at)).toEqual([false, true]);
+    const ground = (state: string) =>
+      look.on(drawnRow(state))["background-color"];
+    expect(ground("")).toBe("var(--orz-list-row)");
+    expect(ground("data-selected")).toBe("var(--orz-list-row-picked)");
+    // The open row stands on a shape of its own, which has its point.
+    expect(ground("data-current")).toBe("#0000");
+    expect(ground("data-selected data-current")).toBe("#0000");
   });
 
   it("is a skin's in every state, with one class in `components`", async () => {
     const look = await todouLook({
       orz: ["list"],
-      container: ONE_LINE,
       extra: "@layer components { .todou-issue-row { background: red } }",
     });
     for (const state of ["", "data-unread", "data-selected", "data-current"]) {

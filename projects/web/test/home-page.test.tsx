@@ -35,7 +35,7 @@ import { recordVisit } from "../src/lib/project-visits.ts";
 import { router as appRouter } from "../src/router.tsx";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
-import { TWO_BANDS, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 import { expectVisible } from "./visibility.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 
@@ -729,7 +729,7 @@ describe("the inbox beside an open card (T-904)", () => {
       projects: [project("alpha"), project("beta")],
       inbox: page({ alpha: 3, beta: 1 }, [...rows, inboxItem("beta", 4)]),
     });
-    const look = await todouLook({ orz: ["list"], container: TWO_BANDS });
+    const look = await todouLook({ orz: ["list"] });
     // What the lists together say their rows are drawn on, for each of them
     // to take unless it says otherwise itself.
     const back = () => {

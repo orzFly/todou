@@ -31,9 +31,7 @@ export function StatusPill({
       />
       {/* The pill's baseline is its name's: the stake, which comes first, has
           none and would lend its foot. */}
-      <span className="todou-status-pill-name self-baseline">
-        {status.name}
-      </span>
+      <span className="self-baseline">{status.name}</span>
     </span>
   );
 }

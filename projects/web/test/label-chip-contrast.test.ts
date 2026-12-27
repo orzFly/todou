@@ -15,7 +15,7 @@ import {
   parseToken,
   toLch,
 } from "./palette-colors.ts";
-import { ONE_LINE, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 
 // The presets; what users pick by hand furthest from them (both ends of
 // lightness, the two brightest primaries, two deep ones, a purple the seed
@@ -123,7 +123,7 @@ describe("label chip text contrast (T-798, T-812)", () => {
   it("keeps the colour of a group's floor out of the chips on its rows", async () => {
     // With a status's colour in it, 441 pairs of a chip and a status fell
     // under 4.5:1 in the dark palettes, the lowest at 4.31:1.
-    const look = await todouLook({ container: ONE_LINE });
+    const look = await todouLook();
     const rows = ".todou-issue-rows[data-colored]";
     for (const list of [rows, `.dark ${rows}`]) {
       expect(look.of(list)["--todou-group-floor"]).toContain("--todou-status");

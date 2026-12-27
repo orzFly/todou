@@ -21,7 +21,7 @@ import { userActivityCalendarQuery } from "../src/api/activity-calendar.ts";
 import { api, meQuery, queryClient } from "../src/api/queries.ts";
 import { userQuery, userSearchSchema } from "../src/api/users.ts";
 import { router as appRouter } from "../src/router.tsx";
-import { ONE_LINE, TWO_BANDS, todouLook } from "./todou-look.ts";
+import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
 
@@ -309,16 +309,11 @@ describe("UserProfilePage (T-373)", () => {
         row.querySelector(".todou-issue-row-title"),
         row.querySelector(".todou-issue-row-ref"),
       ] as Element[];
-      for (const container of [ONE_LINE, TWO_BANDS]) {
-        expect(look.on(title, { container })).toMatchObject(
-          look.words("h-5.5"),
-        );
-        // No menu opens these rows' byline, so it is the shorter of the two.
-        expect(look.on(ref, { container })).toMatchObject(look.words("h-5"));
-        // Neither is higher under a finger (T-1114).
-        const touch = { container, touch: true };
-        expect(look.on(title, touch)).toMatchObject(look.words("h-5.5"));
-        expect(look.on(ref, touch)).toMatchObject(look.words("h-5"));
+      // No menu opens these rows' byline, so it is the shorter of the two.
+      // Neither is higher under a finger (T-1114).
+      for (const media of [{}, { touch: true }]) {
+        expect(look.on(title, media)).toMatchObject(look.words("h-5.5"));
+        expect(look.on(ref, media)).toMatchObject(look.words("h-5"));
       }
     }
   });

@@ -5,9 +5,6 @@
     .todou-status-pill {
       @apply gap-1.75 text-ui-sm font-medium;
     }
-    .todou-status-pill-name {
-      /* In the pill's own face; a list whose heads name the status hides it. */
-    }
     .todou-status-pill-dot {
       @apply h-3.5 w-1 rounded-full;
     }

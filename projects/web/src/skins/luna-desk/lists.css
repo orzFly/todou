@@ -544,6 +544,7 @@
         minmax(var(--people), auto);
     }
     .todou-issue-row > .todou-issue-row-select-area {
+      display: flex;
       position: static;
       inset: auto;
       width: 14px;
