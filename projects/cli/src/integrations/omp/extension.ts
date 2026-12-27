@@ -344,6 +344,21 @@ export default function todou(
   }
 
   /**
+   * The directory the reader looks in first (`ompStateDirs` in
+   * `harness/omp-state.ts`). The temporary directory of a Linux machine is
+   * everybody's, so there the name carries the uid: under a single name, the
+   * first user to start an agent kept the others out (T-1105). macOS and
+   * Windows give each user a temporary directory.
+   */
+  function stateDir(): string {
+    const runtime = process.env.XDG_RUNTIME_DIR;
+    if (runtime) return join(runtime, "todou-omp");
+    return ["darwin", "win32"].includes(process.platform)
+      ? join(tmpdir(), "todou-omp")
+      : join(tmpdir(), `todou-omp-${process.getuid?.()}`);
+  }
+
+  /**
    * Where this process's pair of files live, created on first use. Undefined
    * where somebody else made the directory: they could replace the record, and
    * a link they left under its name would have this write to a file of ours
@@ -355,7 +370,7 @@ export default function todou(
     // easily. The bind then fails with EINVAL, which is indistinguishable
     // from the sandbox refusing unix sockets — a real degradation this must
     // not be able to imitate.
-    const dir = join(process.env.XDG_RUNTIME_DIR || tmpdir(), "todou-omp");
+    const dir = stateDir();
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!onlyOurs(dir)) return undefined;
     return {

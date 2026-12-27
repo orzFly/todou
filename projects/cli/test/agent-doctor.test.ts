@@ -1,10 +1,11 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { harnessRoute } from "../src/agent-doctor.ts";
 import { saveCliConfig } from "../src/config.ts";
 import { procTree, scratchDir } from "./harness/proc-fixture.ts";
 import { runCli } from "./harness.ts";
+import { withPlatform } from "./platform.ts";
 import "./private-files.ts";
 
 const SERVER = "https://todou.example";
@@ -141,6 +142,8 @@ async function doctor(options: Parameters<typeof runCli>[1]) {
   return result.stdout;
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("agent doctor", () => {
   it("shows every input T-564's four failures turned on", async () => {
     const fx = await ompService();
@@ -204,7 +207,7 @@ describe("agent doctor", () => {
       new RegExp(`^published +.*todou-omp: ${fx.ompPid} \\(alive\\)$`, "m"),
     );
     expect(out).toContain(
-      "  omp: installed v1, current is v9 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
+      "  omp: installed v1, current is v10 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
     );
     expect(out).toMatch(/^ {2}pi: not installed · /m);
 
@@ -285,6 +288,57 @@ describe("agent doctor", () => {
       expect(out).toMatch(
         /^published +.*todou-omp: ignored, because another user owns it or can write to it$/m,
       );
+    },
+  );
+
+  describe.skipIf(process.platform === "win32")(
+    "without XDG_RUNTIME_DIR",
+    () => {
+      const OLDER = "(extensions older than omp v10 and Pi v5)";
+
+      /** The directories the report names, with `arrange` having filled them. */
+      async function published(arrange: (dir: string) => void) {
+        const tmp = scratchDir("todou-doctor-tmp-");
+        arrange(join(tmp, "todou-omp"));
+        vi.stubEnv("TMPDIR", tmp);
+        const out = await withPlatform("linux", () => doctor({}));
+        const lines = out.split("\n");
+        const from = lines.findIndex((line) => line.startsWith("published"));
+        return lines
+          .slice(from, lines.indexOf("integrations"))
+          .map((line) => line.slice(13).replaceAll(tmp, "TMP"));
+      }
+      const mine = `TMP/todou-omp-${process.getuid?.()}`;
+
+      it("names this user's directory", async () => {
+        expect(await published(() => {})).toEqual([`${mine}: nothing`]);
+        // Emptied by an older extension that has since been replaced.
+        expect(await published((dir) => mkdirSync(dir))).toEqual([
+          `${mine}: nothing`,
+        ]);
+      });
+
+      it("names the shared one while an older extension publishes there", async () => {
+        const lines = await published((dir) => {
+          mkdirSync(dir);
+          writeFileSync(join(dir, `${process.pid}.json`), "{}");
+        });
+        expect(lines).toEqual([
+          `${mine}: nothing`,
+          `TMP/todou-omp ${OLDER}: ${process.pid} (alive)`,
+        ]);
+      });
+
+      it("says when the shared one is somebody else's", async () => {
+        const lines = await published((dir) => {
+          mkdirSync(dir);
+          chmodSync(dir, 0o777);
+        });
+        expect(lines).toEqual([
+          `${mine}: nothing`,
+          `TMP/todou-omp ${OLDER}: ignored, because another user owns it or can write to it`,
+        ]);
+      });
     },
   );
 

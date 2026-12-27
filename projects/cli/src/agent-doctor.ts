@@ -18,8 +18,8 @@ import {
 } from "./harness/messaging.ts";
 import { isOmpWorker } from "./harness/omp.ts";
 import {
-  ompStateDir,
   ompStateDirRefused,
+  ompStateDirs,
   publishedStatePids,
 } from "./harness/omp-state.ts";
 import { type ProcessTreeIo, readAncestors } from "./harness/process-tree.ts";
@@ -213,7 +213,9 @@ async function harnessLines(
     input.processTree,
   );
   const chain = await readAncestors(input.processTree);
-  const published = new Set(await publishedStatePids(input.env));
+  const published = new Set(
+    (await Promise.all(ompStateDirs(input.env).map(publishedStatePids))).flat(),
+  );
   const lines = [
     row("harness", harnessRoute(id, trace)),
     row(
@@ -361,21 +363,35 @@ async function pushLines(
       ),
     );
   }
-  const pids = await publishedStatePids(input.env);
-  lines.push(
-    row(
-      "published",
-      `${ompStateDir(input.env)}: ${
-        pids.length === 0
-          ? (await ompStateDirRefused(input.env))
-            ? "ignored, because another user owns it or can write to it"
-            : "nothing"
-          : pids
-              .map((pid) => `${pid} (${alive(pid) ? "alive" : "dead"})`)
-              .join(", ")
-      }`,
-    ),
-  );
+  lines.push(...(await publishedLines(input.env)));
+  return lines;
+}
+
+/**
+ * What is published in each directory a record may be in. The one that older
+ * extensions use is named only where it has something to say: on a machine with
+ * several users it is there for good, and usually somebody else's.
+ */
+async function publishedLines(env: Env): Promise<string[]> {
+  const lines: string[] = [];
+  for (const [i, dir] of ompStateDirs(env).entries()) {
+    const pids = await publishedStatePids(dir);
+    const refused = await ompStateDirRefused(dir);
+    if (i > 0 && pids.length === 0 && !refused) continue;
+    const found = refused
+      ? "ignored, because another user owns it or can write to it"
+      : pids.length === 0
+        ? "nothing"
+        : pids
+            .map((pid) => `${pid} (${alive(pid) ? "alive" : "dead"})`)
+            .join(", ");
+    lines.push(
+      row(
+        i === 0 ? "published" : "",
+        `${dir}${i === 0 ? "" : " (extensions older than omp v10 and Pi v5)"}: ${found}`,
+      ),
+    );
+  }
   return lines;
 }
 

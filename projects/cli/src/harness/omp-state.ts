@@ -255,7 +255,18 @@ function toolNames(record: { tools?: unknown }): readonly string[] | undefined {
 }
 
 /**
- * Where the extension publishes, resolved the way the extension resolves it.
+ * Where a record may be. The first is where the extension publishes, resolved
+ * the way the extension resolves it.
+ *
+ * Without `XDG_RUNTIME_DIR` the temporary directory is one that every user of
+ * a Linux machine shares, so the name carries the uid: under a single name,
+ * whoever started an agent first owned the directory and kept every other user
+ * out of it (T-1105). macOS and Windows give each user a temporary directory,
+ * and keep the plain name.
+ *
+ * The second is where an extension older than omp v10 and Pi v5 publishes. An
+ * upgraded CLI does not replace an installed extension, so it has to be found
+ * there until its user installs it again.
  *
  * `||`, not `??`: a bound-but-empty value means "unset" to the extension too,
  * and the two have to agree on the directory or the reader looks somewhere the
@@ -264,13 +275,16 @@ function toolNames(record: { tools?: unknown }): readonly string[] | undefined {
  * disagreement costs a lookup that finds nothing and falls through to the
  * descriptor, never a wrong answer.
  */
-export function ompStateDir(env: Env): string {
-  return join(env.XDG_RUNTIME_DIR || tmpdir(), "todou-omp");
+export function ompStateDirs(env: Env): readonly string[] {
+  if (env.XDG_RUNTIME_DIR) return [join(env.XDG_RUNTIME_DIR, "todou-omp")];
+  const shared = join(tmpdir(), "todou-omp");
+  return ["darwin", "win32"].includes(process.platform)
+    ? [shared]
+    : [`${shared}-${process.getuid?.()}`, shared];
 }
 
-/** Whether the directory is there and passed over, because it is not only ours. */
-export async function ompStateDirRefused(env: Env): Promise<boolean> {
-  const dir = ompStateDir(env);
+/** Whether `dir` is there and passed over, because it is not only ours. */
+export async function ompStateDirRefused(dir: string): Promise<boolean> {
   const exists = await lstat(dir).then(
     () => true,
     () => false,
@@ -279,14 +293,15 @@ export async function ompStateDirRefused(env: Env): Promise<boolean> {
 }
 
 /**
- * The pids that have published a record, from one listing of the directory.
+ * The pids that have published a record in `dir`, from one listing of it.
  *
  * This exists to be the cheap half of the lookup: a machine that never
- * installed the extension answers with one failed lookup and no process tree
- * walked at all.
+ * installed the extension answers with a failed lookup per directory and no
+ * process tree walked at all.
  */
-export async function publishedStatePids(env: Env): Promise<readonly number[]> {
-  const dir = ompStateDir(env);
+export async function publishedStatePids(
+  dir: string,
+): Promise<readonly number[]> {
   if (!(await onlyOurs(dir))) return [];
   let names: string[];
   try {
@@ -302,6 +317,23 @@ export async function publishedStatePids(env: Env): Promise<readonly number[]> {
     if (Number.isInteger(pid) && pid > 0) pids.push(pid);
   }
   return pids;
+}
+
+/**
+ * The record each pid published. A pid with one in both directories published
+ * the first: the other is what an older extension left when the process that
+ * had this pid before crashed.
+ */
+async function publishedRecords(
+  env: Env,
+): Promise<ReadonlyMap<number, string>> {
+  const records = new Map<number, string>();
+  for (const dir of ompStateDirs(env)) {
+    for (const pid of await publishedStatePids(dir)) {
+      if (!records.has(pid)) records.set(pid, join(dir, `${pid}.json`));
+    }
+  }
+  return records;
 }
 
 /**
@@ -335,14 +367,12 @@ export async function publishedStateAttempt(
   env: Env,
   ancestors: () => Promise<readonly number[]>,
 ): Promise<{ state?: OmpState; unreadable?: string }> {
-  const published = await publishedStatePids(env);
-  if (published.length === 0) return {};
-  const dir = ompStateDir(env);
-  const known = new Set(published);
+  const published = await publishedRecords(env);
+  if (published.size === 0) return {};
   let unreadable: string | undefined;
   for (const pid of await ancestors()) {
-    if (!known.has(pid)) continue;
-    const path = join(dir, `${pid}.json`);
+    const path = published.get(pid);
+    if (path === undefined) continue;
     const state = await readOmpStateAt(path);
     if (state) return { state };
     // Named but not believed. Kept rather than returned, because a nearer
@@ -353,7 +383,7 @@ export async function publishedStateAttempt(
   return unreadable === undefined ? {} : { unreadable };
 }
 
-/** `…/todou-omp/<pid>.json`, or undefined when the name is not a pid. */
+/** `…/<pid>.json`, or undefined when the name is not a pid. */
 function pidFromPath(path: string): number | undefined {
   const name = basename(path, ".json");
   if (!/^[0-9]+$/.test(name)) return undefined;
