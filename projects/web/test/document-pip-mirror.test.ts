@@ -77,9 +77,10 @@ describe("mirrorDocument", () => {
 
   // The page's scrollbar gutter lives in the root's inline style so that it
   // stays out of the window (T-821).
-  it("copies the root's attributes but not its inline style", async () => {
+  it("copies the root's attributes but not its inline style, nor that the page has orz's scrollbar", async () => {
     const root = document.documentElement;
     root.setAttribute("data-mirror-probe", "a");
+    root.setAttribute("data-orz-page-scrollbar", "");
     root.style.setProperty("scrollbar-gutter", "stable");
     root.style.setProperty("--page-scrollbar-width", "15px");
     try {
@@ -89,6 +90,9 @@ describe("mirrorDocument", () => {
         "a",
       );
       expect(target.documentElement.hasAttribute("style")).toBe(false);
+      expect(
+        target.documentElement.hasAttribute("data-orz-page-scrollbar"),
+      ).toBe(false);
 
       // Written again later, as the width is on every resize.
       root.style.setProperty("--page-scrollbar-width", "8px");
@@ -100,6 +104,7 @@ describe("mirrorDocument", () => {
       expect(target.documentElement.hasAttribute("style")).toBe(false);
     } finally {
       root.removeAttribute("data-mirror-probe");
+      root.removeAttribute("data-orz-page-scrollbar");
       root.style.removeProperty("scrollbar-gutter");
       root.style.removeProperty("--page-scrollbar-width");
     }

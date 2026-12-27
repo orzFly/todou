@@ -6,6 +6,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { isSameSitePath } from "@todou/shared";
 import { useEffect, useRef } from "react";
 import { api, authModeQuery } from "@/api/queries.ts";
+import { WindowScrollbar } from "@/components/layout/window-scrollbar.tsx";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
 
 /** Only same-site paths may be resumed after login (no open redirects). */
@@ -131,6 +132,7 @@ export function LoginPage() {
 
   return (
     <div className="todou-page todou-auth-page todou-auth-page--kind-sign-in flex min-h-dvh items-center justify-center">
+      <WindowScrollbar headless />
       <Card className="w-80">
         <CardContent className="todou-auth-page-body flex flex-col items-center">
           <span className="todou-auth-page-emoji" aria-hidden>

@@ -1,6 +1,7 @@
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { clsx } from "clsx";
 import type { ComponentProps } from "react";
+import { windowArea } from "@/components/layout/window-scrollbar.tsx";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /**
@@ -29,6 +30,7 @@ export function PagePaper({
   const headerHeight = useHeaderHeight();
   return (
     <div
+      ref={bare ? undefined : windowArea}
       className={clsx(
         !bare && "todou-page-paper relative min-w-0",
         // A pixel over the collection's. Where the two meet between device

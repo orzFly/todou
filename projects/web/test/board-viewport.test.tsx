@@ -13,10 +13,11 @@ import { render, screen } from "@testing-library/react";
 import type { Me, ReferenceConfig, Status } from "@todou/shared";
 import postcss from "postcss";
 import { Suspense } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { boardColumnQuery } from "../src/api/board.ts";
 import { statusesQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
+import { windowArea } from "../src/components/layout/window-scrollbar.tsx";
 import { PageSkeleton } from "../src/components/page-skeleton.tsx";
 import { AppShell } from "../src/components/shell.tsx";
 import { BoardRoute } from "../src/pages/board.tsx";
@@ -270,6 +271,43 @@ describe("the shell's box follows the route", () => {
     const rows = view.container.querySelector("[data-pane-collection]");
     expect(look.on(rows as Element)).toMatchObject(look.words("pr-6.5"));
     expect(look.on(main)).toMatchObject(look.words("pl-2.75"));
+  });
+
+  // happy-dom lays nothing out, and orz's bar draws none where the browser's
+  // could not be hidden: when it shows is read in `page-scrollbar-smoke`.
+  it("draws one scrollbar for the window, over the paper where a sidebar stands beside it (T-1112)", async () => {
+    const bars = (view: { container: HTMLElement }) =>
+      view.container.querySelectorAll('[data-slot="page-scrollbar"]');
+    const paned = renderShell(false, "/projects/$slug/insights");
+    await screen.findByText("page");
+    expect(bars(paned)).toHaveLength(1);
+    expect(windowArea.current).toBe(
+      paned.container.querySelector("main")?.parentElement,
+    );
+    paned.unmount();
+    expect(windowArea.current).toBeNull();
+
+    // A board scrolls by itself, and the paper under it holds nothing.
+    const board = renderShell(true, "/projects/$slug/board");
+    await screen.findByText("page");
+    expect(windowArea.current).toBeNull();
+    board.unmount();
+
+    const chromeless = renderShell(false, "/page", { chromeless: true });
+    await screen.findByText("page");
+    expect(bars(chromeless)).toHaveLength(0);
+  });
+
+  it("leaves the window's scrollbar to a look that draws the browser's (T-1112)", async () => {
+    document.documentElement.dataset.skin = "luna-desk";
+    onTestFinished(() => {
+      delete document.documentElement.dataset.skin;
+    });
+    const view = renderShell(false, "/projects/$slug/insights");
+    await screen.findByText("page");
+    expect(
+      view.container.querySelector('[data-slot="page-scrollbar"]'),
+    ).toBeNull();
   });
 
   it("leaves the list's paper room for its seam under the header (T-1085)", async () => {

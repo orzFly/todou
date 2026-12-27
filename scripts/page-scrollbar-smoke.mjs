@@ -52,6 +52,19 @@ what a pointer there hits.
 Then seven fault runs each take away one part of the fix and must turn the
 checks that part answers for red, so a pass is evidence the checks can fail.
 
+All of that is with the browser's own bar, which a window has where its
+primary pointer is no mouse, as in a headless browser. A second browser is
+told that it has one, and there the bars are orz's (T-1112): the window's, the
+list's and the sidebar's. At 1800x420, on the long issue beside the list, no
+page may have a gutter; at rest there must be no bar; with the pointer over
+the card, the list and the sidebar in turn, exactly that one must show, the
+window's level with the list's; dragging the window's by 60px must scroll the
+page by as much of its height as the bar's way is of the page's; and with the
+account menu open on the scrolled page nothing may have moved. Four more fault
+runs bring back the browser's bar, keep every bar out, start the window's at
+the top of the window, and put on the root the overflow that makes a menu's
+lock carry the header away.
+
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 Exit codes: 0 pass, 1 assertion, 2 coverage or infrastructure error.
 `;
@@ -67,6 +80,13 @@ const NARROW = { ...PHONE, mobile: false };
 const TOLERANCE = 0.5;
 const SCROLL_Y = 1500;
 const REFERENCE = "spec-long:idle";
+/** Three columns, and too low for any of them to fit. */
+const LOW = { width: 1800, height: 420, deviceScaleFactor: 1 };
+/** What tells Chromium that its primary pointer is a mouse. */
+const MOUSE =
+  "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2";
+/** Longer than a bar stays once the pointer has gone. */
+const LINGER = 1900;
 /** At 1280 a card by itself keeps the sidebar, and starts where that ends (T-1085). */
 const SIDEBAR = 212;
 
@@ -171,6 +191,28 @@ const FAULTS = {
   },
 };
 
+const MOUSE_FAULTS = {
+  "mouse-browser-bar": {
+    css: "html { scrollbar-width: auto !important; }",
+    red: ["no-gutter:issue-long", "over-card"],
+  },
+  "mouse-bars-stay-out": {
+    css: '[data-slot="page-scrollbar"], .os-scrollbar-vertical { opacity: 1 !important; visibility: visible !important; }',
+    red: ["at-rest", "over-card", "over-list", "over-sidebar"],
+  },
+  "mouse-bar-from-the-top": {
+    css: '[data-slot="page-scrollbar"] { top: 0 !important; }',
+    red: ["window-level-with-list"],
+  },
+  // What a library that draws a bar for the body leaves on the root (UI-633):
+  // the lock's overflow on the body then stays the body's, and everything
+  // sticky sticks to that.
+  "mouse-root-overflow": {
+    css: "html { overflow: hidden scroll !important; }",
+    red: ["menu-moves-nothing"],
+  },
+};
+
 async function seed(stack) {
   let cookie = "";
   const call = async (method, path, body) => {
@@ -215,6 +257,14 @@ async function seed(stack) {
       "Write down which potatoes stick to the blade when wet, and which slide off",
     body: "One line.",
   });
+  // Enough places for the sidebar to scroll in a low window.
+  for (let i = 1; i <= 10; i++) {
+    await call("POST", "/projects", {
+      slug: `other-${i}`,
+      name: `Other ${i}`,
+      description: "",
+    });
+  }
   const longFile = [
     "# Design",
     "",
@@ -252,6 +302,10 @@ async function seed(stack) {
         ready: "Short enough to fit the window.",
       },
       board: { url: `${project}/board`, ready: "Long issue" },
+      "issue-long-beside": {
+        url: `${project}/issues/${longIssue.number}?from=list`,
+        ready: "Paragraph 1 of a long body.",
+      },
     },
   };
 }
@@ -299,7 +353,8 @@ function measure() {
 
 /**
  * Run inside Chromium: whether `text` has rendered and no finite animation is
- * still running (an endless one, a spinner, would otherwise never settle).
+ * still running. An endless one, a spinner, would otherwise never settle, nor
+ * would the thumb of an overlay scrollbar, which a scroller's place animates.
  * A page's text is in `<main>`, or in the shell's pane for the collection it
  * holds there: from 1024 up the board stands in the pane and `<main>` is
  * empty (T-936).
@@ -318,7 +373,8 @@ function settled(text) {
       .every(
         (a) =>
           a.playState !== "running" ||
-          a.effect?.getTiming().iterations === Infinity,
+          a.effect?.getTiming().iterations === Infinity ||
+          !(a.timeline instanceof DocumentTimeline),
       )
   );
 }
@@ -438,7 +494,8 @@ function opened(state) {
       .every(
         (a) =>
           a.playState !== "running" ||
-          a.effect?.getTiming().iterations === Infinity,
+          a.effect?.getTiming().iterations === Infinity ||
+          !(a.timeline instanceof DocumentTimeline),
       )
   );
 }
@@ -509,8 +566,7 @@ async function openCompletion(page, what) {
   throw new Error(`${what}: no completion panel held still`);
 }
 
-function faultScript(fault) {
-  const { css, script } = FAULTS[fault];
+function faultScript({ css, script }) {
   return (
     script ??
     `document.addEventListener("DOMContentLoaded", () => {
@@ -534,7 +590,7 @@ async function sample(browser, fixture, name, fault) {
         value: fixture.cookie.slice(equals + 1),
         url: target.url,
       },
-      scripts: fault ? [faultScript(fault)] : [],
+      scripts: fault ? [faultScript(FAULTS[fault])] : [],
     });
     await page.navigate(target.url);
     await until(page, settled, target.ready, `${name} content`);
@@ -744,6 +800,186 @@ function checks(results) {
   return out;
 }
 
+/**
+ * Run inside Chromium: which bars are out and where their thumbs stand, the
+ * gutter, and the shell's parts that a lock could move.
+ */
+function bars() {
+  const box = (element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return { left, right, top, bottom };
+  };
+  const out = (bar) => {
+    const { visibility, opacity } = getComputedStyle(bar);
+    return visibility === "visible" && opacity === "1";
+  };
+  const thumbs = {};
+  const windowBar = document.querySelector('[data-slot="page-scrollbar"]');
+  if (windowBar && out(windowBar))
+    thumbs.card = box(windowBar.firstElementChild);
+  for (const [name, scroller] of [
+    ["list", "[data-pane-collection]"],
+    ["sidebar", '[data-pane] nav[aria-label="Home"] > div'],
+  ]) {
+    const bar = document
+      .querySelector(scroller)
+      ?.parentElement.querySelector(":scope > .os-scrollbar-vertical");
+    if (
+      bar &&
+      out(bar) &&
+      // Drawn at no opacity of its own where all of it is in view.
+      !bar.classList.contains("os-scrollbar-unusable")
+    )
+      thumbs[name] = box(bar.querySelector(".os-scrollbar-handle"));
+  }
+  const root = document.documentElement;
+  const at = (selector) => {
+    const element = document.querySelector(selector);
+    return element && box(element);
+  };
+  return {
+    thumbs,
+    gutter: innerWidth - root.getBoundingClientRect().width,
+    scrollY,
+    range: root.scrollHeight - innerHeight,
+    innerHeight,
+    locked: document.body.hasAttribute("data-scroll-locked"),
+    shell: {
+      header: at("header"),
+      cluster: at("header [data-shell-row=primary] > div:last-child"),
+      list: at("[data-pane-collection]"),
+      sidebar: at("[data-pane] nav"),
+      main: at("main"),
+    },
+  };
+}
+
+const pointer = (page, type, x, y, more = {}) =>
+  page.send("Input.dispatchMouseEvent", {
+    type,
+    x,
+    y,
+    button: "none",
+    pointerType: "mouse",
+    ...more,
+  });
+
+/** The three bars under a real mouse; `failures` is what was not there to read. */
+async function mouseSweep(browser, fixture, fault) {
+  const equals = fixture.cookie.indexOf("=");
+  const context = await browser.newContext();
+  const out = [];
+  const failures = [];
+  const add = (name, ok, detail) => out.push({ name, ok, detail });
+  const near = (a, b, by = 1) => Math.abs(a - b) <= by;
+  const only = (seen, name) =>
+    Object.keys(seen.thumbs).join() === (name === null ? "" : name);
+  try {
+    const visit = async (viewport, name) => {
+      const { url, ready } = fixture.pages[name];
+      const page = await context.newPage({
+        viewport,
+        cookie: {
+          name: fixture.cookie.slice(0, equals),
+          value: fixture.cookie.slice(equals + 1),
+          url,
+        },
+        scripts: fault ? [faultScript(MOUSE_FAULTS[fault])] : [],
+      });
+      await page.navigate(url);
+      await until(page, settled, ready, `${name} content`);
+      await stableMeasure(page, name);
+      return page;
+    };
+    for (const name of fault ? [] : ["spec-short", "spec-long", "board"]) {
+      const page = await visit(VIEWPORT, name);
+      const { gutter } = await evaluate(page, bars);
+      add(`no-gutter:${name}`, gutter === 0, { gutter });
+      await page.close();
+    }
+    const page = await visit(LOW, "issue-long-beside");
+    // Until it stays: a card on its way in can still put the page elsewhere.
+    for (let i = 0, still = 0; i < 40 && still < 4; i++) {
+      await evaluate(page, () => window.scrollTo(0, 0));
+      await sleep(200);
+      still = (await evaluate(page, () => scrollY)) === 0 ? still + 1 : 0;
+    }
+    // On the header, which is over none of the three.
+    await pointer(page, "mouseMoved", 900, 20);
+    await sleep(LINGER);
+    const rest = await evaluate(page, bars);
+    add("no-gutter:issue-long", rest.gutter === 0, { gutter: rest.gutter });
+    add("at-rest", only(rest, null), rest.thumbs);
+    if (rest.range < 500) failures.push({ name: "long-page-fits", rest });
+    const over = {};
+    for (const [name, x] of [
+      ["card", 1200],
+      ["list", 420],
+      ["sidebar", 100],
+    ]) {
+      await pointer(page, "mouseMoved", x, 250);
+      await sleep(LINGER);
+      over[name] = await evaluate(page, bars);
+      add(`over-${name}`, only(over[name], name), over[name].thumbs);
+    }
+    const card = over.card.thumbs.card;
+    const list = over.list.thumbs.list;
+    add(
+      "window-level-with-list",
+      card !== undefined && list !== undefined && near(card.top, list.top),
+      { card, list },
+    );
+    if (card !== undefined) {
+      const x = (card.left + card.right) / 2;
+      const y = (card.top + card.bottom) / 2;
+      await pointer(page, "mouseMoved", x, y);
+      await sleep(300);
+      const press = { button: "left", buttons: 1, clickCount: 1 };
+      await pointer(page, "mousePressed", x, y, press);
+      for (let by = 10; by <= 60; by += 10)
+        await pointer(page, "mouseMoved", x, y + by, press);
+      await sleep(200);
+      const dragged = await evaluate(page, bars);
+      await pointer(page, "mouseReleased", x, y + 60, press);
+      // The bar ends as far from the window's foot as it begins under the
+      // header, within the pixel that `window-level-with-list` allows.
+      const header = dragged.shell.header.bottom;
+      const way =
+        dragged.innerHeight -
+        2 * (card.top - header) -
+        header -
+        (y - card.top) * 2;
+      const expected = (60 / way) * dragged.range;
+      add("drags-the-page", near(dragged.scrollY, expected, expected * 0.05), {
+        scrollY: dragged.scrollY,
+        expected,
+      });
+    } else add("drags-the-page", false, null);
+    await evaluate(page, () => window.scrollTo(0, 300));
+    await sleep(300);
+    const before = await evaluate(page, bars);
+    const at = await evaluate(page, opener, "menu");
+    // Read with the button still down, which is when Radix opens the menu: a
+    // header that went from under the pointer would take the release with it.
+    const press = { button: "left", clickCount: 1 };
+    await pointer(page, "mousePressed", at.x, at.y, press);
+    await until(page, opened, "menu", "the menu to open and lock scrolling");
+    await sleep(300);
+    const after = await evaluate(page, bars);
+    await pointer(page, "mouseReleased", at.x, at.y, press);
+    if (!after.locked) failures.push({ name: "lock-not-observed" });
+    add(
+      "menu-moves-nothing",
+      after.scrollY === before.scrollY &&
+        JSON.stringify(after.shell) === JSON.stringify(before.shell),
+      { before: before.shell, after: after.shell },
+    );
+  } finally {
+    await context.close();
+  }
+  return { outcome: out, failures };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.some((arg) => !["--keep", "--help"].includes(arg))) {
@@ -758,9 +994,7 @@ async function main() {
   let stack;
   let exitCode = 0;
   const runs = [];
-  const record = (name, results, requiredRed = []) => {
-    const failures = coverage(results);
-    const outcome = checks(results);
+  const record = (name, { failures, outcome }, requiredRed = []) => {
     const red = outcome.filter((c) => !c.ok).map((c) => c.name);
     const pass =
       failures.length === 0 &&
@@ -800,13 +1034,25 @@ async function main() {
       hideScrollbars: false,
     });
     stack.addCleanup(() => browser.close());
-    record("layout", await sweep(browser, fixture, Object.keys(SAMPLES), null));
+    const swept = async (names, fault) => {
+      const results = await sweep(browser, fixture, names, fault);
+      return { failures: coverage(results), outcome: checks(results) };
+    };
+    record("layout", await swept(Object.keys(SAMPLES), null));
     for (const [fault, { samples, red }] of Object.entries(FAULTS)) {
-      record(
-        `fault-${fault}`,
-        await sweep(browser, fixture, samples, fault),
-        red,
-      );
+      record(`fault-${fault}`, await swept(samples, fault), red);
+    }
+    const mouse = await startBrowser({
+      dir: resolve(stack.dir, "mouse"),
+      chromium: stack.chromium,
+      registerChild: stack.registerChild,
+      hideScrollbars: false,
+      args: [MOUSE],
+    });
+    stack.addCleanup(() => mouse.close());
+    record("mouse", await mouseSweep(mouse, fixture, null));
+    for (const [fault, { red }] of Object.entries(MOUSE_FAULTS)) {
+      record(`fault-${fault}`, await mouseSweep(mouse, fixture, fault), red);
     }
   } catch (error) {
     exitCode = 2;
@@ -820,7 +1066,7 @@ async function main() {
     if (stack) {
       if (exitCode !== 0 && !keep) {
         stack.keep = {
-          remove: ["attachments", "chrome", "db"],
+          remove: ["attachments", "chrome", "db", "mouse"],
           message: `kept failure artifacts: ${stack.dir}`,
         };
       }

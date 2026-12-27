@@ -5,7 +5,9 @@ const WIDTH = "--page-scrollbar-width";
  * Keep the shell from sliding sideways when a page starts or stops scrolling
  * (T-821). A classic scrollbar takes its width out of the page, and the
  * centred column and the header's right edge moved with it; reserving the
- * gutter on every page keeps them where a long page has them.
+ * gutter on every page keeps them where a long page has them. Only where the
+ * page has the browser's bar: orz's takes no room (`WindowScrollbar`), and a
+ * root whose own bar is hidden has no gutter to reserve.
  *
  * The gutter goes on this window's root as an inline style, not in the
  * stylesheet: a Picture-in-Picture window copies every stylesheet and every

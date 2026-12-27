@@ -51,6 +51,7 @@ import { VersionFooter } from "@/components/footer.tsx";
 import { InboxButton } from "@/components/inbox-button.tsx";
 import { AppPane } from "@/components/layout/app-pane.tsx";
 import { PagePaper } from "@/components/layout/page-paper.tsx";
+import { WindowScrollbar } from "@/components/layout/window-scrollbar.tsx";
 import { PagePending } from "@/components/page-skeleton.tsx";
 import { NewIssueButton, ProjectNav } from "@/components/project-nav.tsx";
 import { ProjectSwitcher } from "@/components/project-switcher.tsx";
@@ -510,6 +511,7 @@ export function AppShell({
                     </PagePaper>
                   </div>
                 </CollectionMemoryProvider>
+                <WindowScrollbar besideColumns={paneShown || ownSidebar} />
               </div>
             )}
           </ReturnViewProvider>

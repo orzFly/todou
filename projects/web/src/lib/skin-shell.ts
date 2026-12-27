@@ -20,8 +20,9 @@ export type SkinShell = {
    */
   cardKeepsSidebar: boolean;
   /**
-   * Whether the sidebar and the collection keep the browser's own scrollbars,
-   * for a look that draws those, rather than one that shows when it is used.
+   * Whether the window, the sidebar and the collection keep the browser's own
+   * scrollbars, for a look that draws those, rather than ones that show when
+   * they are used.
    */
   nativeScrollbars: boolean;
 };

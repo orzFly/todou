@@ -22,6 +22,9 @@ export function documentPip(): DocumentPictureInPicture | null {
 
 const STYLE_NODES = 'style, link[rel="stylesheet"]';
 
+/** What the root says about this page alone: see `mirrorDocument`. */
+const OWN = new Set(["style", "data-orz-page-scrollbar"]);
+
 /**
  * The PiP window opens as a blank document: nothing from this one is
  * inherited. Copy the stylesheets, and keep copying — a lazily loaded chunk
@@ -33,7 +36,9 @@ const STYLE_NODES = 'style, link[rel="stylesheet"]';
  *
  * Except `style`: it carries this page's scroll-padding, sized to its own
  * header and composer (`useScrollInsets`), and would push every
- * `scrollIntoView` in the window off by that much.
+ * `scrollIntoView` in the window off by that much. And except orz's word that
+ * a bar of its own stands in for the browser's: that bar is on this page, and
+ * the window would be left without one.
  */
 export function mirrorDocument(target: Document): () => void {
   const copies = new WeakMap<Node, Element>();
@@ -50,7 +55,7 @@ export function mirrorDocument(target: Document): () => void {
       if (!from.hasAttribute(name)) to.removeAttribute(name);
     }
     for (const name of from.getAttributeNames()) {
-      if (name !== "style") {
+      if (!OWN.has(name)) {
         to.setAttribute(name, from.getAttribute(name) ?? "");
       }
     }
