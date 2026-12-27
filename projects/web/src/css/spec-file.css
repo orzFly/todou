@@ -12,6 +12,10 @@
     .todou-spec-unchanged {
       @apply gap-2 px-3 py-2 text-ui-sm text-muted-foreground [--orz-muted-foreground:var(--orz-muted-foreground-raised)] hover:bg-tone-2 focus-visible:focus-ring-inset;
     }
+    /* While it ends the card, its ring turns the card's corners. */
+    .todou-spec-unchanged:last-child {
+      @apply rounded-b-surface;
+    }
     .todou-spec-unchanged-chevron {
       @apply size-3.5 transition-transform;
     }

@@ -5,10 +5,6 @@
     .todou-account-row {
       @apply min-h-12 gap-3 px-3 py-2;
     }
-    /* Where the row leads somewhere, all of it is the link. */
-    a.todou-account-row {
-      @apply outline-none focus-visible:focus-ring-inset;
-    }
     /* What stands at the end drops under the name in a narrow list. */
     .todou-account-row--list-account,
     .todou-account-row--list-project {

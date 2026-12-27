@@ -16,6 +16,7 @@ import {
 import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 import { expectVisible } from "./visibility.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -208,6 +209,17 @@ describe("agents settings page (T-205)", () => {
 
     expect(linksIn("probe-bot")).toEqual(["/settings/agents/probe-bot"]);
     expect(linksIn("helper-bot")).toEqual(["/settings/agents/helper-bot"]);
+  });
+
+  it("has a focused row ringed once, by the list, whose corners it has (T-1113)", async () => {
+    const look = await todouLook({ orz: ["list"] });
+    const view = renderAgents([PROBE, HELPER]);
+    const link = await view.findByRole("link", { name: /probe/i });
+    const focused = { state: ":focus-visible", at: link };
+    expect(look.on(link, focused)["outline-style"]).toBe("none");
+    expect(look.on(link.closest("li")!, focused)["outline-style"]).toBe(
+      "var(--orz-focus-style)",
+    );
   });
 
   // The whole row is one real link, so a middle click opens it in a tab, and

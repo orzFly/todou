@@ -23,6 +23,7 @@ import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
 import { mockProjectRole } from "./project-role.ts";
 import { testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 // The real diff renders in a shadow root happy-dom cannot lay out; this
 // suite only asks which entry the stack drew for which file, and with which
@@ -247,6 +248,21 @@ describe("source stack draws every file (T-203)", () => {
     await waitFor(() =>
       expect(view.getAllByTestId("file-view")).toHaveLength(1),
     );
+  });
+
+  it("turns a folded file's row with the corners of the card it ends (T-1113)", async () => {
+    mockSpec();
+    const look = await todouLook();
+    const round = look.words("rounded-b-surface");
+    const view = await stack("?v=2&compare=1");
+    const row = view.getAllByRole("button", { name: /show file/ })[0]!;
+    expect(look.on(row)).toMatchObject(round);
+
+    fireEvent.click(row);
+    await waitFor(() =>
+      expect(view.getAllByTestId("file-view")).toHaveLength(1),
+    );
+    expect(look.on(row)).not.toMatchObject(round);
   });
 
   it("unfolds the file a link points at", async () => {
