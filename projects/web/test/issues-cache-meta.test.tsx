@@ -112,6 +112,9 @@ function stubServer(): string[] {
     if (path === `/api/projects/${SLUG}/labels`) return jsonOf([]);
     if (path === `/api/projects/${SLUG}/members`) return jsonOf([]);
     if (path === `/api/projects/${SLUG}/issues/counts`) return jsonOf(COUNTS);
+    if (path === `/api/projects/${SLUG}/issues/unread`) {
+      return jsonOf({ by_status: {} });
+    }
     if (path === `/api/projects/${SLUG}/issues`) {
       const ids = url.searchParams.get("status");
       const statusId = ids === null ? 1 : Number(ids.split(",")[0]);
@@ -283,6 +286,11 @@ describe("issue-list cache entries declare what they hold (T-279)", () => {
         .filter((e) => e.descriptor?.kind === "counts")
         .map((e) => e.descriptor?.filter),
     ).toEqual([{}]);
+    // Every column has more to load, so each one's unread is the server's to
+    // say (T-1140).
+    expect(
+      declared(client).filter((e) => e.descriptor?.kind === "unread"),
+    ).toHaveLength(STATUSES.length);
   });
 
   it("covers the grouped list page, pagination included", async () => {
@@ -304,7 +312,15 @@ describe("issue-list cache entries declare what they hold (T-279)", () => {
     fireEvent.click(more[0] as HTMLElement);
     // Into the group's own entry, which a change to a card in it reaches.
     await waitFor(() => expect(pagesRead(client)).toContain(2));
-    expect(declared(client)).toHaveLength(3);
+    const kinds = () =>
+      declared(client)
+        .map((e) => e.descriptor?.kind)
+        .sort();
+    expect(kinds().filter((kind) => kind !== "unread")).toEqual([
+      "counts",
+      "page",
+      "page",
+    ]);
     expectAllDeclared(declared(client), 3);
   });
 

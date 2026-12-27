@@ -39,7 +39,6 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueMetadataQuery } from "../src/api/metadata.ts";
 import { api, projectQuery } from "../src/api/queries.ts";
-import { MarkAllReadButton } from "../src/components/issue/mark-all-read-button.tsx";
 import { MarkReadButton } from "../src/components/issue/mark-read-button.tsx";
 import { MarkReadOnView } from "../src/components/issue/mark-read-on-view.tsx";
 import { MetadataSection } from "../src/components/issue/metadata-section.tsx";
@@ -54,6 +53,7 @@ import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { BodyBlock } from "../src/pages/issue-detail.tsx";
 import { SpecViewPage } from "../src/pages/spec-view.tsx";
 import { cmDropFiles, cmPressKey, cmSetValue, cmView } from "./cm.ts";
+import { MarkAllReadButton } from "./mark-all-read-button.tsx";
 import { renderWithProviders } from "./render.tsx";
 
 const me: Me = {

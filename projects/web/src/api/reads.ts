@@ -4,14 +4,23 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  BulkReadInput,
   InboxItem,
   InboxPage,
+  IssueListItem,
   IssueListPage,
+  IssuesUnread,
   UserIssueItem,
 } from "@todou/shared";
 import { toast } from "sonner";
 import type { IssuePages } from "@/api/issue-pages.ts";
 import { api } from "@/api/queries.ts";
+import {
+  patchUnreadTotals,
+  unreadStatusOf,
+  unreadTotalKey,
+  withCard,
+} from "@/api/unread-totals.ts";
 import { actsOn } from "@/lib/acts-on.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { remindsOnce } from "@/lib/remind-once.ts";
@@ -53,7 +62,20 @@ export type ReadTarget = { slug: string; number: number };
  * The bulk sweep's scope; an absent slug is every project. `scope` names it
  * in the toast.
  */
-export type BulkReadTarget = { slug: string | undefined; scope: string };
+export type BulkReadTarget = {
+  slug: string | undefined;
+  scope: string;
+  /** Only the cards of one of the project's groups (T-1140). */
+  group?: ReadGroup;
+};
+
+export type ReadGroup = {
+  statusId: number;
+  /** Which cards the group holds, as the server is to pick them. */
+  matching: NonNullable<BulkReadInput["matching"]>;
+  /** Those of them that are here, to draw as read at once. */
+  numbers: readonly number[];
+};
 
 /**
  * Advance my last-seen position on an issue (T-46). Best-effort by design:
@@ -116,8 +138,13 @@ function readInboxRows(
   picked: (item: InboxItem) => boolean,
 ): InboxPage {
   const counts = { ...page.unread_counts };
+  const comments = { ...page.unread_comment_counts };
   const items = page.items.flatMap((item) => {
     if (!picked(item)) return [item];
+    const said = comments[item.project.slug];
+    if (said !== undefined) {
+      comments[item.project.slug] = Math.max(0, said - item.unread_comments);
+    }
     const waiting =
       !remindsOnce(item.status) &&
       (item.pending_spec_review ||
@@ -143,15 +170,25 @@ function readInboxRows(
       },
     ];
   });
-  return { ...page, items, unread_counts: counts };
+  return {
+    ...page,
+    items,
+    unread_counts: counts,
+    ...(page.unread_comment_counts && { unread_comment_counts: comments }),
+  };
 }
 
 /** The inbox after a sweep of one project or all of them, exported for tests. */
 export function clearInboxUnread(page: InboxPage, slug?: string): InboxPage {
-  return readInboxRows(
+  const read = readInboxRows(
     page,
     (item) => slug === undefined || item.project.slug === slug,
   );
+  // The rows past the limit are read with the rest, and are not here to say.
+  const { unread_comment_counts: comments } = read;
+  if (comments === undefined) return read;
+  const { [slug ?? ""]: _swept, ...others } = comments;
+  return { ...read, unread_comment_counts: slug === undefined ? {} : others };
 }
 
 /**
@@ -203,6 +240,18 @@ async function markReadOptimistically(
   const inboxes = queryClient.getQueriesData<InboxPage>({
     queryKey: ["inbox"],
   });
+  const cards = new Map<number, IssueListItem>();
+  for (const [, data] of lists) {
+    if (!data || !("items" in data)) continue;
+    for (const item of data.items) {
+      if (numbers.includes(item.number)) cards.set(item.number, item);
+    }
+  }
+  patchUnreadTotals(queryClient, slug, (total, statusId) =>
+    [...cards.values()]
+      .filter((card) => card.status.id === statusId)
+      .reduce((left, card) => withCard(left, card, -1), total),
+  );
   for (const [key, data] of lists) {
     // The prefix also matches the tab-counts cache (no `items`); leave
     // anything that isn't a list page untouched.
@@ -230,8 +279,8 @@ async function markReadOptimistically(
 }
 
 /**
- * Mark a whole project read, or every project when `slug` is omitted
- * (T-100) — one endpoint, two scopes. Patches the same caches the
+ * Mark a whole project read, one of its groups, or every project when `slug`
+ * is omitted (T-100, T-1140) — one endpoint. Patches the same caches the
  * single-issue action does, across the whole scope. Success toasts the
  * scope with an Undo that puts the sweep back (T-814).
  */
@@ -239,8 +288,26 @@ export function useMarkAllReadAction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: BulkReadTarget) =>
-      api.markAllRead(vars.slug === undefined ? {} : { projects: [vars.slug] }),
+      api.markAllRead(
+        vars.slug === undefined
+          ? {}
+          : { projects: [vars.slug], matching: vars.group?.matching },
+      ),
     onMutate: async (vars: BulkReadTarget) => {
+      if (vars.slug !== undefined && vars.group !== undefined) {
+        const { slug, group } = vars;
+        const before = await markReadOptimistically(
+          queryClient,
+          slug,
+          group.numbers,
+        );
+        const own = unreadTotalKey(slug, group.statusId, group.matching);
+        queryClient.setQueryData<IssuesUnread>(
+          own,
+          (totals) => totals && { by_status: {} },
+        );
+        return before;
+      }
       const issuesKey =
         vars.slug === undefined ? ["issues"] : ["issues", vars.slug];
       await queryClient.cancelQueries({ queryKey: issuesKey });
@@ -252,6 +319,9 @@ export function useMarkAllReadAction() {
         queryKey: ["inbox"],
       });
       for (const [key, data] of lists) {
+        if (data !== undefined && unreadStatusOf(key) !== null) {
+          queryClient.setQueryData<IssuesUnread>(key, { by_status: {} });
+        }
         // The prefix also matches the tab-counts cache (no `items`); leave
         // anything that isn't a list page untouched.
         if (!data || !("items" in data)) continue;
@@ -261,13 +331,10 @@ export function useMarkAllReadAction() {
         if (!data) continue;
         queryClient.setQueryData(key, clearInboxUnread(data, vars.slug));
       }
-      return { lists, inboxes };
+      return [...lists, ...inboxes];
     },
-    onError: (error, vars, context) => {
-      for (const [key, data] of [
-        ...(context?.lists ?? []),
-        ...(context?.inboxes ?? []),
-      ]) {
+    onError: (error, vars, before) => {
+      for (const [key, data] of before ?? []) {
         queryClient.setQueryData(key, data);
       }
       toastFailure(`Couldn't mark ${vars.scope} as read`, error);

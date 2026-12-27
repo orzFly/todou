@@ -41,6 +41,11 @@ import { issuesEntry } from "@/api/issues-cache.ts";
 import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
 import {
+  patchUnreadTotals,
+  unreadStatusOf,
+  withCard,
+} from "@/api/unread-totals.ts";
+import {
   applyInvalidation,
   coalesceBatch,
   type Invalidation,
@@ -764,7 +769,7 @@ function applyStatusMove(
     }
   }
   for (const [key, data] of entries) {
-    if (!data) continue;
+    if (!data || unreadStatusOf(key) !== null) continue;
     if (!("items" in data)) {
       // Counts page: keep the group headers and segment totals in step.
       if (moved) {
@@ -790,6 +795,16 @@ function applyStatusMove(
     } else if (scope !== status.id) {
       queryClient.setQueryData(key, removeIssue(data, issueNumber));
     }
+  }
+  const card = moved;
+  if (card !== undefined && card.status.id !== status.id) {
+    patchUnreadTotals(queryClient, slug, (total, statusId) =>
+      statusId === card.status.id
+        ? withCard(total, card, -1)
+        : statusId === status.id
+          ? withCard(total, card, 1)
+          : total,
+    );
   }
   // The inbox shows the pill too (T-561). The row stays put: whether a
   // closed card still belongs there is the server's call on refetch.

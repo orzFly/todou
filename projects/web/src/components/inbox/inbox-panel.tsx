@@ -22,6 +22,7 @@ import type {
   Label,
   Member,
   Status,
+  UnreadTotal,
   Watcher,
 } from "@todou/shared";
 import { CheckCheckIcon, InboxIcon } from "lucide-react";
@@ -39,6 +40,7 @@ import {
   groupInboxItems,
   type InboxGroup,
   inboxQuery,
+  inboxUnread,
   useInboxRowsDrawn,
 } from "@/api/inbox.ts";
 import {
@@ -55,6 +57,7 @@ import {
 } from "@/api/queries.ts";
 import { clearInboxUnread } from "@/api/reads.ts";
 import { CardWarmUp } from "@/components/card-warm-up.tsx";
+import { GroupUnreadButton } from "@/components/issue/group-unread-button.tsx";
 import {
   IssueListFrame,
   IssueListHead,
@@ -67,10 +70,7 @@ import {
   IssueRows,
 } from "@/components/issue/issue-row.tsx";
 import { useCreateLabel } from "@/components/issue/label-picker.tsx";
-import {
-  MarkAllReadButton,
-  useMarkAllRead,
-} from "@/components/issue/mark-all-read-button.tsx";
+import { useMarkAllRead } from "@/components/issue/use-mark-all-read.ts";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
 import {
@@ -417,6 +417,7 @@ export function InboxPanel({
     tab,
     () => inbox.dataUpdatedAt,
   );
+  const unread = useMemo(() => data && inboxUnread(data), [data]);
   const settleAt = useSweptPlace(shown, pane?.scroller);
   const sweep = useCallback(
     (slug?: string, from: HTMLElement | null = null) => {
@@ -571,6 +572,7 @@ export function InboxPanel({
             <InboxGroupSection
               key={group.project.slug}
               group={group}
+              unread={unread?.get(group.project.slug)}
               refs={refs}
               current={current}
               onMarkRead={sweep}
@@ -591,11 +593,14 @@ export function InboxPanel({
 
 function InboxGroupSection({
   group,
+  unread,
   refs,
   current,
   onMarkRead,
 }: {
   group: InboxGroup;
+  /** What the project has unread, whichever tab is on screen. */
+  unread: UnreadTotal | undefined;
   refs: Map<string, ProjectRefOption>;
   current: OpenCard | null;
   /** Before the sweep is sent, with the project's own part of the page. */
@@ -604,6 +609,7 @@ function InboxGroupSection({
   const slug = group.project.slug;
   const headingId = useId();
   const section = useRef<HTMLElement>(null);
+  const markAll = useMarkAllRead(slug, group.project.name);
   const rows = useRef<HTMLUListElement>(null);
   useResortedRows(rows, group.items);
   const refWidth = useRefColumnWidth(
@@ -645,15 +651,15 @@ function InboxGroupSection({
     <section ref={section} aria-labelledby={headingId}>
       <IssueRows>
         <IssueListHead className="justify-between">
-          <div className="todou-inbox-project-line flex items-center">
-            <h2 id={headingId}>
+          <div className="todou-inbox-project-line flex min-w-0 items-center">
+            <h2 id={headingId} className="min-w-0">
               <Link
                 to="/projects/$slug"
                 params={{ slug: group.project.slug }}
                 // The project's own list only: beside the inbox one of its cards
                 // may be on screen, and it is the card's row that is current.
                 activeOptions={{ exact: true }}
-                className="todou-inbox-project flex items-center"
+                className="todou-inbox-project flex min-w-0 items-center"
               >
                 <ProjectIcon
                   project={{
@@ -662,20 +668,22 @@ function InboxGroupSection({
                     prefix: refs.get(group.project.slug)?.prefix ?? null,
                     icon_url: group.project.icon_url,
                   }}
-                  className="todou-project-icon"
+                  className="todou-project-icon shrink-0"
                   aria-hidden
                 />
-                {group.project.name}
+                <span className="truncate">{group.project.name}</span>
               </Link>
             </h2>
             <GroupCount count={group.items.length} />
           </div>
-          <MarkAllReadButton
-            slug={group.project.slug}
-            scopeName={group.project.name}
-            compact
-            className="-my-1"
-            onMark={() => onMarkRead(slug, section.current)}
+          <GroupUnreadButton
+            total={unread}
+            label={markAll.label}
+            disabled={markAll.pending}
+            onRead={() => {
+              onMarkRead(slug, section.current);
+              markAll.markAllRead();
+            }}
           />
         </IssueListHead>
         <ul ref={rows} style={refWidthStyle(refWidth)}>

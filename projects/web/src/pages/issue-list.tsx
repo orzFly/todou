@@ -52,6 +52,7 @@ import {
 } from "react";
 import {
   hasMoreIssues,
+  heldAt,
   type IssuePages,
   LIST_PAGING,
   shownIssues,
@@ -86,6 +87,7 @@ import {
   type FilterBarProps,
   TextFilter,
 } from "@/components/issue/filter-bar.tsx";
+import { StatusUnreadButton } from "@/components/issue/group-unread-button.tsx";
 import {
   IssueListFrame,
   IssueListHead,
@@ -998,6 +1000,18 @@ function IssueGroup({
             }
           />
           <GroupCount count={total} />
+          {/* Not while the first stage holds the screen, as Load more is not:
+              the word in the box is not the one the server would pick by. */}
+          {!narrowing && (
+            <StatusUnreadButton
+              slug={slug}
+              status={status}
+              search={search}
+              page={group.data}
+              long={total > heldAt(1, LIST_PAGING)}
+              className="ml-auto"
+            />
+          )}
         </IssueListHead>
         <ul ref={rows} style={refWidthStyle(refWidth)}>
           {group.isPending && (

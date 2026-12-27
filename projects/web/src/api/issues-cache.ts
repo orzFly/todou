@@ -44,7 +44,9 @@ export function issueListDescriptorOf(
   const declared = meta?.[META_KEY];
   if (typeof declared !== "object" || declared === null) return undefined;
   const { kind, filter } = declared as { kind?: unknown; filter?: unknown };
-  if (kind !== "page" && kind !== "counts") return undefined;
+  if (kind !== "page" && kind !== "counts" && kind !== "unread") {
+    return undefined;
+  }
   if (typeof filter !== "object" || filter === null) return undefined;
   return declared as IssueListCacheDescriptor;
 }

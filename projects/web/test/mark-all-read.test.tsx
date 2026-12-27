@@ -14,7 +14,7 @@ import {
   clearInboxUnread,
   readInboxIssues,
 } from "../src/api/reads.ts";
-import { MarkAllReadButton } from "../src/components/issue/mark-all-read-button.tsx";
+import { MarkAllReadButton } from "./mark-all-read-button.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({

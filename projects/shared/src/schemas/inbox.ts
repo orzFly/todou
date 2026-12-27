@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
-import { Timestamp } from "./common.ts";
+import { Id, Timestamp } from "./common.ts";
 import { IssueListItem } from "./issue.ts";
 import {
   InternalRefPrefix,
@@ -94,6 +94,13 @@ export const InboxPage = lazySchema(() =>
     unread_counts: z
       .record(z.string(), z.number().int().nonnegative())
       .default({}),
+    /**
+     * The `unread_comments` of those same rows together, per project (T-1140).
+     * Projects whose rows have none are omitted. Absent from an older server.
+     */
+    unread_comment_counts: z
+      .record(z.string(), z.number().int().nonnegative())
+      .optional(),
   }),
 );
 export type InboxPage = z.infer<typeof InboxPage>;
@@ -106,12 +113,33 @@ export type InboxPage = z.infer<typeof InboxPage>;
  * priority (coalesce semantics in reads.ts).
  */
 export const BulkReadInput = lazySchema(() =>
-  z.strictObject({
-    /** Scope; omitted = every project the caller can read. */
-    projects: z.array(ProjectSlug).optional(),
-    /** Position to advance to; omitted = each project database's now(). */
-    up_to: Timestamp.optional(),
-  }),
+  z
+    .strictObject({
+      /** Scope; omitted = every project the caller can read. */
+      projects: z.array(ProjectSlug).optional(),
+      /** Position to advance to; omitted = each project database's now(). */
+      up_to: Timestamp.optional(),
+      /**
+       * Only the cards that match, of the one project named: a list's group
+       * or a board's column (T-1140). Their own positions move, to now(), and
+       * the frontier stays, since the rest of the project is as unread as it
+       * was. The filters are the list's.
+       */
+      matching: z
+        .strictObject({
+          status: z.array(Id).min(1).optional(),
+          label: z.array(Id).min(1).optional(),
+          assignee: Id.optional(),
+          q: z.string().max(200).optional(),
+        })
+        .optional(),
+    })
+    .refine(
+      (input) =>
+        input.matching === undefined ||
+        (input.projects?.length === 1 && input.up_to === undefined),
+      { error: "matching goes with exactly one project, and with no up_to" },
+    ),
 );
 export type BulkReadInput = z.infer<typeof BulkReadInput>;
 

@@ -20,7 +20,7 @@ export const UNITS = {
         "status-menu",
         "label-chip",
         "mark-read-button",
-        "mark-all-read-button",
+        "group-unread-button",
         "unread-marker",
       ),
       ...parts(

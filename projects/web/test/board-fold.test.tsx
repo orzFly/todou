@@ -94,8 +94,11 @@ const json = (body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
-/** A project that remembers status moves and records every PATCH. */
-function server() {
+/**
+ * A project that remembers status moves and records every PATCH. `unread` is
+ * how many comments the reader has yet to see on a card.
+ */
+function server(unread: Record<number, number> = {}) {
   const cards = new Map<number, Status>([
     [21, todo],
     [22, todo],
@@ -122,7 +125,11 @@ function server() {
       const page: IssueListPage = {
         items: [...cards]
           .filter(([, s]) => s.id === statusId)
-          .map(([number, s]) => item(number, s)),
+          .map(([number, s]) => ({
+            ...item(number, s),
+            unread: number in unread,
+            unread_comments: unread[number] ?? 0,
+          })),
         next_cursor: null,
       };
       return json(page);
@@ -275,6 +282,27 @@ describe("folding a board column (T-915)", () => {
     expect(within(column("Todo")).getByText("2")).toBeTruthy();
     // The other columns are untouched.
     expect(cardsIn("Next")).toEqual(["card 51"]);
+  });
+
+  it("adds a column's unread up on its head, and folded, says it and offers no more than to unfold (T-1140)", async () => {
+    mountBoard(server({ 21: 3, 22: 2 }));
+    await screen.findByText("card 21");
+    const read = () =>
+      within(column("Todo")).queryByRole("button", {
+        name: "Mark Todo as read",
+      });
+    expect(read()?.textContent).toBe("5");
+    expect(
+      screen.queryByRole("button", { name: "Mark Next as read" }),
+    ).toBeNull();
+
+    fireEvent.click(button("Fold Todo"));
+    await waitFor(() => expect(cardsIn("Todo")).toEqual([]));
+    expect(read()).toBeNull();
+    expect(within(column("Todo")).getByText("5")).toBeTruthy();
+    expect(within(column("Todo")).getAllByRole("button")).toEqual([
+      button("Unfold Todo"),
+    ]);
   });
 
   it("keeps the fold across a remount", async () => {

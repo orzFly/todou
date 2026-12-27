@@ -21,6 +21,8 @@ import {
   IssueListQuery,
   IssueQuestions,
   IssueReferences,
+  IssuesUnread,
+  IssuesUnreadQuery,
   IssueUpdateInput,
   MetadataNamespaceSelector,
   MoveIssueInput,
@@ -67,6 +69,7 @@ import {
   listIssueRevisions,
 } from "../services/revisions.ts";
 import { getProjectActivity, getTimeline } from "../services/timeline.ts";
+import { unreadByStatus } from "../services/unread-groups.ts";
 import { movedResponses } from "./moved-responses.ts";
 import { roleTag } from "./role-tag.ts";
 
@@ -106,6 +109,16 @@ const countsRoute = createRoute({
     "Open/closed totals plus per-status detail under the same (category-neutral) filters",
   request: { params: slugParam, query: IssueCountsQuery },
   responses: { 200: { description: "Counts", ...jsonBody(IssueCounts) } },
+});
+
+const unreadRoute = createRoute({
+  method: "get",
+  path: "/{slug}/issues/unread",
+  summary:
+    "What I have not read in each status, under the filters of …/counts " +
+    "(T-1140)",
+  request: { params: slugParam, query: IssuesUnreadQuery },
+  responses: { 200: { description: "Totals", ...jsonBody(IssuesUnread) } },
 });
 
 const createIssueRoute = createRoute({
@@ -482,6 +495,19 @@ export function issueRoutes() {
     const { slug } = c.req.valid("param");
     return c.json(
       await countIssuesByCategory(
+        c.get("appCtx"),
+        c.get("user"),
+        slug,
+        c.req.valid("query"),
+      ),
+      200,
+    );
+  });
+
+  app.openapi(unreadRoute, async (c) => {
+    const { slug } = c.req.valid("param");
+    return c.json(
+      await unreadByStatus(
         c.get("appCtx"),
         c.get("user"),
         slug,

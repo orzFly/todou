@@ -746,6 +746,16 @@ export function entryWantsRefetch(
     }
   }
 
+  if (descriptor.kind === "unread") {
+    // Where the card went, or came from, is not judged by the cached row, for
+    // the counts' reason above.
+    if (verdict.verdict === "fields" || verdict.verdict === "gone") return true;
+    const card = context.cached(verdict.number);
+    return (
+      card === undefined || filter.status?.includes(card.status.id) !== false
+    );
+  }
+
   switch (verdict.verdict) {
     case "contains":
       return holds;

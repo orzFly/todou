@@ -933,7 +933,7 @@ const ReadUndoToken = z.strictObject({
  * database wrote, as microsecond text: databases date a sweep by their own
  * clocks, and the undo needs the exact value.
  */
-function encodeUndo(at: [number, string][]): string {
+export function encodeUndo(at: [number, string][]): string {
   return Buffer.from(JSON.stringify({ v: 1, at })).toString("base64url");
 }
 

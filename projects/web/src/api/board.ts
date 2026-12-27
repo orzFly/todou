@@ -20,7 +20,10 @@ import { api } from "@/api/queries.ts";
  * second request for every long column. What a move leaves short is the end
  * of a hundred cards, which is seldom on screen while it is read (T-1136).
  */
-const COLUMN_PAGING: Paging = { pageSize: ISSUE_LIST_MAX_LIMIT, reserve: 0 };
+export const COLUMN_PAGING: Paging = {
+  pageSize: ISSUE_LIST_MAX_LIMIT,
+  reserve: 0,
+};
 
 /** Every page a column has read (T-813). */
 export type BoardColumnPage = IssuePages;

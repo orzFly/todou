@@ -17,11 +17,14 @@ export type IssueListFilter = {
 /**
  * What a cache entry under `["issues", slug]` holds. Counts answer "how many
  * per status" rather than "which rows", so a verdict that leaves membership
- * alone is worth nothing to them and they judge it separately.
+ * alone is worth nothing to them and they judge it separately. `unread` says
+ * what the reader has not read of one status (T-1140): any news of a card in
+ * it counts, and there are no rows to look for the card in.
  */
 export type IssueListCacheDescriptor =
   | { kind: "page"; filter: IssueListFilter }
-  | { kind: "counts"; filter: IssueListFilter };
+  | { kind: "counts"; filter: IssueListFilter }
+  | { kind: "unread"; filter: IssueListFilter };
 
 /**
  * "Yes", "no", or "there is no telling from here". Only a "no" licenses

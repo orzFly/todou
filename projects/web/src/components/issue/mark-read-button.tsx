@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { MuteReason } from "@todou/shared";
-import { CheckIcon } from "lucide-react";
+import { clsx } from "clsx";
+import { CheckIcon, type LucideIcon } from "lucide-react";
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { prefsQuery } from "@/api/prefs.ts";
 import { useMarkReadAction } from "@/api/reads.ts";
@@ -105,27 +106,38 @@ export function MarkReadButton({
  * Hover changes paint, never layout (T-928): the check lies over the marker,
  * which stays in flow.
  */
-function MarkReadSwitch({
+export function MarkReadSwitch({
   label,
+  check: Check = CheckIcon,
+  disabled,
   onClick,
+  className,
   children,
 }: {
   label: string;
+  /** What the marker turns into: one check for a card, two for a group. */
+  check?: LucideIcon;
+  disabled?: boolean;
   onClick: (event: MouseEvent) => void;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
-      className="todou-mark-read-button relative inline-flex min-w-6 shrink-0 items-center justify-center"
+      className={clsx(
+        "todou-mark-read-button relative inline-flex min-w-6 shrink-0 items-center justify-center",
+        className,
+      )}
       title={label}
       aria-label={label}
+      disabled={disabled}
       onClick={onClick}
     >
       <span className="todou-mark-read-button-marker inline-flex">
         {children}
       </span>
-      <CheckIcon className="todou-mark-read-button-check absolute inset-0 m-auto" />
+      <Check className="todou-mark-read-button-check absolute inset-0 m-auto" />
     </button>
   );
 }

@@ -1,0 +1,28 @@
+@layer components {
+  @layer default {
+    /* Drawn as a row's marker is, its checks as dark as a row's in a head whose
+       own words step back. */
+    .todou-group-unread-button {
+      @apply text-foreground;
+    }
+    /* A finger that misses it meets the group's head, where there is nothing
+       else to press this near. */
+    @media (pointer: coarse) {
+      button.todou-group-unread-button::after {
+        content: "";
+        position: absolute;
+        inset: -0.375rem;
+      }
+    }
+  }
+
+  @layer context {
+    /* A sum stands back behind the counts it is of, as the sidebar's do, a
+       touch lighter: the floor here has a status's colour in it, and in
+       Catppuccin's light the words fell under 4.5:1. One that is all of muted
+       cards has the grey of theirs. */
+    .todou-group-unread-button .todou-unread-badge:not([data-muted]) {
+      @apply bg-tone-3/85 text-foreground;
+    }
+  }
+}

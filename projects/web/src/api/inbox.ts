@@ -3,9 +3,10 @@ import {
   queryOptions,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { InboxItem, InboxPage } from "@todou/shared";
+import type { InboxItem, InboxPage, UnreadTotal } from "@todou/shared";
 import { useEffect } from "react";
 import { api } from "@/api/queries.ts";
+import { sumUnread } from "@/api/unread-totals.ts";
 
 export const inboxQuery = queryOptions({
   queryKey: ["inbox"],
@@ -33,6 +34,25 @@ export function useInboxRowsDrawn(): void {
       drawn.set(client, (drawn.get(client) ?? 0) - 1);
     };
   }, [client]);
+}
+
+/**
+ * What each project of the inbox has unread, by slug (T-1140): all of it,
+ * whatever tab is on screen, since that is what its Mark read reads. A project
+ * with more rows than the server sent says the count of all of them itself.
+ */
+export function inboxUnread(page: InboxPage): Map<string, UnreadTotal> {
+  return new Map(
+    groupInboxItems(page.items).map(({ project: { slug }, items }) => {
+      const here = sumUnread(items);
+      const whole = (page.unread_counts[slug] ?? 0) <= items.length;
+      const told = page.unread_comment_counts?.[slug];
+      return [
+        slug,
+        whole || told === undefined ? here : { ...here, comments: told },
+      ];
+    }),
+  );
 }
 
 export type InboxGroup = { project: InboxItem["project"]; items: InboxItem[] };

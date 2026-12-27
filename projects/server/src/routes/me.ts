@@ -60,6 +60,7 @@ import {
   rotateToken,
   updateTokenScopes,
 } from "../services/tokens.ts";
+import { markMatchingRead } from "../services/unread-groups.ts";
 import { ownerRefOf, toMe } from "../services/users.ts";
 
 const meRoute = createRoute({
@@ -245,7 +246,8 @@ const bulkReadRoute = createRoute({
   summary:
     "Mark everything read across a scope of projects (never regresses). " +
     "Omit `projects` for every project I can read — the inbox's " +
-    '"Mark all read" and a project\'s own are this one call at two scopes.',
+    '"Mark all read" and a project\'s own are this one call at two scopes. ' +
+    "`matching` narrows it to some of one project's cards.",
   request: {
     body: { content: { "application/json": { schema: BulkReadInput } } },
   },
@@ -535,7 +537,11 @@ export function meRoutes() {
     const ctx = c.get("appCtx");
     const user = c.get("user");
     const input = c.req.valid("json");
-    const undo = await bulkMarkRead(ctx, user, input);
+    const { projects: [slug] = [], matching } = input;
+    const undo =
+      matching !== undefined && slug !== undefined
+        ? await markMatchingRead(ctx, user, slug, matching)
+        : await bulkMarkRead(ctx, user, input);
     notifyReadsSwept(
       ctx,
       user,

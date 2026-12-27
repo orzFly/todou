@@ -1163,20 +1163,22 @@ describe("the open card's kept row leaves with its card (T-994)", () => {
     expect(home.router.state.location.pathname).toMatch(cardPath);
   });
 
-  it("lets the row go with its project's Mark read when it is all the project has left", async () => {
-    // The sweep then clears nothing the list still has, and its write leaves
-    // the inbox's data as it was.
+  it("lets the row go with the inbox's Mark read when it is all its project has left, which has nothing to mark (T-1140)", async () => {
+    // The sweep then clears nothing the list still has of that project.
     const home = await opened(1800, {
       inbox: page({ alpha: 1, beta: 1 }, [rows[1], beta] as InboxPage["items"]),
       read: page({ beta: 1 }, [beta]),
     });
     expect(rowTitles()).toEqual(["alpha 2", "beta 1"]);
-    const mark = sweep(home, page({ beta: 1 }, [beta]));
-    fireEvent.click(screen.getByRole("button", { name: "Mark alpha as read" }));
-    await waitFor(() =>
-      expect(mark).toHaveBeenCalledWith({ projects: ["alpha"] }),
+    expect(
+      screen.queryByRole("button", { name: "Mark alpha as read" }),
+    ).toBeNull();
+    const mark = sweep(home, page({}, []));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark the inbox as read" }),
     );
-    await waitFor(() => expect(rowTitles()).toEqual(["beta 1"]));
+    await waitFor(() => expect(mark).toHaveBeenCalledWith({}));
+    await waitFor(() => expect(rowTitles()).toEqual([]));
     expect(home.router.state.location.pathname).toMatch(cardPath);
   });
 

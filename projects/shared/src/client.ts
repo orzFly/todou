@@ -68,6 +68,7 @@ import type {
   IssueReadInput,
   IssueReferences,
   IssuesReadInput,
+  IssuesUnread,
   IssueUpdateInput,
   IssueWatchMark,
   IssueWatchMarkInput,
@@ -1104,6 +1105,12 @@ export class TodouClient {
     this.request<IssueCounts>("GET", apiPath`/projects/${slug}/issues/counts`, {
       query,
     });
+  getIssuesUnread = (slug: string, query?: Query) =>
+    this.request<IssuesUnread>(
+      "GET",
+      apiPath`/projects/${slug}/issues/unread`,
+      { query },
+    );
   createIssue = (slug: string, input: IssueCreateInput) =>
     this.request<Issue>("POST", apiPath`/projects/${slug}/issues`, {
       json: input,

@@ -515,6 +515,17 @@ describe("cross-project inbox T-97", () => {
     const full = await items();
     expect(full.truncated).toBe(false);
     expect(full.unread_counts[PB]).toBe(3);
+    // What the three have unread together, the one cut off among them (T-1140).
+    const said = full.items
+      .filter((i: { project: { slug: string } }) => i.project.slug === PB)
+      .reduce(
+        (sum: number, i: { unread_comments: number }) =>
+          sum + i.unread_comments,
+        0,
+      );
+    expect(said).toBe(3);
+    expect(page.unread_comment_counts[PB]).toBe(said);
+    expect(full.unread_comment_counts[PB]).toBe(said);
     const fullCounts = Object.values(full.unread_counts) as number[];
     expect(fullCounts.reduce((sum, n) => sum + n, 0)).toBe(full.items.length);
     expect(full.truncated).toBe(fullCounts.some((n) => n > 50));

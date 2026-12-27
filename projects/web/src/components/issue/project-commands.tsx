@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { projectWatchersQuery } from "@/api/queries.ts";
-import { useMarkAllRead } from "@/components/issue/mark-all-read-button.tsx";
+import { useMarkAllRead } from "@/components/issue/use-mark-all-read.ts";
 import { useProjectMute } from "@/components/project-mute-button.tsx";
 import { ProjectWatchersChip } from "@/components/shared/project-watchers.tsx";
 

@@ -69,9 +69,11 @@ import {
 import {
   boardColumnQuery,
   boardCountsQuery,
+  COLUMN_PAGING,
   useBoardMove,
 } from "@/api/board.ts";
-import { useCardTicks } from "@/api/issues.ts";
+import { heldAt } from "@/api/issue-pages.ts";
+import { type IssueSearch, useCardTicks } from "@/api/issues.ts";
 import { useBoardColumnTint, useRefPlacement } from "@/api/prefs.ts";
 import {
   labelsQuery,
@@ -94,6 +96,7 @@ import {
 } from "@/components/issue/attention-badge.tsx";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
 import { useUndoableBulkStatus } from "@/components/issue/bulk-status-menu.tsx";
+import { StatusUnreadButton } from "@/components/issue/group-unread-button.tsx";
 import {
   AssigneesAndWatchers,
   MetaEditButton,
@@ -781,6 +784,20 @@ const StatusColumn = memo(function StatusColumn({
           }
         />
         {count !== undefined && <GroupCount count={count} />}
+        {/* After the button that folds the column, which is not drawn until
+            the pointer is on the head: over the cards' own markers. */}
+        <StatusUnreadButton
+          slug={slug}
+          status={status}
+          search={BOARD_SEARCH}
+          page={column.data}
+          long={(total ?? 0) > heldAt(1, COLUMN_PAGING)}
+          folded={folded}
+          // On a strip the column's name runs down it, and the number does not.
+          className={
+            folded ? "[writing-mode:horizontal-tb]" : "order-1 mr-2.75"
+          }
+        />
       </BoardColumnHeader>
       {/* The overlay scrollbars are absolutely positioned against this box, so
           it has to be `relative` and it has to hug the scroll container: given
@@ -805,6 +822,9 @@ const StatusColumn = memo(function StatusColumn({
     </BoardColumn>
   );
 });
+
+/** The board has no filters. */
+const BOARD_SEARCH: IssueSearch = {};
 
 /** The cards a column stands while it loads. */
 const COLUMN_SKELETON = ["a", "b", "c"];

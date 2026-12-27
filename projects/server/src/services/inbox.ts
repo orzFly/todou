@@ -61,7 +61,12 @@ import {
 import { currentRefPrefixes } from "./references.ts";
 import { live } from "./trash.ts";
 
-type GroupSlice = { items: InboxItem[]; counts: Map<string, number> };
+type GroupSlice = {
+  items: InboxItem[];
+  counts: Map<string, number>;
+  /** By project too: what those rows have unread, all together. */
+  comments: Map<string, number>;
+};
 
 /**
  * What the keep-check already decided about a row, held while the group waits
@@ -384,7 +389,9 @@ export async function groupInbox(
     ...pendingRows.map((r) => r.id),
     ...mentionCand.map((r) => r.issueId),
   ]);
-  if (candidateIds.size === 0) return { items: [], counts: new Map() };
+  if (candidateIds.size === 0) {
+    return { items: [], counts: new Map(), comments: new Map() };
+  }
   const ids = [...candidateIds];
 
   // The one choke point for the trash (T-145): candidates arrive from four
@@ -602,16 +609,22 @@ export async function groupInbox(
 
   const items: InboxItem[] = [];
   const projectCounts = new Map<string, number>();
+  const projectComments = new Map<string, number>();
   for (const [projectId, slice] of slices) {
     const project = projectById.get(projectId);
     if (!project) {
       throw new Error(`project ${projectId} is outside the inbox group`);
     }
     projectCounts.set(project.slug, slice.length);
+    const unreadComments = slice.reduce(
+      (sum, { item }) => sum + item.unread_comments,
+      0,
+    );
+    if (unreadComments > 0) projectComments.set(project.slug, unreadComments);
     slice.sort((a, b) => b.at.getTime() - a.at.getTime());
     items.push(...slice.slice(0, limit).map((s) => s.item));
   }
-  return { items, counts: projectCounts };
+  return { items, counts: projectCounts, comments: projectComments };
 }
 
 /**
@@ -831,6 +844,9 @@ export async function getInbox(
   return {
     items,
     unread_counts: Object.fromEntries(counts),
+    unread_comment_counts: Object.fromEntries(
+      slices.flatMap((slice) => [...slice.comments]),
+    ),
     truncated: [...counts.values()].some((n) => n > query.limit),
   };
 }

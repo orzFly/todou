@@ -344,3 +344,31 @@ export const IssueCounts = lazySchema(() =>
   }),
 );
 export type IssueCounts = z.infer<typeof IssueCounts>;
+
+/** What is unread among some cards: what the head of a group says (T-1140). */
+export const UnreadTotal = lazySchema(() =>
+  z.object({
+    /** How many of them have something unread. */
+    issues: z.number().int().nonnegative(),
+    /** Their `unread_comments` together; 0 where there is only activity. */
+    comments: z.number().int().nonnegative(),
+    /** Every one that has something unread is muted. */
+    muted: z.boolean(),
+  }),
+);
+export type UnreadTotal = z.infer<typeof UnreadTotal>;
+
+/** The filters of `IssueCountsQuery`, less the trash: nothing in it is unread. */
+export const IssuesUnreadQuery = lazySchema(() =>
+  IssueCountsQuery.omit({ deleted: true }),
+);
+export type IssuesUnreadQuery = z.infer<typeof IssuesUnreadQuery>;
+
+/** What is unread in each status, under those filters. */
+export const IssuesUnread = lazySchema(() =>
+  z.object({
+    /** By status id. Statuses with nothing unread are omitted. */
+    by_status: z.record(z.string(), UnreadTotal),
+  }),
+);
+export type IssuesUnread = z.infer<typeof IssuesUnread>;

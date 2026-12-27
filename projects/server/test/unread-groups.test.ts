@@ -1,0 +1,285 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  addUserWithToken,
+  makeTestApp,
+  PLACEMENTS,
+  type TestApp,
+} from "./helpers.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: test-side response poking
+type Json = any;
+
+/** Positions carry microseconds, but the ones JavaScript mints only
+ *  milliseconds: keep what a test orders further apart than that. */
+const settle = () => new Promise((r) => setTimeout(r, 5));
+
+describe.each(PLACEMENTS)("a group's unread, T-1140 (%s)", (placement) => {
+  let t: TestApp;
+  let alice: Record<string, string>;
+  let bob: Awaited<ReturnType<typeof addUserWithToken>>;
+  let slug: string;
+  let status: Record<string, number>;
+  let project = 0;
+  const suffix = placement.replaceAll(/[^a-z]/g, "");
+
+  async function call(
+    who: Record<string, string>,
+    method: string,
+    path: string,
+    body?: unknown,
+    expected = 200,
+  ): Promise<Json> {
+    const res = await t.app.request(`/api${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...who },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    expect([res.status, text]).toEqual([expected, text]);
+    return text === "" ? null : JSON.parse(text);
+  }
+
+  beforeAll(async () => {
+    t = await makeTestApp(placement);
+    alice = { cookie: await t.login() };
+    bob = await addUserWithToken(t.ctx, `bob-${suffix}`);
+  });
+  afterAll(async () => {
+    await t?.cleanup();
+  });
+
+  /** A project of its own, in which Alice has begun to read. */
+  async function fresh() {
+    project += 1;
+    slug = `groups-${suffix}-${project}`;
+    await call(alice, "POST", "/projects", { slug, name: slug }, 201);
+    await call(
+      alice,
+      "PUT",
+      `/projects/${slug}/members/${bob.user.id}`,
+      { role: "writer" },
+      204,
+    );
+    const statuses: { id: number; name: string }[] = await call(
+      alice,
+      "GET",
+      `/projects/${slug}/statuses`,
+    );
+    status = Object.fromEntries(statuses.map((s) => [s.name, s.id]));
+    await call(alice, "GET", `/projects/${slug}/issues`);
+    await settle();
+  }
+
+  const open = async (name: string, over: object = {}) =>
+    (
+      await call(
+        alice,
+        "POST",
+        `/projects/${slug}/issues`,
+        { title: "A card", status_id: status[name], ...over },
+        201,
+      )
+    ).number as number;
+
+  async function say(number: number, times = 1) {
+    for (let i = 0; i < times; i++) {
+      await call(
+        bob.headers,
+        "POST",
+        `/projects/${slug}/issues/${number}/comments`,
+        { body: "A word." },
+        201,
+      );
+    }
+  }
+  /** Activity without a comment. */
+  const rename = (number: number) =>
+    call(bob.headers, "PATCH", `/projects/${slug}/issues/${number}`, {
+      title: "Renamed",
+    });
+  const read = async (number: number) => {
+    await settle();
+    await call(
+      alice,
+      "PUT",
+      `/projects/${slug}/issues/${number}/read`,
+      {},
+      204,
+    );
+    await settle();
+  };
+
+  const unread = async (query = "") =>
+    (await call(alice, "GET", `/projects/${slug}/issues/unread${query}`))
+      .by_status;
+  const countOf = async (number: number) =>
+    (await call(alice, "GET", `/projects/${slug}/issues?numbers=${number}`))
+      .items[0].unread_comments;
+  const sweep = async (matching: object) => {
+    await settle();
+    const { undo } = await call(alice, "PUT", "/me/read", {
+      projects: [slug],
+      matching,
+    });
+    await settle();
+    return undo as string;
+  };
+  const putBack = (undo: string) =>
+    call(alice, "POST", "/me/read/undo", { undo }, 204);
+
+  it("adds up each status's unread comments, and names none that has nothing", async () => {
+    await fresh();
+    await say(await open("Todo"), 2);
+    await say(await open("Todo"), 3);
+    await rename(await open("Todo"));
+    await rename(await open("Next"));
+    const seen = await open("Backlog");
+    await say(seen);
+    await read(seen);
+    expect(await unread()).toEqual({
+      [status.Todo as number]: { issues: 3, comments: 5, muted: false },
+      [status.Next as number]: { issues: 1, comments: 0, muted: false },
+    });
+  });
+
+  it("takes the list's filters, for the totals and for the sweep", async () => {
+    await fresh();
+    const label = await call(
+      alice,
+      "POST",
+      `/projects/${slug}/labels`,
+      { name: "bug", color: "#ef4444" },
+      201,
+    );
+    const both = await open("Todo", { title: "red", label_ids: [label.id] });
+    const word = await open("Todo", { title: "red" });
+    for (const number of [both, word]) await say(number);
+    const one = { issues: 1, comments: 1, muted: false };
+    expect(await unread(`?label=${label.id}&q=red`)).toEqual({
+      [status.Todo as number]: one,
+    });
+    expect(await unread(`?status=${status.Next}`)).toEqual({});
+
+    await sweep({ status: [status.Todo], label: [label.id], q: "red" });
+    expect(await unread()).toEqual({ [status.Todo as number]: one });
+    expect([await countOf(both), await countOf(word)]).toEqual([0, 1]);
+  });
+
+  it("says when all that is unread is muted", async () => {
+    await fresh();
+    const quiet = await open("Todo");
+    await say(quiet, 2);
+    await call(
+      alice,
+      "PUT",
+      `/projects/${slug}/issues/${quiet}/mute`,
+      { mode: "forever" },
+      204,
+    );
+    const todo = String(status.Todo);
+    expect((await unread())[todo]).toEqual({
+      issues: 1,
+      comments: 2,
+      muted: true,
+    });
+    await say(await open("Todo"));
+    expect((await unread())[todo]).toEqual({
+      issues: 2,
+      comments: 3,
+      muted: false,
+    });
+  });
+
+  it("reads all of one status, however many, and no other", async () => {
+    await fresh();
+    const cards = await Promise.all(
+      Array.from({ length: 34 }, () => open("Todo")),
+    );
+    await Promise.all(cards.map((number) => say(number)));
+    const other = await open("Next");
+    await say(other);
+    await sweep({ status: [status.Todo] });
+    expect(await unread()).toEqual({
+      [status.Next as number]: { issues: 1, comments: 1, muted: false },
+    });
+    // The project's own epoch stays: what comes next is unread again.
+    await say(cards[0] as number);
+    expect(await countOf(cards[0] as number)).toBe(1);
+  });
+
+  it("puts every card back where it was, opened before or not", async () => {
+    await fresh();
+    const [never, opened] = [await open("Todo"), await open("Todo")];
+    await say(opened);
+    await read(opened);
+    await say(opened, 2);
+    await say(never);
+    const before = await unread();
+    expect(before[String(status.Todo)]).toEqual({
+      issues: 2,
+      comments: 3,
+      muted: false,
+    });
+    const undo = await sweep({ status: [status.Todo] });
+    expect(await unread()).toEqual({});
+    await putBack(undo);
+    expect(await unread()).toEqual(before);
+    expect([await countOf(never), await countOf(opened)]).toEqual([1, 2]);
+    // Once: a second one has nothing left to put back.
+    await read(never);
+    await putBack(undo);
+    expect(await countOf(never)).toBe(0);
+  });
+
+  it("leaves a card read since the sweep, and another status's sweep, alone", async () => {
+    await fresh();
+    const [a, b, next] = [
+      await open("Todo"),
+      await open("Todo"),
+      await open("Next"),
+    ];
+    for (const number of [a, b, next]) await say(number);
+    const undo = await sweep({ status: [status.Todo] });
+    await sweep({ status: [status.Next] });
+    await read(a);
+    await putBack(undo);
+    expect([await countOf(a), await countOf(b), await countOf(next)]).toEqual([
+      0, 1, 0,
+    ]);
+  });
+
+  it("answers an empty group's sweep with an undo that does nothing", async () => {
+    await fresh();
+    await putBack(await sweep({ status: [status.Todo] }));
+    expect(await unread()).toEqual({});
+  });
+
+  it("asks for the one project, and for no other position than now", async () => {
+    await fresh();
+    const matching = { status: [status.Todo] };
+    for (const body of [
+      { matching },
+      { matching, projects: [] },
+      { matching, projects: [slug, slug] },
+      { matching, projects: [slug], up_to: new Date().toISOString() },
+      { matching: { state: "open" }, projects: [slug] },
+    ]) {
+      await call(alice, "PUT", "/me/read", body, 422);
+    }
+    const eve = await addUserWithToken(t.ctx, `eve-${suffix}`);
+    await call(
+      eve.headers,
+      "PUT",
+      "/me/read",
+      { matching, projects: [slug] },
+      404,
+    );
+    await call(
+      eve.headers,
+      "GET",
+      `/projects/${slug}/issues/unread`,
+      undefined,
+      404,
+    );
+  });
+});

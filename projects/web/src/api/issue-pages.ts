@@ -55,7 +55,7 @@ export const LIST_PAGING: Paging = {
  * take one more request to read: a pass from the top runs on every change to
  * a card the list holds.
  */
-function heldAt(pages: number, { pageSize, reserve }: Paging): number {
+export function heldAt(pages: number, { pageSize, reserve }: Paging): number {
   const shown = pages * pageSize;
   const requests = Math.ceil(shown / ISSUE_LIST_MAX_LIMIT);
   return Math.min(shown + reserve, requests * ISSUE_LIST_MAX_LIMIT);

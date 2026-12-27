@@ -573,6 +573,31 @@ describe("the guest role", () => {
       }
     });
 
+    cover("what is unread in a status, and reading all of it", async () => {
+      await comment(A.number, admin(), "news on another card");
+      await comment(G.number, admin(), "more news on your card");
+      const unread = async () => {
+        const res = await get(`/projects/${P}/issues/unread`, one);
+        expect(res.status).toBe(200);
+        const totals = Object.values((await json(res)).by_status);
+        return (totals as Array<{ issues: number }>).reduce(
+          (sum, total) => sum + total.issues,
+          0,
+        );
+      };
+      expect(await unread()).toBe(1);
+      const swept = await send("PUT", "/me/read", one, {
+        projects: [P],
+        matching: {},
+      });
+      expect(swept.status).toBe(200);
+      expect(await unread()).toBe(0);
+      // The sweep did not reach the card they could not see.
+      await seat(P, oneId, "reader");
+      expect(await unread()).toBeGreaterThan(0);
+      await seat(P, oneId, "guest");
+    });
+
     cover("mutes, and marking everything read", async () => {
       // A mute left over from before the seat became a guest's.
       await seat(P, lurkerId, "reader");
