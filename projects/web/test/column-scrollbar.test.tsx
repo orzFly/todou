@@ -17,7 +17,6 @@ function Column({ atWindow }: { atWindow?: boolean }) {
   );
 }
 
-const FORCED = "(forced-colors: active)";
 const media = (matches: (query: string) => boolean) =>
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: matches(query),
@@ -71,13 +70,7 @@ describe("the scrollbar of the sidebar and of the collection (T-1112)", () => {
   });
 
   it("is the system's own under a finger", async () => {
-    media((query) => query !== POINTER_FINE && query !== FORCED);
-    const { getByTestId } = render(<Column />);
-    await expectNative(getByTestId("scroller"));
-  });
-
-  it("is the system's own in forced colours, which fill orz's with the page's", async () => {
-    media((query) => query === POINTER_FINE || query === FORCED);
+    media((query) => query !== POINTER_FINE);
     const { getByTestId } = render(<Column />);
     await expectNative(getByTestId("scroller"));
   });

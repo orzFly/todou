@@ -26,17 +26,15 @@ const AT_WINDOW = optionsOf("os-theme-window-edge");
  * window's edge.
  *
  * Under a finger the bar stays the system's, which shows only while the column
- * moves and takes no room. So it does in forced colours, where orz's is filled
- * with the colour of the page (UI-634), and a look can keep the browser's own.
+ * moves and takes no room. A look can keep the browser's own as well.
  */
 export function useColumnScrollbar(
   ready: boolean,
   { atWindow = false }: { atWindow?: boolean } = {},
 ) {
   const mouse = useMediaQuery(POINTER_FINE);
-  const forced = useMediaQuery("(forced-colors: active)");
   const { nativeScrollbars } = useSkinShell();
-  const drawn = mouse && !forced && !nativeScrollbars;
+  const drawn = mouse && !nativeScrollbars;
   return {
     ...useOverlayScrollbars(ready && drawn, atWindow ? AT_WINDOW : IN_COLUMN),
     // From the start, not once the bar arrives, an idle callback later: where
