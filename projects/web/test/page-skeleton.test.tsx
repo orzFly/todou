@@ -391,6 +391,23 @@ describe("the shared skeletons (T-762)", () => {
     expect(row.getAttribute("aria-hidden")).toBe("true");
   });
 
+  it("opens with its box at every width where a real row is one line (T-1085)", () => {
+    const view = render(
+      <ul>
+        <IssueListRowSkeleton select />
+      </ul>,
+    );
+    const row = view.getByTestId("issue-list-row-skeleton");
+    const box = row.querySelector(".todou-issue-row-select-area") as Element;
+    const at = (rows: number) => ({
+      oneLine: look.on(row, { container: { rows } }).display === "flex",
+      box: look.on(box, { container: { rows } }).display !== "none",
+    });
+    const widths = [400, 671, 672, 895, 896, 1200].map(at);
+    for (const width of widths) expect(width.box).toBe(width.oneLine);
+    expect(new Set(widths.map((width) => width.oneLine)).size).toBe(2);
+  });
+
   it("bars a row's byline as the ref, then the status's stake and name (T-981)", () => {
     for (const dense of [false, true]) {
       const { container, unmount } = render(

@@ -476,7 +476,7 @@ export function IssueListRowSkeleton({
         >
           {select && (
             <span
-              className="todou-issue-row-select-area @max-2xl/rows:hidden touch:hidden"
+              className="todou-issue-row-select-area @max-4xl/rows:hidden touch:hidden"
               data-loading=""
             >
               <Skeleton className="todou-page-skeleton-box" />
