@@ -214,6 +214,7 @@ let
       ./patches/txiki-fetch-request-headers.patch
       ./patches/txiki-lws-client-early-answers.patch
       ./patches/txiki-lws-h3-blocked-upload.patch
+      ./patches/txiki-lws-goaway.patch
     ];
 
     # Replaced whole rather than patched, so an upstream edit to this file

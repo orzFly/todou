@@ -1,0 +1,287 @@
+Let a server end a connection without losing the requests on it (T-1071).
+
+An HTTP/2 server that is about to close a connection says so in a GOAWAY frame:
+it names the last request it took, answers up to there, and takes no more. nginx
+does this when its configuration is reloaded and after 1000 requests on one
+connection. lws closed the connection on the spot. Requests the server had
+already carried out were reported as failed, and making them again did them
+twice. Over HTTP/3 lws did not look at GOAWAY at all: a request the server had
+not taken waited for an answer that never came.
+
+A connection now stays until the requests the server took are answered, and
+further requests get another one. Those it did not take are sent again. The
+protocol is explicit about which these are: the ones above the last one in a
+GOAWAY without an error, and the ones reset with REFUSED_STREAM, in HTTP/3
+H3_REQUEST_REJECTED (RFC 9113 8.7, RFC 9114 4.1.1). lws closes the first with
+the status of the second, and txiki's HTTP client sends them again.
+
+After any other end there is no knowing whether the server carried a request
+out, so it is reported as failed, as before. That includes a GOAWAY with an
+error, since the request may be what caused it. A body that was streamed is not
+kept, so it is not sent again either. After 10 more tries a request fails.
+
+Not from upstream: libwebsockets main (01d83076c59c7119fa75a62834ff01c289b61e55)
+still closes the connection at any GOAWAY.
+
+Delete this patch once a txiki.js release does the same: take it out of
+txiki.nix and check that `nix build .#checks.<system>.cli-goaway` still passes.
+
+--- a/deps/libwebsockets/lib/core-net/private-lib-core-net.h
++++ b/deps/libwebsockets/lib/core-net/private-lib-core-net.h
+@@ -718,6 +718,8 @@ lws_wsi_mux_dump_waiting_children(struc
+ 
+ int
+ lws_wsi_mux_apply_queue(struct lws *wsi);
++void
++lws_wsi_mux_goaway(struct lws *nwsi, uint64_t refused_sid);
+ 
+ /*
+  * struct lws
+@@ -1046,6 +1048,7 @@ struct lws {
+ 	unsigned int			client_mux_substream:1;
+ 	unsigned int			client_mux_migrated:1;
+ 	unsigned int			peer_silent:1; /* h2: left our PING unanswered */
++	unsigned int			peer_goaway:1; /* takes no more requests */
+ 	unsigned int			disable_h3_fallback:1;
+ 	unsigned int			client_subsequent_mime_part:1;
+ 	unsigned int                    client_no_follow_redirect:1;
+--- a/deps/libwebsockets/lib/core-net/vhost.c
++++ b/deps/libwebsockets/lib/core-net/vhost.c
+@@ -2089,7 +2089,7 @@ lws_vhost_active_conns(struct lws *wsi,
+ 
+ 		if (w != wsi &&
+ 		    /* it may be dead: let this one make its own connection */
+-		    !w->peer_silent &&
++		    !w->peer_silent && !w->peer_goaway &&
+ 		    /*
+ 		     * "same internet protocol"... this is a bit tricky,
+ 		     * since h2 start out as h1, and may stay at h1.
+--- a/deps/libwebsockets/lib/core-net/wsi.c
++++ b/deps/libwebsockets/lib/core-net/wsi.c
+@@ -1724,6 +1724,34 @@ int lws_wsi_txc_report_manual_txcr_in(s
+ 
+ #if defined(LWS_WITH_CLIENT)
+ 
++/*
++ * The server takes no more requests on this connection.  It answers those below
++ * refused_sid; the others it has not looked at, nor will it (RFC 9113 6.8,
++ * RFC 9114 5.2).  Close those as refused, which tells whoever made them that
++ * they can be made again.  So can any that has not gone out yet.
++ */
++void lws_wsi_mux_goaway(struct lws *nwsi, uint64_t refused_sid) {
++	nwsi->peer_goaway = 1;
++
++	lws_start_foreach_dll_safe(struct lws_dll2 *, d, d1,
++				   nwsi->mux.child_list_owner.head) {
++		struct lws *w = lws_container_of(d, struct lws, mux.sibling_list);
++
++		if (w->mux.my_sid < refused_sid &&
++		    lwsi_state(w) != LRS_H2_WAITING_TO_SEND_HEADERS)
++			continue;
++#if defined(LWS_ROLE_QUIC)
++		if (w->quic.qs && (w->quic.qs->stream_id & 2))
++			/* one-way: h3's own, not a request */
++			continue;
++#endif
++
++		w->h2.peer_rst_status = H2_ERR_REFUSED_STREAM;
++		lws_close_free_wsi(w, LWS_CLOSE_STATUS_NOSTATUS,
++				   "refused by GOAWAY");
++	} lws_end_foreach_dll_safe(d, d1);
++}
++
+ int lws_wsi_mux_apply_queue(struct lws *wsi) {
+ 	/* we have a transaction queue that wants to pipeline */
+ 
+--- a/deps/libwebsockets/lib/roles/h2/http2.c
++++ b/deps/libwebsockets/lib/roles/h2/http2.c
+@@ -2245,6 +2245,18 @@ lws_h2_parse_end_of_frame(struct lws *w
+ 			  (unsigned int)h2n->goaway_last_sid,
+ 			  (unsigned int)h2n->goaway_err, h2n->goaway_str);
+ 
++#if defined(LWS_WITH_CLIENT)
++		if (lwsi_role_client(wsi) && h2n->length >= 8 &&
++		    h2n->goaway_err == H2_ERR_NO_ERROR) {
++			/* the top bit is reserved */
++			lws_wsi_mux_goaway(wsi,
++				(h2n->goaway_last_sid & 0x7fffffffu) + 1u);
++			if (wsi->mux.child_list_owner.head)
++				/* the server answers these, then closes */
++				break;
++		}
++#endif
++
+ 		return 1;
+ 
+ 	case LWS_H2_FRAME_TYPE_RST_STREAM:
+--- a/deps/libwebsockets/lib/roles/h3/ops-h3.c
++++ b/deps/libwebsockets/lib/roles/h3/ops-h3.c
+@@ -1435,6 +1435,20 @@ lws_h3_rx_stream_data(struct lws *wsi, 
+ 					}
+ 				}
+ 			}
++#if defined(LWS_WITH_CLIENT)
++			else if (wsi->h3.stream_type == 0x00 &&
++				 wsi->h3.rx_frame_type == 0x07) { /* GOAWAY */
++				struct lws *nwsi = lws_get_quic_network_wsi(wsi);
++				const uint8_t *p = buf;
++				size_t clen = chunk;
++				uint64_t sid;
++
++				if (nwsi && lwsi_role_client(nwsi) &&
++				    lws_h3_parse_varint_accum(wsi, &p, &clen,
++							      &sid))
++					lws_wsi_mux_goaway(nwsi, sid);
++			}
++#endif
+ 			
+ 			wsi->h3.rx_frame_payload_read += chunk;
+ 			buf += chunk;
+--- a/deps/libwebsockets/lib/roles/quic/parse-quic.c
++++ b/deps/libwebsockets/lib/roles/quic/parse-quic.c
+@@ -892,6 +892,10 @@ lws_quic_parse_frames(struct lws *nwsi,
+ 							return -1;
+ 						}
+ 					}
++					if (app_err_code == LWS_H3_REQUEST_REJECTED)
++						/* h3's name for it */
++						child->h2.peer_rst_status =
++							H2_ERR_REFUSED_STREAM;
+ #endif
+ 					lws_close_free_wsi(child, LWS_CLOSE_STATUS_ABNORMAL_CLOSE, "quic reset stream");
+ 					break;
+--- a/src/httpclient.c
++++ b/src/httpclient.c
+@@ -80,6 +80,8 @@ typedef struct {
+     bool torn_down;
+     bool keepalive;      /* connection may be pooled for reuse (decided at headers) */
+     bool conn_close;     /* the user asked for "Connection: close" */
++    bool answered;       /* a status came */
++    int resends;         /* see httpclient_resend() */
+     lws_usec_t start_us; /* request start */
+     unsigned long timeout;
+     int ssl_flags;
+@@ -176,6 +178,27 @@ static void httpclient_arm_timer(TJSHtt
+     lws_set_timer_usecs(wsi, deadline > now ? deadline - now : 1);
+ }
+ 
++/* Take h off every wsi that carries it as user_space, so no later callback on a
++ * reused/idle connection dereferences a client we no longer own. h->wsi
++ * is what lws wrote to cci.pwsi — for a pooled h2 request that is the shared
++ * network wsi, whereas the request's HTTP callbacks (including the terminal
++ * CLOSED) fire on a mux child stream wsi whose user_space is also h. cbwsi is
++ * the wsi of the terminal callback we come from; clear it, h->wsi, and
++ * cbwsi's network wsi, each guarded so we only ever null our own pointer. */
++static void httpclient_leave_wsi(TJSHttpClient *h, struct lws *cbwsi) {
++    if (h->wsi) {
++        lws_set_timer_usecs(h->wsi, LWS_SET_TIMER_USEC_CANCEL);
++    }
++
++    struct lws *carriers[3] = { h->wsi, cbwsi, cbwsi ? lws_get_network_wsi(cbwsi) : NULL };
++    for (size_t i = 0; i < sizeof(carriers) / sizeof(carriers[0]); i++) {
++        if (carriers[i] && lws_wsi_user(carriers[i]) == h) {
++            lws_set_wsi_user(carriers[i], NULL);
++        }
++    }
++    h->wsi = NULL;
++}
++
+ /* Release our hold on a finished request.  With connection reuse
+  * (LCCSCF_PIPELINE) a wsi is no longer 1:1 with a socket: on transaction
+  * completion lws keeps the connection warm and, for h1, migrates it to the
+@@ -198,24 +221,7 @@ static void httpclient_teardown(TJSHttp
+ 
+     tjs__lws_conn_unref(h->ctx);
+ 
+-    if (h->wsi) {
+-        lws_set_timer_usecs(h->wsi, LWS_SET_TIMER_USEC_CANCEL);
+-    }
+-
+-    /* Detach h from every wsi that carries it as user_space, so no later callback
+-     * on a reused/idle connection dereferences a client we no longer own. h->wsi
+-     * is what lws wrote to cci.pwsi — for a pooled h2 request that is the shared
+-     * network wsi, whereas the request's HTTP callbacks (including the terminal
+-     * CLOSED) fire on a mux child stream wsi whose user_space is also h. cbwsi is
+-     * the wsi of the terminal callback we tear down from; clear it, h->wsi, and
+-     * cbwsi's network wsi, each guarded so we only ever null our own pointer. */
+-    struct lws *carriers[3] = { h->wsi, cbwsi, cbwsi ? lws_get_network_wsi(cbwsi) : NULL };
+-    for (size_t i = 0; i < sizeof(carriers) / sizeof(carriers[0]); i++) {
+-        if (carriers[i] && lws_wsi_user(carriers[i]) == h) {
+-            lws_set_wsi_user(carriers[i], NULL);
+-        }
+-    }
+-    h->wsi = NULL;
++    httpclient_leave_wsi(h, cbwsi);
+ 
+     /* Release the self-pin; the finalizer frees callbacks, url, buffers, and the
+      * struct itself once JS also lets go. Unpinning also removes h from the
+@@ -397,6 +403,37 @@ static const char *detect_content_encod
+     return NULL;
+ }
+ 
++static int tjs_httpclient_connect(TJSHttpClient *h);
++
++/* A server that keeps refusing is asked this many times more. */
++#define TJS_HTTPCLIENT_MAX_RESENDS 10
++
++/* Refused is the one failure that says the server has not looked at the request
++ * and will not. After any other it may have been carried out. */
++static bool httpclient_refused(TJSHttpClient *h, struct lws *wsi) {
++    return !h->answered && lws_h2_get_peer_rst_status(wsi) == H2_ERR_REFUSED_STREAM;
++}
++
++/* Send a refused request again, and say whether we did. A streamed body is gone
++ * by now, so it is not. */
++static bool httpclient_resend(TJSHttpClient *h, struct lws *wsi) {
++    if (!httpclient_refused(h, wsi) || h->completed || h->streaming ||
++        h->resends == TJS_HTTPCLIENT_MAX_RESENDS) {
++        return false;
++    }
++
++    h->resends++;
++    h->send_offset = 0;
++    httpclient_leave_wsi(h, wsi);
++    if (tjs_httpclient_connect(h)) {
++        return false;
++    }
++
++    /* the hold of the connection it had; the new one has its own */
++    tjs__lws_conn_unref(h->ctx);
++    return true;
++}
++
+ static int tjs_lws_http_callback(struct lws *wsi, enum lws_callback_reasons reason, void *user, void *in, size_t len) {
+     TJSHttpClient *h = (TJSHttpClient *) user;
+ 
+@@ -516,6 +553,7 @@ static int tjs_lws_http_callback(struct
+             if (status <= 0) {
+                 break;
+             }
++            h->answered = true;
+ 
+             /* Decide reuse now, while the response headers are still parsed: a
+              * response that carried "Connection: close" leaves the socket about
+@@ -728,6 +766,12 @@ static int tjs_lws_http_callback(struct
+ 
+         case LWS_CALLBACK_CLOSED_CLIENT_HTTP:
+         case LWS_CALLBACK_CLIENT_CONNECTION_ERROR: {
++            if (httpclient_resend(h, wsi)) {
++                break;
++            }
++            if (httpclient_refused(h, wsi)) {
++                in = "the server did not take the request";
++            }
+             if (!h->completed) {
+                 h->completed = true;
+                 if (reason == LWS_CALLBACK_CLIENT_CONNECTION_ERROR) {
+@@ -979,7 +1023,9 @@ static int tjs_httpclient_connect(TJSHt
+ 
+     lws_cancel_service(lws_ctx);
+ 
+-    h->start_us = lws_now_usecs();
++    if (!h->resends) {
++        h->start_us = lws_now_usecs();
++    }
+     httpclient_arm_timer(h, wsi);
+ 
+     return 0;

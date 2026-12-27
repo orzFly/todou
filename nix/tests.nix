@@ -1095,6 +1095,455 @@
         touch $out
       '';
 
+      # A server that is about to close a connection says up to which request it
+      # answers (T-1071). Those are waited for, further ones go elsewhere, and what
+      # it did not take is sent again; anything else that goes unanswered is sent
+      # once only. Without txiki-lws-goaway.patch most of the cases fail.
+      goaway = runCommand "todou-cli-test-goaway"
+        { nativeBuildInputs = [ openssl nginxMainline (python3.withPackages (ps: [ ps.aioquic ])) ]; } ''
+        export HOME="$PWD/home" && mkdir -p "$HOME"
+        # stdenv sets it to /no-cert-file.crt.
+        unset SSL_CERT_FILE
+
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+          -keyout key.pem -out cert.pem -days 2 -subj /CN=localhost \
+          -addext subjectAltName=IP:127.0.0.1
+        head -c 3000000 /dev/zero > file.bin
+        head -c 100000 /dev/zero > small.bin
+
+        # An HTTP/3 server for each way to end a connection, on the port it is given.
+        # It prints the name at every request.
+        cat > quic.py <<'EOF'
+        import asyncio, sys
+        from aioquic.asyncio import QuicConnectionProtocol, serve
+        from aioquic.buffer import encode_uint_var
+        from aioquic.h3.connection import H3_ALPN, H3Connection, encode_frame
+        from aioquic.quic.configuration import QuicConfiguration
+        from aioquic.quic.events import StreamReset
+
+        def protocol(kind):
+            class Server(QuicConnectionProtocol):
+                http = None
+                connections = 0
+
+                def goaway(self, stream_id):
+                    frame = encode_frame(7, encode_uint_var(stream_id))
+                    self._quic.send_stream_data(self.http._local_control_stream_id, frame)
+
+                def quic_event_received(self, event):
+                    if self.http is None:
+                        self.http = H3Connection(self._quic)
+                        Server.connections += 1
+                    if isinstance(event, StreamReset):
+                        # One of the client's own, which last as long as the connection.
+                        print(kind, flush=True)
+                    for event in self.http.handle_event(event):
+                        if event.stream_ended:
+                            self.whole(event.stream_id, Server.connections == 1)
+
+                def whole(self, stream_id, first):
+                    print(kind, flush=True)
+                    if kind == "refused" and first:
+                        self.goaway(stream_id)
+                    elif kind == "rejected" and first:
+                        self._quic.reset_stream(stream_id, 0x10B)
+                    elif kind == "closed":
+                        self.goaway(stream_id + 4)
+                        self.close(0x100)
+                    else:
+                        self.goaway(stream_id + 4)
+                        self.http.send_headers(stream_id, [(b":status", b"200")], True)
+                    self.transmit()
+            return Server
+
+        async def main():
+            config = QuicConfiguration(
+                is_client=False, alpn_protocols=H3_ALPN, max_data=2**24, max_stream_data=2**24)
+            config.load_cert_chain("cert.pem", "key.pem")
+            for arg in sys.argv[1:]:
+                kind, port = arg.split("=")
+                await serve("127.0.0.1", int(port), configuration=config, create_protocol=protocol(kind))
+            print("ready", flush=True)
+            await asyncio.Event().wait()
+
+        asyncio.run(main())
+        EOF
+
+        cat > run.mjs <<'EOF'
+        import { spawn } from "node:child_process";
+        import { readFileSync, writeFileSync } from "node:fs";
+        import { createServer } from "node:http";
+        import { createSecureServer } from "node:http2";
+        import { createServer as createTcp } from "node:net";
+        import { createInterface } from "node:readline";
+        import { setTimeout as sleep } from "node:timers/promises";
+        import { createServer as createTls } from "node:tls";
+        const [todou] = process.argv.slice(2);
+        const tls = { key: readFileSync("key.pem"), cert: readFileSync("cert.pem") };
+        const size = readFileSync("file.bin").length;
+        const fail = (what, got) => {
+          console.error("FAIL: " + what + ": " + JSON.stringify(got));
+          process.exitCode = 1;
+        };
+        const listen = (server) =>
+          new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+        const children = new Set();
+        const start = (...args) => {
+          const child = spawn(...args);
+          children.add(child);
+          child.on("close", () => children.delete(child));
+          return child;
+        };
+        process.on("SIGTERM", () => process.exit(1));
+        process.on("exit", () => {
+          for (const child of children) child.kill("SIGKILL");
+        });
+        /** The command against a server; `until` ends one that would go on. */
+        const run = async (origin, args, until) => {
+          const env = {
+            PATH: process.env.PATH,
+            HOME: process.env.HOME,
+            TODOU_TOKEN: "todou_pat_fallback",
+            NODE_EXTRA_CA_CERTS: "cert.pem",
+          };
+          const child = start(todou, [...args, "--server", origin], { env });
+          const got = { output: "" };
+          child.stdout.on("data", (chunk) => (got.output += chunk));
+          child.stderr.on("data", (chunk) => (got.output += chunk));
+          const limit = setTimeout(() => child.kill("SIGKILL"), 30000);
+          until?.then(() => child.kill("SIGTERM"));
+          got.code = await new Promise((resolve) => child.on("close", resolve));
+          clearTimeout(limit);
+          return got;
+        };
+
+        const frame = (type, flags, id, body = Buffer.alloc(0)) => {
+          const head = Buffer.alloc(9);
+          head.writeUIntBE(body.length, 0, 3);
+          head[3] = type;
+          head[4] = flags;
+          head.writeUInt32BE(id, 5);
+          return Buffer.concat([head, body]);
+        };
+        const uint32 = (...values) => {
+          const bytes = Buffer.alloc(4 * values.length);
+          values.forEach((value, i) => bytes.writeUInt32BE(value, 4 * i));
+          return bytes;
+        };
+        const goaway = (last, error = 0) => frame(7, 0, 0, uint32(last, error));
+        const reset = (id, error) => frame(3, 0, id, uint32(error));
+        const credit = (id) => frame(8, 0, id, uint32(2 ** 28));
+        // `:status` is entry 8 of the static table, `content-type` entry 31.
+        const headers = (id, status) =>
+          frame(1, 4, id, Buffer.from("\x08\x03" + status + "\x0f\x10\x10application/json", "latin1"));
+        const answer = (id, status, body) =>
+          Buffer.concat([headers(id, status), frame(0, 1, id, Buffer.from(JSON.stringify(body)))]);
+        /**
+         * An HTTP/2 server made of frames, so that a case says exactly what the client
+         * is told, and in which write. `head` is called at the headers of a request,
+         * `whole` at its end. `hello` is what a connection begins with.
+         */
+        const framed = async ({ head = () => {}, whole = () => {}, hello = () => [] }) => {
+          let requests = 0;
+          let connections = 0;
+          const server = createTls({ ...tls, ALPNProtocols: ["h2"] }, (socket) => {
+            const connection = ++connections;
+            const streams = new Map();
+            let input = Buffer.alloc(0);
+            let preface = 24;
+            const write = (...frames) => socket.write(Buffer.concat(frames));
+            socket.on("error", () => {});
+            write(frame(4, 0, 0), credit(0), ...hello(connection));
+            socket.on("data", (chunk) => {
+              input = Buffer.concat([input, chunk]);
+              if (input.length < preface) return;
+              input = input.subarray(preface);
+              preface = 0;
+              while (input.length >= 9 && input.length >= 9 + input.readUIntBE(0, 3)) {
+                const length = input.readUIntBE(0, 3);
+                const [type, flags] = [input[3], input[4]];
+                const id = input.readUInt32BE(5);
+                const path = /\/api\/[\w/]+/.exec(input.toString("latin1", 9, 9 + length))?.[0];
+                input = input.subarray(9 + length);
+                if (type === 4 && !(flags & 1)) write(frame(4, 1, 0));
+                if (type === 1) {
+                  const request = { id, path, connection, number: ++requests, received: 0, write, socket };
+                  streams.set(id, request);
+                  write(credit(id));
+                  head(request);
+                }
+                if (type === 0) streams.get(id).received += length;
+                if (type < 2 && flags & 1) whole(streams.get(id));
+              }
+            });
+          });
+          return { origin: "https://127.0.0.1:" + (await listen(server)), requests: () => requests };
+        };
+
+        const done = { done: true };
+        /** What the server says to a watch, for which nothing ever happens. */
+        const reply = (path) => {
+          if (path === "/api/me") return { id: 1, login: "user", display_name: "User", kind: "human" };
+          if (path === "/api/projects") {
+            return [{ id: 1, slug: "x", name: "X", viewer_role: "admin", viewer_is_member: true }];
+          }
+          if (path.endsWith("/references/config")) return { format: { prefix: null, history: [] }, autolinks: [] };
+          return { items: [], next_cursor: "3:a.1.1", has_more: false };
+        };
+        const opened = "event: hello\ndata: {}\n\n";
+        const closed = "the connection closed before the reply was complete";
+        const untaken = "the server did not take the request";
+        const stored = { id: 1, filename: "f", content_type: "text/plain", url: "/f" };
+        const here = { error: { code: "direct_upload_unavailable", message: "stub" } };
+        const post = ["api", "POST", "/thing"];
+        // What the server does, how many requests it gets, and the failure, if there is one.
+        const endings = {
+          "answered after a GOAWAY": [
+            { whole: (r) => r.write(goaway(r.id), answer(r.id, 200, done)) },
+            1,
+          ],
+          "answered after a notice and a GOAWAY": [
+            {
+              whole: async (r) => {
+                r.write(goaway(2 ** 31 - 1));
+                await sleep(100);
+                r.write(goaway(r.id));
+                await sleep(100);
+                r.write(answer(r.id, 200, done));
+              },
+            },
+            1,
+          ],
+          "taken, and never answered": [
+            {
+              whole: (r) => {
+                r.write(goaway(r.id));
+                r.socket.end();
+              },
+            },
+            1,
+            closed,
+          ],
+          "answered in part, and then not taken": [
+            { whole: (r) => r.write(headers(r.id, 200), goaway(0)) },
+            1,
+            closed,
+          ],
+          "ended by a GOAWAY with an error": [{ whole: (r) => r.write(goaway(0, 2)) }, 1, closed],
+          "reset for another reason": [{ whole: (r) => r.write(reset(r.id, 8)) }, 1, closed],
+          "not taken": [
+            { whole: (r) => r.write(...(r.connection === 1 ? [goaway(0)] : [answer(r.id, 200, done)])) },
+            2,
+          ],
+          "refused": [
+            { whole: (r) => r.write(...(r.number === 1 ? [reset(r.id, 7)] : [answer(r.id, 200, done)])) },
+            2,
+          ],
+          "never taken": [{ whole: (r) => r.write(goaway(0)) }, 11, untaken],
+        };
+        const checks = Object.entries(endings).map(async ([what, [hooks, requests, failure]]) => {
+          const server = await framed(hooks);
+          const got = await run(server.origin, post);
+          got.requests = server.requests();
+          const said = got.output.includes(failure ?? '"done": true');
+          if (got.code !== (failure ? 1 : 0) || !said || got.requests !== requests) fail("a request " + what, got);
+        });
+
+        // The file is on its way when the server says that it took nothing after the
+        // first request. All of it has to go again.
+        const files = [];
+        checks.push(
+          framed({
+            head: (r) => r.number === 2 && r.write(goaway(r.id - 2)),
+            whole: (r) => {
+              if (r.number === 1) return r.write(answer(r.id, 409, here));
+              files.push(r.received);
+              r.write(answer(r.id, 200, stored));
+            },
+          })
+            .then((server) => run(server.origin, ["attach", "1", "-p", "x", "file.bin"]))
+            .then((got) => {
+              if (got.code !== 0 || files.length !== 1 || !(files[0] > size)) {
+                fail("a file that was not taken", { got, files });
+              }
+            }),
+        );
+
+        // `issue view` begins with several requests at once. They wait for the connection
+        // to be ready, and the word that it takes none comes with that: none has gone out,
+        // and all go elsewhere. What they are answered is nothing it can use.
+        const paths = [];
+        checks.push(
+          framed({
+            hello: (connection) => (connection === 1 ? [goaway(0)] : []),
+            head: (r) => {
+              (paths[r.connection] ??= []).push(r.path);
+              r.write(answer(r.id, 200, reply(r.path)));
+            },
+          })
+            .then((server) => run(server.origin, ["issue", "view", "1", "-p", "x"]))
+            .then((got) => {
+              if (paths[1] || !(paths[2]?.length > 1)) fail("requests that wait for a connection", { got, paths });
+            }),
+        );
+
+        // The ways to end an HTTP/3 connection, and how often the file is sent then. It is
+        // the second one of an `attach` to a store: the first goes there over TCP, which
+        // advertises HTTP/3 and closes. A file the store fails to take comes to the server.
+        const kinds = { answered: 1, refused: 2, rejected: 2, closed: 1 };
+        const stores = await Promise.all(
+          Object.keys(kinds).map(async (kind) => {
+            const server = createSecureServer(tls);
+            const store = { kind, port: await listen(server), files: 0 };
+            store.closed = new Promise((resolve) => {
+              server.on("session", (session) => session.on("close", resolve));
+            });
+            server.on("stream", (stream) => {
+              stream.on("error", () => {});
+              stream.resume();
+              const { session } = stream;
+              stream.on("end", () => {
+                stream.respond({ ":status": 200, "alt-svc": 'h3=":' + store.port + '"; ma=600' });
+                stream.end("{}");
+                setTimeout(() => session.destroy(), 50);
+              });
+            });
+            return store;
+          }),
+        );
+        const quic = start("python3", ["quic.py", ...stores.map(({ kind, port }) => kind + "=" + port)], {
+          stdio: ["ignore", "pipe", "inherit"],
+        });
+        const puts = [];
+        await new Promise((ready) =>
+          createInterface({ input: quic.stdout }).on("line", (line) => (line === "ready" ? ready() : puts.push(line))),
+        );
+        for (const store of stores) {
+          const { kind } = store;
+          let fallbacks = 0;
+          const api = createServer(async (req, res) => {
+            for await (const _ of req);
+            if (req.url.endsWith("/attachments")) fallbacks++;
+            let body = stored;
+            if (req.url.endsWith("/direct-uploads")) {
+              if (++store.files === 2) await store.closed;
+              body = { upload_id: "u", url: "https://127.0.0.1:" + store.port + "/put", headers: {} };
+            }
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(body));
+          });
+          checks.push(
+            listen(api)
+              .then((port) => run("http://127.0.0.1:" + port, ["attach", "1", "-p", "x", "small.bin", "small.bin"]))
+              .then((got) => {
+                got.puts = puts.filter((put) => put === kind).length;
+                got.fallbacks = fallbacks;
+                if (got.code !== 0 || got.puts !== kinds[kind] || fallbacks !== (kind === "closed" ? 1 : 0)) {
+                  fail("HTTP/3, a file that is " + kind, got);
+                }
+              }),
+          );
+        }
+
+        // nginx, which ends a connection after three requests and when it is reloaded.
+        // A watch goes on through both on the event stream it began with, and a request
+        // that is being answered is answered.
+        const events = new Set();
+        const counts = { streams: 0, drains: 0, posts: 0 };
+        const drained = async (count) => {
+          while (counts.drains < count) await sleep(20);
+        };
+        const backend = createServer(async (req, res) => {
+          const url = new URL(req.url, "http://localhost");
+          const json = (body) => {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(body));
+          };
+          if (url.pathname === "/api/events") {
+            counts.streams++;
+            events.add(res);
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            res.write(opened);
+          } else if (url.pathname === "/api/thing") {
+            counts.posts++;
+            await drained(12);
+            const before = nginx.workers;
+            nginx.kill("SIGHUP");
+            while (nginx.workers === before) await sleep(20);
+            // The old worker is told to end once the new one runs.
+            await sleep(500);
+            json(done);
+          } else {
+            if (url.pathname.endsWith("/activity")) counts.drains++;
+            json(reply(url.pathname));
+          }
+        });
+        const free = createTcp();
+        const front = await listen(free);
+        await new Promise((resolve) => free.close(resolve));
+        writeFileSync(
+          "nginx.conf",
+          `daemon off;
+          pid nginx.pid;
+          error_log stderr notice;
+          events {}
+          http {
+            access_log off;
+            client_body_temp_path tmp;
+            proxy_temp_path tmp;
+            fastcgi_temp_path tmp;
+            uwsgi_temp_path tmp;
+            scgi_temp_path tmp;
+            http2 on;
+            keepalive_requests 3;
+            server {
+              listen 127.0.0.1:FRONT ssl;
+              ssl_certificate cert.pem;
+              ssl_certificate_key key.pem;
+              location / {
+                proxy_pass http://127.0.0.1:BACK;
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_set_header Connection "";
+              }
+            }
+          }`.replace("FRONT", front).replace("BACK", await listen(backend)),
+        );
+        const nginx = start("nginx", ["-p", process.cwd(), "-e", "stderr", "-c", "nginx.conf"], {
+          stdio: ["ignore", "inherit", "pipe"],
+        });
+        nginx.workers = 0;
+        await new Promise((ready) =>
+          createInterface({ input: nginx.stderr }).on("line", (line) => {
+            if (line.includes("start worker processes")) {
+              nginx.workers++;
+              setTimeout(ready, 200);
+            }
+          }),
+        );
+        const change = { entity: "comment", id: 9, action: "created", issue_number: 1, project: "x" };
+        setInterval(() => {
+          for (const res of events) res.write("event: change\ndata: " + JSON.stringify(change) + "\n\n");
+        }, 100);
+        const origin = "https://127.0.0.1:" + front;
+        checks.push(
+          run(origin, ["watch", "-p", "x", "--forever"], drained(30)).then((got) => {
+            if (counts.streams !== 1 || counts.drains < 30 || got.output.includes("failure")) {
+              fail("a watch through nginx", { got, counts });
+            }
+          }),
+          run(origin, post).then((got) => {
+            if (got.code !== 0 || counts.posts !== 1) fail("a request while nginx is reloaded", { got, counts });
+          }),
+        );
+
+        await Promise.all(checks);
+        process.exit();
+        EOF
+        ${common.nodejs}/bin/node run.mjs ${todou}
+        touch $out
+      '';
+
       # A request says why its connection failed when it was not the request
       # opening it (T-1006). `issue view` sends several at once and reports one
       # of the others, so without the patch the first three cases end at "Network
