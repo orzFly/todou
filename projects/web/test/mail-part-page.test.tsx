@@ -13,6 +13,7 @@ import { mailPartHref } from "../src/lib/mail-part.ts";
 import { router } from "../src/router.tsx";
 import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
 import { AppContent, testQueryClient } from "./render.tsx";
+import { todouLook } from "./todou-look.ts";
 
 const ME = {
   id: 9,
@@ -135,6 +136,22 @@ describe("the tab a part of a mail opens in (T-1062)", () => {
     for (const [input] of vi.mocked(fetch).mock.calls) {
       const address = input instanceof Request ? input.url : String(input);
       expect(address).not.toContain("attachments");
+    }
+  });
+
+  it("keeps a part as far from the edge as the viewer does (T-1085)", async () => {
+    const look = await todouLook({ orz: ["dialog"] });
+    const pane = look.of(".orz-dialog-content");
+    const page = look.of(".todou-mail-part");
+    // orz writes the length, and Tailwind so many quarters of a rem.
+    const rem = (value = "") =>
+      value.replace(
+        /^calc\(var\(--spacing\) \* ([\d.]+)\)$/,
+        (_, steps) => `${steps / 4}rem`,
+      );
+    for (const side of ["padding-top", "padding-left", "padding-right"]) {
+      expect(rem(page[side]), side).toMatch(/^[\d.]+rem$/);
+      expect(rem(page[side]), side).toBe(rem(pane[side]));
     }
   });
 });

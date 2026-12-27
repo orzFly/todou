@@ -3,7 +3,7 @@
     /* A part of a mail in a tab of its own, as far from the edge as the
        viewer's pane keeps it. */
     .todou-mail-part {
-      @apply p-4;
+      @apply p-5;
     }
   }
 }
