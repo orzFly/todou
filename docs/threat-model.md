@@ -352,6 +352,9 @@ Credentials and accounts:
 The CLI:
 
 - Another process of the same Unix user reading the CLI's token.
+- Another Unix user keeping a person's omp or Pi extension from working, by making its directory in
+  the shared temporary directory first. They read nothing and choose nothing by it, and setting
+  `XDG_RUNTIME_DIR` avoids it.
 - A person persuaded to approve a CLI login they did not start. Typing into the approval page a code
   that came from anywhere but their own terminal is such a login. So is a `--no-browser` request that
   another server opened here, handing its code to the person's own terminal; the link in that
