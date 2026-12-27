@@ -28,7 +28,7 @@ export type MoreIssues = {
  */
 export function useMoreIssues(
   queryKey: QueryKey,
-  list: UseQueryResult<IssuePages>,
+  list: Pick<UseQueryResult, "dataUpdatedAt">,
 ): MoreIssues {
   const queryClient = useQueryClient();
   const cancelRestore = useCancelReturnRestore();
@@ -102,5 +102,31 @@ export function useMoreIssues(
     loadNextPage,
     onLoadMore,
     focusRequested,
+  };
+}
+
+/**
+ * What a list's rows can still be read to, for the driver that puts a
+ * returning reader back (T-407). A failed page closes the lane only for the
+ * moment: the restore stays owed the page, and the reader's Retry is what
+ * completes it. `exhausted` is the separate question, whether a further page
+ * exists at all. The rows a filter change keeps up meanwhile are the last
+ * filter's, and how deep that one was read says nothing here.
+ */
+export function returnLane(
+  list: {
+    data?: Pick<IssuePages, "next_cursor" | "pages">;
+    isPlaceholderData: boolean;
+  },
+  more: MoreIssues,
+  narrowing = false,
+) {
+  const exhausted = (list.data?.next_cursor ?? null) === null;
+  return {
+    loaded: list.isPlaceholderData ? 0 : (list.data?.pages ?? 1) - 1,
+    canLoadMore:
+      !exhausted && !more.pending && more.error === null && !narrowing,
+    exhausted,
+    loadMore: more.loadNextPage,
   };
 }

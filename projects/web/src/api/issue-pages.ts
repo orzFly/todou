@@ -1,29 +1,34 @@
 /**
  * Every page a list of cards has read, in its one cache entry (T-813,
- * T-1119): a board column, a status group and a flat list alike. Keeping them
- * together is what lets the optimistic patches and the change feed's
+ * T-1119, T-1121): a board column, a status group, a flat list and a user's
+ * cards alike. Keeping them together is what lets the optimistic patches and
+ * the change feed's
  * verdicts, all of which walk `items`, reach a card on the fifth page exactly
  * as they reach one on the first. A page held anywhere else is a copy nothing
  * writes to: the card moves, and its old row stays behind.
  */
 
 import {
-  type Query,
   type QueryClient,
   type QueryFunctionContext,
   type QueryKey,
   replaceEqualDeep,
 } from "@tanstack/react-query";
-import {
-  ISSUE_LIST_MAX_LIMIT,
-  type IssueListItem,
-  type IssueListPage,
-} from "@todou/shared";
+import { ISSUE_LIST_MAX_LIMIT, type IssueListItem } from "@todou/shared";
 
-export type IssuePages = IssueListPage & {
+/** A list that spans projects says on each card which one it is in. */
+type Listed = IssueListItem & { project?: { id: number } };
+
+type Page<T> = { items: T[]; next_cursor: string | null };
+
+export type IssuePages<T extends Listed = IssueListItem> = Page<T> & {
   /** How many pages `items` came from; absent means one. */
   pages?: number;
 };
+
+/** Each project's database numbers its cards on its own. */
+const keyOf = ({ id, project }: Listed) =>
+  project === undefined ? id : `${project.id}/${id}`;
 
 /**
  * How deep each list has been asked to read, beside its cache entry rather
@@ -32,17 +37,18 @@ export type IssuePages = IssueListPage & {
  * query function decides on. Keyed by the `Query` so the depth is collected
  * with the entry it describes.
  */
-const wanted = new WeakMap<Query<IssuePages>, number>();
+const wanted = new WeakMap<object, number>();
 
-const held = (client: QueryClient, queryKey: QueryKey) =>
-  client.getQueryCache().find<IssuePages>({ queryKey, exact: true });
+const held = <T extends Listed>(client: QueryClient, queryKey: QueryKey) =>
+  client.getQueryCache().find<IssuePages<T>>({ queryKey, exact: true });
 
-/** The first copy of each card wins; React keys a list by card id. */
-function withoutRepeats(items: IssueListItem[]): IssueListItem[] {
-  const seen = new Set<number>();
+/** The first copy of each card wins; React keys a list by card. */
+function withoutRepeats<T extends Listed>(items: T[]): T[] {
+  const seen = new Set<unknown>();
   return items.filter((item) => {
-    if (seen.has(item.id)) return false;
-    seen.add(item.id);
+    const key = keyOf(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 }
@@ -56,12 +62,12 @@ function withoutRepeats(items: IssueListItem[]): IssueListItem[] {
  * and StrictMode's remount does exactly that while the first page is out: the
  * page went out twice, in one batch.
  */
-export async function readIssuePages(
+export async function readIssuePages<T extends Listed>(
   context: QueryFunctionContext,
   pageSize: number,
-  read: (cursor: string | undefined, limit: number) => Promise<IssueListPage>,
-): Promise<IssuePages> {
-  const query = held(context.client, context.queryKey);
+  read: (cursor: string | undefined, limit: number) => Promise<Page<T>>,
+): Promise<IssuePages<T>> {
+  const query = held<T>(context.client, context.queryKey);
   const data = query?.state.data;
   const want = Math.max(1, (query && wanted.get(query)) ?? data?.pages ?? 1);
   // One page onto what is on screen, when what is on screen is still
@@ -87,7 +93,7 @@ export async function readIssuePages(
   // to a request as the server answers with: this pass runs on every change
   // to a card the list holds.
   const perRequest = Math.max(1, Math.floor(ISSUE_LIST_MAX_LIMIT / pageSize));
-  const items: IssueListItem[] = [];
+  const items: T[] = [];
   let cursor: string | undefined;
   let next_cursor: string | null = null;
   let pages = 0;
@@ -152,9 +158,9 @@ export function shareIssuePages(oldData: unknown, newData: unknown): unknown {
   if (!isPages(oldData) || !isPages(newData)) {
     return replaceEqualDeep(oldData, newData);
   }
-  const before = new Map(oldData.items.map((item) => [item.id, item]));
+  const before = new Map(oldData.items.map((item) => [keyOf(item), item]));
   const shared = newData.items.map((item) => {
-    const was = before.get(item.id);
+    const was = before.get(keyOf(item));
     return was === undefined ? item : replaceEqualDeep(was, item);
   });
   const items =

@@ -27,7 +27,7 @@ export function resortedRows(
  * it back in after it, so to the browser's scroll anchoring it is the one row
  * that stayed, and the list scrolled to the top along with it. The rows that
  * moved are therefore kept out of the anchoring, until the next change of
- * order. A row is found by the card's id, which `data-return-id` carries.
+ * order. A row is found by the card's id, which `data-card-id` carries.
  *
  * An insertion effect, because a row's own layout effect measures it, and the
  * browser picks its anchor at the first layout after the change.
@@ -53,7 +53,7 @@ export function useResortedRows(
     }
     marked.current = resortedRows(before, items).flatMap(
       (id) =>
-        list.current?.querySelector<HTMLElement>(`[data-return-id="${id}"]`) ??
+        list.current?.querySelector<HTMLElement>(`[data-card-id="${id}"]`) ??
         [],
     );
     for (const row of marked.current) {

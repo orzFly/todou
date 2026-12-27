@@ -3,8 +3,14 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { InboxItem, InboxPage, IssueListPage } from "@todou/shared";
+import type {
+  InboxItem,
+  InboxPage,
+  IssueListPage,
+  UserIssueItem,
+} from "@todou/shared";
 import { toast } from "sonner";
+import type { IssuePages } from "@/api/issue-pages.ts";
 import { api } from "@/api/queries.ts";
 import { actsOn } from "@/lib/acts-on.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
@@ -20,6 +26,9 @@ const remindedOnRead = (item: IssueListPage["items"][number]) =>
     ? { spec_review_reminded: true, questions_reminded: true }
     : {};
 
+/** What a card's row shows once the card is read. */
+const READ = { unread: false, unread_comments: 0, unblocked: false };
+
 /**
  * Read positions write no timeline entry, no change event and no /activity
  * row, so a mark-read is invisible to every signal that travels by project.
@@ -34,6 +43,7 @@ const readInvalidations = (
 ): ReadonlyArray<ReadonlyArray<unknown>> => [
   slug === undefined ? ["issues"] : ["issues", slug],
   ["inbox"],
+  ["user-issues"],
 ];
 
 /** What a single-issue mark-read was aimed at, fixed at its `mutate()` call. */
@@ -70,9 +80,7 @@ export function clearAllUnread(page: IssueListPage): IssueListPage {
     ...page,
     items: page.items.map((item) => ({
       ...item,
-      unread: false,
-      unread_comments: 0,
-      unblocked: false,
+      ...READ,
       ...remindedOnRead(item),
     })),
   };
@@ -167,8 +175,9 @@ export function readInboxIssues(
 /**
  * The optimistic half of reading some of one project's cards: their markers
  * across every cache under ["issues", slug] — list filter pages and board
- * columns share that prefix — and their rows in the inbox, whose counts the
- * navbar shows too. Returns what to put back if the server refuses.
+ * columns share that prefix — and on a user's page (T-1121), and their rows
+ * in the inbox, whose counts the navbar shows too. Returns what to put back
+ * if the server refuses.
  *
  * The inbox's own read in flight is cancelled with the rest: one sent before
  * the click (a stream event's refetch, say) would otherwise land after it and
@@ -181,8 +190,15 @@ async function markReadOptimistically(
 ) {
   await queryClient.cancelQueries({ queryKey: ["issues", slug] });
   await queryClient.cancelQueries({ queryKey: ["inbox"] });
+  await queryClient.cancelQueries({
+    queryKey: ["user-issues"],
+    predicate: (query) => query.state.data !== undefined,
+  });
   const lists = queryClient.getQueriesData<IssueListPage>({
     queryKey: ["issues", slug],
+  });
+  const users = queryClient.getQueriesData<IssuePages<UserIssueItem>>({
+    queryKey: ["user-issues"],
   });
   const inboxes = queryClient.getQueriesData<InboxPage>({
     queryKey: ["inbox"],
@@ -199,7 +215,18 @@ async function markReadOptimistically(
     if (!data) continue;
     queryClient.setQueryData(key, readInboxIssues(data, slug, numbers));
   }
-  return [...lists, ...inboxes];
+  for (const [key, data] of users) {
+    if (!data) continue;
+    queryClient.setQueryData(key, {
+      ...data,
+      items: data.items.map((item) =>
+        item.project.slug === slug && numbers.includes(item.number)
+          ? { ...item, ...READ, ...remindedOnRead(item) }
+          : item,
+      ),
+    });
+  }
+  return [...lists, ...inboxes, ...users];
 }
 
 /**
@@ -332,9 +359,7 @@ export function clearUnread(
       item.number === issueNumber
         ? {
             ...item,
-            unread: false,
-            unread_comments: 0,
-            unblocked: false,
+            ...READ,
             ...remindedOnRead(item),
           }
         : item,

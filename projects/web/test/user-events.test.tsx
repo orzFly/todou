@@ -43,6 +43,7 @@ import {
   SHARED_QUERY_KEYS,
   STALL_TIMEOUT_MS,
   shouldAdopt,
+  userListWantsRefetch,
   useUserEvents,
 } from "../src/api/useUserEvents.ts";
 import { installTabSync } from "./tab-sync.ts";
@@ -134,6 +135,7 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       ),
     ).toEqual([
       { key: ["issues", "todou"], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       { key: ["issue", "todou", 42], scope: "refetch" },
       {
         key: ["issue-ref"],
@@ -285,6 +287,12 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
         key: ["issues", "todou"],
         scope: { issueRows: [{ verdict: "contains", number: 7 }] },
       },
+      {
+        key: ["user-issues"],
+        scope: {
+          userRows: [{ project: "todou", number: 7, verdict: "contains" }],
+        },
+      },
       { key: ["insights-burn", "todou"], scope: "refetch" },
       { key: ["search-comment-ref"], scope: "refetch" },
       { key: ["search-comment-location"], scope: "refetch" },
@@ -304,6 +312,7 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       ["issue-references", "todou", 7],
       ["questions", "todou", 7],
       ["issues", "todou"],
+      ["user-issues"],
       ["search-comment-ref"],
       ["search-comment-location"],
       ["activity-project", "todou"],
@@ -318,6 +327,7 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       { key: ["statuses", "p"], scope: "refetch" },
       { key: ["issue-ref"], scope: { issueRefs: [{ kind: "status", id: 1 }] } },
       { key: ["issues", "p"], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       { key: ["insights-settings", "p"], scope: "refetch" },
       { key: ["insights-burn", "p"], scope: "refetch" },
       { key: ["activity-project", "p"], scope: "refetch" },
@@ -333,6 +343,7 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       invalidationsFor({ entity: "member", id: 1, action: "deleted" }, "p"),
     ).toEqual([
       { key: ["project", "p"], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       { key: ["members", "p"], scope: "refetch" },
       { key: ["access-denials", "p"], scope: "refetch" },
       { key: ["projects"], scope: "refetch" },
@@ -458,6 +469,7 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
     expect(keys).toContainEqual(["me-prefs"]);
     // Agents that came or went during the gap (T-540).
     expect(keys).toContainEqual(["watchers"]);
+    expect(keys).toContainEqual(["user-issues"]);
   });
 
   it("takes a watchers event to the watchers prefix alone (T-540)", () => {
@@ -569,6 +581,12 @@ describe("meInvalidations (T-275)", () => {
         key: ["issues", "todou"],
         scope: { issueRows: [{ verdict: "read", number: 7 }] },
       },
+      {
+        key: ["user-issues"],
+        scope: {
+          userRows: [{ project: "todou", number: 7, verdict: "read" }],
+        },
+      },
     ]);
   });
 
@@ -577,12 +595,14 @@ describe("meInvalidations (T-275)", () => {
       meInvalidations({ kind: "reads_swept", projects: ["a", "b"] }),
     ).toEqual([
       { key: ["inbox"], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       { key: ["issues", "a"], scope: "refetch" },
       { key: ["issues", "b"], scope: "refetch" },
     ]);
     expect(meInvalidations({ kind: "reads_swept" })).toEqual([
       { key: ["inbox"], scope: "refetch" },
       { key: ["issues"], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
     ]);
   });
 
@@ -598,6 +618,7 @@ describe("meInvalidations (T-275)", () => {
       { key: ["mutes"], scope: "refetch" },
       { key: ["inbox"], scope: "refetch" },
       { key: ["issues"], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
     ]);
   });
 });
@@ -811,6 +832,51 @@ describe("inboxAttentionDiffers / inboxRowContentDiffers", () => {
     const row = fingerprint({ unread_comments: 9, updated_at: LATER });
     expect(inboxAttentionDiffers(held, "todou", 7, row)).toBe(true);
     expect(inboxRowContentDiffers(held, "todou", 7, row)).toBe(false);
+  });
+});
+
+describe("userListWantsRefetch (T-1121)", () => {
+  const list = (next_cursor: string | null, ...items: object[]) => ({
+    items,
+    next_cursor,
+  });
+  const about = (
+    verdict: "contains" | "gone" | "activity" | "read" | "fields",
+  ) => ({ project: "todou", number: 7, verdict }) as const;
+
+  it("asks for a card it holds, whatever happened to it", () => {
+    for (const verdict of ["contains", "gone", "activity", "fields"] as const) {
+      expect(
+        userListWantsRefetch(list(null, cachedRow()), about(verdict)),
+      ).toBe(true);
+    }
+  });
+
+  it("tells a card from another project's of the same number", () => {
+    const other = cachedRow({ project: { slug: "other", name: "Other" } });
+    expect(userListWantsRefetch(list(null, other), about("contains"))).toBe(
+      false,
+    );
+  });
+
+  it("asks for a card it does not hold only where that may have come in", () => {
+    const whole = list(null);
+    const cut = list("next");
+    expect(userListWantsRefetch(whole, about("contains"))).toBe(false);
+    expect(userListWantsRefetch(whole, about("gone"))).toBe(false);
+    // Moved up by its activity: out of the part not read yet, or nowhere.
+    expect(userListWantsRefetch(whole, about("activity"))).toBe(false);
+    expect(userListWantsRefetch(cut, about("activity"))).toBe(true);
+    // Assigned to them just now, for all this page can tell.
+    expect(userListWantsRefetch(whole, about("fields"))).toBe(true);
+  });
+
+  it("asks after a mark-read only where the row still shows unread", () => {
+    const read = cachedRow({ unread: false, unread_comments: 0 });
+    expect(userListWantsRefetch(list(null, cachedRow()), about("read"))).toBe(
+      true,
+    );
+    expect(userListWantsRefetch(list(null, read), about("read"))).toBe(false);
   });
 });
 
@@ -1559,6 +1625,7 @@ describe("useUserEvents", () => {
       ["statuses", "todou"],
       ["issue-ref"],
       ["issues", "todou"],
+      ["user-issues"],
       ["insights-settings", "todou"],
       ["insights-burn", "todou"],
       ["activity-project", "todou"],
@@ -1598,6 +1665,7 @@ describe("useUserEvents", () => {
       ["issue-references", "todou", 3],
       ["questions", "todou", 3],
       ["issues", "todou"],
+      ["user-issues"],
       ["insights-burn", "todou"],
       ["search-comment-ref"],
       ["search-comment-location"],
@@ -1713,7 +1781,7 @@ describe("useUserEvents", () => {
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith({ queryKey: ["issues"] }),
     );
-    expect(spy).toHaveBeenCalledTimes(27);
+    expect(spy).toHaveBeenCalledTimes(28);
     expect(spy.mock.calls.map((call) => call[0]?.queryKey)).toEqual(
       reconnectInvalidations(),
     );

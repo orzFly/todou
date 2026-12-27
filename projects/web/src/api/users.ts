@@ -1,5 +1,15 @@
 import { queryOptions } from "@tanstack/react-query";
-import { UserIssueRole, UserIssueState } from "@todou/shared";
+import {
+  ISSUE_LIST_PAGE_SIZE,
+  type UserIssueItem,
+  UserIssueRole,
+  UserIssueState,
+} from "@todou/shared";
+import {
+  type IssuePages,
+  readIssuePages,
+  shareIssuePages,
+} from "@/api/issue-pages.ts";
 import { api } from "@/api/queries.ts";
 import {
   type ActivityDateSearch,
@@ -65,25 +75,29 @@ export function userSearchParams(search: Record<string, unknown>) {
 }
 
 /**
- * The first page of someone's cards (T-374). Later pages are fetched with
- * `queryClient.fetchQuery` and held in component state, the shape the
- * project issue list uses — the filters are in the key, so switching one
- * lands on its own cache entry rather than refetching over the old rows.
+ * Someone's cards (T-374), every page read so far in one entry. The filters
+ * are in the key, so switching one lands on its own cache entry rather than
+ * refetching over the old rows.
  */
 export const userIssuesQuery = ({ ref, role, state }: UserIssuesFilters) =>
   queryOptions({
     queryKey: ["user-issues", ref, role, state],
-    queryFn: () => api.listUserIssues(ref, { role, state }),
-  });
-
-/** One appended page, keyed by the cursor that asked for it. */
-export const userIssuesPageQuery = (
-  { ref, role, state }: UserIssuesFilters,
-  after: string,
-) =>
-  queryOptions({
-    queryKey: ["user-issues", ref, role, state, after],
-    queryFn: () => api.listUserIssues(ref, { role, state, after }),
+    structuralSharing: shareIssuePages,
+    queryFn: (context): Promise<IssuePages<UserIssueItem>> =>
+      readIssuePages(context, ISSUE_LIST_PAGE_SIZE, async (after, limit) => {
+        const page = await api.listUserIssues(ref, {
+          role,
+          state,
+          ...(limit === ISSUE_LIST_PAGE_SIZE ? {} : { limit }),
+          ...(after === undefined ? {} : { after }),
+        });
+        // The cursor names where a page ended even when that is the end of
+        // the list; whether anything follows is `has_more`'s to say.
+        return {
+          items: page.items,
+          next_cursor: page.has_more ? page.next_cursor : null,
+        };
+      }),
   });
 
 export const userProjectsQuery = (ref: string) =>

@@ -88,6 +88,13 @@ export type IssueListVerdict =
   | { verdict: "fields"; number: number; row: IssueFieldsRow }
   | { verdict: "gone"; number: number };
 
+/** The same of one card on the user pages, whose lists span projects (T-1121). */
+export type UserRowVerdict = {
+  project: string;
+  number: number;
+  verdict: IssueListVerdict["verdict"];
+};
+
 /**
  * A change a rich reference can show (T-549). Its cache is keyed by the
  * address the reference was written with — a slug, an old slug, a numeric
@@ -107,6 +114,7 @@ export type InvalidationScope =
   | "refetch"
   | { inboxRows: InboxRowVerdict[] }
   | { issueRows: IssueListVerdict[] }
+  | { userRows: UserRowVerdict[] }
   | { metadataRows: MetadataChange[] }
   | { issueRefs: IssueRefChange[] }
   | { snoozedCards: SnoozedCard[] };
@@ -122,11 +130,21 @@ const issueRefs = (change: IssueRefChange): Invalidation => ({
   scope: { issueRefs: [change] },
 });
 
-/** One verdict about one row, on the project's list key. */
-const issueRow = (slug: string, verdict: IssueListVerdict): Invalidation => ({
-  key: ["issues", slug],
-  scope: { issueRows: [verdict] },
-});
+/**
+ * One verdict about one row: on the project's list key, and on the lists of
+ * a user's cards.
+ */
+const issueRow = (slug: string, verdict: IssueListVerdict): Invalidation[] => [
+  { key: ["issues", slug], scope: { issueRows: [verdict] } },
+  {
+    key: ["user-issues"],
+    scope: {
+      userRows: [
+        { project: slug, number: verdict.number, verdict: verdict.verdict },
+      ],
+    },
+  },
+];
 
 /**
  * The list-side reading of an `issue` event's `list_row`. An absent field is
@@ -137,8 +155,10 @@ function issueListInvalidation(
   slug: string,
   number: number,
   row: IssueListRow | undefined,
-): Invalidation {
-  if (row === undefined) return refetch(["issues", slug]);
+): Invalidation[] {
+  if (row === undefined) {
+    return [refetch(["issues", slug]), refetch(["user-issues"])];
+  }
   if (row.kind === "fields") {
     return issueRow(slug, { verdict: "fields", number, row });
   }
@@ -181,6 +201,7 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
       return event.issue_number === undefined
         ? [
             refetch(["issues", slug]),
+            refetch(["user-issues"]),
             refetch(insightsKeys.burn(slug)),
             issueRefs({ kind: "issue", id: event.id, project: slug }),
             refetch(["search-issue-ref"]),
@@ -190,7 +211,7 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
         : [
             // Where the row landed is the one thing the pointer cannot say,
             // so the write path says it instead (T-279).
-            issueListInvalidation(slug, event.issue_number, event.list_row),
+            ...issueListInvalidation(slug, event.issue_number, event.list_row),
             refetch(["issue", slug, event.issue_number]),
             // Every reference to the card, wherever it is rendered. An
             // `activity` row cannot be skipped: a title edit reports as one.
@@ -230,7 +251,7 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
             refetch(["timeline", slug, event.issue_number]),
             refetch(["issue-references", slug, event.issue_number]),
             refetch(["questions", slug, event.issue_number]),
-            issueRow(slug, {
+            ...issueRow(slug, {
               verdict: "contains",
               number: event.issue_number,
             }),
@@ -244,7 +265,7 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
             refetch(["timeline", slug, event.issue_number]),
             refetch(["issue-references", slug, event.issue_number]),
             refetch(["questions", slug, event.issue_number]),
-            issueRow(slug, {
+            ...issueRow(slug, {
               verdict: "contains",
               number: event.issue_number,
             }),
@@ -293,6 +314,7 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
         // A rename, recolour or category move repaints every chip in it.
         issueRefs({ kind: "status", id: event.id }),
         refetch(["issues", slug]),
+        refetch(["user-issues"]),
         refetch(insightsKeys.settings(slug)),
         refetch(insightsKeys.burn(slug)),
       ];
@@ -311,6 +333,7 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
         // The reader's own role is on the project, and what the page offers
         // is drawn from it (T-1092).
         refetch(["project", slug]),
+        refetch(["user-issues"]),
         refetch(["members", slug]),
         refetch(["access-denials", slug]),
         refetch(["projects"]),
@@ -328,6 +351,8 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
     case "project":
       return [
         refetch(["project", slug]),
+        // Its rows name the project and wear its icon.
+        refetch(["user-issues"]),
         refetch(["projects"]),
         // Settings writes deliberately use the existing project entity.
         refetch(insightsKeys.settings(slug)),
@@ -466,16 +491,17 @@ export function meInvalidations(event: MeEvent): Invalidation[] {
         // A mark-read always ends in "unread: false, unread_comments: 0" for
         // that row, so the event needs to carry neither: only the pages
         // still showing it lit have anything to refetch.
-        issueRow(event.project, {
+        ...issueRow(event.project, {
           verdict: "read",
           number: event.issue_number,
         }),
       ];
     case "reads_swept":
       return event.projects === undefined
-        ? [refetch(["inbox"]), refetch(["issues"])]
+        ? [refetch(["inbox"]), refetch(["issues"]), refetch(["user-issues"])]
         : [
             refetch(["inbox"]),
+            refetch(["user-issues"]),
             ...event.projects.map((slug) => refetch(["issues", slug])),
           ];
     case "prefs":
@@ -485,7 +511,12 @@ export function meInvalidations(event: MeEvent): Invalidation[] {
       // A mute moves rows in and out of /me/inbox and repaints the unread
       // dots in the lists; mutesQuery is the stored setting the controls
       // read. Same coarse-grained set reads_swept uses.
-      return [refetch(["mutes"]), refetch(["inbox"]), refetch(["issues"])];
+      return [
+        refetch(["mutes"]),
+        refetch(["inbox"]),
+        refetch(["issues"]),
+        refetch(["user-issues"]),
+      ];
   }
 }
 
@@ -767,6 +798,29 @@ export function pageHasUnreadRow(data: unknown, issueNumber: number): boolean {
   });
 }
 
+/**
+ * Does one verdict oblige a list of a user's cards to refetch (T-1121)? Their
+ * filter names a person, and whose card a row has become is the server's to
+ * say, so one that may have moved in is always asked about.
+ */
+export function userListWantsRefetch(
+  data: unknown,
+  { project, number, verdict }: UserRowVerdict,
+): boolean {
+  const row = inboxRowIn(data, project, number);
+  switch (verdict) {
+    case "contains":
+    case "gone":
+      return row !== undefined;
+    case "read":
+      return row !== undefined && (row.unread || row.unread_comments > 0);
+    case "activity":
+      return row !== undefined || !pageIsComplete(data);
+    case "fields":
+      return true;
+  }
+}
+
 /** Does a cached rich reference display what this change touched? */
 export function issueRefShows(
   key: QueryKeyLike,
@@ -853,6 +907,18 @@ export function applyInvalidation(
       queryKey: key,
       refetchType: maxRefetch,
       predicate: (query) => attention(query.state.data),
+    });
+    return;
+  }
+  if ("userRows" in scope) {
+    const verdicts = scope.userRows;
+    queryClient.invalidateQueries({
+      queryKey: key,
+      refetchType: maxRefetch,
+      predicate: (query) =>
+        verdicts.some((verdict) =>
+          userListWantsRefetch(query.state.data, verdict),
+        ),
     });
     return;
   }
@@ -962,11 +1028,13 @@ export function coalesceBatch(batch: Invalidation[]): Invalidation[] {
         ? "inboxRows"
         : "issueRows" in scope
           ? "issueRows"
-          : "issueRefs" in scope
-            ? "issueRefs"
-            : "snoozedCards" in scope
-              ? "snoozedCards"
-              : "metadataRows";
+          : "userRows" in scope
+            ? "userRows"
+            : "issueRefs" in scope
+              ? "issueRefs"
+              : "snoozedCards" in scope
+                ? "snoozedCards"
+                : "metadataRows";
     const mergeId = `${kind}:${idOf(inv.key)}`;
     const into = merged.get(mergeId);
     if (into === undefined) {
@@ -978,11 +1046,13 @@ export function coalesceBatch(batch: Invalidation[]): Invalidation[] {
             ? { inboxRows: [...scope.inboxRows] }
             : "issueRows" in scope
               ? { issueRows: [...scope.issueRows] }
-              : "issueRefs" in scope
-                ? { issueRefs: [...scope.issueRefs] }
-                : "snoozedCards" in scope
-                  ? { snoozedCards: [...scope.snoozedCards] }
-                  : { metadataRows: [...scope.metadataRows] },
+              : "userRows" in scope
+                ? { userRows: [...scope.userRows] }
+                : "issueRefs" in scope
+                  ? { issueRefs: [...scope.issueRefs] }
+                  : "snoozedCards" in scope
+                    ? { snoozedCards: [...scope.snoozedCards] }
+                    : { metadataRows: [...scope.metadataRows] },
       });
       out.push(merged.get(mergeId) as Invalidation);
       continue;
@@ -1000,6 +1070,12 @@ export function coalesceBatch(batch: Invalidation[]): Invalidation[] {
       "issueRows" in target
     ) {
       target.issueRows.push(...scope.issueRows);
+    } else if (
+      "userRows" in scope &&
+      typeof target === "object" &&
+      "userRows" in target
+    ) {
+      target.userRows.push(...scope.userRows);
     } else if (
       "metadataRows" in scope &&
       typeof target === "object" &&
@@ -1077,6 +1153,7 @@ export function shouldAdopt(at: number, staleAt: number | undefined): boolean {
 export function reconnectInvalidations(): QueryKeyLike[] {
   return [
     ["issues"],
+    ["user-issues"],
     ["issue"],
     ["timeline"],
     ["questions"],

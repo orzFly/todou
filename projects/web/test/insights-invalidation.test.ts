@@ -20,6 +20,7 @@ describe("insights event invalidation", () => {
   it("invalidates every burn range even without an issue pointer", () => {
     expect(invalidationsFor(event, slug)).toEqual([
       { key: ["issues", slug], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       burn,
       {
         key: ["issue-ref"],
@@ -43,6 +44,10 @@ describe("insights event invalidation", () => {
       {
         key: ["issues", slug],
         scope: { issueRows: [{ verdict: "gone", number: 4 }] },
+      },
+      {
+        key: ["user-issues"],
+        scope: { userRows: [{ project: slug, number: 4, verdict: "gone" }] },
       },
       { key: ["issue", slug, 4], scope: "refetch" },
       {
@@ -69,6 +74,7 @@ describe("insights event invalidation", () => {
         invalidationsFor({ ...event, action, issue_number: 4 }, slug),
       ).toEqual([
         { key: ["issues", slug], scope: "refetch" },
+        { key: ["user-issues"], scope: "refetch" },
         { key: ["issue", slug, 4], scope: "refetch" },
         {
           key: ["issue-ref"],
@@ -93,6 +99,7 @@ describe("insights event invalidation", () => {
       { key: ["statuses", slug], scope: "refetch" },
       { key: ["issue-ref"], scope: { issueRefs: [{ kind: "status", id: 1 }] } },
       { key: ["issues", slug], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       settings,
       burn,
       { key: ["activity-project", slug], scope: "refetch" },
@@ -103,6 +110,7 @@ describe("insights event invalidation", () => {
   it("covers settings writes announced as project changes", () => {
     expect(invalidationsFor({ ...event, entity: "project" }, slug)).toEqual([
       { key: ["project", slug], scope: "refetch" },
+      { key: ["user-issues"], scope: "refetch" },
       { key: ["projects"], scope: "refetch" },
       settings,
       burn,

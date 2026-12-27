@@ -299,27 +299,92 @@ describe("one complete activity snapshot", () => {
       7,
       expect.objectContaining({ after: "page-two" }),
     );
-    // A normal SSE refetch replaces appended pages with its first response.
+  });
+
+  // The day a reader has paged into, read again for every change in any
+  // project they can see: as many cards come back as were on the screen
+  // (T-1121).
+  it("a refetch reads as many cards as are held, each page off the last", async () => {
+    const cache = client();
+    const pages: Record<string, ActivityCalendarResponse> = {
+      "": response([card(9)], "after-9", 3),
+      "after-9": response([card(1)], "after-1", 3),
+      "after-1": response([card(2)], "after-2", 4),
+    };
+    const read = vi
+      .spyOn(api, "getUserActivityCalendar")
+      .mockImplementation(
+        async (_subject, query) =>
+          pages[query.after ?? ""] as ActivityCalendarResponse,
+      );
+    const options = userActivityCalendarQuery(personal);
+    cache.setQueryData(
+      options.queryKey,
+      response([card(1), card(2)], "old-cursor"),
+    );
     await cache.fetchQuery(options);
-    expect(cache.getQueryData(options.queryKey)).toEqual(response([card(9)]));
+    expect(read.mock.calls.map(([, query]) => query.after)).toEqual([
+      undefined,
+      "after-9",
+    ]);
+    expect(cache.getQueryData(options.queryKey)).toEqual(
+      response([card(9), card(1)], "after-1", 3),
+    );
+    // Never fewer, though the day has grown shorter than what is held.
+    pages["after-9"] = response([card(1)], null, 3);
+    await cache.fetchQuery(options);
+    expect(cache.getQueryData(options.queryKey)?.selection?.items).toHaveLength(
+      2,
+    );
+  });
+
+  it("a refetch the day changes under starts over, and keeps what it got in the end", async () => {
+    const cache = client();
+    const conflict = new TodouError(409, "conflict", "Activity changed");
+    let changes = 1;
+    const read = vi
+      .spyOn(api, "getUserActivityCalendar")
+      .mockImplementation(async (_subject, query) => {
+        if (query.after === undefined) return response([card(9)], "after-9");
+        if (changes-- > 0) throw conflict;
+        return response([card(1)], null);
+      });
+    const options = userActivityCalendarQuery(personal);
+    const held = response([card(1), card(2)], "old-cursor");
+    cache.setQueryData(options.queryKey, held);
+    await cache.fetchQuery(options);
+    expect(cache.getQueryData(options.queryKey)).toEqual(
+      response([card(9), card(1)], null),
+    );
+    // One that never stands still is not chased for ever.
+    changes = Number.POSITIVE_INFINITY;
+    read.mockClear();
+    await cache.fetchQuery(options);
+    expect(cache.getQueryData(options.queryKey)).toEqual(
+      response([card(9)], "after-9"),
+    );
+    expect(read.mock.calls.length).toBeLessThan(10);
   });
 
   it("does not merge a continuation into a refreshed generation", async () => {
     const cache = client();
     const page = deferred<ActivityCalendarResponse>();
     const first = response();
-    const refreshed = response([card(7)], "new-cursor", 9);
     vi.spyOn(api, "getProjectActivityCalendar")
       .mockResolvedValueOnce(first)
       .mockReturnValueOnce(page.promise)
-      .mockResolvedValueOnce(refreshed);
+      .mockResolvedValueOnce(response([card(7)], "new-cursor", 9))
+      .mockResolvedValueOnce(response([card(8)], null, 9));
     const options = projectActivityCalendarQuery(input);
     await cache.fetchQuery(options);
     const more = loadMoreProjectActivityCalendar(cache, input);
     await cache.fetchQuery(options);
     page.resolve(response([card(2)], null));
     await more;
-    expect(cache.getQueryData(options.queryKey)).toEqual(refreshed);
+    // The refresh read the page that was asked for itself (T-1121).
+    expect(cache.getQueryData(options.queryKey)).toEqual(
+      response([card(7), card(8)], null, 9),
+    );
   });
 
   it("scope/date cancellation prevents a late continuation from restoring old data", async () => {

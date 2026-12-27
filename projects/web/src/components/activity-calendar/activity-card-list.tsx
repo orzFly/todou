@@ -6,7 +6,7 @@ import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { TimestampProvider } from "@orz/ui/components/timestamp";
 import type { ActivitySelection } from "@todou/shared";
 import { ListTodoIcon } from "lucide-react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import {
   IssueRow,
   IssueRowProjectTrailing,
@@ -20,6 +20,7 @@ import {
   useRefColumnWidth,
 } from "@/components/shared/issue-ref.tsx";
 import { activityDateLabel } from "@/lib/activity-calendar-search.ts";
+import { useResortedRows } from "@/lib/use-resorted-rows.ts";
 
 /**
  * Placeholder rows for a day whose cards are still on the wire. Heights, not
@@ -74,6 +75,14 @@ export function ActivityCardList({
       number: card.number,
       refPrefix: card.project.issue_prefix,
     })),
+  );
+  const rows = useRef<HTMLUListElement>(null);
+  useResortedRows(
+    rows,
+    useMemo(
+      () => (selection?.items ?? []).map((card) => ({ id: card.issue_id })),
+      [selection?.items],
+    ),
   );
   // This list reports its own request failures above the group, so the shared
   // footer is only ever asked for the button half.
@@ -159,7 +168,7 @@ export function ActivityCardList({
             ) : (
               <TimestampProvider timeZone={timezone}>
                 <IssueRows>
-                  <ul style={refWidthStyle(refWidth)}>
+                  <ul ref={rows} style={refWidthStyle(refWidth)}>
                     {selection.items.map((card) => (
                       // The shared row, with every affordance it cannot back switched
                       // off: this list reports what happened on a day, and has no

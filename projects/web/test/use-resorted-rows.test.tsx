@@ -30,7 +30,7 @@ describe("useResortedRows", () => {
     return (
       <ul ref={list}>
         {items.map(({ id }) => (
-          <li key={id} data-return-id={id} />
+          <li key={id} data-card-id={id} />
         ))}
       </ul>
     );
@@ -41,7 +41,7 @@ describe("useResortedRows", () => {
     const out = () =>
       [...view.container.querySelectorAll<HTMLElement>("li")]
         .filter((li) => li.style.getPropertyValue("overflow-anchor") === "none")
-        .map((li) => li.dataset.returnId);
+        .map((li) => li.dataset.cardId);
     expect(out()).toEqual([]);
     view.rerender(<List items={of(3, 1, 2)} />);
     expect(out()).toEqual(["3"]);

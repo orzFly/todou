@@ -16,29 +16,31 @@ import {
   ToolbarItem,
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
-import { usePagedAppend } from "@orz/ui/hooks/use-paged-append";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type {
+  UserIssueItem,
   UserIssueRole,
   UserIssueState,
-  UserIssuesPage,
 } from "@todou/shared";
 import { ListTodoIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef } from "react";
-import { userIssuesPageQuery, userIssuesQuery } from "@/api/users.ts";
+import { userIssuesQuery } from "@/api/users.ts";
 import {
   IssueRow,
   IssueRowProjectTrailing,
   IssueRowStatus,
   IssueRows,
 } from "@/components/issue/issue-row.tsx";
+import {
+  returnLane,
+  useMoreIssues,
+} from "@/components/issue/use-more-issues.ts";
 import { IssueRowsSkeleton } from "@/components/page-skeleton.tsx";
 import {
   refWidthStyle,
   useRefColumnWidth,
 } from "@/components/shared/issue-ref.tsx";
 import {
-  useCancelReturnRestore,
   useRegisterReturnArea,
   useRegisterReturnLane,
 } from "@/components/shared/return-context.tsx";
@@ -47,6 +49,7 @@ import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom } from "@/lib/use-header-height.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
+import { useResortedRows } from "@/lib/use-resorted-rows.ts";
 
 const ROLES: { key: UserIssueRole; label: string }[] = [
   { key: "any", label: "All" },
@@ -59,6 +62,8 @@ const STATES: { key: UserIssueState; label: string }[] = [
   { key: "closed", label: "Closed" },
   { key: "all", label: "All" },
 ];
+
+const NO_CARDS: UserIssueItem[] = [];
 
 /**
  * The rows a reading position is remembered against (T-407), read out of the
@@ -101,30 +106,19 @@ export function UserIssuesSection({
 }) {
   const filters = { ref: login, role, state };
   const query = userIssuesQuery(filters);
-  const first = useQuery(query);
-  const queryClient = useQueryClient();
+  const list = useQuery(query);
   const rootRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
-  const cancelRestore = useCancelReturnRestore();
-
-  // Pages appended under another login or filter must never appear with the
-  // current first page, even while the new query is still loading.
-  const paginationKey = JSON.stringify(query.queryKey);
-  const paged = usePagedAppend<UserIssuesPage>(paginationKey);
-  const focusRequested = useRef(false);
-  const hasContent = first.data !== undefined || paged.pages.length > 0;
+  const more = useMoreIssues(query.queryKey, list);
+  const hasContent = list.data !== undefined;
   const { replace, notice } = useReadFailure(
-    [first.isError ? first.error : null],
+    [list.isError ? list.error : null],
     hasContent,
     query.queryKey,
   );
-  const items = useMemo(
-    () => [
-      ...(first.data?.items ?? []),
-      ...paged.pages.flatMap((page) => page.items),
-    ],
-    [paged.pages, first.data?.items],
-  );
+  const items = list.data?.items ?? NO_CARDS;
+  const rows = useRef<HTMLUListElement>(null);
+  useResortedRows(rows, items);
   const projects = useMemo(() => items.map((item) => item.project), [items]);
   const refs = useProjectRefs(projects);
   const refWidth = useRefColumnWidth(
@@ -134,43 +128,8 @@ export function UserIssuesSection({
       refPrefix: item.project.ref_prefix,
     })),
   );
-  // The newest loaded page decides. Falling back to page 1's cursor would
-  // resurrect it at the end of the list and re-append that page forever.
-  const lastPage = paged.pages.at(-1) ?? first.data;
-  const lastCursor = lastPage?.has_more ? lastPage.next_cursor : null;
-
-  /** One more page, with none of the meaning a reader's click carries. */
-  function loadNextPage() {
-    if (!lastCursor) return;
-    paged.append(() =>
-      queryClient.fetchQuery(userIssuesPageQuery(filters, lastCursor)),
-    );
-  }
-
-  // The reader's own control, which the restore driver's call must not be
-  // mistaken for: paging past what a snapshot remembered means they have
-  // taken the view over. It also arms the focus hand-off a click owes — a
-  // replayed page is not a click and may not move the focus (T-411).
-  function loadMore() {
-    // A Retry after a replayed page failed is the restore continuing, not the
-    // reader taking over: cancelling there would stop the range at the page
-    // that broke even though the retry succeeded (T-407).
-    if (paged.error === null) cancelRestore();
-    focusRequested.current = true;
-    loadNextPage();
-  }
-
   // One flat lane: this list has no groups to read to different depths.
-  // `paged.error` closes the lane only for the moment: the restore stays owed
-  // the page, and the reader's Retry is what completes it. `exhausted` is the
-  // separate question — whether a further page exists at all (T-407).
-  useRegisterReturnLane({
-    lane: "flat",
-    loaded: paged.pages.length,
-    canLoadMore: lastCursor !== null && !paged.pending && paged.error === null,
-    exhausted: lastCursor === null,
-    loadMore: loadNextPage,
-  });
+  useRegisterReturnLane({ lane: "flat", ...returnLane(list, more) });
   const header = useShellHeader();
   // The window scrolls this page, and nothing floats over it but the shell
   // header. The rows are read from this section alone, so the projects
@@ -188,7 +147,7 @@ export function UserIssuesSection({
   // land them above the rows they were reading. A failed read stays not ready
   // too — the restore keeps waiting, so Retry still lands them where they
   // were (T-407).
-  const rowsReady = hasContent && !paged.pending;
+  const rowsReady = hasContent && !more.pending;
   useEffect(() => {
     onReady?.(rowsReady);
   }, [onReady, rowsReady]);
@@ -254,8 +213,8 @@ export function UserIssuesSection({
           <RefreshFailure
             what="these cards"
             detail={notice}
-            onRetry={() => first.refetch()}
-            retrying={first.isFetching}
+            onRetry={() => list.refetch()}
+            retrying={list.isFetching}
           />
         </CardContent>
       )}
@@ -267,8 +226,8 @@ export function UserIssuesSection({
             icon={ListTodoIcon}
             message="Couldn't load these cards"
             detail={replace}
-            onRetry={() => first.refetch()}
-            retrying={first.isFetching}
+            onRetry={() => list.refetch()}
+            retrying={list.isFetching}
           />
         </CardContent>
       ) : !hasContent ? (
@@ -284,7 +243,7 @@ export function UserIssuesSection({
       ) : (
         <CardContent className="grid gap-2">
           <IssueRows>
-            <ul style={refWidthStyle(refWidth)}>
+            <ul ref={rows} style={refWidthStyle(refWidth)}>
               {items.map((item) => (
                 <IssueRow
                   key={`${item.project.id}/${item.id}`}
@@ -312,12 +271,12 @@ export function UserIssuesSection({
               ))}
             </ul>
           </IssueRows>
-          {lastCursor && (
+          {list.data?.next_cursor != null && (
             <LoadMoreFooter
-              pending={paged.pending}
-              error={paged.error}
-              onLoadMore={loadMore}
-              focusRequested={focusRequested}
+              pending={more.pending}
+              error={more.error}
+              onLoadMore={more.onLoadMore}
+              focusRequested={more.focusRequested}
             />
           )}
         </CardContent>

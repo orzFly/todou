@@ -118,6 +118,8 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed client producer: issueListVerdict constructs contains/read/unknown local literals; entryWantsRefetch switches on that computed result, not HTTP enum fields.",
   "projects/web/src/api/useUserEvents.ts :: switch verdict.verdict #2":
     "Closed client producer: issueListVerdict constructs contains/read/unknown local literals; entryWantsRefetch switches on that computed result, not HTTP enum fields.",
+  "projects/web/src/api/useUserEvents.ts :: switch verdict #1":
+    "Closed client producer: issueRow copies the verdict of the IssueListVerdict it is handed, whose kinds are local literals or a list_row kind CrossChangeEventSchema.parse has validated.",
   "projects/web/src/components/settings/statuses-section.tsx :: read ROLE_LABELS[role] #1":
     "Closed options: Role.options.map((role) => ...) -> ROLE_LABELS[role]. The wire role is only compared in aria-pressed={value === option}; it is never the lookup key.",
   "projects/web/src/components/issue/metadata-dialog.tsx :: read PARSERS[t] #1":

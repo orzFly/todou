@@ -664,6 +664,7 @@ export function useCardChange<V, R>({
       const now = settleChange(queryClient, drawn, [
         lists,
         { key: inboxQuery.queryKey, scope: "refetch" },
+        { key: ["user-issues"], scope: "refetch" },
         ...issueNumbers.flatMap((number): Invalidation[] => [
           { key: issueQuery(slug, number).queryKey, scope: "refetch" },
           { key: ["timeline", slug, number], scope: "refetch" },

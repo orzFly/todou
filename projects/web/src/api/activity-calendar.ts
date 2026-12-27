@@ -99,23 +99,90 @@ async function clearPermissionData(
   }
 }
 
+/**
+ * How many cards of its day each calendar has been asked to show, beside its
+ * entry rather than in it, as `issue-pages.ts` keeps a list's: a Load more
+ * raises it before the read that honours it.
+ */
+const wanted = new WeakMap<object, number>();
+
+/** One more page of a day: the newer answer, with every card read so far. */
+function extended(
+  held: ActivityCalendarResponse,
+  next: ActivityCalendarResponse,
+): ActivityCalendarResponse | undefined {
+  const { selection } = held;
+  if (!selection || next.selection?.date !== selection.date) return undefined;
+  return {
+    ...next,
+    selection: {
+      ...next.selection,
+      items: [...selection.items, ...next.selection.items],
+    },
+  };
+}
+
+const isConflict = (error: unknown) =>
+  error instanceof TodouError && error.status === 409;
+
+/** A day changing under every try is read again for its next change anyway. */
+const MAX_WALKS = 3;
+
 function calendarQuery(
   queryKey: QueryKey,
   viewerId: number,
-  fetch: () => Promise<ActivityCalendarResponse>,
-  restartOnConflict: boolean,
+  fetch: (after: string | undefined) => Promise<ActivityCalendarResponse>,
+  after: string | undefined,
 ) {
+  const restartOnConflict = after === undefined;
   return queryOptions({
     queryKey,
     queryFn: async ({ client, signal }) => {
-      for (let attempt = 0; ; attempt++) {
+      const read = async (from: string | undefined) => {
+        const response = await fetch(from);
+        // The transport currently cannot abort. Query cancellation must still
+        // prevent a late response from becoming a cache or pagination write.
+        if (signal.aborted) throw new CancelledError();
+        return response;
+      };
+      const root = client.getQueryCache().find({ queryKey, exact: true });
+      const held = root?.state.data as ActivityCalendarResponse | undefined;
+      // As many cards as the reader has on the screen (T-1121). The calendar
+      // is read again for every change in any project they can see, and one
+      // page of the day would take the others out from under them each time.
+      const want =
+        after === undefined
+          ? Math.max(
+              (root && wanted.get(root)) ?? 0,
+              held?.selection?.items.length ?? 0,
+            )
+          : 0;
+      const deepen = async (response: ActivityCalendarResponse) => {
+        let all = response;
+        while (
+          all.selection?.next_cursor &&
+          all.selection.items.length < want
+        ) {
+          const next = extended(all, await read(all.selection.next_cursor));
+          if (next === undefined) break;
+          all = next;
+        }
+        return all;
+      };
+      let restarted = false;
+      for (let walks = 1; ; ) {
         if (signal.aborted) throw new CancelledError();
         try {
-          const response = await fetch();
-          // The transport currently cannot abort. Query cancellation must still
-          // prevent a late response from becoming a cache or pagination write.
-          if (signal.aborted) throw new CancelledError();
-          return response;
+          const response = await read(after);
+          try {
+            return await deepen(response);
+          } catch (error) {
+            // Each page is of the day as it stood for the first, and this one
+            // changed on the way: from the top, or as far as it was read.
+            if (!isConflict(error)) throw error;
+            if (walks === MAX_WALKS) return response;
+            walks++;
+          }
         } catch (error) {
           if (signal.aborted) throw new CancelledError();
           if (error instanceof TodouError) {
@@ -127,14 +194,17 @@ function calendarQuery(
                 signal,
                 error,
               );
-            } else if (error.status === 409 && restartOnConflict) {
+            } else if (isConflict(error) && restartOnConflict) {
               const query = client
                 .getQueryCache()
                 .find({ queryKey, exact: true });
               if (query) discardSnapshot(query);
               // Scope can change even during a first response. Restart once,
               // then expose persistent conflict without showing the old set.
-              if (attempt === 0) continue;
+              if (!restarted) {
+                restarted = true;
+                continue;
+              }
             }
           }
           throw error;
@@ -156,8 +226,8 @@ export function projectActivityCalendarQuery(
   return calendarQuery(
     [...activityKeys.project(slug), { viewerId, projectId, ...input }],
     viewerId,
-    () => api.getProjectActivityCalendar(slug, input),
-    input.after === undefined,
+    (after) => api.getProjectActivityCalendar(slug, { ...input, after }),
+    input.after,
   );
 }
 
@@ -169,14 +239,14 @@ export function userActivityCalendarQuery(
   return calendarQuery(
     [...activityKeys.user(subjectId), { viewerId, subjectId, ...input }],
     viewerId,
-    () => api.getUserActivityCalendar(subjectId, input),
-    input.after === undefined,
+    (after) => api.getUserActivityCalendar(subjectId, { ...input, after }),
+    input.after,
   );
 }
 
 /**
- * The first-page key owns one complete displayed response. Invalidation fetches
- * a new first response; successful continuations replace every calendar field
+ * The first-page key owns one complete displayed response. Invalidation reads
+ * it again as deep; successful continuations replace every calendar field
  * together with the accumulated cards. Callers can use an ordinary mutation
  * for loading/error state; a failed continuation leaves the complete old value.
  */
@@ -194,9 +264,13 @@ async function loadMore(
   const snapshot = client.getQueryData<ActivityCalendarResponse>(
     first.queryKey,
   );
-  const cursor = snapshot?.selection?.next_cursor;
-  if (!root || !before || !cursor || before.fetchStatus !== "idle") return;
+  if (!root || !before || !snapshot?.selection) return;
+  const cursor = snapshot.selection.next_cursor;
+  if (!cursor || before.fetchStatus !== "idle") return;
   const continuation = before.isInvalidated ? first : page(cursor);
+  const shown = snapshot.selection.items.length;
+  // A whole read that overtakes this request brings the next page itself.
+  wanted.set(root, shown + 1);
   const pageUpdates =
     client.getQueryState(continuation.queryKey)?.dataUpdateCount ?? 0;
   let activeKey = continuation.queryKey;
@@ -223,16 +297,8 @@ async function loadMore(
       pageUpdates
     )
       return;
-    const previous = snapshot?.selection;
-    const selection = response.selection;
-    if (!previous || !selection || previous.date !== selection.date) return;
-    const merged = {
-      ...response,
-      selection: {
-        ...selection,
-        items: [...previous.items, ...selection.items],
-      },
-    };
+    const merged = extended(snapshot, response);
+    if (merged === undefined) return;
     client.setQueryData(first.queryKey, merged);
     return merged;
   } catch (error) {
@@ -252,6 +318,7 @@ async function loadMore(
     }
     throw error;
   } finally {
+    wanted.delete(root);
     signal?.removeEventListener("abort", cancel);
   }
 }

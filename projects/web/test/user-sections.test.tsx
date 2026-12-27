@@ -695,7 +695,11 @@ describe("User profile section failures (T-420)", () => {
     expect(
       within(cards.getByRole("status")).getByTitle("cards 500"),
     ).toBeTruthy();
-    expect(client.getQueryData(cardsKey)).toEqual(cachedCards);
+    expect(client.getQueryData(cardsKey)).toEqual({
+      items: cachedCards.items,
+      next_cursor: null,
+      pages: 1,
+    });
     expect(client.getQueryData(projectsKey)).toEqual(recoveredProjects);
     expect(listIssues).toHaveBeenNthCalledWith(1, "alice", {
       role: "any",
@@ -770,9 +774,11 @@ describe("User profile section failures (T-420)", () => {
         state: "open",
         after: "2:cursor",
       });
+      // Both pages in one request (T-1121).
       expect(listIssues).toHaveBeenNthCalledWith(3, "alice", {
         role: "any",
         state: "open",
+        limit: 60,
       });
     },
   );
@@ -835,7 +841,11 @@ describe("User profile section failures (T-420)", () => {
     ).toBe("empty projects 500");
     expect(cards.queryByText("Couldn't load these cards")).toBeNull();
     expect(memberships.queryByText("Couldn't load these projects")).toBeNull();
-    expect(client.getQueryData(cardsKey)).toEqual(page([]));
+    expect(client.getQueryData(cardsKey)).toEqual({
+      items: [],
+      next_cursor: null,
+      pages: 1,
+    });
     expect(client.getQueryData(projectsKey)).toEqual(noProjects());
     expect(listIssues).toHaveBeenNthCalledWith(2, "alice", {
       role: "any",

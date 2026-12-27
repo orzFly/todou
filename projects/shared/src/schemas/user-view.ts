@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.ts";
 import { Cursor, Timestamp } from "./common.ts";
-import { IssueListItem } from "./issue.ts";
+import {
+  ISSUE_LIST_MAX_LIMIT,
+  ISSUE_LIST_PAGE_SIZE,
+  IssueListItem,
+} from "./issue.ts";
 import { InternalRefPrefix, MemberRole, ProjectBrief } from "./project.ts";
 
 /**
@@ -46,7 +50,12 @@ export const UserIssuesQuery = lazySchema(() =>
     /** The envelope this endpoint minted; absent starts at the newest card. */
     after: Cursor.optional(),
     /** Delivered rows, across every project — not per project as on the inbox. */
-    limit: z.coerce.number().int().min(1).max(100).default(30),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(ISSUE_LIST_MAX_LIMIT)
+      .default(ISSUE_LIST_PAGE_SIZE),
   }),
 );
 export type UserIssuesQuery = z.infer<typeof UserIssuesQuery>;

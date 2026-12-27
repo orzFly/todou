@@ -228,6 +228,7 @@ export function IssueRow({
         // rather than the number, because a move rewrites the number and the
         // remembered anchor would then name a different card — or none.
         data-return-id={returnAnchor ? String(issue.id) : undefined}
+        data-card-id={issue.id}
         data-sweep-key={select ? issue.number : undefined}
         // For a skin: here the marker at the row's end says it.
         data-unread={
