@@ -1,3 +1,4 @@
+import type { QueryKey } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import {
   type ComponentProps,
@@ -11,6 +12,7 @@ import type { PaneHost } from "@/lib/pane-host.ts";
 import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
+import { HOLDS_LIST, useListHold } from "@/lib/use-list-hold.ts";
 
 /**
  * Where the group heads pin: under the app header, plus the toolbar once it
@@ -55,6 +57,7 @@ function returnRows(
 export function IssueListFrame({
   pane,
   region,
+  drawnFrom,
   bar,
   className,
   children,
@@ -63,6 +66,8 @@ export function IssueListFrame({
   pane?: PaneHost;
   /** What its reading position goes by in the pane. */
   region: string;
+  /** What the server says that its rows are drawn from; see `useListHold`. */
+  drawnFrom: readonly QueryKey[];
   /** Its toolbar, or a `SelectionBar`. */
   bar: ReactNode;
   className?: string;
@@ -77,6 +82,7 @@ export function IssueListFrame({
   const headerHeight = pane === undefined ? windowHeader : 0;
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  useListHold(rootRef, drawnFrom);
   useLayoutEffect(() => {
     const root = rootRef.current;
     const toolbar = barRef.current;
@@ -147,6 +153,7 @@ export function IssueListHead(props: ComponentProps<typeof GroupHeader>) {
   return (
     <div
       data-header-follow=""
+      {...HOLDS_LIST}
       className="todou-issue-list-head sticky z-20"
       style={{
         top: "calc(var(--group-sticky-top, 56px) + var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",

@@ -50,6 +50,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { projectLists } from "@/api/held-lists.ts";
 import {
   hasMoreIssues,
   heldAt,
@@ -103,6 +104,7 @@ import {
   useCanCreateLabels,
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
+import { RowsAsOf } from "@/components/issue/mark-read-button.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
 import { useKeyword } from "@/components/issue/use-keyword.ts";
 import {
@@ -313,6 +315,7 @@ export function ProjectIssueListPage({
     <IssueListFrame
       pane={pane}
       region={PANE_LIST_REGION}
+      drawnFrom={projectLists(slug)}
       // One bar, which is the selection's alone while anything is selected
       // (T-778): the filters would act on a list the selection is about to
       // leave, and the project's Mark all read would sit beside the
@@ -530,6 +533,7 @@ export function TrashView({
     <IssueListFrame
       pane={pane}
       region={PANE_LIST_REGION}
+      drawnFrom={projectLists(slug)}
       className="todou-issue-list--trash"
       bar={
         <Toolbar aria-label="Trash" className="todou-issue-list-toolbar">
@@ -1030,13 +1034,15 @@ function IssueGroup({
           {narrowing && shown.length === 0 && (
             <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
           )}
-          <ProjectIssueRows
-            slug={slug}
-            items={shown}
-            statuses={statuses}
-            allLabels={allLabels}
-            onCreateLabel={onCreateLabel}
-          />
+          <RowsAsOf asOf={() => group.data?.as_of}>
+            <ProjectIssueRows
+              slug={slug}
+              items={shown}
+              statuses={statuses}
+              allLabels={allLabels}
+              onCreateLabel={onCreateLabel}
+            />
+          </RowsAsOf>
         </ul>
         {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
@@ -1158,13 +1164,15 @@ function IssueList({
           {narrowing && shown.length === 0 && (
             <li className="todou-issue-list-empty">{SEARCHING_ROW}</li>
           )}
-          <ProjectIssueRows
-            slug={slug}
-            items={shown}
-            statuses={statuses}
-            allLabels={allLabels}
-            onCreateLabel={onCreateLabel}
-          />
+          <RowsAsOf asOf={() => page.as_of}>
+            <ProjectIssueRows
+              slug={slug}
+              items={shown}
+              statuses={statuses}
+              allLabels={allLabels}
+              onCreateLabel={onCreateLabel}
+            />
+          </RowsAsOf>
         </ul>
       </IssueRows>
       {!narrowing && hasMoreIssues(page, LIST_PAGING) && (

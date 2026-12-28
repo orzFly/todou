@@ -21,6 +21,7 @@ import {
 import { useEffect } from "react";
 import { activityKeys } from "@/api/activity-calendar.ts";
 import { holdRead } from "@/api/drawn-changes.ts";
+import { heldUntil } from "@/api/held-lists.ts";
 import { inboxRowsDrawn } from "@/api/inbox.ts";
 import { insightsKeys } from "@/api/insights.ts";
 import { fillShortLists } from "@/api/issue-pages.ts";
@@ -1461,7 +1462,17 @@ export function useUserEvents(userId?: number) {
       });
 
     const adopt = (msg: Extract<TabMessage, { frame: "data" }>) => {
-      if (!isSharedKey(msg.key)) return;
+      if (disposed || !isSharedKey(msg.key)) return;
+      const held = heldUntil(queryClient, msg.key);
+      if (held !== undefined) {
+        // Once let go it is one answer among others: what this tab wrote or
+        // read meanwhile is newer.
+        void held.then(() => {
+          const at = queryClient.getQueryState(msg.key)?.dataUpdatedAt ?? 0;
+          if (msg.at > at) adopt(msg);
+        });
+        return;
+      }
       const hash = JSON.stringify(msg.key);
       if (!shouldAdopt(msg.at, staleAt.get(hash))) return;
       staleAt.delete(hash);

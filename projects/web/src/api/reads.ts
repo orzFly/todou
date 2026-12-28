@@ -56,7 +56,12 @@ const readInvalidations = (
 ];
 
 /** What a single-issue mark-read was aimed at, fixed at its `mutate()` call. */
-export type ReadTarget = { slug: string; number: number };
+export type ReadTarget = {
+  slug: string;
+  number: number;
+  /** When what the reader saw of it was read; now, where left out. */
+  upTo?: string;
+};
 
 /**
  * The bulk sweep's scope; an absent slug is every project. `scope` names it
@@ -65,14 +70,18 @@ export type ReadTarget = { slug: string; number: number };
 export type BulkReadTarget = {
   slug: string | undefined;
   scope: string;
+  /** When what the reader saw of it was read (T-1158); now, where left out. */
+  upTo?: string;
   /** Only the cards of one of the project's groups (T-1140). */
   group?: ReadGroup;
 };
 
 export type ReadGroup = {
   statusId: number;
-  /** Which cards the group holds, as the server is to pick them. */
+  /** Which cards the group holds, as its totals are kept by. */
   matching: NonNullable<BulkReadInput["matching"]>;
+  /** Which of them to read, as the server is to pick them. */
+  picked: BulkReadInput["matching"];
   /** Those of them that are here, to draw as read at once. */
   numbers: readonly number[];
 };
@@ -291,7 +300,11 @@ export function useMarkAllReadAction() {
       api.markAllRead(
         vars.slug === undefined
           ? {}
-          : { projects: [vars.slug], matching: vars.group?.matching },
+          : {
+              projects: [vars.slug],
+              up_to: vars.upTo,
+              matching: vars.group?.picked,
+            },
       ),
     onMutate: async (vars: BulkReadTarget) => {
       if (vars.slug !== undefined && vars.group !== undefined) {
@@ -444,7 +457,11 @@ export function useMarkReadAction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: ReadTarget) =>
-      api.markIssueRead(vars.slug, vars.number, {}),
+      api.markIssueRead(
+        vars.slug,
+        vars.number,
+        vars.upTo === undefined ? {} : { up_to: vars.upTo },
+      ),
     onMutate: async (vars: ReadTarget) => ({
       snapshot: await markReadOptimistically(queryClient, vars.slug, [
         vars.number,

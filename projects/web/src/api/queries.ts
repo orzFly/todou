@@ -15,6 +15,7 @@ import {
   TodouError,
   WatchersOverview,
 } from "@todou/shared";
+import { whenLetGo } from "@/api/held-lists.ts";
 
 /**
  * This tab, as far as the server is concerned (T-275). Minted once per
@@ -178,14 +179,16 @@ export const watchersQuery = queryOptions({
 export const projectWatchersQuery = (slug: string) =>
   queryOptions({
     queryKey: ["watchers", slug],
-    queryFn: async () => ProjectWatchers.parse(await api.projectWatchers(slug)),
+    queryFn: whenLetGo(async () =>
+      ProjectWatchers.parse(await api.projectWatchers(slug)),
+    ),
     staleTime: Number.POSITIVE_INFINITY,
   });
 
 export const statusesQuery = (slug: string) =>
   queryOptions({
     queryKey: ["statuses", slug],
-    queryFn: () => api.listStatuses(slug),
+    queryFn: whenLetGo(() => api.listStatuses(slug)),
     staleTime: METADATA_STALE_MS,
   });
 

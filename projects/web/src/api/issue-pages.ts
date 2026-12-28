@@ -20,12 +20,18 @@ import {
   ISSUE_LIST_PAGE_SIZE,
   type IssueListItem,
 } from "@todou/shared";
+import { heldUntil } from "@/api/held-lists.ts";
 import { classifyReadFailure } from "@/lib/http-status.ts";
 
 /** A list that spans projects says on each card which one it is in. */
 type Listed = IssueListItem & { project?: { id: number } };
 
-type Page<T> = { items: T[]; next_cursor: string | null };
+type Page<T> = {
+  items: T[];
+  next_cursor: string | null;
+  /** When the server read it: the last of the pages' where there are several. */
+  as_of?: string;
+};
 
 export type IssuePages<T extends Listed = IssueListItem> = Page<T> & {
   /** How many pages `items` came from; absent means one. */
@@ -138,6 +144,9 @@ function withoutRepeats<T extends Listed>(items: T[]): T[] {
  * tells react-query to cancel this fetch whenever its last observer leaves,
  * and StrictMode's remount does exactly that while the first page is out: the
  * page went out twice, in one batch.
+ *
+ * While the list is held (T-1158) the answer waits, but not one the reader
+ * asked for: a page deeper than what is here, or rows to follow it.
  */
 export async function readIssuePages<T extends Listed>(
   context: QueryFunctionContext,
@@ -164,6 +173,7 @@ export async function readIssuePages<T extends Listed>(
       : null;
   const items = onto === null ? [] : [...onto.items];
   let next_cursor = onto === null ? null : onto.next_cursor;
+  let as_of = onto?.as_of;
   let missing = heldAt(want, paging) - items.length;
   try {
     for (let first = true; missing > 0; first = false) {
@@ -173,6 +183,7 @@ export async function readIssuePages<T extends Listed>(
       items.push(...page.items);
       missing -= limit;
       next_cursor = page.next_cursor;
+      as_of = page.as_of ?? as_of;
       if (next_cursor === null) break;
     }
   } catch (error) {
@@ -184,12 +195,16 @@ export async function readIssuePages<T extends Listed>(
       fillFailures.add(error);
     }
     throw error;
+  } finally {
+    if (onto === null && want <= (data?.pages ?? 1)) {
+      await heldUntil(context.client, context.queryKey);
+    }
   }
   const pages =
     onto === null && next_cursor === null
       ? Math.min(want, Math.max(1, Math.ceil(items.length / paging.pageSize)))
       : want;
-  return { items: withoutRepeats(items), next_cursor, pages };
+  return { items: withoutRepeats(items), next_cursor, pages, as_of };
 }
 
 /**

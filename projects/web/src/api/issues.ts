@@ -30,6 +30,7 @@ import {
   settleChange,
   undrawChange,
 } from "@/api/drawn-changes.ts";
+import { whenLetGo } from "@/api/held-lists.ts";
 import { inboxQuery } from "@/api/inbox.ts";
 import {
   type IssuePages,
@@ -355,7 +356,7 @@ export const issueCountsQuery = (slug: string, search: IssueSearch) => {
       ],
       { kind: "counts", filter },
     ),
-    queryFn: () => api.getIssueCounts(slug, filter),
+    queryFn: whenLetGo(() => api.getIssueCounts(slug, filter)),
   });
 };
 

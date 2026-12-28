@@ -75,6 +75,7 @@ import {
   COLUMN_PAGING,
   useBoardMove,
 } from "@/api/board.ts";
+import { projectLists } from "@/api/held-lists.ts";
 import { heldAt } from "@/api/issue-pages.ts";
 import { type IssueSearch, useCardTicks } from "@/api/issues.ts";
 import { useBoardColumnTint, useRefPlacement } from "@/api/prefs.ts";
@@ -109,7 +110,10 @@ import {
   LabelPicker,
   useCreateLabel,
 } from "@/components/issue/label-picker.tsx";
-import { MarkReadButton } from "@/components/issue/mark-read-button.tsx";
+import {
+  MarkReadButton,
+  RowsAsOf,
+} from "@/components/issue/mark-read-button.tsx";
 import { ProjectCommands } from "@/components/issue/project-commands.tsx";
 import {
   StatusHeading,
@@ -146,6 +150,7 @@ import {
   WINDOW_REGION,
 } from "@/lib/return-view.ts";
 import { groupState } from "@/lib/selection-group.ts";
+import { HOLDS_LIST, useListHold } from "@/lib/use-list-hold.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
 
 /**
@@ -498,7 +503,7 @@ export function BoardPage({
     // On the surface the shell gives a page that fills the viewport, to the
     // window's edges (T-914): the lanes cut through it to the page's ground.
     <OpenNumberContext.Provider value={openNumber}>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <BoardFrame slug={slug}>
         {/* One bar, the list's (T-797): the project's own actions while
           nothing is selected, and the selection's alone once anything is
           (T-778). Its select-all box is the one way into selecting that
@@ -566,8 +571,19 @@ export function BoardPage({
           ))}
         </Board>
         {columnsAnswered && <CardWarmUp />}
-      </div>
+      </BoardFrame>
     </OpenNumberContext.Provider>
+  );
+}
+
+/** Mounted once there is a board, which `useListHold` listens on. */
+function BoardFrame({ slug, children }: { slug: string; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  useListHold(root, projectLists(slug));
+  return (
+    <div ref={root} className="flex min-h-0 flex-1 flex-col">
+      {children}
+    </div>
   );
 }
 
@@ -765,6 +781,7 @@ const StatusColumn = memo(function StatusColumn({
       className={widthClass}
     >
       <BoardColumnHeader
+        {...HOLDS_LIST}
         className="todou-status-heading"
         onPointerEnter={(e) => setHeadHover(e.pointerType !== "touch")}
         onPointerLeave={() => setHeadHover(false)}
@@ -807,19 +824,21 @@ const StatusColumn = memo(function StatusColumn({
           the whole column instead, the bar is drawn over the header row too. */}
       {!folded && (
         <div ref={slot} className="relative flex min-h-0 flex-1 flex-col">
-          <ColumnCards
-            slug={slug}
-            statusId={status.id}
-            items={items}
-            pending={column.isPending}
-            failure={failure}
-            footer={footer}
-            viewport={viewport}
-            edit={edit}
-            bulk={bulk}
-            watchers={watchers}
-            refPrefix={refPrefix}
-          />
+          <RowsAsOf asOf={() => column.data?.as_of}>
+            <ColumnCards
+              slug={slug}
+              statusId={status.id}
+              items={items}
+              pending={column.isPending}
+              failure={failure}
+              footer={footer}
+              viewport={viewport}
+              edit={edit}
+              bulk={bulk}
+              watchers={watchers}
+              refPrefix={refPrefix}
+            />
+          </RowsAsOf>
         </div>
       )}
     </BoardColumn>

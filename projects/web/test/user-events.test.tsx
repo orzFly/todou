@@ -20,6 +20,7 @@ import {
   userActivityCalendarQuery,
 } from "../src/api/activity-calendar.ts";
 import { drawChange, settleChange } from "../src/api/drawn-changes.ts";
+import { holdLists, INBOX_LISTS } from "../src/api/held-lists.ts";
 import { useInboxRowsDrawn } from "../src/api/inbox.ts";
 import { issuesEntry } from "../src/api/issues-cache.ts";
 import { clientOrigin } from "../src/api/queries.ts";
@@ -2452,6 +2453,50 @@ describe("useUserEvents tab sharing (T-276)", () => {
       false,
     );
     expect(follower.queryClient.getQueryData(["inbox"])).toEqual(fresher);
+    channel.close();
+  });
+
+  it("keeps a sibling's inbox back while its own is held, and drops it for anything newer (T-1158)", async () => {
+    vi.useFakeTimers();
+    const { follower } = await twoTabs();
+    const { queryClient } = follower;
+    const { channel } = observeChannel();
+    const offer = (unread_comments: number) =>
+      channel.post({
+        v: 1,
+        frame: "data",
+        key: ["inbox"],
+        data: cachedInbox(cachedRow({ unread_comments })),
+        at: Date.now(),
+      });
+    const drawn = () =>
+      queryClient.getQueryData<{ items: { unread_comments: number }[] }>([
+        "inbox",
+      ])?.items[0]?.unread_comments;
+    offer(1);
+    expect(drawn()).toBe(1);
+
+    let letGo = holdLists(queryClient, INBOX_LISTS);
+    vi.advanceTimersByTime(10);
+    offer(2);
+    await settle();
+    expect(drawn()).toBe(1);
+    letGo();
+    await settle();
+    expect(drawn()).toBe(2);
+
+    letGo = holdLists(queryClient, INBOX_LISTS);
+    vi.advanceTimersByTime(10);
+    offer(3);
+    vi.advanceTimersByTime(10);
+    // What the reader did meanwhile, ahead of the server.
+    queryClient.setQueryData(
+      ["inbox"],
+      cachedInbox(cachedRow({ unread_comments: 0 })),
+    );
+    letGo();
+    await settle();
+    expect(drawn()).toBe(0);
     channel.close();
   });
 

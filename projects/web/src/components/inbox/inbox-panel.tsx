@@ -36,6 +36,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { INBOX_LISTS } from "@/api/held-lists.ts";
 import {
   groupInboxItems,
   type InboxGroup,
@@ -70,6 +71,7 @@ import {
   IssueRows,
 } from "@/components/issue/issue-row.tsx";
 import { useCreateLabel } from "@/components/issue/label-picker.tsx";
+import { RowsAsOf } from "@/components/issue/mark-read-button.tsx";
 import { useMarkAllRead } from "@/components/issue/use-mark-all-read.ts";
 import { InboxSkeleton } from "@/components/page-skeleton.tsx";
 import { GroupCount } from "@/components/shared/group-count.tsx";
@@ -511,6 +513,7 @@ export function InboxPanel({
     <IssueListFrame
       pane={pane}
       region={DOCK_INBOX_REGION}
+      drawnFrom={INBOX_LISTS}
       bar={bar}
       className="todou-inbox"
     >
@@ -567,18 +570,21 @@ export function InboxPanel({
           />
         )
       ) : (
-        <ListSet className="todou-issue-list">
-          {groups.map((group) => (
-            <InboxGroupSection
-              key={group.project.slug}
-              group={group}
-              unread={unread?.get(group.project.slug)}
-              refs={refs}
-              current={current}
-              onMarkRead={sweep}
-            />
-          ))}
-        </ListSet>
+        <RowsAsOf asOf={(slug) => data.as_of?.[slug]}>
+          <ListSet className="todou-issue-list">
+            {groups.map((group) => (
+              <InboxGroupSection
+                key={group.project.slug}
+                group={group}
+                unread={unread?.get(group.project.slug)}
+                asOf={data.as_of?.[group.project.slug]}
+                refs={refs}
+                current={current}
+                onMarkRead={sweep}
+              />
+            ))}
+          </ListSet>
+        </RowsAsOf>
       )}
 
       {data.truncated && (
@@ -594,6 +600,7 @@ export function InboxPanel({
 function InboxGroupSection({
   group,
   unread,
+  asOf,
   refs,
   current,
   onMarkRead,
@@ -601,6 +608,8 @@ function InboxGroupSection({
   group: InboxGroup;
   /** What the project has unread, whichever tab is on screen. */
   unread: UnreadTotal | undefined;
+  /** When the server read that. */
+  asOf: string | undefined;
   refs: Map<string, ProjectRefOption>;
   current: OpenCard | null;
   /** Before the sweep is sent, with the project's own part of the page. */
@@ -609,7 +618,7 @@ function InboxGroupSection({
   const slug = group.project.slug;
   const headingId = useId();
   const section = useRef<HTMLElement>(null);
-  const markAll = useMarkAllRead(slug, group.project.name);
+  const markAll = useMarkAllRead(slug, group.project.name, asOf);
   const rows = useRef<HTMLUListElement>(null);
   useResortedRows(rows, group.items);
   const refWidth = useRefColumnWidth(

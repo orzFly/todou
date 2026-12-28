@@ -59,6 +59,11 @@ const EXEMPT: Exemption[] = [
     file: "lib/editor/metadata-bulk-lang.ts",
     why: "the font style of a comment, handed to CodeMirror",
   },
+  {
+    word: "blur",
+    file: "lib/use-list-hold.ts",
+    why: "the event of a window that is left",
+  },
 ];
 
 /** `todou-…` that name no class. */

@@ -625,6 +625,45 @@ describe("InboxPage", () => {
     expect(view.getByTitle("1 unanswered question(s)")).toBeTruthy();
   });
 
+  it("reads one project up to when its rows were read, and a card likewise (T-1158)", async () => {
+    mockInbox({
+      items: [
+        makeItem("a", 1, { unread: true, unread_comments: 1 }),
+        makeItem("b", 2, { unread: true, unread_comments: 1 }),
+      ],
+      truncated: false,
+      unread_counts: { a: 1, b: 1 },
+      as_of: {
+        a: "2026-12-28T00:00:00.000001Z",
+        b: "2026-12-28T00:00:00.000002Z",
+      },
+    });
+    const sweep = vi
+      .spyOn(api, "markAllRead")
+      .mockReturnValue(new Promise(() => {}));
+    const read = vi
+      .spyOn(api, "markIssueRead")
+      .mockReturnValue(new Promise(() => {}));
+    const view = renderInbox();
+    await view.findByText("issue 1");
+    fireEvent.click(
+      view.getByRole("button", { name: "Mark Project b as read" }),
+    );
+    await waitFor(() =>
+      expect(sweep).toHaveBeenCalledWith({
+        projects: ["b"],
+        up_to: "2026-12-28T00:00:00.000002Z",
+        matching: undefined,
+      }),
+    );
+    fireEvent.click(view.getByRole("button", { name: /^1 new comment/ }));
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith("a", 1, {
+        up_to: "2026-12-28T00:00:00.000001Z",
+      }),
+    );
+  });
+
   it("toasts a group header's sweep with Undo after the group has gone (T-814)", async () => {
     mockInbox({
       items: [makeItem("a", 1)],

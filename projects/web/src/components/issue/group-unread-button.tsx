@@ -75,15 +75,17 @@ export function StatusUnreadButton({
   className?: string;
 }) {
   const { slug, search, page } = group;
-  const total = useGroupUnread({ ...group, statusId: status.id });
+  const unread = useGroupUnread({ ...group, statusId: status.id });
   const { mutate, isPending } = useMarkAllReadAction();
   const read = () =>
     mutate({
       slug,
       scope: status.name,
+      upTo: unread?.read.up_to,
       group: {
         statusId: status.id,
         matching: groupMatching(status.id, search),
+        picked: unread?.read.matching,
         numbers: (page?.items ?? [])
           .filter(isUnread)
           .map(({ number }) => number),
@@ -91,7 +93,7 @@ export function StatusUnreadButton({
     });
   return (
     <GroupUnreadButton
-      total={total}
+      total={unread?.total}
       label={`Mark ${status.name} as read`}
       disabled={isPending}
       onRead={folded ? undefined : read}

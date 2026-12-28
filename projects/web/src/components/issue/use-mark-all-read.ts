@@ -9,13 +9,18 @@ import { useMarkAllReadAction } from "@/api/reads.ts";
  * one that comes and goes is worse there than one that occasionally does
  * nothing. Sweeping twice is harmless: positions only move forward.
  */
-export function useMarkAllRead(slug?: string, scopeName?: string) {
+export function useMarkAllRead(
+  slug?: string,
+  scopeName?: string,
+  /** When what the reader sees of it was read; now, where left out. */
+  upTo?: string,
+) {
   const { mutate, isPending } = useMarkAllReadAction();
   const scope = scopeName ?? (slug === undefined ? "everything" : slug);
   return {
     /** The accessible name, which says what the sweep covers. */
     label: `Mark ${scope} as read`,
     pending: isPending,
-    markAllRead: () => mutate({ slug, scope }),
+    markAllRead: () => mutate({ slug, scope, upTo }),
   };
 }

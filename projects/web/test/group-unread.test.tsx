@@ -137,7 +137,10 @@ function list(
     counts = {},
     client,
     beside,
+    asOf,
   }: {
+    /** When the server says it read a page. */
+    asOf?: string;
     search?: IssueSearch;
     typed?: string;
     more?: Status[];
@@ -155,6 +158,7 @@ function list(
       (each) => each.status.id === query?.status?.[0],
     ),
     next_cursor: more.some(({ id }) => id === query?.status?.[0]) ? "c" : null,
+    ...(asOf && { as_of: asOf }),
   })) as typeof api.listIssues);
   const view = renderWithProviders(
     <>
@@ -255,6 +259,67 @@ describe("a list group's merged badge (T-1140)", () => {
     action.onClick({} as never);
     expect(undo).toHaveBeenCalledWith({ undo: "token" });
     await waitFor(() => expect(saysOf("Shipped")).toBe("2"));
+  });
+
+  it("reads what its number says, by name and up to when the rows were read (T-1158)", async () => {
+    const sweep = vi
+      .spyOn(api, "markAllRead")
+      .mockReturnValue(new Promise(() => {}));
+    list([card(1, ship, 2), card(2, ship, 0), activity(3, ship)], {
+      asOf: "2026-12-28T00:00:00.123456Z",
+    });
+    await screen.findByText("card 1");
+    fireEvent.click(badge("Shipped") as HTMLElement);
+    await waitFor(() =>
+      expect(sweep).toHaveBeenCalledWith({
+        projects: ["p"],
+        up_to: "2026-12-28T00:00:00.123456Z",
+        matching: { numbers: [1, 3] },
+      }),
+    );
+  });
+
+  it("reads a group with more to load up to when its count was made", async () => {
+    vi.spyOn(api, "getIssuesUnread").mockResolvedValue({
+      ...totals(ship, 9, 40),
+      as_of: "2026-12-28T00:00:01.5Z",
+    });
+    const sweep = vi
+      .spyOn(api, "markAllRead")
+      .mockReturnValue(new Promise(() => {}));
+    list([card(1, ship, 2)], {
+      more: [ship],
+      counts: { 2: 80 },
+      asOf: "2026-12-28T00:00:00.123456Z",
+    });
+    await waitFor(() => expect(saysOf("Shipped")).toBe("40"));
+    fireEvent.click(badge("Shipped") as HTMLElement);
+    await waitFor(() =>
+      expect(sweep).toHaveBeenCalledWith({
+        projects: ["p"],
+        up_to: "2026-12-28T00:00:01.5Z",
+        matching: { status: [2] },
+      }),
+    );
+  });
+
+  it("reads a row's card up to when the rows were read, and marks what is said after (T-1158)", async () => {
+    const read = vi.spyOn(api, "markIssueRead").mockResolvedValue(undefined);
+    const { held } = list([card(1, ship, 2)], {
+      asOf: "2026-12-28T00:00:00.123456Z",
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^2 new comments/ }),
+    );
+    held.set(1, card(1, ship, 3));
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith("p", 1, {
+        up_to: "2026-12-28T00:00:00.123456Z",
+      }),
+    );
+    expect(
+      await screen.findByRole("button", { name: /^3 new comments/ }),
+    ).toBeTruthy();
   });
 
   it("comes back with its rows' when the server refuses", async () => {

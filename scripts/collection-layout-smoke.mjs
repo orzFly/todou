@@ -209,6 +209,17 @@ window less the scrollbar's gutter):
                 at 2560 and at 1600. At 1280 the inbox fills its pane, and at 2560
                 the board is not held to a page's width. Pictures at 2560 are
                 kept beside the report.
+  aimed         At 1600, the mouse on what reads a group or a card while
+                others change the list. In the inbox, on the unread count of
+                the first project, whose cards get two comments more as the
+                project below gets one, which puts it on top: neither project
+                nor its count moves; pressed, the first project is read but
+                for the two, and the other is not; once the mouse leaves, the
+                other is on top. In a list, on the first row's count as
+                another row's card is written on: the row stays under it. On
+                the board, on a column's count as the column is read
+                elsewhere: it stays there, where the button that folds the
+                column would come.
 
 A tab of its own here is a page opened at the card's address in the same
 browser; CDP opens it on about:blank first, so its own first entry is the
@@ -304,6 +315,12 @@ one at index 0 rather than a history one entry long.
   fault-anchor-jumps-again      window-scroll: the router scrolls a
                                 #comment- address's comment into view
                                 again each time the card writes its entry.
+  fault-list-not-held           aimed: a list goes on changing under the
+                                mouse.
+  fault-list-held-for-good      aimed: a list is not let go once the mouse
+                                has left.
+  fault-read-to-now             aimed: a group is read to the moment it is
+                                pressed, not to when it was drawn.
 
 --keep       Retain the isolated stack under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -542,6 +559,46 @@ async function seed(stack) {
         );
       }
     },
+    /**
+     * Two projects of their own, each with four cards of one unread comment,
+     * the second one's the newer: the inbox has it first, then the other.
+     */
+    twoProjects: async (round) => {
+      const made = [];
+      for (const name of [`Echo ${round}`, `Foxtrot ${round}`]) {
+        const slug = name.toLowerCase().replace(" ", "-");
+        await call("POST", "/projects", { slug, name, description: "" });
+        await call("POST", `/projects/${slug}/members`, {
+          login: agent.login,
+          role: "writer",
+        });
+        await call("GET", "/me/inbox");
+        await sleep(20);
+        const paths = [];
+        for (const title of TITLES.slice(0, 4)) {
+          const { number } = await call("POST", `/projects/${slug}/issues`, {
+            title,
+            body: "Words.",
+          });
+          paths.push(`/projects/${slug}/issues/${number}`);
+        }
+        for (const path of paths) {
+          await call(
+            "POST",
+            `${path}/comments`,
+            { body: "An update from the agent." },
+            { token },
+          );
+        }
+        made.push({ slug, name, paths });
+      }
+      return made;
+    },
+    /** Read by the reader, somewhere else than on the page. */
+    readElsewhere: (slugs) => call("PUT", "/me/read", { projects: slugs }),
+    /** The unread comments of one project, as the server has them. */
+    unreadIn: async (slug) =>
+      (await call("GET", "/me/inbox")).unread_comment_counts[slug] ?? 0,
     /** The agent comments on the card at `path`, putting it in the inbox. */
     agentComment: (path) =>
       call(
@@ -5739,6 +5796,151 @@ async function checkInboxRow(context, fixture, { artifactDir } = {}) {
  * Two more font faces, neither of them there: one with a file to download,
  * and one that only asks the machine for a font no machine has.
  */
+/** Run in the page: the groups of these names, where they stand and what they say. */
+function groupsNamed(names) {
+  return [...document.querySelectorAll("section")].flatMap((section) => {
+    const name = section.querySelector("h2")?.textContent.trim() ?? "";
+    const known = names.find((each) => name.endsWith(each));
+    if (known === undefined) return [];
+    const count = section.querySelector(".todou-group-unread-button");
+    const { top } = section.getBoundingClientRect();
+    return [`${known} at ${Math.round(top)}: ${count?.textContent ?? "-"}`];
+  });
+}
+
+/** Run in the page: the control under a point, and the row it is in. */
+function controlAt(x, y) {
+  const control = document.elementFromPoint(x, y)?.closest("button, a");
+  const row = control?.closest("li")?.dataset.returnId;
+  return `${control?.getAttribute("aria-label") ?? "none"}${row ? ` in row ${row}` : ""}`;
+}
+
+/** Run in the page: the middle of the first of these there is. */
+function middleOf(selector) {
+  const box = document.querySelector(selector)?.getBoundingClientRect();
+  return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+let aimedRounds = 0;
+
+/**
+ * What the reader aims at stays under the mouse while others change the list
+ * it is in, and a press reads what was on the screen (T-1158).
+ */
+async function checkAimed(context, fixture, { rewrites = [] } = {}) {
+  aimedRounds += 1;
+  const projects = await fixture.twoProjects(aimedRounds);
+  const [below, first] = projects;
+  const failures = [];
+  const measured = {};
+  const move = (page, { x, y }) =>
+    page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  /** Goes to it as a hand does, not in one step. */
+  const aim = async (page, selector) => {
+    const at = await until(page, selector, middleOf, selector);
+    await move(page, { x: at.x - 4, y: at.y });
+    await move(page, at);
+    await sleep(100);
+    return at;
+  };
+  /** Runs `change`, and returns once the page has read what came of it. */
+  const changed = async (page, change) => {
+    let read = 0;
+    page.on("Network.loadingFinished", () => {
+      read += 1;
+    });
+    await change();
+    for (let i = 0; i < 50 && read === 0; i++) await sleep(100);
+    if (read === 0) throw new Error("the page read nothing after a change");
+    await sleep(700);
+  };
+  const open = async (path) => {
+    const page = await openPage(context, fixture, 1600, path, { rewrites });
+    await collectionReady(page);
+    return page;
+  };
+
+  const inbox = await open("/");
+  try {
+    const names = projects.map(({ name }) => name);
+    const at = await aim(
+      inbox,
+      `button[aria-label="Mark ${first.name} as read"]`,
+    );
+    const before = await evaluate(inbox, groupsNamed, names);
+    await changed(inbox, async () => {
+      await fixture.agentComment(first.paths[0]);
+      await fixture.agentComment(first.paths[0]);
+      await fixture.agentComment(below.paths[0]);
+    });
+    const held = await evaluate(inbox, groupsNamed, names);
+    measured.inbox = { before, held };
+    if (!before[0]?.startsWith(first.name)) {
+      return { failures: ["inbox:not-first"], coverage: true, measured };
+    }
+    if (held.join() !== before.join()) failures.push("inbox:moved");
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await inbox.send("Input.dispatchMouseEvent", {
+        type,
+        ...at,
+        button: "left",
+        clickCount: 1,
+      });
+    }
+    await sleep(800);
+    const left = {
+      first: await fixture.unreadIn(first.slug),
+      below: await fixture.unreadIn(below.slug),
+    };
+    if (left.first !== 2) failures.push(`inbox:left-${left.first}-not-2`);
+    if (left.below !== 5) failures.push(`inbox:other-left-${left.below}-not-5`);
+    await move(inbox, { x: at.x, y: 4 });
+    await sleep(800);
+    const after = await evaluate(inbox, groupsNamed, names);
+    Object.assign(measured.inbox, { left, after });
+    const top = [`${below.name}`, `${first.name}`];
+    if (
+      !after[0]?.startsWith(top[0]) ||
+      !after[0].endsWith(": 5") ||
+      !after[1]?.startsWith(top[1]) ||
+      !after[1].endsWith(": 2")
+    ) {
+      failures.push("inbox:not-caught-up");
+    }
+  } finally {
+    await inbox.close();
+  }
+
+  // Unread whatever the press above has read.
+  for (const path of below.paths.slice(2)) await fixture.agentComment(path);
+  const list = await open(`/projects/${below.slug}`);
+  try {
+    const at = await aim(list, "[data-return-id] .todou-mark-read-button");
+    const before = await evaluate(list, controlAt, at.x, at.y);
+    await changed(list, () => fixture.agentComment(below.paths[1]));
+    const held = await evaluate(list, controlAt, at.x, at.y);
+    measured.list = { before, held };
+    if (held !== before) failures.push("list:moved");
+  } finally {
+    await list.close();
+  }
+
+  const board = await open(`/projects/${below.slug}/board`);
+  try {
+    const at = await aim(board, ".todou-group-unread-button");
+    const before = await evaluate(board, controlAt, at.x, at.y);
+    await changed(board, () =>
+      fixture.readElsewhere(projects.map(({ slug }) => slug)),
+    );
+    const held = await evaluate(board, controlAt, at.x, at.y);
+    measured.board = { before, held };
+    if (held !== before) failures.push("board:moved");
+  } finally {
+    await board.close();
+  }
+  return { failures, measured };
+}
+
 const FONTS_MISSING = `addEventListener("DOMContentLoaded", () => {
   const style = document.createElement("style");
   style.textContent =
@@ -5933,6 +6135,7 @@ async function main() {
           checkCentred(context, fixture, { artifactDir: stack.dir }),
         ),
       );
+      record("aimed", await guard(() => checkAimed(context, fixture)));
       if (selfTest) {
         // Each fault must turn its check red, and red for its own reason
         // rather than because the check could not reach what it looks at.
@@ -6289,6 +6492,33 @@ async function main() {
             module: "return-view-history.ts",
             from: "__hashScrollIntoViewOptions: false",
             to: "__hashScrollIntoViewOptions: undefined",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-list-not-held",
+          await rewritten(checkAimed, {
+            module: "held-lists.ts",
+            from: "holds.set(client, hold);",
+            to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-list-held-for-good",
+          await rewritten(checkAimed, {
+            module: "use-list-hold.ts",
+            from: "letGo?.();",
+            to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-read-to-now",
+          await rewritten(checkAimed, {
+            module: "reads.ts",
+            from: "up_to: vars.upTo,",
+            to: "",
           }),
           { fault: true },
         );

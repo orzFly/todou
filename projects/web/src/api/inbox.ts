@@ -5,12 +5,13 @@ import {
 } from "@tanstack/react-query";
 import type { InboxItem, InboxPage, UnreadTotal } from "@todou/shared";
 import { useEffect } from "react";
+import { whenLetGo } from "@/api/held-lists.ts";
 import { api } from "@/api/queries.ts";
 import { sumUnread } from "@/api/unread-totals.ts";
 
 export const inboxQuery = queryOptions({
   queryKey: ["inbox"],
-  queryFn: () => api.getInbox(),
+  queryFn: whenLetGo(() => api.getInbox()),
 });
 
 /**
