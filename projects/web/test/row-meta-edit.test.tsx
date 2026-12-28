@@ -405,6 +405,30 @@ describe("list row assignee picker (T-533)", () => {
       </ul>,
     );
 
+  it("shows a row's two icons as a board's card does its own (T-1185)", async () => {
+    const view = renderMeta(() => {});
+    const title = await view.findByRole("link", { name: "issue 1" });
+    const row = title.closest("li") as HTMLElement;
+    const icons = ["Edit labels", "Edit assignees"].map((name) =>
+      view.getByRole("button", { name }),
+    );
+    const shown = look.words("opacity-100");
+    for (const icon of icons) {
+      expect(look.on(icon)).toMatchObject(look.words("opacity-0"));
+      expect(look.on(icon, { touch: true })).toMatchObject(shown);
+      expect(look.on(icon, { state: ":hover", at: row })).toMatchObject(shown);
+      for (const at of [title, ...icons]) {
+        expect(look.on(icon, { state: ":focus-visible", at })).toMatchObject(
+          shown,
+        );
+      }
+      // What a click on the title leaves behind is a focus nobody sees.
+      expect(look.on(icon, { state: ":focus", at: title })).toMatchObject(
+        look.words("opacity-0"),
+      );
+    }
+  });
+
   it("reports the picked member, from a button outside the title link", async () => {
     const onToggle = vi.fn();
     const view = renderMeta(onToggle);

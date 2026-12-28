@@ -149,6 +149,22 @@
       @apply size-6;
     }
 
+    /* Hidden until they are wanted, as on a board's cards and by the same rules
+       (T-533, T-1185): down a list they were two columns of icons, more than
+       there were labels. By the keyboard's focus alone: a click on a title
+       leaves the focus in the row, and the pointer goes on without it. */
+    .todou-issue-row .todou-meta-edit {
+      @apply opacity-0 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100;
+    }
+    .todou-issue-row:has(:focus-visible) .todou-meta-edit {
+      @apply opacity-100;
+    }
+    @media (hover: hover) {
+      .todou-issue-row:hover .todou-meta-edit {
+        @apply opacity-100;
+      }
+    }
+
     /* As quiet as the head's until it is wanted, and no quieter: at 87% its
        edge is under 3:1 in some light themes (T-1166). */
     .todou-issue-row-select {

@@ -600,7 +600,7 @@ export function IssueRowAssignees({
  * The avatars of a row's assignee group (T-540). A watching assignee gets
  * the live dot on the avatar it already has; watchers nobody assigned follow
  * behind an eye that stays visible, because the edit icon ahead of the
- * assignees is hover-only on the board and cannot separate the two groups.
+ * assignees shows only under a pointer and cannot separate the two groups.
  */
 export function AssigneesAndWatchers({
   issue,

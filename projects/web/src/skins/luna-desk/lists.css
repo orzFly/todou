@@ -467,10 +467,6 @@
     cursor: pointer;
     opacity: 0;
   }
-  /* there to be seen in a list, waiting for the pointer on a card */
-  .todou-issue-row .todou-meta-edit {
-    opacity: 0.6;
-  }
   .todou-meta-edit > svg {
     width: 14px;
     height: 14px;

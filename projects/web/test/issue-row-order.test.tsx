@@ -371,12 +371,10 @@ describe("IssueRow in a list of any width (T-1118)", () => {
     }
   });
 
-  it("shows what changes the row and the status's name without the pointer", async () => {
-    const { byline, view } = await renderRow("after", everything, status);
-    for (const name of ["Edit labels", "Edit assignees"]) {
-      const icon = view.getByRole("button", { name });
-      expect(look.on(icon).opacity, name).toBeOneOf(DRAWN);
-    }
+  // What edits its labels and its people waits for the pointer (T-1185):
+  // `row-meta-edit.test.tsx`.
+  it("shows the status's name without the pointer", async () => {
+    const { byline } = await renderRow("after", everything, status);
     // Also under a head that has said it already.
     const said = byline.children[1] as Element;
     expect(look.on(said).opacity).toBeOneOf(DRAWN);
