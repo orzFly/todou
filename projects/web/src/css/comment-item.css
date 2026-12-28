@@ -25,7 +25,7 @@
       @apply hover:underline;
     }
     .todou-comment-reach {
-      @apply h-6 gap-0.5 rounded-control bg-card pr-0.5 pl-2 text-ui-sm text-muted-foreground shadow-raised;
+      @apply h-6 gap-0.5 rounded-control bg-card pr-0.5 pl-2 text-ui-sm text-muted-foreground shadow-raised forced-colors:outline forced-colors:-outline-offset-1;
     }
     .todou-comment-reach-id {
       @apply hover:underline;
