@@ -41,12 +41,13 @@ const QUOTE = "TODOU_CMD_QUOTE";
 
 /**
  * Node's `shell: true`: the command line joined with spaces, handed to
- * /bin/sh or to cmd.exe. Node passes cmd its line verbatim. neko has no
- * verbatim mode: libuv puts the line in quotes, which `/s` strips again, and
- * writes a quote inside it as `\"`, which cmd does not read as a quote. So
- * the line carries `%TODOU_CMD_QUOTE%` in place of each quote: cmd replaces
- * variables before it looks at quotes, and does so once, so a `%NAME%` of the
- * line's own is replaced as it is under Node.
+ * /bin/sh or to cmd.exe. Node passes cmd its line verbatim. Here, where
+ * neko's own option for that is not used yet (T-1196), libuv puts the line in
+ * quotes, which `/s` strips again, and writes a quote inside it as `\"`,
+ * which cmd does not read as a quote. So the line carries
+ * `%TODOU_CMD_QUOTE%` in place of each quote: cmd replaces variables before it
+ * looks at quotes, and does so once, so a `%NAME%` of the line's own is
+ * replaced as it is under Node.
  */
 function shellCommand(
   file: string,

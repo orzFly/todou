@@ -97,12 +97,8 @@ function renderError(
       stderr,
       `error: cannot reach ${serverHint ?? "the server"} — ${networkDetail(error)}`,
     );
-    if (isUntrustedIssuer(error)) {
-      writeText(
-        stderr,
-        "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file",
-      );
-    }
+    const untrusted = untrustedIssuer(error);
+    if (untrusted !== null) writeText(stderr, privateCaHint(untrusted));
   } else {
     throw uncaught(error);
   }
@@ -147,18 +143,40 @@ const UNTRUSTED_ISSUER_CODES = new Set([
   "DEPTH_ZERO_SELF_SIGNED_CERT",
 ]);
 
-/** The executables' errors carry no code, only mbedtls' text. */
-function isUntrustedIssuer(error: Error): boolean {
+/**
+ * Which build met a CA it does not trust, or null when that is not what went
+ * wrong. The executables' errors carry no code, only mbedtls' text.
+ */
+function untrustedIssuer(error: Error): "executable" | "node" | null {
   let current: unknown = error;
   for (let depth = 0; depth < 8 && current instanceof Error; depth++) {
     if (current.message.includes("not correctly signed by the trusted CA")) {
-      return true;
+      return "executable";
     }
     const code = (current as { code?: unknown }).code;
     if (typeof code === "string" && UNTRUSTED_ISSUER_CODES.has(code)) {
-      return true;
+      return "node";
     }
     current = current.cause;
   }
-  return false;
+  return null;
+}
+
+/** Each names a file of CAs to trust in place of every default one. */
+const CA_BUNDLE_VARS = ["NEKO_CA_BUNDLE", "TJS_CA_BUNDLE", "SSL_CERT_FILE"];
+
+/**
+ * On macOS and Windows the executables also trust what the system trusts, as
+ * a browser does, unless a variable turned that off. This is only printed
+ * where the system does not trust the CA, or was not asked.
+ */
+function privateCaHint(build: "executable" | "node"): string {
+  const asksSystem =
+    build === "executable" &&
+    (process.platform === "darwin" || process.platform === "win32") &&
+    process.env.NODE_USE_SYSTEM_CA !== "0" &&
+    !CA_BUNDLE_VARS.some((name) => process.env[name]);
+  return asksSystem
+    ? "hint: to trust a private CA, install it in the system as a trusted root, or set NODE_EXTRA_CA_CERTS to its PEM file"
+    : "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file";
 }

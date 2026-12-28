@@ -227,12 +227,18 @@ todou issue transfer 1 --to other-project   # keeps every old link working
 # and when the server is down; it never prints a token value.
 todou config show
 
-# A server whose certificate comes from a private CA: point
-# NODE_EXTRA_CA_CERTS at that CA's PEM file. The executables and todou.cjs
-# both read it and trust it on top of their built-in roots; the executables
+# A server whose certificate comes from a private CA. On macOS and Windows the
+# executables trust the CAs installed in the system, as a browser does, so
+# there is nothing to set once the CA is installed there as trusted.
+# NODE_USE_SYSTEM_CA=0 turns that off. todou.cjs does the same when
+# NODE_USE_SYSTEM_CA is 1 (Node 22.19, 24.6 or later).
+# Otherwise point NODE_EXTRA_CA_CERTS at the CA's PEM file. The executables
+# and todou.cjs both read it and trust it on top of the rest; the executables
 # also accept DENO_CERT, the name the deno builds used. SSL_CERT_FILE
-# (executables only) replaces the built-in roots instead, so it has to name
-# a complete bundle.
+# (executables only) replaces the built-in roots and the system's instead, so
+# it has to name a complete bundle.
+# The executables cannot hold a CA to its name constraints: they skip one that
+# has any in the system, and trust one named here for every domain.
 NODE_EXTRA_CA_CERTS=~/certs/internal-ca.pem todou issue list
 
 # Agents/CI need no config file, and every command takes --json:

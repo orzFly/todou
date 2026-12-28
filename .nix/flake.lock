@@ -81,17 +81,17 @@
     "libwebsockets": {
       "flake": false,
       "locked": {
-        "lastModified": 1798366304,
-        "narHash": "sha256-akZYk4Ri3EWyIejXJ1md5Zn4UaGV9uokhFO0teBsZhM=",
+        "lastModified": 1798383996,
+        "narHash": "sha256-V09tIOGcodXQiw8h32apcKf5zxUEidiOSDlZYW1Api4=",
         "owner": "orz-forks",
         "repo": "libwebsockets",
-        "rev": "ff58a34ddaff446b9115c540cc00c63a897e4227",
+        "rev": "2d0e025794a0016bbe19f099a4980ade2267f468",
         "type": "github"
       },
       "original": {
         "owner": "orz-forks",
         "repo": "libwebsockets",
-        "rev": "ff58a34ddaff446b9115c540cc00c63a897e4227",
+        "rev": "2d0e025794a0016bbe19f099a4980ade2267f468",
         "type": "github"
       }
     },
@@ -159,17 +159,17 @@
         "wamr": "wamr"
       },
       "locked": {
-        "lastModified": 1798367526,
-        "narHash": "sha256-6Dvet33qAJQH+7FAsX+z0PJqHh+g2NIUoBTklV7dFFU=",
+        "lastModified": 1798440395,
+        "narHash": "sha256-KJZ0M05XgxbY6omhdF7TXOictNvQpdW66o3/bUIc9LQ=",
         "owner": "NekoProject",
         "repo": "neko.js",
-        "rev": "fed4f9eb6084ff21423ffc554d635628f448a7da",
+        "rev": "fd95fd91b0cac906b3854ad53717eed378c56d4b",
         "type": "github"
       },
       "original": {
         "owner": "NekoProject",
         "repo": "neko.js",
-        "rev": "fed4f9eb6084ff21423ffc554d635628f448a7da",
+        "rev": "fd95fd91b0cac906b3854ad53717eed378c56d4b",
         "type": "github"
       }
     },

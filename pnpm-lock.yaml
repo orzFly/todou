@@ -251,8 +251,8 @@ importers:
         version: 4.4.3
     devDependencies:
       '@neko.js/types':
-        specifier: 26.11.1-master.20261227103206.gfed4f9e
-        version: 26.11.1-master.20261227103206.gfed4f9e
+        specifier: 26.11.1-master.20261228064635.gfd95fd9
+        version: 26.11.1-master.20261228064635.gfd95fd9
       '@types/node':
         specifier: ^26.2.0
         version: 26.2.0
@@ -1225,8 +1225,8 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@neko.js/types@26.11.1-master.20261227103206.gfed4f9e':
-    resolution: {integrity: sha512-9H98nfq9zwrPO/TUi6uumPzf4J98k38q48yom3UReNfsn/zL0LRVceFvdHS3AaejcGWgMfT4g/lBGfRGvAkGQw==}
+  '@neko.js/types@26.11.1-master.20261228064635.gfd95fd9':
+    resolution: {integrity: sha512-YeR4Hiql3Hjo1jB4BlHdZNrL1jeqGYq4SVzoSLiMIVkpbJSxh7FFJnfNjJb0JC1ZMMXjEik0OsVRKHKH0IqOBQ==}
 
   '@orz/query@0.1.3-master.20261228030532.g0af986f':
     resolution: {integrity: sha512-gohyDYZS1ZAS+nMf1UECg7quYMz2Lfu04HPg9bLZvXFT14HRoxm8HkVciGXfAMGXJkFaAn0yeIcPQ3Pe1HFMyw==}
@@ -4609,7 +4609,7 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@neko.js/types@26.11.1-master.20261227103206.gfed4f9e': {}
+  '@neko.js/types@26.11.1-master.20261228064635.gfd95fd9': {}
 
   '@orz/query@0.1.3-master.20261228030532.g0af986f': {}
 

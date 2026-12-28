@@ -18,7 +18,7 @@
     #
     # No `follows` here, unlike the others: its own nixpkgs decides which zig
     # and which libffi it is compiled with, and that is the build neko.js tests.
-    nekojs.url = "github:NekoProject/neko.js/fed4f9eb6084ff21423ffc554d635628f448a7da";
+    nekojs.url = "github:NekoProject/neko.js/fd95fd91b0cac906b3854ad53717eed378c56d4b";
   };
 
   outputs = inputs@{ self, ... }:

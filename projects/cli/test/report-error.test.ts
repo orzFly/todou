@@ -1,10 +1,13 @@
 import { Writable } from "node:stream";
 import { TodouError, TodouNetworkError } from "@todou/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "../src/errors.ts";
+import { withPlatform } from "./platform.ts";
 
 const HINT =
   "hint: to trust a private CA, set NODE_EXTRA_CA_CERTS to its PEM file";
+const SYSTEM_HINT =
+  "hint: to trust a private CA, install it in the system as a trusted root, or set NODE_EXTRA_CA_CERTS to its PEM file";
 
 function report(error: unknown): string[] {
   const chunks: string[] = [];
@@ -20,6 +23,19 @@ function report(error: unknown): string[] {
   return text.slice(0, -1).split("\n");
 }
 
+function reportOn(platform: NodeJS.Platform, error: unknown) {
+  return withPlatform(platform, async () => report(error));
+}
+
+/** What the executables' fetch throws when it trusts no CA of the server's. */
+function executableTlsError(): TodouNetworkError {
+  return new TodouNetworkError(
+    new TypeError(
+      "Network request failed: The certificate is not correctly signed by the trusted CA",
+    ),
+  );
+}
+
 /** What node's fetch throws when TLS fails: the code sits on the cause. */
 function nodeTlsError(code: string, message: string): TodouNetworkError {
   return new TodouNetworkError(
@@ -30,22 +46,18 @@ function nodeTlsError(code: string, message: string): TodouNetworkError {
 }
 
 describe("reportError on a network failure", () => {
-  it("adds the CA hint to the executables' untrusted-chain error", () => {
-    const lines = report(
-      new TodouNetworkError(
-        new TypeError(
-          "Network request failed: The certificate is not correctly signed by the trusted CA",
-        ),
-      ),
-    );
-    expect(lines).toEqual([
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("adds the CA hint to the executables' untrusted-chain error", async () => {
+    expect(await reportOn("linux", executableTlsError())).toEqual([
       "error: cannot reach https://todou.example — Network request failed: The certificate is not correctly signed by the trusted CA",
       HINT,
     ]);
   });
 
-  it("lists every check the executables' certificate failed, adding the CA hint when the untrusted CA is among them", () => {
-    const lines = report(
+  it("lists every check the executables' certificate failed, adding the CA hint when the untrusted CA is among them", async () => {
+    const lines = await reportOn(
+      "linux",
       new TodouNetworkError(
         new TypeError(
           "Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA",
@@ -56,6 +68,51 @@ describe("reportError on a network failure", () => {
       "error: cannot reach https://todou.example — Network request failed: The certificate validity has expired; The certificate Common Name (CN) does not match with the expected CN; The certificate is not correctly signed by the trusted CA",
       HINT,
     ]);
+  });
+
+  // The executables read the system's CAs on these two only (T-1007).
+  describe.each(["darwin", "win32"] as const)("on %s", (platform) => {
+    const CA_VARS = [
+      "NODE_USE_SYSTEM_CA",
+      "NEKO_CA_BUNDLE",
+      "TJS_CA_BUNDLE",
+      "SSL_CERT_FILE",
+    ];
+    const hint = async (env: Record<string, string>, error: Error) => {
+      for (const name of CA_VARS) vi.stubEnv(name, env[name]);
+      return (await reportOn(platform, error))[1];
+    };
+
+    it("tells the executables' user about the system's CAs first", async () => {
+      expect(await hint({}, executableTlsError())).toBe(SYSTEM_HINT);
+      expect(
+        await hint({ NODE_USE_SYSTEM_CA: "1" }, executableTlsError()),
+      ).toBe(SYSTEM_HINT);
+    });
+
+    it.each([
+      ["NODE_USE_SYSTEM_CA", "0"],
+      ["NEKO_CA_BUNDLE", "bundle.pem"],
+      ["TJS_CA_BUNDLE", "bundle.pem"],
+      ["SSL_CERT_FILE", "bundle.pem"],
+    ])(
+      "does not where %s=%s keeps them from being read",
+      async (name, value) => {
+        expect(await hint({ [name]: value }, executableTlsError())).toBe(HINT);
+      },
+    );
+
+    it("does not under node, which reads them only when told to", async () => {
+      expect(
+        await hint(
+          {},
+          nodeTlsError(
+            "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+            "unable to verify the first certificate",
+          ),
+        ),
+      ).toBe(HINT);
+    });
   });
 
   it("leaves the hint off the executables' certificate failures when the CA is trusted", () => {
