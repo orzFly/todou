@@ -25,6 +25,7 @@ import {
   rootRouteId,
   useNavigate,
 } from "@tanstack/react-router";
+import { clsx } from "clsx";
 import { ServerOffIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
@@ -37,7 +38,11 @@ import { searchPageSchema } from "@/api/search.ts";
 import { userSearchParams, userSearchSchema } from "@/api/users.ts";
 import { BrandIcons } from "@/components/brand-icons.tsx";
 import { ConnectionBanner } from "@/components/connection-banner.tsx";
-import { PageMissing, RouteFailure } from "@/components/page-failure.tsx";
+import {
+  PageMissing,
+  RouteFailure,
+  useNoticeMargin,
+} from "@/components/page-failure.tsx";
 import {
   PagePending,
   type PageSkeletonKind,
@@ -172,6 +177,7 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
         ? 15_000
         : false,
   });
+  const margin = useNoticeMargin();
 
   // Read once, on the render the 401 arrived in: this is the last moment the
   // content is known to still exist (T-317's premise). Later renders reuse
@@ -233,7 +239,7 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
           detail={coldStartFailure}
           onRetry={() => me.refetch()}
           retrying={me.isFetching}
-          className="py-16"
+          className={clsx("py-16", margin)}
         />
       </AppShell>
     );

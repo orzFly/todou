@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-app-pane {
-      @apply px-4 pb-4;
+      @apply px-(--todou-page-side) pb-4;
     }
     .todou-app-pane--collection-board {
       @apply p-0;

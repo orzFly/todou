@@ -27,7 +27,7 @@ import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
 import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
 import { placeAboveLines } from "@/components/issue/above-line.ts";
-import { PageFailure } from "@/components/page-failure.tsx";
+import { NOTICE_MARGIN, PageFailure } from "@/components/page-failure.tsx";
 import {
   InboxSkeleton,
   listSkeletonKind,
@@ -235,7 +235,9 @@ function CollectionColumn({
             style={
               beside || contentMaxWidth === Number.POSITIVE_INFINITY
                 ? undefined
-                : { maxWidth: contentMaxWidth - 32 }
+                : {
+                    maxWidth: `calc(${contentMaxWidth}px - 2 * var(--todou-page-side))`,
+                  }
             }
           >
             {content}
@@ -453,12 +455,10 @@ function rowOpen(root: HTMLElement): HTMLElement | null {
   );
 }
 
-// Lands the notice, a groove of its own, where the settings page's lands:
-// `<main>` has `px-4 pt-3` in `shell.css`; the list's column has no padding at
-// its top and the board's none at all, like `<main>` under a page that fills
-// the viewport.
-const LIST_MARGIN = "mt-3";
-const BOARD_MARGIN = "mx-4 mt-3";
+// Lands the notice, a groove of its own, where the settings page's lands: the
+// list's column has no padding at its top. The board's has none at all, like
+// `<main>` under a page that fills the viewport, and takes `NOTICE_MARGIN`.
+const LIST_MARGIN = "mt-(--todou-page-top)";
 
 function failureIn(className: string) {
   return function Failure({ error, reset }: ErrorComponentProps<Error>) {
@@ -470,7 +470,7 @@ function failureIn(className: string) {
 // Module-level: `CatchBoundary` uses these as an element type, so a function
 // made during render would remount the page it draws on every re-render.
 const ListFailure = failureIn(LIST_MARGIN);
-const BoardFailure = failureIn(BOARD_MARGIN);
+const BoardFailure = failureIn(NOTICE_MARGIN);
 
 /**
  * A missing project, and one whose collection could not be read, answered in
@@ -493,7 +493,7 @@ function ProjectCollection({
   // route call the project missing at the same moment.
   const project = useQuery(projectQuery(slug));
   if (project.data === undefined && isMissing(project.error)) {
-    return <ProjectMissing className={board ? BOARD_MARGIN : LIST_MARGIN} />;
+    return <ProjectMissing className={board ? NOTICE_MARGIN : LIST_MARGIN} />;
   }
   return (
     <CatchBoundary

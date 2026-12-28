@@ -1,7 +1,11 @@
 @layer components {
+  :root {
+    --todou-page-side: 12px;
+    --todou-page-top: 16px;
+  }
+
   /* ---- a card's page ---- */
   .todou-page-main:not([data-fills-viewport]) {
-    --todou-page-side: 12px;
     padding: 0 var(--todou-page-side) 24px;
   }
   .todou-page-main--reading {
@@ -10,7 +14,7 @@
   .todou-page-main--reading:not(
     :has(.todou-issue-header, [data-kind="detail"])
   ) {
-    padding-top: 16px;
+    padding-top: var(--todou-page-top);
   }
   .todou-page-main[data-fills-viewport] {
     padding: 0;

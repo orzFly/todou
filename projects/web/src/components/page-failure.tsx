@@ -15,6 +15,9 @@ import { PageTitle } from "@/components/shared/page-title.tsx";
 import { isMissing, statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 
+/** What a page keeps clear round it, for a notice where there is no padding. */
+export const NOTICE_MARGIN = "mx-(--todou-page-side) mt-(--todou-page-top)";
+
 /**
  * The margin a notice brings where it stands in for a page that fills the
  * viewport: `<main>` has no padding of its own there (T-914).
@@ -23,7 +26,7 @@ export function useNoticeMargin(): string | undefined {
   const fills = useMatches({
     select: (matches) => matches.some((m) => m.staticData.fillsViewport),
   });
-  return fills ? "mx-4 mt-3" : undefined;
+  return fills ? NOTICE_MARGIN : undefined;
 }
 
 /**

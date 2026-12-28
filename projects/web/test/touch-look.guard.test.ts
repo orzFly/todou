@@ -192,7 +192,7 @@ const FURTHER: Record<string, string> = {
  * the padding is less, and then the whole page slides under a finger: 16px of
  * it on Luna Desk's 12px (T-1259). `--todou-page-side` is what there is.
  *
- * What it cannot see: a margin written in a sheet, or one of a part inside
+ * What it cannot see: a margin in a skin's sheet, or one of a part inside
  * another that has no padding.
  */
 describe("nothing reaches past the page's side (T-1259)", () => {
@@ -212,11 +212,11 @@ describe("nothing reaches past the page's side (T-1259)", () => {
 
   it("asks for no more, or for it by name", () => {
     const found = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".tsx"))
+      .filter((file) => /\.tsx$|^css\//.test(file))
       .filter((file) =>
         [
           ...readFileSync(join(src, file), "utf8").matchAll(
-            /(?<=[\s"`:])-m[xlrse]-([\d.]+)(?=[\s"`])/g,
+            /(?<=[\s"`:])-m[xlrse]-([\d.]+)(?=[\s"`;])/g,
           ),
         ].some(([, steps]) => Number(steps) * 4 > least),
       );

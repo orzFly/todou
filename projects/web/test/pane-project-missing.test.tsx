@@ -41,11 +41,16 @@ const ME = {
 
 const MISSING = "project not found";
 const NOTICE = "This project does not exist, or you do not have access to it";
+const UNREACHED = "Couldn't reach the todou server";
 const HANG = Symbol("hang");
 type Reply = { status: number; body: unknown } | typeof HANG;
 
 /** How the missing project's own read and every read under it answer. */
-type Answers = { project: "404" | "hang"; reads: "404" | "500" | "hang" };
+type Answers = {
+  project: "404" | "hang";
+  reads: "404" | "500" | "hang";
+  me?: "500";
+};
 
 function serve(answers: Answers) {
   const answer = (path: string): Reply => {
@@ -69,7 +74,14 @@ function serve(answers: Answers) {
             body: { error: { code: "internal", message: "boom" } },
           };
     }
-    if (path === "/me") return { status: 200, body: ME };
+    if (path === "/me") {
+      return answers.me === undefined
+        ? { status: 200, body: ME }
+        : {
+            status: 500,
+            body: { error: { code: "internal", message: "boom" } },
+          };
+    }
     if (path === "/auth/mode") return { status: 200, body: { mode: "local" } };
     if (path === "/projects") return { status: 200, body: [] };
     if (path === "/me/prefs") return { status: 200, body: {} };
@@ -161,10 +173,13 @@ afterAll(teardownAppRouter);
  */
 describe("a missing project's notice is clear of the edges (T-914)", () => {
   const SIDES = ["top", "left", "right"] as const;
-  let look: TodouLook;
+  const looks = new Map<string, TodouLook>();
 
   beforeAll(async () => {
-    look = await todouLook({ orz: ["empty-state"] });
+    const orz = ["empty-state"];
+    looks.set("the default look", await todouLook({ orz }));
+    const extra = '@import "./skins/luna-desk/skin.css";';
+    looks.set("Luna Desk", await todouLook({ orz, extra }));
   });
 
   /**
@@ -172,7 +187,12 @@ describe("a missing project's notice is clear of the edges (T-914)", () => {
    * inside out. The notice's own padding is inside that ground: it moves the
    * words, and leaves the ground at the edge.
    */
-  function roomAround(notice: Element, edge: Element, width: number) {
+  function roomAround(
+    look: TodouLook,
+    notice: Element,
+    edge: Element,
+    width: number,
+  ) {
     const room = { top: [], left: [], right: [] } as Record<string, string[]>;
     const add = (el: Element, box: "margin" | "padding") => {
       const drawn = look.on(el, { width });
@@ -190,6 +210,34 @@ describe("a missing project's notice is clear of the edges (T-914)", () => {
     throw new Error("the notice is not in what it was measured to");
   }
 
+  /** The notice that says `words`, and the page or the pane it is in. */
+  async function shown(words: string, where: string) {
+    const edge = await waitFor(() => {
+      const found =
+        where === "the pane" ? column() : document.querySelector("main");
+      within(found as HTMLElement).getByText(words);
+      return found as HTMLElement;
+    });
+    const notice = within(edge)
+      .getByText(words)
+      .closest("[data-slot=empty-state]") as Element;
+    return { edge, notice };
+  }
+
+  /** In every look by its own page's (T-1271): a skin may keep other than 16px. */
+  function expectAPagesRoom(notice: Element, edge: Element, width: number) {
+    const main = document.createElement("main");
+    main.className = "todou-page-main todou-page-main--reading";
+    for (const [name, look] of looks) {
+      const page = look.on(main, { width });
+      expect(roomAround(look, notice, edge, width), name).toEqual({
+        top: [page["padding-top"]],
+        left: [page["padding-left"]],
+        right: [page["padding-right"]],
+      });
+    }
+  }
+
   it.each([
     ["/projects/nope", "the page", 800],
     ["/projects/nope/board", "the page", 800],
@@ -197,24 +245,20 @@ describe("a missing project's notice is clear of the edges (T-914)", () => {
     ["/projects/nope/board", "the pane", 1800],
   ])("%s, in %s, by as much as a page's content", async (url, where, width) => {
     await open(url, { project: "404", reads: "hang" }, width);
-    const edge = await waitFor(() => {
-      const found =
-        where === "the pane" ? column() : document.querySelector("main");
-      within(found as HTMLElement).getByText(NOTICE);
-      return found as HTMLElement;
-    });
-    const notice = within(edge)
-      .getByText(NOTICE)
-      .closest("[data-slot=empty-state]") as Element;
+    const { notice, edge } = await shown(NOTICE, where);
+    const look = looks.get("the default look") as TodouLook;
     expect(look.on(notice, { width })).toMatchObject(look.words("bg-groove"));
-
-    const page = look.of(".todou-page-main", { width });
-    expect(roomAround(notice, edge, width)).toEqual({
-      top: [page["padding-top"]],
-      left: [page["padding-left"]],
-      right: [page["padding-right"]],
-    });
+    expectAPagesRoom(notice, edge, width);
   });
+
+  it.each(["/projects/nope", "/projects/nope/board"])(
+    "%s, where the account could not be read, by as much (T-1271)",
+    async (url) => {
+      await open(url, { project: "hang", reads: "hang", me: "500" }, 800);
+      const { notice, edge } = await shown(UNREACHED, "the page");
+      expectAPagesRoom(notice, edge, 800);
+    },
+  );
 });
 
 describe("a missing project's collection in the pane (T-985)", () => {

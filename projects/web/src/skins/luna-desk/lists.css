@@ -144,6 +144,10 @@
   .todou-app-pane-content {
     padding: 0 0 20px;
   }
+  /* what stands there in place of the list, which keeps off the edges itself */
+  .todou-app-pane-content > .orz-empty-state {
+    margin-inline: var(--todou-page-side);
+  }
   .todou-issue-list > * {
     margin-block: 0;
   }

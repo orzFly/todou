@@ -11,7 +11,7 @@
     /* What the toolbar stands on: the page's own paper, out into its padding at
        both sides, so that the rows pass behind all of it. */
     .todou-issue-list-bar {
-      @apply -mx-4 mb-0 px-4;
+      @apply -mx-(--todou-page-side) mb-0 px-(--todou-page-side);
     }
     .todou-issue-list-bar:not([data-loading]) {
       @apply sm:bg-background;
