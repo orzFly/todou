@@ -70,6 +70,7 @@ import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session
 import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
+import { useKeptFocus } from "@/lib/focus-keeper.ts";
 import {
   coversCollection,
   type Layout,
@@ -184,11 +185,13 @@ export function AppShell({
   // sliding it away hid the one thing saying why the page had stopped.
   const pathname = useLocation({ select: (location) => location.pathname });
   const headerRef = useRef<HTMLElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   useAutoHideHeader(
     headerRef,
     !chromeless && !oneRow && notice === undefined,
     pathname,
   );
+  useKeptFocus(shellRef, chromeless);
   const project = useQuery({
     ...projectQuery(slug ?? ""),
     enabled: slug != null,
@@ -249,6 +252,7 @@ export function AppShell({
             </div>
           ) : (
             <div
+              ref={shellRef}
               data-shell={paneShown || ownSidebar ? "" : undefined}
               className={clsx(
                 "todou-page",

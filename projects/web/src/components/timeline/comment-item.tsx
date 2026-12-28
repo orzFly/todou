@@ -54,6 +54,7 @@ import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 
 export type Viewer = {
@@ -273,6 +274,7 @@ function PlainCommentItem({
   // fades out: the refetch after the hide turns `settles` to null.
   const [hideAsks, setHideAsks] = useState<HideSettles>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
+  const editorName = `comment-${comment.id}`;
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRef = useQuoteTarget(comment.body, bodyRef);
   // One still being sent has an id of this page's own making.
@@ -397,6 +399,7 @@ function PlainCommentItem({
       aria-label="edit comment"
       className="max-sm:hidden"
       onClick={toggleEditor}
+      {...focusHome(editorName)}
     >
       <PencilIcon />
     </Button>
@@ -416,6 +419,7 @@ function PlainCommentItem({
               open: openEditor,
               focus: () => editor.current?.focus(),
               always: nameless,
+              name: editorName,
             }
           : undefined
       }
@@ -575,7 +579,7 @@ function PlainCommentItem({
             />
           )}
           {editing ? (
-            <div className="todou-comment-editor">
+            <div className="todou-comment-editor" {...focusBack(editorName)}>
               <MarkdownEditor
                 ref={editor}
                 autoFocus

@@ -161,6 +161,7 @@ import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useIssueImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
@@ -760,6 +761,12 @@ export function TitleBlock({
       issue.title
     );
 
+  // The pencil makes room for the field, so the focus goes on into it.
+  const field = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (editing) field.current?.focus({ preventScroll: true });
+  }, [editing]);
+
   if (editing) {
     return (
       <form
@@ -770,6 +777,7 @@ export function TitleBlock({
         }}
       >
         <Input
+          ref={field}
           aria-label="Title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -1008,6 +1016,7 @@ export function BodyBlock({
                 aria-label="edit body"
                 className="max-sm:hidden"
                 onClick={toggleEditor}
+                {...focusHome("description")}
               >
                 <PencilIcon />
               </Button>
@@ -1021,14 +1030,21 @@ export function BodyBlock({
               edit={
                 readOnly
                   ? undefined
-                  : { open: openEditor, focus: () => editor.current?.focus() }
+                  : {
+                      open: openEditor,
+                      focus: () => editor.current?.focus(),
+                      name: "description",
+                    }
               }
             />
           </div>
         </CardHeader>
         <CardContent className={COMMENT_BODY}>
           {editing ? (
-            <div className="todou-issue-description-editor">
+            <div
+              className="todou-issue-description-editor"
+              {...focusBack("description")}
+            >
               <MarkdownEditor
                 ref={editor}
                 autoFocus

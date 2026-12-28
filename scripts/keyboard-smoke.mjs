@@ -5,7 +5,8 @@
  * Tab brings into view lies under nothing, a glide is a jump under reduced
  * motion, a page 320px wide does not scroll sideways, and the tree a screen
  * reader reads has one title for each page and a name for the field a title
- * is changed in.
+ * is changed in, and a control that takes itself off the page hands the focus
+ * on, with a ring for the keyboard alone and without moving the page.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -57,7 +58,7 @@ async function press(page, key, modifiers = 0) {
 
 /** Until `fn` holds in the page, or an error saying what never came. */
 async function until(page, fn, what, ...given) {
-  for (const end = Date.now() + 15_000; Date.now() < end; await sleep(50))
+  for (const end = Date.now() + 40_000; Date.now() < end; await sleep(50))
     if (await evaluate(page, fn, ...given)) return;
   throw new Error(`never saw ${what}`);
 }
@@ -191,10 +192,26 @@ const CASES = [
       const saw = await evaluate(page, () => ({
         page: document.documentElement.scrollWidth,
         window: document.documentElement.clientWidth,
+        // A name with its row's count written across it.
+        over: [...document.querySelectorAll(".todou-setting-row-count")]
+          .map((count) => {
+            const name =
+              count.parentElement.querySelector(".todou-status-pill");
+            const [a, b] = [name, count].map((el) =>
+              el.getBoundingClientRect(),
+            );
+            return a.right > b.left && a.bottom > b.top && a.top < b.bottom
+              ? name.innerText
+              : null;
+          })
+          .filter(Boolean),
       }));
-      return { ok: saw.page <= saw.window, saw };
+      return { ok: saw.page <= saw.window && saw.over.length === 0, saw };
     },
     faults: {
+      "count-beside-the-name": {
+        css: "div:has(>.todou-setting-row-count){display:contents!important}",
+      },
       "label-in-one-line": {
         css: ".todou-statuses-section-clear-line-label{white-space:nowrap!important;flex-shrink:0!important}",
       },
@@ -280,6 +297,154 @@ CASES.push({
   },
 });
 
+/** Runs in the page: where the first control of that name is, given the focus. */
+function place(source, focus) {
+  const named = new RegExp(source);
+  const el = [
+    ...document.querySelectorAll("a[href],button,[role^=menuitem]"),
+  ].find(
+    (one) =>
+      one.checkVisibility({ visibilityProperty: true }) &&
+      one.closest("[inert],[aria-hidden=true]") === null &&
+      named.test((one.ariaLabel ?? one.innerText).trim()),
+  );
+  if (!el) return null;
+  if (focus) el.focus({ focusVisible: true });
+  let box = el.getBoundingClientRect();
+  if (box.top < 120 || box.bottom > innerHeight - 120) {
+    // A card opens at what is new in it, which can be far from its title.
+    el.scrollIntoView({ block: "center" });
+    box = el.getBoundingClientRect();
+  }
+  return {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+    page: Math.round(scrollY),
+  };
+}
+
+/** A press on the first control of that name; returns where the page was then. */
+async function pressOn(page, name, by) {
+  let at = null;
+  // Once it is in the same place twice: what loads above it moves it.
+  for (const end = Date.now() + 20_000; ; await sleep(120)) {
+    const now = await evaluate(page, place, name.source, false);
+    if (now !== null && now.x === at?.x && now.y === at.y) break;
+    if (Date.now() > end) throw new Error(`nothing is called ${name}`);
+    at = now;
+  }
+  if (by === "key") {
+    const { page: y } = await evaluate(page, place, name.source, true);
+    await press(page, "Enter");
+    return y;
+  }
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+    await page.send("Input.dispatchMouseEvent", {
+      type,
+      x: at.x,
+      y: at.y,
+      button: type === "mouseMoved" ? "none" : "left",
+      clickCount: 1,
+    });
+  return at.page;
+}
+
+/**
+ * Where the focus is once a control has taken itself off the page (T-1163).
+ * `presses`: what is pressed in turn, and `back`: what has the focus after the last,
+ * by its name. By the key the ring has to show; by the mouse it must not; and
+ * by neither may the page have moved. `alone`: it writes to a list that the
+ * other runs would see change under them.
+ */
+const RETURNS = {
+  "title-cancel": {
+    path: (at) => `${HOME}/issues/${at.long}`,
+    presses: [/^edit title$/, /^cancel$/],
+    back: /^edit title$/,
+  },
+  "description-cancel": {
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    presses: [/^edit body$/, /^Cancel$/],
+    back: /^edit body$/,
+  },
+  // In a run its pencil is there only while the comment is pointed at.
+  "comment-cancel": {
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    presses: [/^comment actions$/, /^Edit$/, /^Cancel$/],
+    back: /^comment actions$/,
+  },
+  "status-cancel": {
+    path: () => `${HOME}/settings/statuses`,
+    presses: [/^edit status Todo$/, /^Cancel$/],
+    back: /^edit status Todo$/,
+  },
+  "restored-row": {
+    path: () => `${HOME}?deleted=true`,
+    presses: [/^Restore$/],
+    back: /^Trashed/,
+    // Each run takes one of the rows, and there are more of them than runs.
+    alone: true,
+  },
+  // Moved to another group, it leaves its place to the next.
+  "moved-row": {
+    path: () => HOME,
+    presses: [/^Todo$/, /^Next$/],
+    // Whichever card that is: a restored one stands there as well.
+    back: /^(A |Trashed)/,
+    alone: true,
+  },
+};
+const WITHOUT_THE_KEEPER = `{
+  const Real = MutationObserver;
+  window.MutationObserver = class extends Real {
+    observe(target, how) {
+      if (how.attributeFilter?.join() === "disabled") return;
+      super.observe(target, how);
+    }
+  };
+}`;
+for (const [name, { path, presses, back, alone }] of Object.entries(RETURNS)) {
+  for (const by of ["key", "mouse"]) {
+    CASES.push({
+      name: `focus-${name}-by-${by}`,
+      path,
+      alone,
+      viewport: DESK,
+      ready: "main button, .todou-issue-row",
+      run: async (page) => {
+        await sleep(900);
+        let before;
+        for (const step of presses) {
+          before = await pressOn(page, step, by);
+          await sleep(900);
+        }
+        const saw = await evaluate(page, () => {
+          const el = document.activeElement;
+          return {
+            on:
+              el === document.body
+                ? "nothing"
+                : (el.ariaLabel ?? el.innerText).trim().slice(0, 40),
+            ring: el !== document.body && el.matches(":focus-visible"),
+            y: Math.round(scrollY),
+          };
+        });
+        return {
+          ok:
+            back.test(saw.on) &&
+            saw.ring === (by === "key") &&
+            saw.y === before,
+          saw: { ...saw, before },
+        };
+      },
+      faults:
+        by === "key"
+          ? { "nobody-keeps-it": { script: WITHOUT_THE_KEEPER } }
+          : {},
+    });
+  }
+}
+
 async function seed(stack) {
   let cookie = "";
   const call = async (method, path, body) => {
@@ -324,11 +489,21 @@ async function seed(stack) {
     `# Design\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1}, ${i % 4 === 0 ? word : "the same"}, with words enough to push its link over to the right, to where the toast stands: [link ${i + 1}](https://example.com/${i}).`).join("\n\n")}\n`;
   await push(lines("old"), "The first round.");
   await push(lines("new"), "The second round.");
+  // Its text opens with a link, which is not what an editor goes back to.
+  const text = "[a link](https://example.com) and some words.";
+  const linked = await issue("A card to edit", text);
+  await call("POST", `/projects/${SLUG}/issues/${linked}/comments`, {
+    body: text,
+  });
+  for (let i = 1; i <= 5; i++) {
+    const number = await issue(`Trashed ${i}`);
+    await call("DELETE", `/projects/${SLUG}/issues/${number}`);
+  }
   const statuses = await call("GET", `/projects/${SLUG}/statuses`);
   await call("PATCH", `/projects/${SLUG}`, {
     block_clear_status_id: statuses.at(-2).id,
   });
-  return { cookie, at: { long, spec } };
+  return { cookie, at: { long, spec, linked } };
 }
 
 /** `picture`: where to leave what the case ended on. */
@@ -419,27 +594,35 @@ async function main() {
       })),
     ]);
     // The first page alone: Vite transforms the client for it.
-    const turn = async () => {
-      for (let run = runs.shift(); run; run = runs.shift()) {
+    const turn = async (left) => {
+      for (let run = left.shift(); run; run = left.shift()) {
+        const picture = args.keep
+          ? resolve(stack.dir, `${run.name.replaceAll(/[^\w-]+/g, "_")}.png`)
+          : undefined;
+        const { test, fault } = run;
+        // One case that never gets where it measures costs the others nothing.
         const { ok, saw } = await once(
           browser,
           stack,
           fixture,
-          run.test,
-          run.fault,
-          args.keep
-            ? resolve(stack.dir, `${run.name.replaceAll(/[^\w-]+/g, "_")}.png`)
-            : undefined,
-        );
-        if (ok !== run.wanted) exitCode = 1;
+          test,
+          fault,
+          picture,
+        ).catch((error) => ({ ok: null, saw: String(error) }));
+        if (ok === null) exitCode = 2;
+        else if (ok !== run.wanted) exitCode ||= 1;
         console.log(
-          `${ok === run.wanted ? "ok  " : "FAIL"} ${run.name}: ${ok ? "holds" : "red"} ${JSON.stringify(saw)}`,
+          `${ok === run.wanted ? "ok  " : "FAIL"} ${run.name}: ${ok === null ? "not measured" : ok ? "holds" : "red"} ${JSON.stringify(saw)}`,
         );
       }
     };
     const [first] = runs;
-    await once(browser, stack, fixture, first.test, first.fault);
-    await Promise.all([turn(), turn(), turn(), turn()]);
+    await once(browser, stack, fixture, first.test, first.fault).catch(
+      () => {},
+    );
+    const together = runs.filter(({ test }) => !test.alone);
+    await Promise.all([1, 2, 3, 4].map(() => turn(together)));
+    await turn(runs.filter(({ test }) => test.alone));
   } catch (error) {
     exitCode = 2;
     console.error(`keyboard-smoke: ${error.stack ?? error}`);

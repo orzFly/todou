@@ -45,6 +45,7 @@ import {
   SpecBaselineMenu,
   SpecVersionMenu,
 } from "@/components/spec/spec-version-menu.tsx";
+import { focusHome } from "@/lib/focus-keeper.ts";
 import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
 import type { SpecSearch, SpecView } from "@/lib/spec-search.ts";
 import type { SpecToolbarLayout } from "@/lib/spec-toolbar-layout.ts";
@@ -334,6 +335,7 @@ export function SpecToolbar({
       priority={1}
       disabled={commentFile.disabled}
       onClick={commentFile.onClick}
+      {...focusHome("spec-comment")}
     >
       Comment file
     </ToolbarButton>
@@ -400,6 +402,7 @@ export function SpecToolbar({
                 className="shrink-0"
                 disabled={commentFile.disabled}
                 onClick={commentFile.onClick}
+                {...focusHome("spec-comment")}
               >
                 Comment file
               </Button>

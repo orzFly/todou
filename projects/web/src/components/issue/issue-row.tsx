@@ -42,6 +42,7 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 import { groupWatchers } from "@/components/shared/watcher-stack.tsx";
 import { actsOn } from "@/lib/acts-on.ts";
 import type { CardFrom } from "@/lib/card-from.ts";
+import { FOCUS_FIRST } from "@/lib/focus-keeper.ts";
 import { pendingReminder } from "@/lib/remind-once.ts";
 
 /**
@@ -313,6 +314,7 @@ export function IssueRow({
               state={returnState}
               aria-current={current ? "page" : undefined}
               className={clsx("todou-issue-row-title", untitledLine(issue))}
+              {...FOCUS_FIRST}
             >
               {refLeads && (
                 <>

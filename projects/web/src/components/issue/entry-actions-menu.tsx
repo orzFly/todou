@@ -38,6 +38,7 @@ import type { MarkdownHost } from "@/components/shared/markdown-view.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useQuoteReply } from "@/components/timeline/quote-reply.tsx";
+import { focusHome } from "@/lib/focus-keeper.ts";
 import { matchProject } from "@/lib/project-match.ts";
 import { sourceLines } from "@/lib/quote-markdown.ts";
 import { selectedSourceRange } from "@/lib/quote-selection.ts";
@@ -108,9 +109,15 @@ export function EntryActionsMenu({
    * the editor mounts while the menu still holds the focus, so its own
    * `autoFocus` loses to the menu's, and the trigger must not take it next.
    * `always` for an entry with no pencil in sight to repeat: in a run it
-   * comes out only under a pointer (T-1161).
+   * comes out only under a pointer (T-1161). `name` is what the editor says
+   * it is to give the focus back to.
    */
-  edit?: { open: () => void; focus: () => void; always?: boolean };
+  edit?: {
+    open: () => void;
+    focus: () => void;
+    always?: boolean;
+    name: string;
+  };
   /** Capability-gated entries; omit them and the rule goes too. */
   children?: ReactNode;
 }) {
@@ -132,6 +139,8 @@ export function EntryActionsMenu({
   // means never having to argue about which of them opening a menu performs.
   const selected = useRef<{ start: number; end: number } | null>(null);
   const editing = useRef(false);
+  /** Set by Quote reply, whose words went into the comment box. */
+  const quoting = useRef(false);
 
   const readSelection = (): { start: number; end: number } | null => {
     const container = bodyRef.current;
@@ -172,6 +181,7 @@ export function EntryActionsMenu({
           variant="ghost"
           aria-label={label}
           className={triggerClassName}
+          {...(edit ? focusHome(edit.name) : {})}
           onPointerDown={() => {
             selected.current = readSelection();
           }}
@@ -188,6 +198,11 @@ export function EntryActionsMenu({
             editing.current = false;
             event.preventDefault();
             edit?.focus();
+            return;
+          }
+          if (quoting.current) {
+            quoting.current = false;
+            event.preventDefault();
             return;
           }
           onCloseAutoFocus?.(event);
@@ -235,7 +250,12 @@ export function EntryActionsMenu({
           </DropdownMenuItem>
         )}
         {available && hasBody && (
-          <DropdownMenuItem onSelect={quoteSelected}>
+          <DropdownMenuItem
+            onSelect={() => {
+              quoting.current = true;
+              quoteSelected();
+            }}
+          >
             <TextQuoteIcon />
             Quote reply
           </DropdownMenuItem>
