@@ -648,6 +648,7 @@ export function GrantAccessPage() {
   if (search.targets.length === 0) {
     return (
       <PageShell>
+        <h1 className="sr-only">Access request</h1>
         <p className="todou-auth-page-error todou-auth-page-error--size-sm">
           This access link names no project. Re-run the command that printed it.
         </p>

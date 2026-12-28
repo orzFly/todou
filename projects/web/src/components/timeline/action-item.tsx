@@ -12,7 +12,7 @@ import {
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api } from "@/api/queries.ts";
 import {
   EntryActionsMenu,
@@ -93,6 +93,7 @@ export function ActionItem({
     noun: "action",
   });
   const problem = editing ? actionTextProblem(draft) : null;
+  const problemId = useId();
 
   const submitEdit = () => {
     if (problem !== null || save.isPending) return;
@@ -193,6 +194,7 @@ export function ActionItem({
               ref={editInput}
               aria-label="Edit action"
               aria-invalid={problem !== null}
+              aria-describedby={problem === null ? undefined : problemId}
               value={draft}
               rows={1}
               // Still one line, only drawn wrapped: a pasted break becomes a
@@ -211,7 +213,13 @@ export function ActionItem({
             />
             <div className="todou-action-item-editor-foot flex items-start">
               {problem !== null && draft.trim() !== "" && (
-                <p className="todou-action-item-error">{problem}</p>
+                <p
+                  id={problemId}
+                  role="status"
+                  className="todou-action-item-error"
+                >
+                  {problem}
+                </p>
               )}
               <Button
                 type="button"

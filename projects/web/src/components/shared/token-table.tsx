@@ -190,7 +190,11 @@ function EditScopes({
           <TooltipContent>Edit scopes</TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <PopoverContent align="end" className="w-96">
+      <PopoverContent
+        aria-label={`Scopes of ${token.name}`}
+        align="end"
+        className="w-96"
+      >
         <form
           className="todou-token-table-scopes-form grid"
           onSubmit={(e) => {

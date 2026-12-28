@@ -396,6 +396,7 @@ export function CliAuthCodeCard({
 function PageError({ children }: { children: React.ReactNode }) {
   return (
     <div className="todou-auth-page todou-auth-page--kind-cli todou-auth-page-error mx-auto max-w-lg text-center">
+      <h1 className="sr-only">Authorize todou CLI</h1>
       {children}
     </div>
   );

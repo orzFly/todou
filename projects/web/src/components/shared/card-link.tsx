@@ -172,7 +172,8 @@ function AddressAnchor({
   disabled?: boolean;
   /**
    * It leads down the page it stands on, so it is not the place that is open:
-   * orz rings the `LinkCard` that is.
+   * orz rings the `LinkCard` that is. So does one with a `hash`, unless it says
+   * otherwise: the time of every comment was read as the current page (T-1165).
    */
   downPage?: boolean;
 }) {
@@ -234,6 +235,7 @@ export function CardLink({
       params={params}
       search={withFrom(search, kept) as never}
       address={address}
+      downPage={link.downPage ?? link.hash !== undefined}
     />
   );
 }
@@ -258,6 +260,7 @@ export function SpecLink({
       params={params}
       search={withFrom(search, kept) as never}
       address={address}
+      downPage={link.hash !== undefined}
     />
   );
 }

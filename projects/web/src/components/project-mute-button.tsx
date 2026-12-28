@@ -20,8 +20,8 @@ export function useProjectMute(slug: string) {
   const muted = (data?.projects ?? []).some((p) => p.slug === slug);
   return {
     muted,
-    /** The accessible name, which names the project. */
-    label: muted ? `Unmute ${slug}` : `Mute ${slug}`,
+    /** The accessible name: what is seen, and then which project. */
+    label: `${muted ? "Unmute project" : "Mute project"} ${slug}`,
     text: muted ? "Unmute project" : "Mute project",
     Icon: muted ? BellOffIcon : BellRingIcon,
     pending: muteProject.isPending || unmuteProject.isPending,

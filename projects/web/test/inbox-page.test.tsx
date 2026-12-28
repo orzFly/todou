@@ -613,7 +613,7 @@ describe("InboxPage", () => {
       }),
     );
     fireEvent.click(
-      view.getByRole("button", { name: "Mark the inbox as read" }),
+      view.getByRole("button", { name: "Mark all read in the inbox" }),
     );
     await view.findByText("No mentions");
     expect(mark).toHaveBeenCalledWith({});
@@ -792,7 +792,7 @@ describe("InboxPage", () => {
     await view.findByText(/Inbox all dug out/);
     expect(view.container.querySelector('a[href="/inbox/muted"]')).toBeNull();
     expect(
-      within(bar).getByRole("button", { name: "Mark the inbox as read" }),
+      within(bar).getByRole("button", { name: "Mark all read in the inbox" }),
     ).toBeTruthy();
   });
 });
@@ -840,7 +840,7 @@ describe("InboxPage · in the list's own frame (T-1141)", () => {
   it.each([
     ["from its pinned head", 900, "Mark Project greenhouse as read", 600],
     ["from its head at rest", 0, "Mark Project greenhouse as read", null],
-    ["and the whole inbox from its bar", 900, "Mark the inbox as read", 0],
+    ["and the whole inbox from its bar", 900, "Mark all read in the inbox", 0],
   ])(
     "goes back to where the rows that a sweep took began, %s",
     async (_, down, name, top) => {
@@ -886,7 +886,7 @@ describe("InboxPage · in the list's own frame (T-1141)", () => {
     await view.findByText("issue 3");
     scrollTo.mockClear();
     fireEvent.click(
-      view.getByRole("button", { name: "Mark the inbox as read" }),
+      view.getByRole("button", { name: "Mark all read in the inbox" }),
     );
     // Rows that come and go later are not the sweep's.
     vi.mocked(api.getInbox).mockResolvedValue({

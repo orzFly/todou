@@ -126,7 +126,7 @@ export function MetadataEditorTab({
       data-testid="metadata-editor-tab"
     >
       {gate !== null && (
-        <div className="todou-metadata-editor-tab-errors">
+        <div role="alert" className="todou-metadata-editor-tab-errors">
           <FieldError>{gate.message}</FieldError>
           {gate.errors.map((error) => (
             <FieldError key={`${error.line}:${error.message}`}>
@@ -137,7 +137,7 @@ export function MetadataEditorTab({
         </div>
       )}
       {errors.length > 0 && (
-        <div className="todou-metadata-editor-tab-errors">
+        <div role="alert" className="todou-metadata-editor-tab-errors">
           {errors.map((error) => (
             <FieldError key={`${error.line}:${error.message}`}>
               {error.line > 0 ? `line ${error.line}: ` : ""}

@@ -3,7 +3,9 @@
  * What only a real browser can say about a page used without a mouse, or by
  * a reader who has asked it for less (orz's Accessibility page, T-1162): what
  * Tab brings into view lies under nothing, a glide is a jump under reduced
- * motion, and a page 320px wide does not scroll sideways.
+ * motion, a page 320px wide does not scroll sideways, and the tree a screen
+ * reader reads has one title for each page and a name for the field a title
+ * is changed in.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -200,6 +202,84 @@ const CASES = [
   },
 ];
 
+/** What the browser tells a screen reader of the page, but for what it leaves out. */
+async function told(page) {
+  const { nodes } = await page.send("Accessibility.getFullAXTree", {}, 30_000);
+  return nodes
+    .filter((node) => !node.ignored)
+    .map((node) => ({
+      role: node.role?.value,
+      name: node.name?.value ?? "",
+      level: node.properties?.find(({ name }) => name === "level")?.value.value,
+    }));
+}
+
+/** A page has one title, and what is in it stands under that (T-1165). */
+const TITLED = {
+  "title-list": () => HOME,
+  "title-board": () => `${HOME}/board`,
+  "title-card": (at) => `${HOME}/issues/${at.long}`,
+  "title-missing-card": () => `${HOME}/issues/9999`,
+  "title-cli-login": () => "/cli-auth?port=1&state=x",
+  "title-grant": () => "/grant-access",
+};
+for (const [name, path] of Object.entries(TITLED)) {
+  CASES.push({
+    name,
+    path,
+    viewport: DESK,
+    ready: "h1, [role=heading][aria-level='1']",
+    run: async (page) => {
+      await sleep(600);
+      const titles = (await told(page))
+        .filter(({ role, level }) => role === "heading" && level === 1)
+        .map((title) => title.name);
+      return { ok: titles.length === 1 && titles[0] !== "", saw: titles };
+    },
+    faults:
+      name === "title-card"
+        ? {
+            // Its body opens with a "#", which is drawn as an h1.
+            "body-says-its-own-level": {
+              script:
+                "setInterval(()=>{for(const h of document.querySelectorAll('[aria-level]'))h.removeAttribute('aria-level')},20)",
+            },
+          }
+        : {
+            "title-unsaid": {
+              script:
+                "setInterval(()=>{for(const h of document.querySelectorAll('h1,[role=heading]'))h.setAttribute('role','presentation')},20)",
+            },
+          },
+  });
+}
+CASES.push({
+  name: "title-field-is-named",
+  path: (at) => `${HOME}/issues/${at.spec}`,
+  viewport: DESK,
+  ready: '[aria-label="edit title"]',
+  run: async (page) => {
+    await evaluate(page, () =>
+      document.querySelector('[aria-label="edit title"]').click(),
+    );
+    await until(
+      page,
+      () => document.querySelector("form input:not([type=hidden])") !== null,
+      "the title's field",
+    );
+    const saw = (await told(page))
+      .filter(({ role }) => role === "textbox")
+      .map(({ name }) => name);
+    return { ok: saw.length > 0 && !saw.includes(""), saw };
+  },
+  faults: {
+    "no-name": {
+      script:
+        "setInterval(()=>{for(const i of document.querySelectorAll('form input'))i.removeAttribute('aria-label')},20)",
+    },
+  },
+});
+
 async function seed(stack) {
   let cookie = "";
   const call = async (method, path, body) => {
@@ -233,7 +313,7 @@ async function seed(stack) {
     { length: 60 },
     (_, i) => `Paragraph ${i + 1} of a long body.`,
   ).join("\n\n");
-  const long = await issue("A long card", paragraphs);
+  const long = await issue("A long card", `# Its first part\n\n${paragraphs}`);
   const spec = await issue("A card with a spec");
   const push = (body, message) =>
     call("POST", `/projects/${SLUG}/issues/${spec}/spec/push`, {
@@ -262,11 +342,13 @@ async function once(browser, stack, fixture, test, fault, picture) {
         value: fixture.cookie.slice(fixture.cookie.indexOf("=") + 1),
         url: stack.webUrl,
       },
-      scripts: fault?.css
-        ? [
-            `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
-          ]
-        : [],
+      scripts: fault?.script
+        ? [fault.script]
+        : fault?.css
+          ? [
+              `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
+            ]
+          : [],
     });
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (test.touch)

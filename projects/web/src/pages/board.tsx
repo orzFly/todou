@@ -508,6 +508,7 @@ export function BoardPage({
           (T-778). Its select-all box is the one way into selecting that
           needs no hover, and it selects every card on the board. */}
         <div className="todou-board-bar shrink-0">
+          <h1 className="sr-only">Board</h1>
           {bulk ? (
             <SelectionBar
               aria-label="Board"

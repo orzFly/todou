@@ -123,7 +123,10 @@ function KeyedRevisionHistory({
         >
           (edited)
         </PopoverTrigger>
-        <PopoverContent className="max-h-80 w-96 overflow-y-auto">
+        <PopoverContent
+          aria-label="Edit history"
+          className="max-h-80 w-96 overflow-y-auto"
+        >
           {replace ? (
             <div className="todou-revision-history-notice">
               <LoadFailure

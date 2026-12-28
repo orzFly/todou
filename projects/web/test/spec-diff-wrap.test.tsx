@@ -254,7 +254,7 @@ function renderEditHistory() {
 
 async function openEditHistoryDiff() {
   fireEvent.click(await screen.findByText("(edited)"));
-  const list = await screen.findByRole("dialog", { name: "" });
+  const list = await screen.findByRole("dialog", { name: "Edit history" });
   fireEvent.click(await within(list).findByRole("button", { name: /User/ }));
   return await screen.findByRole("dialog", { name: "Edit history — comment" });
 }

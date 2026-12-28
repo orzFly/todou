@@ -48,7 +48,7 @@ export function ProjectCommands({
       <ToolbarButton
         priority={1}
         labelCollapse="never"
-        aria-label={read.label}
+        aria-label={read.wordedLabel}
         disabled={read.pending}
         onClick={read.markAllRead}
       >

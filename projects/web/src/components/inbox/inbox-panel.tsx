@@ -492,7 +492,7 @@ export function InboxPanel({
       <ToolbarButton
         priority={1}
         labelCollapse="never"
-        aria-label={markAll.label}
+        aria-label={markAll.wordedLabel}
         disabled={markAll.pending}
         onClick={() => {
           sweep();

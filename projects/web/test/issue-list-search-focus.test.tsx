@@ -691,7 +691,7 @@ describe("the list's watchers (T-540)", () => {
     // The same bar as the project actions, ahead of them (T-797).
     const bar = chip()?.closest("[role=toolbar]");
     const markAll = screen.getByRole("button", {
-      name: "Mark this project as read",
+      name: "Mark all read in this project",
     });
     expect(bar?.contains(markAll)).toBe(true);
     expect(
@@ -712,7 +712,7 @@ describe("the list's watchers (T-540)", () => {
     });
     await waitFor(() => expect(chip()).not.toBeNull());
     const markAll = screen.getByRole("button", {
-      name: "Mark this project as read",
+      name: "Mark all read in this project",
     });
     // A hand-drawn button had a height of its own, 28px beside 24px ones.
     const chipPart = readPart(chip() as HTMLElement, "button");

@@ -100,6 +100,9 @@ function BackButton({
   return (
     <Button
       asChild
+      // The floating bar is a copy that a screen reader is not told of, so
+      // Tab is not to stop in it either (T-1165): the heading's own is there.
+      tabIndex={mirrored ? -1 : undefined}
       size={BOX[scale]}
       variant="ghost"
       className={clsx(

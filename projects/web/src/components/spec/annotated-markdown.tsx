@@ -1031,6 +1031,7 @@ const AnnotationChip = memo(function AnnotationChip({
   resolving: boolean;
 }) {
   const draftCount = chip.items.filter((i) => i.kind === "draft").length;
+  const named = `${chip.items.length} comment(s) on this block`;
   // Warning is what still wants the reader; a block whose comments are all
   // resolved has nothing left to ask, and orz gives an answered thing no
   // colour (T-910). The reader's own drafts take the accent.
@@ -1063,13 +1064,14 @@ const AnnotationChip = memo(function AnnotationChip({
           // fills the column (T-1104).
           className="todou-block-comment-trigger absolute -right-2"
           style={{ top: chip.top }}
-          aria-label={`${chip.items.length} comment(s) on this block`}
+          aria-label={named}
         >
           <MessageSquareTextIcon />
           {chip.items.length}
         </PopoverTrigger>
       </Badge>
       <PopoverContent
+        aria-label={named}
         side="left"
         align="start"
         className="todou-spec-thread-list todou-block-comment-list max-h-96 w-102 overflow-y-auto"

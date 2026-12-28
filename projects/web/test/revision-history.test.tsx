@@ -146,7 +146,7 @@ async function openHistoryDiff(
   if (trigger.getAttribute("aria-expanded") !== "true") {
     fireEvent.click(trigger);
   }
-  const popover = await screen.findByRole("dialog", { name: "" });
+  const popover = await screen.findByRole("dialog", { name: "Edit history" });
   const row = await within(popover).findByRole("button", {
     name: new RegExp(actor),
   });
@@ -166,7 +166,7 @@ async function closeHistoryDiff(dialog: HTMLElement, trigger: HTMLElement) {
     fireEvent.click(trigger);
   }
   await waitFor(() =>
-    expect(screen.queryByRole("dialog", { name: "" })).toBeNull(),
+    expect(screen.queryByRole("dialog", { name: "Edit history" })).toBeNull(),
   );
 }
 
@@ -676,7 +676,7 @@ describe("an agent's badge in a revision row is no button of its own (T-870)", (
       },
     ]);
     fireEvent.click(await screen.findByText("(edited)"));
-    const popover = await screen.findByRole("dialog", { name: "" });
+    const popover = await screen.findByRole("dialog", { name: "Edit history" });
     const row = await within(popover).findByRole("button", { name: /User/ });
 
     // A badge that was not drawn at all would satisfy the nesting check on
@@ -701,7 +701,7 @@ describe("the revision list's rows highlight as every picker's rows do (T-766)",
   it("draws each row as an orz menu row, with no highlight of its own", async () => {
     renderHistory(historyEntries[0], [revision, { ...revision, id: 4 }]);
     fireEvent.click(await screen.findByText("(edited)"));
-    const popover = await screen.findByRole("dialog", { name: "" });
+    const popover = await screen.findByRole("dialog", { name: "Edit history" });
     const rows = await within(popover).findAllByRole("button", {
       name: /User/,
     });
@@ -960,14 +960,14 @@ describe("RevisionHistory · wrap lifecycle (T-425)", () => {
     renderHistory(entry, [revision, later]);
     const trigger = await screen.findByRole("button", { name: "(edited)" });
     fireEvent.click(trigger);
-    const list = await screen.findByRole("dialog", { name: "" });
+    const list = await screen.findByRole("dialog", { name: "Edit history" });
     await within(list).findByRole("button", { name: /Editor/ });
     fireEvent.click(within(list).getByRole("button", { name: /User/ }));
     await screen.findByRole("dialog", {
       name: `Edit history — ${entry.label}`,
     });
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "Edit history" })).toBeNull();
     });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(list.isConnected).toBe(false);
@@ -1065,7 +1065,7 @@ describe("RevisionHistory · wrap lifecycle (T-425)", () => {
     expect(fetchRevisions).not.toHaveBeenCalled();
     expect(screen.queryByTestId("revision-diff")).toBeNull();
     fireEvent.click(trigger);
-    const popover = await screen.findByRole("dialog", { name: "" });
+    const popover = await screen.findByRole("dialog", { name: "Edit history" });
     // Said to a screen reader; on screen, rows in the real rows' shape (T-762).
     const loading = await within(popover).findByRole("status");
     expect(loading.textContent).toBe("Loading history…");

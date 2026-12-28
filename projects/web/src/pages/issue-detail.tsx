@@ -770,6 +770,7 @@ export function TitleBlock({
         }}
       >
         <Input
+          aria-label="Title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           className="todou-issue-title-input h-auto"

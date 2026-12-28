@@ -395,10 +395,14 @@ describe("the project's own commands (T-100, T-797)", () => {
       />,
     );
     expect(
-      await screen.findByRole("button", { name: "Mark this project as read" }),
+      await screen.findByRole("button", {
+        name: "Mark all read in this project",
+      }),
     ).toBeTruthy();
     // Mute waits in the ⋯, so that the filters keep their words (T-1085).
-    expect(screen.queryByRole("button", { name: "Mute alpha" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Mute project alpha" }),
+    ).toBeNull();
     // Always in the ⋯, so the ⋯ is there from the start.
     const more = screen.getByRole("button", { name: "More actions" });
     fireEvent.pointerDown(more, { button: 0, pointerType: "mouse" });
@@ -454,7 +458,9 @@ describe("the project's own commands (T-100, T-797)", () => {
       issues: [],
     });
     readersBar(client);
-    const unmute = await screen.findByRole("button", { name: "Unmute alpha" });
+    const unmute = await screen.findByRole("button", {
+      name: "Unmute project alpha",
+    });
     expect(unmute.closest("[role=toolbar]")).not.toBeNull();
     // Nothing is left for a ⋯ to hold.
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();

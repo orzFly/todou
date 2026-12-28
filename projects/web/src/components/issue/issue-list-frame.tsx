@@ -58,6 +58,7 @@ export function IssueListFrame({
   pane,
   region,
   drawnFrom,
+  title,
   bar,
   className,
   children,
@@ -68,6 +69,8 @@ export function IssueListFrame({
   region: string;
   /** What the server says that its rows are drawn from; see `useListHold`. */
   drawnFrom: readonly QueryKey[];
+  /** The page's name for a screen reader, where the bar draws none. */
+  title?: string;
   /** Its toolbar, or a `SelectionBar`. */
   bar: ReactNode;
   className?: string;
@@ -133,6 +136,7 @@ export function IssueListFrame({
         style={{ top: headerHeight }}
         className="todou-issue-list-bar sm:sticky sm:z-30"
       >
+        {title !== undefined && <h1 className="sr-only">{title}</h1>}
         {bar}
       </div>
       {children}

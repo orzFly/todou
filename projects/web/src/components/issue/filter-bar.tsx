@@ -471,6 +471,7 @@ export function TextFilter({
       </ToolbarItem>
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
+        aria-label="Keyword"
         align="start"
         className="todou-filter-bar-popover flex w-72 items-center"
         onOpenAutoFocus={(event) => {

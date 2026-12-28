@@ -943,8 +943,9 @@ describe("CliAuthPage and what the address holds (T-1041)", () => {
       "/?port=4321&state=s3cret&name=cli&delivery=post",
     );
     const said = await view.findByText(/too old to log in here/);
+    // After the page's title, which only a screen reader is told (T-1165).
     expect(said.textContent).toBe(
-      "This todou CLI is too old to log in here. Run todou upgrade, then todou login again.",
+      "Authorize todou CLIThis todou CLI is too old to log in here. Run todou upgrade, then todou login again.",
     );
     expect(view.queryByRole("button")).toBeNull();
     for (const call of [grant, ...mints]) expect(call).not.toHaveBeenCalled();

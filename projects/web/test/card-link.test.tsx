@@ -25,6 +25,23 @@ import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { AppContent, testQueryClient } from "./render.tsx";
 
+/** A link to the card the page is of, and one to a place on it. */
+function OwnLinks() {
+  return (
+    <>
+      <CardLink slug="alpha" number={1}>
+        this card
+      </CardLink>
+      <CardLink slug="alpha" number={1} hash="comment-9">
+        its comment
+      </CardLink>
+      <SpecLink slug="alpha" number={1} hash="comment-9">
+        its spec's comment
+      </SpecLink>
+    </>
+  );
+}
+
 function SearchProbe() {
   const cardSearch = useCardSearch();
   return <output>{JSON.stringify(cardSearch())}</output>;
@@ -125,6 +142,15 @@ async function landing(
 const probe = () => document.querySelector("output")?.textContent;
 
 describe("CardLink and SpecLink (T-936, T-963)", () => {
+  it("tells a screen reader of this page, and not of a place on it (T-1165)", async () => {
+    renderAt("/projects/alpha/issues/1", OwnLinks);
+    const current = async (name: string) =>
+      (await screen.findByText(name)).getAttribute("aria-current");
+    expect(await current("this card")).toBe("page");
+    expect(await current("its comment")).toBeNull();
+    expect(await current("its spec's comment")).toBeNull();
+  });
+
   // The collection follows the card to its project (T-965): another
   // project's card opens beside that project's list.
   it("keep a list's from for every project's cards", async () => {

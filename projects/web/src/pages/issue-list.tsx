@@ -320,6 +320,7 @@ export function ProjectIssueListPage({
       pane={pane}
       region={PANE_LIST_REGION}
       drawnFrom={projectLists(slug)}
+      title="Issues"
       // One bar, which is the selection's alone while anything is selected
       // (T-778): the filters would act on a list the selection is about to
       // leave, and the project's Mark all read would sit beside the

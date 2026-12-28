@@ -1447,7 +1447,7 @@ function SpecViewBody({
                 <Card className="todou-spec-thread-card">
                   <CardHeader>
                     <CardTitle>
-                      <h3>File comments</h3>
+                      <h2>File comments</h2>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="todou-spec-thread-list">
@@ -1581,7 +1581,7 @@ function SpecViewBody({
                 <Card className="todou-spec-thread-card">
                   <CardHeader>
                     <CardTitle>
-                      <h3>Comments without a place in v{version}</h3>
+                      <h2>Comments without a place in v{version}</h2>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="todou-spec-thread-list">

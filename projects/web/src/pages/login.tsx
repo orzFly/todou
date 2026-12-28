@@ -135,6 +135,7 @@ export function LoginPage() {
       <WindowScrollbar headless />
       <Card className="w-80">
         <CardContent className="todou-auth-page-body flex flex-col items-center">
+          <h1 className="sr-only">Sign in to todou</h1>
           <span className="todou-auth-page-emoji" aria-hidden>
             🥔
           </span>

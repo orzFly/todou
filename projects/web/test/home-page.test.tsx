@@ -1181,7 +1181,7 @@ describe("the open card's kept row leaves with its card (T-994)", () => {
     ).toBeNull();
     const mark = sweep(home, page({}, []));
     fireEvent.click(
-      screen.getByRole("button", { name: "Mark the inbox as read" }),
+      screen.getByRole("button", { name: "Mark all read in the inbox" }),
     );
     await waitFor(() => expect(mark).toHaveBeenCalledWith({}));
     await waitFor(() => expect(rowTitles()).toEqual([]));
@@ -1213,7 +1213,7 @@ describe("the open card's kept row leaves with its card (T-994)", () => {
     const mark = sweep(home, page({}, []));
     fireEvent.click(
       within(inboxBar()).getByRole("button", {
-        name: "Mark the inbox as read",
+        name: "Mark all read in the inbox",
       }),
     );
     await waitFor(() => expect(mark).toHaveBeenCalledWith({}));
@@ -1480,7 +1480,7 @@ describe("Mark all read across every count (T-444, T-904)", () => {
     await screen.findByRole("option", { name: "alpha — 3 unread" });
     expectCounts(3);
     fireEvent.click(
-      screen.getByRole("button", { name: "Mark the inbox as read" }),
+      screen.getByRole("button", { name: "Mark all read in the inbox" }),
     );
 
     // The rows and the counts apart: reverting only the count patch must

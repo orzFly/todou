@@ -525,7 +525,7 @@ describe("selecting issues on the list (T-707)", () => {
     const idleParts = () => [
       screen.queryByRole("button", { name: "Keyword" }),
       screen.queryByRole("button", { name: /^Open/ }),
-      screen.queryByLabelText("Mark this project as read"),
+      screen.queryByLabelText("Mark all read in this project"),
       screen.queryByRole("button", { name: "More actions" }),
     ];
     expect(idleParts().every(Boolean)).toBe(true);

@@ -273,7 +273,10 @@ function InlineLoad({
   return (
     <>
       {failed && (
-        <span className="todou-external-image-failure ms-1.5">{FAILURE}</span>
+        // After a press of Load, which stays where it is (T-1165).
+        <span role="status" className="todou-external-image-failure ms-1.5">
+          {FAILURE}
+        </span>
       )}
       {children}
     </>

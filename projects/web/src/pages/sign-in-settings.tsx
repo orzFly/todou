@@ -103,7 +103,7 @@ export function SignInSettingsPage() {
       <h1 className="todou-page-title">Sign-in</h1>
       <div className="space-y-4">
         {errorCode !== null && (
-          <p className="todou-sign-in-settings-error">
+          <p role="alert" className="todou-sign-in-settings-error">
             {linkErrorText(errorCode, errorLabel)}
           </p>
         )}

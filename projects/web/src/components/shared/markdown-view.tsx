@@ -38,6 +38,7 @@ import {
   plainAttachmentHref,
 } from "@/lib/attachment-refs.ts";
 import type { ImageText } from "@/lib/external-content.ts";
+import { BELOW_TITLE } from "@/lib/rehype-below-title.ts";
 import { remarkIssueRefs } from "@/lib/remark-issue-refs.ts";
 import {
   REF_REPEAT_ATTR,
@@ -327,8 +328,10 @@ export const MarkdownView = memo(function MarkdownView({
         newTab ? EXTERNAL_LINKS : null,
         plain,
         IMAGE_GATE_PARAGRAPHS,
+        // A document's `#` is the page's title; a message stands under one.
+        document ? null : BELOW_TITLE,
       ].filter((plugin): plugin is MarkdownPlugin => plugin != null),
-    [host, files, refs, newTab, plain],
+    [host, files, refs, newTab, plain, document],
   );
   const page = useMemo(
     () => (slug === undefined ? null : { slug, issueNumber }),

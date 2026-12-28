@@ -1252,7 +1252,9 @@ function AddPersonForm({
           </div>
         )}
         {error !== null && (
-          <FieldError id="add-person-error">{error}</FieldError>
+          <FieldError id="add-person-error" role="alert">
+            {error}
+          </FieldError>
         )}
       </form>
     </Frame>

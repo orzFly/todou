@@ -283,12 +283,12 @@ function FramedFile({
             </>
           )}
           <Separator />
-          <span
+          <h1
             aria-current="page"
             className="todou-attachment-frame-name min-w-0 truncate whitespace-nowrap"
           >
             {attachment.filename}
-          </span>
+          </h1>
         </nav>
         {/* The bar is todou's own, which the page cannot cover. */}
         <p className="todou-attachment-frame-warning flex items-center whitespace-nowrap">

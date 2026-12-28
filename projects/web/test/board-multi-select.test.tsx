@@ -499,8 +499,8 @@ describe("selecting cards on the board (T-708)", () => {
     mountBoard(statefulServer());
     await screen.findByText("card 61");
     const projectActions = () => [
-      screen.queryByLabelText("Mark this project as read"),
-      screen.queryByLabelText("Mute alpha"),
+      screen.queryByLabelText("Mark all read in this project"),
+      screen.queryByLabelText("Mute project alpha"),
     ];
     expect(projectActions().every(Boolean)).toBe(true);
 
@@ -533,7 +533,7 @@ describe("selecting cards on the board (T-708)", () => {
     await screen.findByText("card 61");
     expect(screen.queryByRole("checkbox", { name: "Select all" })).toBeNull();
     // The project's actions keep the bar.
-    expect(screen.getByLabelText("Mark this project as read")).toBeTruthy();
+    expect(screen.getByLabelText("Mark all read in this project")).toBeTruthy();
   });
 
   it("offers a finger no box on a card, nor on a column (T-732)", async () => {

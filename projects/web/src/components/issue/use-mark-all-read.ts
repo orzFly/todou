@@ -18,8 +18,10 @@ export function useMarkAllRead(
   const { mutate, isPending } = useMarkAllReadAction();
   const scope = scopeName ?? (slug === undefined ? "everything" : slug);
   return {
-    /** The accessible name, which says what the sweep covers. */
+    /** The accessible name of an icon, which says what the sweep covers. */
     label: `Mark ${scope} as read`,
+    /** Of a button that reads "Mark all read": what is seen comes first. */
+    wordedLabel: `Mark all read in ${scope}`,
     pending: isPending,
     markAllRead: () => mutate({ slug, scope, upTo }),
   };

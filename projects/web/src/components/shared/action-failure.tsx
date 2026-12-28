@@ -16,7 +16,8 @@ export function ActionFailure({
   className?: string;
 }) {
   return (
-    <div className={className}>
+    // Said as it appears: nothing else moves, the focus least of all.
+    <div role="alert" className={className}>
       <FieldError>{message}</FieldError>
       <p className="todou-note todou-note--size-ui">{detailText(detail)}</p>
     </div>

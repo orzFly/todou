@@ -14,6 +14,7 @@ import { FolderXIcon } from "lucide-react";
 import { useEffect } from "react";
 import { projectQuery } from "@/api/queries.ts";
 import { useRecordProjectVisit } from "@/api/useProjectOrder.ts";
+import { PageTitle } from "@/components/shared/page-title.tsx";
 import { statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 
@@ -94,7 +95,11 @@ export function ProjectMissing({ className }: { className?: string }) {
       className={className}
       orientation="vertical"
       icon={FolderXIcon}
-      title="This project does not exist, or you do not have access to it"
+      title={
+        <PageTitle>
+          This project does not exist, or you do not have access to it
+        </PageTitle>
+      }
       action={
         <Button asChild size="sm">
           <Link to="/projects" activeOptions={NOT_CURRENT}>

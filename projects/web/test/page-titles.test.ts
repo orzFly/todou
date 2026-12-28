@@ -55,7 +55,21 @@ const DECLARED: Array<{ file: string; className: string; reason: string }> = [
       "a person's name beside their avatar, not the page's name; the user " +
       "chose 20px at every width (T-802, question 4)",
   },
+  {
+    file: "pages/attachment-frame.tsx",
+    className: "todou-attachment-frame-name min-w-0 truncate whitespace-nowrap",
+    reason:
+      "the last crumb of the path in the bar over somebody else's page, as " +
+      "large as the crumbs before it (T-1165)",
+  },
 ];
+
+/**
+ * What names a page for a screen reader where the page draws no name of its
+ * own (T-1165): the list and the board under their toolbars, a page that is
+ * one notice. Nothing of it is drawn, so it has no size to drift.
+ */
+const UNDRAWN = "sr-only";
 
 type PageTitle = { line: number; className: string | null };
 
@@ -94,6 +108,7 @@ function strays(file: string, source: string): string[] {
         className === null ||
         !(
           inTier(className) ||
+          className === UNDRAWN ||
           DECLARED.some((d) => d.file === file && d.className === className)
         ),
     )

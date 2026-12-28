@@ -225,9 +225,14 @@ describe("project gate", () => {
       "This issue moved to a project you do not have access to.",
     );
     expect(sentence.dataset.slot).toBe("empty-state-description");
-    expect(screen.getByText("A card that went out of reach").dataset.slot).toBe(
-      "empty-state-title",
-    );
+    expect(
+      screen
+        .getByRole("heading", {
+          level: 1,
+          name: "A card that went out of reach",
+        })
+        .closest("[data-slot=empty-state-title]"),
+    ).not.toBeNull();
     expect(
       currentMarks(screen.getByRole("link", { name: "All projects" })),
     ).toEqual(["All projects", null, null]);
@@ -246,7 +251,7 @@ describe("project gate", () => {
     const title = await screen.findByText(
       "This issue moved to a project you do not have access to",
     );
-    expect(title.dataset.slot).toBe("empty-state-title");
+    expect(title.closest("[data-slot=empty-state-title]")).not.toBeNull();
     expect(
       currentMarks(screen.getByRole("link", { name: "All projects" })),
     ).toEqual(["All projects", null, null]);

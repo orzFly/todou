@@ -25,6 +25,7 @@ import {
   SPEC_ROUTE,
   useCardSearch,
 } from "@/components/shared/card-link.tsx";
+import { PageTitle } from "@/components/shared/page-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
@@ -73,7 +74,11 @@ function MissingIssue() {
     <EmptyState
       orientation="vertical"
       icon={FileQuestionIcon}
-      title={`${named} does not exist, or you do not have access to it`}
+      title={
+        <PageTitle>
+          {named} does not exist, or you do not have access to it
+        </PageTitle>
+      }
       action={
         <div className="flex flex-wrap justify-center gap-2">
           {slug !== undefined && (
@@ -294,7 +299,7 @@ function Empty({
     <EmptyState
       orientation="vertical"
       icon={icon}
-      title={title}
+      title={<PageTitle>{title}</PageTitle>}
       action={
         <Button asChild size="sm" variant="outline">
           <Link to="/projects" activeOptions={NOT_CURRENT}>

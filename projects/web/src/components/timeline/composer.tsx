@@ -1105,7 +1105,10 @@ export function Composer({
               key={entry.key}
               className="todou-composer-notice todou-composer-notice--kind-failed flex items-center justify-between"
             >
-              <span className="todou-composer-notice-error truncate">
+              <span
+                role="alert"
+                className="todou-composer-notice-error truncate"
+              >
                 Couldn't send: {entry.comment.body}
               </span>
               <Button

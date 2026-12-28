@@ -439,6 +439,16 @@ describe("IssueReturnRow (T-154)", () => {
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
   });
 
+  it("keeps Tab out of the copy of the way back it carries (T-1165)", async () => {
+    const { bar } = await renderBar();
+    setIntersecting(false);
+    expect(bar.inert).toBe(false);
+    expect(bar.getAttribute("aria-hidden")).toBe("true");
+    const stops = [...bar.querySelectorAll<HTMLElement>("a[href], button")];
+    expect(stops.length).toBeGreaterThan(0);
+    expect(stops.map((stop) => stop.tabIndex)).toEqual(stops.map(() => -1));
+  });
+
   it("renders inert where IntersectionObserver is missing", async () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     const { bar } = await renderBar();
