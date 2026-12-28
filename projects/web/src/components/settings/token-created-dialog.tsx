@@ -47,8 +47,8 @@ export function TokenCreatedDialog({
             <DialogHeader>
               <DialogTitle>
                 {created.holder
-                  ? `Token created for @${created.holder}`
-                  : "Token created"}
+                  ? `Token generated for @${created.holder}`
+                  : "Token generated"}
               </DialogTitle>
             </DialogHeader>
             <div className="todou-token-created-dialog-body min-w-0">

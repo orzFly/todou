@@ -234,7 +234,7 @@ describe("InboxPage", () => {
     ).toEqual(Array(2).fill(formatTimestamp("2026-01-02T00:00:00Z")));
     // The same badges the issue row and the board card wear, addressed the
     // same way board-card.test does — not an inbox-only vocabulary (T-116).
-    expect(await view.findByTitle("1 unanswered question(s)")).toBeTruthy();
+    expect(await view.findByTitle("1 unanswered question")).toBeTruthy();
     expect(await view.findByTitle("spec v2 is awaiting review")).toBeTruthy();
     // The strong-unread row carries the T-81 button with its count.
     expect(
@@ -266,7 +266,7 @@ describe("InboxPage", () => {
 
     const row = (await view.findByText("issue 1")).closest("li") as HTMLElement;
     for (const title of [
-      "1 unanswered question(s)",
+      "1 unanswered question",
       "spec v2 is awaiting review",
     ]) {
       const badge = partOf(within(row).getByTitle(title), "badge");
@@ -311,7 +311,7 @@ describe("InboxPage", () => {
         continue;
       }
       const badge = within(row).getByRole("link", {
-        name: `${count} unanswered question(s)`,
+        name: `${count} unanswered questions`,
       });
       expect(badge.getAttribute("href")).toBe(
         `/projects/${slug}/issues/${number}#unanswered-questions`,
@@ -404,7 +404,7 @@ describe("InboxPage", () => {
     // The status/time group is hidden below sm; a reason badge parked inside
     // it would vanish on the phone, where this page is mostly read (T-116).
     for (const title of [
-      "2 unanswered question(s)",
+      "2 unanswered questions",
       "spec v4 is awaiting review",
     ]) {
       const badge = await view.findByTitle(title);
@@ -659,7 +659,7 @@ describe("InboxPage", () => {
     expect(view.queryByText("issue 1")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "All" }));
     await view.findByText("issue 1");
-    expect(view.getByTitle("1 unanswered question(s)")).toBeTruthy();
+    expect(view.getByTitle("1 unanswered question")).toBeTruthy();
   });
 
   it("reads one project up to when its rows were read, and a card likewise (T-1158)", async () => {
@@ -1566,7 +1566,7 @@ describe("InboxPage · marking a row read (T-953)", () => {
     expect(
       within(row).queryByRole("button", { name: /mark as read/ }),
     ).toBeNull();
-    expect(within(row).getByTitle("1 unanswered question(s)")).toBeTruthy();
+    expect(within(row).getByTitle("1 unanswered question")).toBeTruthy();
   });
 
   it("puts the row back and says so when the server refuses", async () => {

@@ -109,7 +109,7 @@ describe("a card's page, by what the reader is (T-1090)", () => {
       expect(row.getByRole("button", { name: "Details" })).toBeTruthy();
 
       // The pencil's place on a phone is the description's ⋯.
-      fireEvent.pointerDown(view.getByLabelText("description actions"), {
+      fireEvent.pointerDown(view.getByLabelText("Description actions"), {
         button: 0,
         pointerType: "mouse",
       });
@@ -128,7 +128,7 @@ describe("a card's page, by what the reader is (T-1090)", () => {
     "gives a %s on %s the comment box where they may comment (T-1092)",
     async (role, _which, own, width) => {
       renderIssuePage(width, cardOf(role, own));
-      const actions = await screen.findByLabelText("description actions");
+      const actions = await screen.findByLabelText("Description actions");
       const comment = can(role, "comment.create");
       expect(screen.queryByLabelText("Write a comment") !== null).toBe(comment);
       expect(document.querySelector(".todou-composer") !== null).toBe(comment);

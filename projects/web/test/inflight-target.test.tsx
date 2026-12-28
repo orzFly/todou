@@ -494,7 +494,7 @@ describe("a comment edit aimed at a card the page then left", () => {
   /** Radix opens the menu on pointerdown, not on click. */
   const openMenu = async (view: RenderResult) => {
     const trigger = await waitFor(() =>
-      within(view.container).getByLabelText("comment actions"),
+      within(view.container).getByLabelText("Comment actions"),
     );
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());

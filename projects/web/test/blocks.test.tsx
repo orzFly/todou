@@ -559,7 +559,7 @@ describe("the blocked badge", () => {
       />,
     );
     await view.findByText("issue 1");
-    const badge = view.getByTitle("waiting for 1 other issue(s)");
+    const badge = view.getByTitle("waiting for 1 other issue");
     expect(badge.textContent).toContain("1");
     // Not the amber "waiting on you" pill: this card is waiting on somebody
     // else, and nothing the reader does to it now helps.

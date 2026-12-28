@@ -30,7 +30,7 @@
  * What it reads, below the breakpoint (T-696):
  *   header row ── line ──── identity group ── chip, [agent badge], [(edited)]
  *              │        └── meta ──────────── <time> (@orz/ui Timestamp)
- *              └─ actions ── [edit body, hidden here], description actions
+ *              └─ actions ── [edit body, hidden here], Description actions
  * The line wraps and the group does not: when the author and the time do not
  * fit side by side, the time takes a row of its own and the chip keeps its
  * letters. The time never truncates.
@@ -69,7 +69,7 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   };
   // Locate by semantics/structure, never by the class under test.
   const menus = [
-    ...document.querySelectorAll('[aria-label="description actions"]'),
+    ...document.querySelectorAll('[aria-label="Description actions"]'),
   ].filter(visible);
   if (menus.length !== 1) {
     return {

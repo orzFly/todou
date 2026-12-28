@@ -1975,12 +1975,12 @@ async function scopeRun(
         // header shows the menu alone there.
         const narrow = window.innerWidth < 640;
         const expected = {
-          "comment-item": ["comment actions"],
+          "comment-item": ["Comment actions"],
           "comment-item-author": narrow
-            ? ["comment actions"]
-            : ["comment actions", "edit comment"],
-          "comment-item-agent-session": ["comment actions"],
-          "comment-item-agent-plain": ["comment actions"],
+            ? ["Comment actions"]
+            : ["Comment actions", "edit comment"],
+          "comment-item-agent-session": ["Comment actions"],
+          "comment-item-agent-plain": ["Comment actions"],
         };
         // The fixture's address names the plain comment, which both of the
         // first two samples draw (T-696). From `sm` up its id is shown
@@ -1997,7 +1997,7 @@ async function scopeRun(
           }
           if (faultKind === "hide-desktop-actions") {
             for (const action of row.querySelectorAll(
-              "[aria-label='comment actions'], [aria-label='edit comment']",
+              "[aria-label='Comment actions'], [aria-label='edit comment']",
             )) {
               action.style.display = "none";
             }
@@ -2027,7 +2027,7 @@ async function scopeRun(
           // are `display: none` by design, and a box of zero width would
           // otherwise read as "pushed off the row".
           const actions = [
-            ...row.querySelectorAll("[aria-label='comment actions']"),
+            ...row.querySelectorAll("[aria-label='Comment actions']"),
             ...row.querySelectorAll("[aria-label='edit comment']"),
           ].filter(visible);
           const drawnToken = visible(token) ? token : null;

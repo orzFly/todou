@@ -173,7 +173,7 @@ describe("IssueRow in a status that reminds once (T-1001)", () => {
     questions_reminded: reminded,
   });
   const badgesOf = async (view: ReturnType<typeof renderRow>) => [
-    await view.findByRole("link", { name: "1 unanswered question(s)" }),
+    await view.findByRole("link", { name: "1 unanswered question" }),
     view.getByRole("link", { name: "spec" }),
   ];
 
@@ -240,7 +240,7 @@ describe("IssueRow by what the reader may do (T-1094)", () => {
       client,
     );
     const question = await view.findByRole("link", {
-      name: "1 unanswered question(s)",
+      name: "1 unanswered question",
     });
     return { view, question, spec: view.getByRole("link", { name: "spec" }) };
   };

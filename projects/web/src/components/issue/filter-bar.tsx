@@ -317,6 +317,7 @@ export function LabelAndAssigneeFilters({
         onPick={(user) =>
           onChange({ ...search, assignee: user === null ? undefined : user.id })
         }
+        title="Assignees"
         anyone="Any assignee"
         priority={3}
         toolbarActive={selectedAssignee !== undefined}

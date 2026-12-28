@@ -38,7 +38,7 @@ describe("TokenCreatedDialog (one-time plaintext)", () => {
   it("shows the plaintext once, with the prefix it will be known by", async () => {
     render(<Harness />);
     const dialog = within(
-      await screen.findByRole("dialog", { name: "Token created" }),
+      await screen.findByRole("dialog", { name: "Token generated" }),
     );
     expect(dialog.getByTestId("token-plaintext").textContent).toBe(
       "todou_pat_super-secret-value",
@@ -51,7 +51,9 @@ describe("TokenCreatedDialog (one-time plaintext)", () => {
   it("names the agent a token was issued for", async () => {
     render(<Harness holder="bot-one" />);
     expect(
-      await screen.findByRole("dialog", { name: "Token created for @bot-one" }),
+      await screen.findByRole("dialog", {
+        name: "Token generated for @bot-one",
+      }),
     ).toBeTruthy();
   });
 

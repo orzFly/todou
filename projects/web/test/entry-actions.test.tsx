@@ -147,7 +147,7 @@ function press(element: Element) {
  */
 async function openMenu(view: View, { collapseSelection = false } = {}) {
   const trigger = await waitFor(() =>
-    within(view.container).getByRole("button", { name: "comment actions" }),
+    within(view.container).getByRole("button", { name: "Comment actions" }),
   );
   press(trigger);
   if (collapseSelection) window.getSelection()?.removeAllRanges();
@@ -845,7 +845,7 @@ function renderBody(
 
 async function openBodyMenu(view: View) {
   const trigger = await waitFor(() =>
-    within(view.container).getByRole("button", { name: "description actions" }),
+    within(view.container).getByRole("button", { name: "Description actions" }),
   );
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
   await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
@@ -922,7 +922,7 @@ describe("who gets the menu", () => {
     const view = renderComment();
     expect(
       await within(view.container).findByRole("button", {
-        name: "comment actions",
+        name: "Comment actions",
       }),
     ).toBeTruthy();
   });
@@ -935,7 +935,7 @@ describe("who gets the menu", () => {
     );
     await within(view.container).findByText("sending…");
     expect(
-      within(view.container).queryByRole("button", { name: "comment actions" }),
+      within(view.container).queryByRole("button", { name: "Comment actions" }),
     ).toBeNull();
   });
 });

@@ -321,7 +321,7 @@ describe("one agent's page (T-704)", () => {
     ).toBeNull();
   });
 
-  it("lays out projects, tokens and Disable… for an active agent", async () => {
+  it("lays out projects, tokens and Deactivate… for an active agent", async () => {
     const disable = vi.spyOn(api, "disableAgent").mockResolvedValue(undefined);
     const { view } = renderAgent([PROBE], "probe-bot");
 
@@ -331,11 +331,11 @@ describe("one agent's page (T-704)", () => {
     expect(
       view.getByRole("region", { name: "Tokens for probe-bot" }),
     ).toBeTruthy();
-    expect(view.queryByRole("button", { name: "Enable" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Reactivate" })).toBeNull();
     expect(view.queryByText("Deactivated")).toBeNull();
-    // Beside Edit…, where Enable is once it is off, and the form for a token
+    // Beside Edit…, where Reactivate is once it is off, and the form for a token
     // under a heading of its own (T-1184).
-    const off = view.getByRole("button", { name: "Disable…" });
+    const off = view.getByRole("button", { name: "Deactivate…" });
     expect(off.nextElementSibling).toBe(
       view.getByRole("button", { name: "Edit…" }),
     );
@@ -346,36 +346,36 @@ describe("one agent's page (T-704)", () => {
     ).toBeTruthy();
     fireEvent.click(off);
     const dialog = await screen.findByRole("dialog", {
-      name: "Disable probe-bot?",
+      name: "Deactivate probe-bot?",
     });
     expect(dialog.textContent).toContain(
-      "Disabling revokes every token at once. Re-enabling does not bring them back.",
+      "Deactivating revokes every token at once. Reactivating does not bring them back.",
     );
     expect(disable).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Disable" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
     await waitFor(() =>
       expect(disable).toHaveBeenCalledExactlyOnceWith(PROBE.id),
     );
   });
 
-  it("sends nothing when Disable is cancelled", async () => {
+  it("sends nothing when Deactivate is cancelled", async () => {
     const disable = vi.spyOn(api, "disableAgent").mockResolvedValue(undefined);
     const { view } = renderAgent([PROBE], "probe-bot");
-    fireEvent.click(await view.findByRole("button", { name: "Disable…" }));
+    fireEvent.click(await view.findByRole("button", { name: "Deactivate…" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Disable probe-bot?",
+      name: "Deactivate probe-bot?",
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(disable).not.toHaveBeenCalled();
   });
 
-  it("offers Enable instead of tokens and Disable for a disabled agent", async () => {
+  it("offers Reactivate instead of tokens and Deactivate for a deactivated agent", async () => {
     const enable = vi.spyOn(api, "enableAgent").mockResolvedValue(RETIRED);
     const { view } = renderAgent([PROBE, RETIRED], "retired-bot");
     expect(await view.findByText("Deactivated")).toBeTruthy();
 
-    fireEvent.click(await view.findByRole("button", { name: "Enable" }));
+    fireEvent.click(await view.findByRole("button", { name: "Reactivate" }));
     await waitFor(() =>
       expect(enable).toHaveBeenCalledExactlyOnceWith(RETIRED.id),
     );
@@ -383,7 +383,7 @@ describe("one agent's page (T-704)", () => {
       view.getByRole("region", { name: "Projects for retired-bot" }),
     ).toBeTruthy();
     expect(view.queryByRole("region", { name: /^Tokens/ })).toBeNull();
-    expect(view.queryByRole("button", { name: "Disable…" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Deactivate…" })).toBeNull();
     // Back goes to the segment this agent is listed under.
     expect(
       view.getByRole("link", { name: "Agents" }).getAttribute("href"),
@@ -511,7 +511,7 @@ describe("agent forms with a legal 64-character login", () => {
       { key: "ArrowDown" },
     );
     fireEvent.click(await screen.findByRole("option", { name: "30 days" }));
-    fireEvent.click(dialog.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Generate token" }));
     await waitFor(() =>
       expect(issue).toHaveBeenCalledExactlyOnceWith(longAgent.id, {
         name: "ci",
@@ -883,7 +883,7 @@ describe("agent tokens section · identity and one-time secret", () => {
     fireEvent.change(probe.getByRole("textbox", { name: "Name" }), {
       target: { value: "cli" },
     });
-    fireEvent.click(probe.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(probe.getByRole("button", { name: "Generate token" }));
     expect((await screen.findByTestId("token-plaintext")).textContent).toBe(
       "todou_at_probe_only_secret",
     );
@@ -942,7 +942,7 @@ describe("agent tokens section · identity and one-time secret", () => {
       target: { value: "cli" },
     });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Issue token" }),
+      within(dialog).getByRole("button", { name: "Generate token" }),
     );
     expect((await screen.findByTestId("token-plaintext")).textContent).toBe(
       "todou_at_one_time_secret",

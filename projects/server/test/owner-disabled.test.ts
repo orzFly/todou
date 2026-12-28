@@ -111,7 +111,7 @@ describe("an agent whose owner is disabled", () => {
     const res = await actAs(adminActs, agent.user.login);
     expect(res.status).toBe(401);
     expect((await json(res)).error.message).toBe(
-      `agent "${agent.user.login}" is disabled`,
+      `agent "${agent.user.login}" is deactivated`,
     );
     // The owner's own token fails before act-as is even asked.
     expect((await actAs(owner.headers, agent.user.login)).status).toBe(401);
@@ -123,7 +123,7 @@ describe("an agent whose owner is disabled", () => {
     const res = await issueFor(agent.user.id);
     expect(res.status).toBe(409);
     expect((await json(res)).error.message).toBe(
-      `agent's owner "${owner.user.login}" is disabled`,
+      `agent's owner "${owner.user.login}" is deactivated`,
     );
   });
 

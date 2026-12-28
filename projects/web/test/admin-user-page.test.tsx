@@ -131,7 +131,9 @@ describe("a person's admin page (T-909)", () => {
     expect(head.textContent).toContain("@alice · alice@example.com");
     expect(head.textContent).not.toContain("Deactivated");
     expect(within(head).getByRole("button", { name: "Edit…" })).toBeTruthy();
-    expect(within(head).queryByRole("button", { name: "Enable" })).toBeNull();
+    expect(
+      within(head).queryByRole("button", { name: "Reactivate" }),
+    ).toBeNull();
     // The way back, not the category nav's Users, which marks itself.
     expect(
       screen
@@ -164,24 +166,24 @@ describe("a person's admin page (T-909)", () => {
     ]);
   });
 
-  it("greys the switch and offers no Disable… on your own page", async () => {
+  it("greys the switch and offers no Deactivate… on your own page", async () => {
     await openAccount("user");
     await heading();
     expect(isChecked(adminSwitch())).toBe(true);
     expect(adminSwitch().disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "Disable…" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Enable" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deactivate…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reactivate" })).toBeNull();
   });
 
-  it("greys the switch for a disabled person who is not an admin, and offers Enable instead of Disable…", async () => {
+  it("greys the switch for a disabled person who is not an admin, and offers Reactivate instead of Deactivate…", async () => {
     const { writes } = await openAccount("bob");
     const h1 = await heading();
     expect(adminSwitch().disabled).toBe(true);
     const head = h1.closest(".space-y-4") as HTMLElement;
     expect(head.textContent).toContain("Deactivated");
-    expect(screen.queryByRole("button", { name: "Disable…" })).toBeNull();
-    fireEvent.click(within(head).getByRole("button", { name: "Enable" }));
-    expect(await screen.findByText("bob re-enabled")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Deactivate…" })).toBeNull();
+    fireEvent.click(within(head).getByRole("button", { name: "Reactivate" }));
+    expect(await screen.findByText("bob reactivated")).toBeTruthy();
     expect(writes()).toEqual([
       { method: "POST", path: "/api/admin/users/4/enable", body: undefined },
     ]);
@@ -445,20 +447,20 @@ describe("disabling (T-909)", () => {
   it("asks first for a person, in their own words, then disables", async () => {
     const { writes } = await openAccount("alice");
     await heading();
-    const off = screen.getByRole("button", { name: "Disable…" });
+    const off = screen.getByRole("button", { name: "Deactivate…" });
     expect(off.nextElementSibling).toBe(
       screen.getByRole("button", { name: "Edit…" }),
     );
     fireEvent.click(off);
     const dialog = await screen.findByRole("dialog", {
-      name: "Disable alice?",
+      name: "Deactivate alice?",
     });
     expect(dialog.textContent).toContain(
-      "They are signed out everywhere, and their agents stop working until they are re-enabled.",
+      "They are signed out everywhere, and their agents stop working until they are reactivated.",
     );
     expect(writes()).toEqual([]);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Disable" }));
-    expect(await screen.findByText("alice disabled")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    expect(await screen.findByText("alice deactivated")).toBeTruthy();
     expect(writes()).toEqual([
       { method: "POST", path: "/api/admin/users/2/disable", body: undefined },
     ]);
@@ -467,12 +469,12 @@ describe("disabling (T-909)", () => {
   it("asks first for an agent, in its own words", async () => {
     await openAccount("review-bot");
     await heading();
-    fireEvent.click(screen.getByRole("button", { name: "Disable…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate…" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Disable review-bot?",
+      name: "Deactivate review-bot?",
     });
     expect(dialog.textContent).toContain(
-      "Disabling revokes every token at once. Re-enabling does not bring them back.",
+      "Deactivating revokes every token at once. Reactivating does not bring them back.",
     );
   });
 });
@@ -572,7 +574,7 @@ describe("an agent's admin page (T-909)", () => {
     expect(screen.queryByRole("switch")).toBeNull();
     expect(signIn()).toBeNull();
     expect(projectLimit()).toBeNull();
-    expect(screen.getByRole("button", { name: "Disable…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Deactivate…" })).toBeTruthy();
   });
 
   it("badges an owner who is disabled", async () => {

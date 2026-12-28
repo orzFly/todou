@@ -208,7 +208,7 @@ export function CliAuthCard({
           <AuthTargetFieldset me={me} picker={picker} />
           {authorize.isError ? (
             <ActionFailure
-              message="Couldn't issue the token."
+              message="Couldn't generate the token."
               detail={authorize.error}
               className="text-center"
             />
@@ -361,7 +361,7 @@ export function CliAuthCodeCard({
           <AuthTargetFieldset me={me} picker={picker} />
           {authorize.isError ? (
             <ActionFailure
-              message="Couldn't issue the token."
+              message="Couldn't generate the token."
               detail={authorize.error}
               className="text-center"
             />

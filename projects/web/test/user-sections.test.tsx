@@ -220,7 +220,7 @@ describe("UserIssuesSection (T-374)", () => {
     );
     const view = renderAt("/users/alice", clientWithUser());
     const badges = await view.findAllByRole("link", {
-      name: "1 unanswered question(s)",
+      name: "1 unanswered question",
     });
     expect(badges.map((badge) => partOf(badge, "badge").intent)).toEqual([
       undefined,
@@ -336,7 +336,7 @@ describe("UserIssuesSection (T-374)", () => {
         continue;
       }
       const badge = within(row).getByRole("link", {
-        name: `${count} unanswered question(s)`,
+        name: `${count} unanswered questions`,
       });
       expect(badge.getAttribute("href")).toBe(
         `/projects/${slug}/issues/${number}#unanswered-questions`,

@@ -390,7 +390,7 @@ it("keeps what was typed since in an action being edited", async () => {
     projectClient(),
   );
   fireEvent.pointerDown(
-    await screen.findByRole("button", { name: "action actions" }),
+    await screen.findByRole("button", { name: "Comment actions" }),
     { button: 0, ctrlKey: false },
   );
   fireEvent.click(await screen.findByText("Edit action"));
@@ -830,13 +830,13 @@ describe("accounts", () => {
     renderWithProviders(<IssueTokenForm pending={false} onIssue={issue} />);
     await screen.findByLabelText("Name");
     type(field("Name"), "ci");
-    fireEvent.click(button("Issue token"));
+    fireEvent.click(button("Generate token"));
     type(field("Name"), "ci, the other one");
     land();
     await settled();
     expect(field("Name").value).toBe("ci, the other one");
     expect(hasUnsavedWork()).toBe(true);
-    fireEvent.click(button("Issue token"));
+    fireEvent.click(button("Generate token"));
     land();
     await settled();
     expect(field("Name").value).toBe("");

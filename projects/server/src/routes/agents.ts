@@ -89,19 +89,19 @@ const deleteAgentAvatarRoute = createRoute({
 const disableAgentRoute = createRoute({
   method: "delete",
   path: "/{id}",
-  summary: "Disable an agent: blocks auth and revokes all its tokens",
+  summary: "Deactivate an agent: blocks auth and revokes all its tokens",
   request: { params: idParam },
-  responses: { 204: { description: "Disabled" } },
+  responses: { 204: { description: "Deactivated" } },
 });
 
 const enableAgentRoute = createRoute({
   method: "post",
   path: "/{id}/enable",
   summary:
-    "Re-enable a disabled agent. Previously revoked tokens stay revoked — " +
+    "Reactivate a deactivated agent. Previously revoked tokens stay revoked — " +
     "issue a new one.",
   request: { params: idParam },
-  responses: { 200: { description: "Enabled", ...jsonBody(Agent) } },
+  responses: { 200: { description: "Reactivated", ...jsonBody(Agent) } },
 });
 
 const issueTokenRoute = createRoute({

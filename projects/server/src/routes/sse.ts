@@ -280,7 +280,7 @@ const userEventsRoute = createRoute({
     "changes live: being added to a project starts its events mid-stream, " +
     "being removed silences them. The stream closes once its credential " +
     "would no longer authenticate a request (revoked, expired, logged out, " +
-    "account disabled), checked on every heartbeat.",
+    "account deactivated), checked on every heartbeat.",
   request: {
     query: z.object({
       inbox: inboxParam,

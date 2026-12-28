@@ -22,7 +22,7 @@ export type IssueTokenInput = {
   expires_at: string | null;
   /** Empty for an agent's token: an agent's never carry any. */
   scopes: TokenScope[];
-  /** The agent picked under Issue for; null for one of my own. */
+  /** The agent picked under Generate for; null for one of my own. */
   agent: Agent | null;
 };
 
@@ -87,7 +87,7 @@ export function IssueTokenForm({
           agent,
         }).then(
           () => issued(draft),
-          (error) => refused.refuse(sent, "Couldn't create the token", error),
+          (error) => refused.refuse(sent, "Couldn't generate the token", error),
         );
       }}
     >
@@ -97,7 +97,7 @@ export function IssueTokenForm({
         {holders && agents.length > 0 && (
           <div className="space-y-2 sm:col-span-2">
             <Label asChild>
-              <span id={`${id}-for`}>Issue for</span>
+              <span id={`${id}-for`}>Generate for</span>
             </Label>
             <UserPicker
               users={[holders.me, ...agents]}
@@ -151,7 +151,7 @@ export function IssueTokenForm({
       {refused.failures}
 
       <Button type="submit" disabled={pending}>
-        Issue token
+        Generate token
       </Button>
     </form>
   );

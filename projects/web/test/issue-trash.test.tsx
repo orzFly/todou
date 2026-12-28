@@ -562,7 +562,7 @@ describe("the trash page (T-797)", () => {
         <TrashView slug="todou" search={{ deleted: true }} />,
       );
       const badge = await view.findByRole("link", {
-        name: "1 unanswered question(s)",
+        name: "1 unanswered question",
       });
       expect(partOf(badge, "badge").intent).toBe(intent);
     },

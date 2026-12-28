@@ -295,7 +295,7 @@ describe("an annotation card names its author with a link (T-391)", () => {
       annotations: [annotation(1)],
     });
 
-    fireEvent.click(await view.findByLabelText("1 comment(s) on this block"));
+    fireEvent.click(await view.findByLabelText("1 comment on this block"));
 
     // The popover holds the annotation cards and nothing else, and this
     // block carries exactly one annotation — so the author's chip is the

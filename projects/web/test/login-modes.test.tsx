@@ -326,7 +326,7 @@ describe("LoginPage per auth mode", () => {
       clientWithMode("oidc"),
       "/login?error=account_disabled",
     );
-    await view.findByText("This account is disabled.");
+    await view.findByText("This account is deactivated.");
     expect(view.queryByText(/send it to your administrator/)).toBeNull();
     expect(view.container.querySelector("code")).toBeNull();
     expect(view.getByText("Try again")).toBeTruthy();

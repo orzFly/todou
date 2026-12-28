@@ -43,6 +43,7 @@ export function AssigneePicker({
       }}
       trigger={trigger}
       multiple
+      title="Assignees"
       defaultOpen={defaultOpen}
       {...toolbar}
     />

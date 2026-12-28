@@ -765,7 +765,7 @@ describe("Composer hiding every comment", () => {
     submitButton(view).click();
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toBe(
-      "Hiding also declined 1 unanswered question(s) and resolved 1 annotation(s).",
+      "Hiding also declined 1 unanswered question and resolved 1 annotation.",
     );
   });
 });

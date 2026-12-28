@@ -351,7 +351,7 @@ function pageHelpers() {
         return (
           [
             ...document.querySelectorAll(
-              'button[aria-label="comment actions"]',
+              'button[aria-label="Comment actions"]',
             ),
           ].sort(
             (a, b) =>

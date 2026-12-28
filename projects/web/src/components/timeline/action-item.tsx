@@ -311,7 +311,7 @@ export function ActionItem({
               commentId={comment.id}
               body={comment.body}
               bodyRef={bodyRef}
-              label="action actions"
+              label="Comment actions"
               triggerRef={menuTrigger}
               // Inline, a middle-aligned box one line tall still pokes out of
               // the line box; the negative margin keeps it from counting.

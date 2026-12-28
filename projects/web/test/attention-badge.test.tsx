@@ -35,11 +35,11 @@ describe("row badges", () => {
       </>,
     );
     const question = await view.findByRole("link", {
-      name: "2 unanswered question(s)",
+      name: "2 unanswered questions",
     });
     expect(question.getAttribute("data-slot")).toBe("badge");
     expect(partOf(question, "badge").intent).toBe("warning");
-    expect(question.getAttribute("title")).toBe("2 unanswered question(s)");
+    expect(question.getAttribute("title")).toBe("2 unanswered questions");
     expect(question.getAttribute("href")).toBe(
       "/projects/todou/issues/7#unanswered-questions",
     );
@@ -59,7 +59,7 @@ describe("row badges", () => {
       </>,
     );
     const question = await view.findByRole("link", {
-      name: "2 unanswered question(s)",
+      name: "2 unanswered questions",
     });
     const spec = view.getByRole("link", { name: "spec" });
     for (const badge of [question, spec]) {
@@ -67,7 +67,7 @@ describe("row badges", () => {
       expect(partOf(badge, "badge").variant).toBe("secondary");
       expect(partOf(badge, "badge").intent).toBeUndefined();
     }
-    expect(question.getAttribute("title")).toBe("2 unanswered question(s)");
+    expect(question.getAttribute("title")).toBe("2 unanswered questions");
     expect(question.getAttribute("href")).toBe(
       "/projects/todou/issues/7#unanswered-questions",
     );
@@ -84,10 +84,10 @@ describe("row badges", () => {
       </>,
     );
     const blocked = await view.findByRole("img", {
-      name: "waiting for 1 other issue(s)",
+      name: "waiting for 1 other issue",
     });
     const blocks = view.getByRole("img", {
-      name: "blocking 2 other issue(s)",
+      name: "blocking 2 other issues",
     });
     for (const badge of [blocked, blocks]) {
       // The hover card's trigger names the slot; the look is the Badge's.

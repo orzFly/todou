@@ -536,7 +536,7 @@ describe("setInstanceAdmin", () => {
     );
     await insertUser({ login: "gone", disabledAt: new Date() });
     await expect(setInstanceAdmin(db, "gone", true)).rejects.toThrow(
-      /disabled/,
+      /deactivated/,
     );
     await expect(setInstanceAdmin(db, "nobody", true)).rejects.toThrow(
       UserAdminError,

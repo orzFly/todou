@@ -580,7 +580,7 @@ describe("forward mode disabled accounts (T-909)", () => {
       const res = await forwardMe(t, { "Remote-User": "parted" });
       expect(res.status).toBe(403);
       expect((await json(res)).error.message).toBe(
-        'account "parted" is disabled',
+        'account "parted" is deactivated',
       );
     } finally {
       await t.cleanup();

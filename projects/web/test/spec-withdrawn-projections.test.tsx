@@ -77,7 +77,7 @@ describe("withdrawal attention projections", () => {
         expect(view.queryByTitle("spec v2 is awaiting review") !== null).toBe(
           status === "unreviewed",
         );
-        expect(view.getByTitle("1 unanswered question(s)")).toBeTruthy();
+        expect(view.getByTitle("1 unanswered question")).toBeTruthy();
         view.unmount();
       }
     },

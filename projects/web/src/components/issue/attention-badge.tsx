@@ -13,6 +13,7 @@ import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { holds } from "@/lib/blocks.ts";
 import type { CardFrom } from "@/lib/card-from.ts";
+import { plural } from "@/lib/plural.ts";
 import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 
 /*
@@ -59,7 +60,7 @@ export function QuestionBadge({
   className?: string;
 }) {
   const returnState = useReturnLinkState();
-  const label = `${count} unanswered question(s)`;
+  const label = plural(count, "unanswered question");
   return (
     <Badge {...attention(quiet)} asChild className={className}>
       <CardLink
@@ -102,7 +103,7 @@ export function BlockedBadge({
   const refs = (blockedBy ?? []).filter(holds);
   const count = refs.length;
   if (count === 0) return null;
-  const label = `waiting for ${count} other issue(s)`;
+  const label = `waiting for ${plural(count, "other issue")}`;
   return (
     <BlockedHoverCard slug={slug} refs={refs}>
       <Badge
@@ -137,7 +138,7 @@ export function BlocksBadge({
   const refs = (blocks ?? []).filter(holds);
   const count = refs.length;
   if (count === 0) return null;
-  const label = `blocking ${count} other issue(s)`;
+  const label = `blocking ${plural(count, "other issue")}`;
   return (
     <BlockedHoverCard slug={slug} refs={refs} direction="blocks">
       <Badge

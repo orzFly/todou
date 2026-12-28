@@ -3,7 +3,7 @@
  * a real Chromium page by scripts/lib/browser-cdp.mjs's evaluate(), so it has
  * no imports and can only reach the DOM.
  *
- * Two fields, each a `SelectButton` holding a name that never wraps: Issue for
+ * Two fields, each a `SelectButton` holding a name that never wraps: Generate for
  * on the New token form, and Project in the move dialog. Each sat in a grid
  * with no column definition, whose implicit `auto` column cannot be narrower
  * than the min-content of its cells; a picked name is that min-content, so the

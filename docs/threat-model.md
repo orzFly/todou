@@ -147,7 +147,8 @@ token:
   instance admin is no exception: what they reach as one does not count.
 - It cannot create credentials. It cannot issue a token, create an agent, approve a CLI login or
   change a sign-in.
-- It stops when its token is revoked, when it is disabled, and when its owner is disabled.
+- It stops when its token is revoked, when it is deactivated, and when its owner is
+  deactivated.
 - Its writes show the agent as their author, never a person.
 
 No action is reserved for people. An agent whose role allows it may answer a question, give a
@@ -346,8 +347,8 @@ Availability:
 Credentials and accounts:
 
 - Expiry. A token without an expiry date stays valid, and a web session has no absolute lifetime.
-- A removal at the identity provider reaching todou by itself. An instance admin disables the
-  account.
+- A removal at the identity provider reaching todou by itself. An instance admin deactivates
+  the account.
 - What a stolen credential does before it is revoked.
 - The first person to sign in to a new deployment becoming instance admin.
 - A token issued in `single` mode staying valid after the deployment leaves it, and a session too

@@ -377,8 +377,8 @@ const RETURNS = {
   // In a run its pencil is there only while the comment is pointed at.
   "comment-cancel": {
     path: (at) => `${HOME}/issues/${at.linked}`,
-    presses: [/^comment actions$/, /^Edit$/, /^Cancel$/],
-    back: /^comment actions$/,
+    presses: [/^Comment actions$/, /^Edit$/, /^Cancel$/],
+    back: /^Comment actions$/,
   },
   "status-cancel": {
     path: () => `${HOME}/settings/statuses`,
@@ -674,7 +674,7 @@ for (const [name, viewport] of [
     path: (at) => `${HOME}/issues/${at.long}`,
     viewport,
     touch: viewport === PHONE,
-    ready: "[aria-label='description actions']",
+    ready: "[aria-label='Description actions']",
     run: async (page) => {
       await until(
         page,
@@ -682,7 +682,7 @@ for (const [name, viewport] of [
         "a page to scroll",
       );
       await sleep(600);
-      await pressOn(page, /^description actions$/, "key");
+      await pressOn(page, /^Description actions$/, "key");
       await sleep(400);
       await pressOn(page, /^Copy link$/, "mouse");
       await until(

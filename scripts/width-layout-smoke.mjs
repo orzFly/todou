@@ -114,7 +114,7 @@ async function openIssue(context, fixture, edited) {
         page,
         (expectedEdited) => {
           const button = document.querySelector(
-            '[aria-label="description actions"]',
+            '[aria-label="Description actions"]',
           );
           const header = button?.parentElement?.parentElement;
           if (!header || !header.querySelector('[aria-label="edit body"]'))

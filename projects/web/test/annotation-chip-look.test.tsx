@@ -115,8 +115,8 @@ describe("the annotation count on a block", () => {
     };
     // Line 1: the reader's draft beside two open comments. Line 3: one open,
     // one resolved. Line 5: one resolved and nothing else.
-    expect(look("3 comment(s) on this block")).toEqual(["marker", null]);
-    expect(look("2 comment(s) on this block")).toEqual(["default", "warning"]);
-    expect(look("1 comment(s) on this block")).toEqual(["outline", null]);
+    expect(look("3 comments on this block")).toEqual(["marker", null]);
+    expect(look("2 comments on this block")).toEqual(["default", "warning"]);
+    expect(look("1 comment on this block")).toEqual(["outline", null]);
   });
 });

@@ -40,7 +40,7 @@ describe("a row's links to its card (T-936, T-963)", () => {
     );
     expect(
       screen
-        .getByRole("link", { name: "2 unanswered question(s)" })
+        .getByRole("link", { name: "2 unanswered questions" })
         .getAttribute("href"),
     ).toBe("/projects/alpha/issues/7#unanswered-questions");
     expect(
@@ -51,7 +51,7 @@ describe("a row's links to its card (T-936, T-963)", () => {
     for (const [name, landing] of [
       [/Dig/, "/projects/alpha/issues/7?from=inbox"],
       [
-        "2 unanswered question(s)",
+        "2 unanswered questions",
         "/projects/alpha/issues/7?from=inbox#unanswered-questions",
       ],
       ["spec", "/projects/alpha/issues/7/spec?from=inbox"],

@@ -434,7 +434,7 @@ export async function applyInstanceAdmin(
   if (admin && target.disabledAt) {
     throw new UserAdminError(
       "account_disabled",
-      `"${target.login}" is disabled`,
+      `"${target.login}" is deactivated`,
     );
   }
   let user = target;

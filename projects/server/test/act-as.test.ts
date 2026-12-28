@@ -291,7 +291,7 @@ describe("x-todou-act-as", () => {
     it("refuses a disabled agent, saying so", async () => {
       await expect401(
         await me(as(existing, disabled)),
-        `agent "${disabled}" is disabled`,
+        `agent "${disabled}" is deactivated`,
       );
     });
 

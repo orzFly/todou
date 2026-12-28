@@ -204,7 +204,7 @@ export async function loadAgentForToken(
 ): Promise<UserRow> {
   const agent = await loadManagedAgent(ctx, actor, agentId);
   if (agent.disabledAt) {
-    throw new ConflictError("agent is disabled");
+    throw new ConflictError("agent is deactivated");
   }
   if (agent.ownerId !== null) {
     // A token minted now would not authenticate until the owner is
@@ -218,7 +218,7 @@ export async function loadAgentForToken(
         .where(eq(users.id, agent.ownerId))
     )[0];
     if (owner?.disabledAt) {
-      throw new ConflictError(`agent's owner "${owner.login}" is disabled`);
+      throw new ConflictError(`agent's owner "${owner.login}" is deactivated`);
     }
   }
   return agent;

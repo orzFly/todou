@@ -1057,7 +1057,7 @@ export function BodyBlock({
               issueNumber={issue.number}
               body={issue.body}
               bodyRef={bodyRef}
-              label="description actions"
+              label="Description actions"
               edit={
                 readOnly
                   ? undefined

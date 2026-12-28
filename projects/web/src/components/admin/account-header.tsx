@@ -54,7 +54,7 @@ export function AccountHeader({
             aria-hidden
           />
           <div className="min-w-0 flex-1">
-            <div className="todou-account-header-line flex min-w-0 items-center">
+            <div className="todou-account-header-line flex min-w-0 flex-wrap items-center">
               <h1 className="todou-account-header-name truncate">
                 <Link
                   to="/users/$ref"
@@ -104,10 +104,10 @@ function EnableAccountButton({ account }: { account: AdminUser }) {
       void queryClient.invalidateQueries({
         queryKey: adminUsersQuery.queryKey,
       });
-      toast.success(`${account.login} re-enabled`);
+      toast.success(`${account.login} reactivated`);
     },
     onError: (error) =>
-      toastFailure(`Couldn't re-enable ${account.login}`, error),
+      toastFailure(`Couldn't reactivate ${account.login}`, error),
   });
   return (
     <Button
@@ -116,7 +116,7 @@ function EnableAccountButton({ account }: { account: AdminUser }) {
       disabled={enable.isPending}
       onClick={() => enable.mutate()}
     >
-      <PowerIcon /> Enable
+      <PowerIcon /> Reactivate
     </Button>
   );
 }

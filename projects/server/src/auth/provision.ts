@@ -357,7 +357,7 @@ function liveOrThrow(row: UserRow): UserRow {
   if (row.disabledAt) {
     throw new ProvisionError(
       "account_disabled",
-      `account "${row.login}" is disabled`,
+      `account "${row.login}" is deactivated`,
     );
   }
   return row;

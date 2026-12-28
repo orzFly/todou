@@ -9,7 +9,7 @@ import { MeUpdateInput, User, UserRef } from "./user.ts";
 export const AdminUser = lazySchema(() =>
   User.extend({
     disabled_at: Timestamp.nullable().describe(
-      "When the account itself was disabled. An agent whose owner is disabled cannot sign in either, but carries null here: read the owner's row",
+      "When the account itself was deactivated. An agent whose owner is deactivated cannot sign in either, but carries null here: read the owner's row",
     ),
     identities: z
       .array(Identity)

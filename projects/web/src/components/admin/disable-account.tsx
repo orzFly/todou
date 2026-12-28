@@ -9,7 +9,7 @@ import { toastFailure } from "@/lib/failure-toast.ts";
 
 /**
  * Disabling asks first: a person is signed out everywhere, and an agent's
- * tokens are revoked for good, neither of which Enable gives back (T-909).
+ * tokens are revoked for good, neither of which Reactivate gives back (T-909).
  */
 export function DisableAccount({ account }: { account: AdminUser }) {
   const [confirming, setConfirming] = useState(false);
@@ -21,11 +21,11 @@ export function DisableAccount({ account }: { account: AdminUser }) {
       void queryClient.invalidateQueries({
         queryKey: adminUsersQuery.queryKey,
       });
-      toast.success(`${account.login} disabled`);
+      toast.success(`${account.login} deactivated`);
     },
     onError: (error) => {
       setConfirming(false);
-      toastFailure(`Couldn't disable ${account.login}`, error);
+      toastFailure(`Couldn't deactivate ${account.login}`, error);
     },
   });
   return (
@@ -36,18 +36,18 @@ export function DisableAccount({ account }: { account: AdminUser }) {
         intent="danger"
         onClick={() => setConfirming(true)}
       >
-        Disable…
+        Deactivate…
       </Button>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Disable ${account.login}?`}
+        title={`Deactivate ${account.login}?`}
         description={
           account.kind === "human"
-            ? "They are signed out everywhere, and their agents stop working until they are re-enabled."
-            : "Disabling revokes every token at once. Re-enabling does not bring them back."
+            ? "They are signed out everywhere, and their agents stop working until they are reactivated."
+            : "Deactivating revokes every token at once. Reactivating does not bring them back."
         }
-        confirmLabel="Disable"
+        confirmLabel="Deactivate"
         destructive
         pending={disable.isPending}
         onConfirm={() => disable.mutate()}

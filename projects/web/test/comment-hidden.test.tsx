@@ -608,7 +608,7 @@ describe("a comment's own hide controls", () => {
     await waitFor(() =>
       expect(
         within(view.container).getByRole("button", {
-          name: "comment actions",
+          name: "Comment actions",
         }),
       ).toBeTruthy(),
     );
@@ -645,7 +645,7 @@ describe("a comment's own hide controls", () => {
   /** Radix opens on pointerdown, not on click. */
   const openMenu = async (view: ReturnType<typeof render>) => {
     const trigger = await waitFor(() =>
-      within(view.container).getByRole("button", { name: "comment actions" }),
+      within(view.container).getByRole("button", { name: "Comment actions" }),
     );
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
@@ -733,7 +733,7 @@ describe("what a hide settles, and the way back", () => {
   /** Radix opens on pointerdown, not on click. */
   const openMenu = async (
     view: ReturnType<typeof mount>,
-    label = "comment actions",
+    label = "Comment actions",
   ) => {
     const trigger = await waitFor(() =>
       within(view.container).getByRole("button", { name: label }),
@@ -918,7 +918,7 @@ describe("what a hide settles, and the way back", () => {
     await waitFor(() => expect(view.getByText("body 101")).toBeTruthy());
     const article = view.getByText("body 101").closest("article");
     const trigger = within(article as HTMLElement).getByRole("button", {
-      name: "comment actions",
+      name: "Comment actions",
     });
     fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
@@ -943,7 +943,7 @@ describe("what a hide settles, and the way back", () => {
 
   it("hides an action at once, and Undo unhides it", async () => {
     const view = mount({ kind: "action", body: "is digging" });
-    await openMenu(view, "action actions");
+    await openMenu(view, "Comment actions");
     fireEvent.click(menuItem("Hide action"));
     expect(screen.queryByRole("dialog")).toBeNull();
 

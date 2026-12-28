@@ -1150,7 +1150,7 @@ describe("ReviewSubmitDialog: responsive controls (T-443)", () => {
       await settled(client);
       const comment = reviewButton("Comment");
       expect(comment.hasAttribute("disabled")).toBe(true);
-      expect(comment.title).toBe("Write a summary or stage a comment first");
+      expect(comment.title).toBe("Write a summary or draft a comment first");
       expect(reviewButton("Request changes").hasAttribute("disabled")).toBe(
         false,
       );
@@ -1699,7 +1699,7 @@ describe("ReviewSubmitDialog: narrow-screen comment verdict", () => {
 
     const comment = reviewButton("Comment");
     expect(comment.hasAttribute("disabled")).toBe(true);
-    expect(comment.title).toContain("Write a summary or stage a comment");
+    expect(comment.title).toContain("Write a summary or draft a comment");
     fireEvent.click(comment);
     await act(async () => {});
     expect(posts).toHaveLength(0);

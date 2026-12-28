@@ -480,7 +480,7 @@ class UserListCommand extends UserAdminCommand {
         "login",
         "identities",
         "admin",
-        "disabled",
+        "deactivated",
         "created",
       ];
       const table = [
@@ -664,7 +664,7 @@ class UserAdoptCommand extends UserAdminCommand {
       "the account that holds your history. --into receives all of " +
       "--from's sign-ins and its login (--keep-login keeps its current " +
       "login) and keeps its own, the single-mode one included; --from is " +
-      "renamed <login>-retired-<id> and disabled, never deleted. PGlite " +
+      "renamed <login>-retired-<id> and deactivated, never deleted. PGlite " +
       "deployments must stop the server first.",
   });
 
@@ -699,7 +699,7 @@ class UserAdoptCommand extends UserAdminCommand {
         .join(", ");
       this.context.stdout.write(
         `"${result.into.login}" now carries ${carried}\n` +
-          `"${result.retired.login}" retired and disabled\n`,
+          `"${result.retired.login}" retired and deactivated\n`,
       );
       return 0;
     });

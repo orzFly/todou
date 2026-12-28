@@ -177,7 +177,7 @@ describe("AddAgentPicker keyboard", () => {
     fireEvent.change(input(), { target: { value: "zulu" } });
     fireEvent.click(list().getByText("Zulu Probe"));
     expect((input() as HTMLInputElement).value).toBe("zulu");
-    expect(screen.getByRole("listbox")).toBeTruthy();
+    expect(screen.getByRole("listbox", { name: "Agents" })).toBeTruthy();
   });
 
   it("checks nothing after a pick: it adds rather than selects", () => {

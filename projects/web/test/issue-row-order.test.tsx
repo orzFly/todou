@@ -192,7 +192,7 @@ describe("IssueRow's two bands (T-935)", () => {
     expect(block.lastElementChild).toBe(link);
     expect(cluster.contains(link)).toBe(false);
     expect(
-      within(cluster).getByRole("link", { name: "2 unanswered question(s)" }),
+      within(cluster).getByRole("link", { name: "2 unanswered questions" }),
     ).toBeTruthy();
     expect(
       within(cluster).getByRole("button", {
@@ -208,8 +208,8 @@ describe("IssueRow's two bands (T-935)", () => {
     const [refPart, box, caller] = bylineParts(byline);
     expect(refPart).toBe(ref);
     expect([...(box?.children ?? [])]).toEqual([
-      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
-      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+      view.getByRole("img", { name: "waiting for 1 other issue" }),
+      view.getByRole("img", { name: "blocking 1 other issue" }),
     ]);
     expect(caller?.textContent).toBe(TRAILING);
   });
@@ -224,8 +224,8 @@ describe("IssueRow's two bands (T-935)", () => {
     expect(statusPart?.textContent).toBe(status.name);
     expect(painted(statusPart as HTMLElement)).toHaveLength(1);
     expect([...(box?.children ?? [])]).toEqual([
-      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
-      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+      view.getByRole("img", { name: "waiting for 1 other issue" }),
+      view.getByRole("img", { name: "blocking 1 other issue" }),
     ]);
     expect(caller?.textContent).toBe(TRAILING);
     expect(bylineParts(byline)).toHaveLength(4);
@@ -239,7 +239,7 @@ describe("IssueRow's two bands (T-935)", () => {
     const [statusPart, box, caller] = bylineParts(byline);
     expect(statusPart?.textContent).toBe(status.name);
     expect(box?.firstElementChild).toBe(
-      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+      view.getByRole("img", { name: "waiting for 1 other issue" }),
     );
     expect(caller?.textContent).toBe(TRAILING);
     expect(bylineParts(byline)).toHaveLength(3);
@@ -435,8 +435,8 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
     expect(box?.tagName).toBe("DIV");
     expect(look.on(box as Element)).toMatchObject(look.words("contents"));
     expect([...(box?.children ?? [])]).toEqual([
-      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
-      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+      view.getByRole("img", { name: "waiting for 1 other issue" }),
+      view.getByRole("img", { name: "blocking 1 other issue" }),
       view.getByText("the labels"),
     ]);
     expect(caller?.textContent).toBe(TRAILING);
@@ -468,7 +468,7 @@ describe("IssueRow's box of blocks and labels (T-990)", () => {
       status: <IssueRowStatus status={status} />,
     });
     expect([...(boxOf(byline)?.children ?? [])]).toEqual([
-      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+      view.getByRole("img", { name: "waiting for 1 other issue" }),
     ]);
   });
 
@@ -557,7 +557,7 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     });
     expect(blocked.byline.firstElementChild).toBe(boxOf(blocked.byline));
     expect(boxOf(blocked.byline)?.firstElementChild).toBe(
-      blocked.view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+      blocked.view.getByRole("img", { name: "waiting for 1 other issue" }),
     );
     const plain = await renderRow("before");
     expect(plain.byline.textContent).toBe(TRAILING);

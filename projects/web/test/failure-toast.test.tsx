@@ -44,13 +44,13 @@ describe("ActionFailure (T-859)", () => {
   it("says what failed, then the cause on a line of its own", () => {
     render(
       <ActionFailure
-        message="Couldn't issue the token."
+        message="Couldn't generate the token."
         detail={new Error("requires admin role")}
       />,
     );
-    const sentence = screen.getByText("Couldn't issue the token.");
+    const sentence = screen.getByText("Couldn't generate the token.");
     const detail = screen.getByText("requires admin role");
     expect(sentence).not.toBe(detail);
-    expect(sentence.textContent).toBe("Couldn't issue the token.");
+    expect(sentence.textContent).toBe("Couldn't generate the token.");
   });
 });

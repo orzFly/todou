@@ -105,8 +105,11 @@ describe("AssigneePicker selection (T-353)", () => {
 
   it("is a multi-select listbox that opens with no row highlighted (T-798)", () => {
     open({ selectedIds: [2] });
+    // Its name is what stands over it where a phone shows it as a sheet.
     expect(
-      screen.getByRole("listbox").getAttribute("aria-multiselectable"),
+      screen
+        .getByRole("listbox", { name: "Assignees" })
+        .getAttribute("aria-multiselectable"),
     ).toBe("true");
     // A stray Enter on opening must not assign or unassign anyone.
     expect(filterBox().getAttribute("aria-activedescendant")).toBeNull();

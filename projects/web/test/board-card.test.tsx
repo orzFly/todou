@@ -114,7 +114,7 @@ describe("BoardCardContent question badge", () => {
       <BoardCardContent slug="p" issue={issue(2)} />,
     );
     await view.findByText("issue 1");
-    const badge = view.getByTitle("2 unanswered question(s)");
+    const badge = view.getByTitle("2 unanswered questions");
     expect(badge.textContent).toContain("2");
   });
 
@@ -162,7 +162,7 @@ describe("BoardCardContent's cluster and meta row (T-935)", () => {
     });
     expect(cluster.contains(link)).toBe(false);
     const parts = [...cluster.children];
-    expect(parts[0]).toBe(view.getByTitle("2 unanswered question(s)"));
+    expect(parts[0]).toBe(view.getByTitle("2 unanswered questions"));
     expect(parts[1]).toBe(view.getByTitle("spec v3 is awaiting review"));
     expect(
       within(parts[2] as HTMLElement).getByRole("button", {
@@ -210,10 +210,10 @@ describe("BoardCardContent's cluster and meta row (T-935)", () => {
     const parts = [...meta.children];
     expect(parts[0]?.textContent).toBe("#1");
     expect(parts[1]).toBe(
-      view.getByRole("img", { name: "waiting for 1 other issue(s)" }),
+      view.getByRole("img", { name: "waiting for 1 other issue" }),
     );
     expect(parts[2]).toBe(
-      view.getByRole("img", { name: "blocking 1 other issue(s)" }),
+      view.getByRole("img", { name: "blocking 1 other issue" }),
     );
     expect(precedes(parts[2] as Element, view.getByText("bug"))).toBe(true);
   });
@@ -398,7 +398,7 @@ describe("BoardCardContent ref placement (T-153, T-157)", () => {
     expect(cluster.classList).not.toContain("float-right");
     const person = view.getByLabelText("User").closest("a") as Element;
     const parts = [
-      view.getByTitle("2 unanswered question(s)"),
+      view.getByTitle("2 unanswered questions"),
       view.getByRole("button", { name: "3 new comments — mark as read" }),
       person,
     ];
@@ -791,7 +791,7 @@ describe("BoardCardContent in a status that reminds once (T-1001)", () => {
     );
     await view.findByText("issue 1");
     for (const badge of [
-      view.getByTitle("1 unanswered question(s)"),
+      view.getByTitle("1 unanswered question"),
       view.getByTitle("spec v2 is awaiting review"),
     ]) {
       expect(partOf(badge, "badge").variant).toBe("secondary");
@@ -851,7 +851,7 @@ describe("BoardCardContent by what the reader may do (T-1094)", () => {
     return {
       view,
       badges: [
-        view.getByTitle("1 unanswered question(s)"),
+        view.getByTitle("1 unanswered question"),
         view.getByTitle("spec v2 is awaiting review"),
       ].map((badge) => partOf(badge, "badge")),
     };
@@ -918,7 +918,7 @@ describe.each(["board", "list"] as const)(
     it("C1 C3 exposes the complete name and href with only the icon hidden", async () => {
       const view = renderIssue();
       const link = await view.findByRole("link", {
-        name: "2 unanswered question(s)",
+        name: "2 unanswered questions",
       });
       expect(link.tagName).toBe("A");
       expect(link.getAttribute("href")).toBe(
@@ -926,7 +926,7 @@ describe.each(["board", "list"] as const)(
       );
       expect(link.closest('[aria-hidden="true"]')).toBeNull();
       // The link is the badge itself, orz's Badge drawn as an anchor (T-910).
-      expect(link.getAttribute("title")).toBe("2 unanswered question(s)");
+      expect(link.getAttribute("title")).toBe("2 unanswered questions");
       expect(link.getAttribute("data-slot")).toBe("badge");
       expect(link.textContent).toBe("2");
       expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
@@ -942,7 +942,7 @@ describe.each(["board", "list"] as const)(
     it("C1 navigates a plain click to the issue's question hash", async () => {
       const view = renderIssue();
       fireEvent.click(
-        await view.findByRole("link", { name: "2 unanswered question(s)" }),
+        await view.findByRole("link", { name: "2 unanswered questions" }),
       );
       await waitFor(() => {
         expect(view.router.state.location.pathname).toBe(
@@ -965,7 +965,7 @@ describe.each(["board", "list"] as const)(
     ])("C1 preserves native $gesture", async ({ type, init }) => {
       const view = renderIssue();
       const link = await view.findByRole("link", {
-        name: "2 unanswered question(s)",
+        name: "2 unanswered questions",
       });
       const href = "/projects/p/issues/1#unanswered-questions";
       expect(link.getAttribute("href")).toBe(href);
@@ -986,11 +986,11 @@ describe.each(["board", "list"] as const)(
     it("C2 keeps question, spec and blocked badges outside the real title anchor", async () => {
       const view = renderIssue();
       const question = await view.findByRole("link", {
-        name: "2 unanswered question(s)",
+        name: "2 unanswered questions",
       });
       const title = view.getByRole("link", { name: /issue 1/ });
       const spec = view.getByRole("link", { name: "spec" });
-      const blocked = view.getByTitle("waiting for 1 other issue(s)");
+      const blocked = view.getByTitle("waiting for 1 other issue");
       expect(title.getAttribute("href")).toBe("/projects/p/issues/1");
       expect(spec.getAttribute("href")).toBe("/projects/p/issues/1/spec");
       expect(view.container.querySelectorAll("a a")).toHaveLength(0);
@@ -1013,7 +1013,7 @@ describe.each(["board", "list"] as const)(
       expect(
         view.getByRole("link", { name: "spec" }).getAttribute("href"),
       ).toBe("/projects/p/issues/1/spec");
-      expect(view.getByTitle("waiting for 1 other issue(s)")).toBeTruthy();
+      expect(view.getByTitle("waiting for 1 other issue")).toBeTruthy();
     });
 
     it("C4 does not request questions on render, hover or focus", async () => {
@@ -1022,7 +1022,7 @@ describe.each(["board", "list"] as const)(
         .mockResolvedValue({ items: [], open: 0 });
       const view = renderIssue();
       const link = await view.findByRole("link", {
-        name: "2 unanswered question(s)",
+        name: "2 unanswered questions",
       });
       await act(async () => {
         fireEvent.mouseEnter(link);
@@ -1038,9 +1038,9 @@ describe.each(["board", "list"] as const)(
       });
       const view = renderIssue();
       const question = await view.findByRole("link", {
-        name: "2 unanswered question(s)",
+        name: "2 unanswered questions",
       });
-      const trigger = view.getByTitle("waiting for 1 other issue(s)");
+      const trigger = view.getByTitle("waiting for 1 other issue");
       fireEvent.pointerOver(trigger, { pointerType: "mouse", bubbles: true });
       const target = await view.findByRole("link", { name: /Prerequisite/ });
       expect(target.getAttribute("href")).toBe("/projects/other/issues/7");
@@ -1187,7 +1187,7 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
     async (role, variant) => {
       const view = renderBoard(role);
       for (const badge of [
-        await view.findByTitle("2 unanswered question(s)"),
+        await view.findByTitle("2 unanswered questions"),
         view.getByTitle("spec v3 is awaiting review"),
       ]) {
         const part = partOf(badge, "badge");
@@ -1212,7 +1212,7 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
   it("C14 navigates a question click below the real drag threshold", async () => {
     const view = renderBoard();
     const link = await view.findByRole("link", {
-      name: "2 unanswered question(s)",
+      name: "2 unanswered questions",
     });
     const at = { ...mouse, ...columnMiddle(0, 40) };
     fireEvent.pointerDown(link, at);
@@ -1235,7 +1235,7 @@ describe("BoardRoute question links and a dragged card's copy (T-436)", () => {
 
   it.each([
     ["title", /Board question/],
-    ["question badge", "2 unanswered question(s)"],
+    ["question badge", "2 unanswered questions"],
   ] as const)(
     "C2 C14 gives the copy dragged from its %s the card's hrefs, and swallows the click its drop sends",
     async (_from, name) => {

@@ -204,11 +204,11 @@ describe("the spec page, by what the reader is (T-1092)", () => {
       await view.findByText("their file remark");
       // The reader's own draft hangs on the same block as the other's comment.
       await view.findByRole("button", {
-        name: `${review ? 2 : 1} comment(s) on this block`,
+        name: `${review ? "2 comments" : "1 comment"} on this block`,
       });
 
       expect(button(/^Finish review/) !== null).toBe(review);
-      expect(button("Finish review (2 staged)") !== null).toBe(review);
+      expect(button("Finish review (2 drafts)") !== null).toBe(review);
       expect(button("Comment file") !== null).toBe(review);
       expect(screen.queryByText("my file remark") !== null).toBe(review);
       expect(button("Discard") !== null).toBe(review);
@@ -248,7 +248,7 @@ describe("the spec page, by what the reader is (T-1092)", () => {
     expect(screen.queryByText("my file remark")).toBeNull();
     expect(screen.getByText("their file remark")).toBeTruthy();
     await view.become("writer");
-    expect(button("Finish review (2 staged)")).not.toBeNull();
+    expect(button("Finish review (2 drafts)")).not.toBeNull();
     expect(screen.getByText("my file remark")).toBeTruthy();
   });
 

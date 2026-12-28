@@ -1070,7 +1070,7 @@ describe("staged comments on a newer version", () => {
     await waitFor(() => expect(shownTitle()).toBe("Version 2"));
 
     // Kept: drawn on the line its paragraph moved to.
-    fireEvent.click(await screen.findByLabelText("1 comment(s) on this block"));
+    fireEvent.click(await screen.findByLabelText("1 comment on this block"));
     expect(await screen.findByRole("button", { name: "L5" })).toBeTruthy();
     expect(screen.getAllByText("On kept")).toHaveLength(1);
 
@@ -1126,7 +1126,7 @@ describe("staged comments on a newer version", () => {
     await waitFor(() =>
       expect(
         within(dialog).getByText(
-          "2 staged comment(s) will be posted with this review; 1 no longer matches v2 and will be posted as outdated.",
+          "2 draft comments will be posted with this review; 1 no longer matches v2 and will be posted as outdated.",
         ),
       ).toBeTruthy(),
     );
@@ -1165,7 +1165,7 @@ describe("staged comments on a newer version", () => {
       filesFor: movingFiles,
       stagedDrafts: [onV2],
     });
-    expect(screen.queryByLabelText(/comment\(s\) on this block/)).toBeNull();
+    expect(screen.queryByLabelText(/comments? on this block/)).toBeNull();
     expect(unplacedSection()).toBeNull();
     expect(page.reads).not.toContain(`${page.base}/spec/files?version=2`);
   });

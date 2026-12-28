@@ -122,8 +122,8 @@ export function SpecComposer({
             }}
             placeholder={
               fileLevel
-                ? "Comment on this file (markdown)… staged locally until you finish the review"
-                : "Comment (markdown)… staged locally until you finish the review"
+                ? "Comment on this file (markdown)… kept as a draft until you finish the review"
+                : "Comment (markdown)… kept as a draft until you finish the review"
             }
             onCancel={onCancel}
             extensions={refCompletion}
@@ -133,7 +133,7 @@ export function SpecComposer({
           />
           <div className="todou-spec-composer-actions flex items-center">
             <span className="todou-note todou-note--size-xs">
-              ⌘↵ to {editing ? "update" : "stage"} · esc to cancel
+              ⌘↵ to {editing ? "update" : "save"} · esc to cancel
             </span>
             <span className="ml-auto" />
             <Button variant="ghost" size="sm" onClick={onCancel}>
@@ -144,7 +144,7 @@ export function SpecComposer({
               disabled={body.trim() === ""}
               onClick={() => onStage(body)}
             >
-              {editing ? "Update draft" : "Stage comment"}
+              {editing ? "Update draft" : "Save draft"}
             </Button>
           </div>
         </CardContent>

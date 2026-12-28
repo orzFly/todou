@@ -80,6 +80,7 @@ import {
 import { useDocumentChanges } from "@/components/spec/use-document-changes.ts";
 import { MD_UP } from "@/lib/breakpoints.ts";
 import type { ImageText } from "@/lib/external-content.ts";
+import { plural } from "@/lib/plural.ts";
 import {
   hasDecorations,
   INS_BLOCK_CLASS,
@@ -1035,7 +1036,7 @@ const AnnotationChip = memo(function AnnotationChip({
   resolving: boolean;
 }) {
   const draftCount = chip.items.filter((i) => i.kind === "draft").length;
-  const named = `${chip.items.length} comment(s) on this block`;
+  const named = `${plural(chip.items.length, "comment")} on this block`;
   // Warning is what still wants the reader; a block whose comments are all
   // resolved has nothing left to ask, and orz gives an answered thing no
   // colour (T-910). The reader's own drafts take the accent.

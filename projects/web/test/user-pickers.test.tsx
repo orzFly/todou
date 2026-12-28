@@ -82,6 +82,7 @@ describe("the list filter's assignee picker (T-677)", () => {
   it("writes the picked person and closes", () => {
     const onChange = renderBar(undefined);
     fireEvent.click(screen.getByRole("button", { name: "Assignee" }));
+    expect(screen.getByRole("listbox", { name: "Assignees" })).toBeTruthy();
     fireEvent.click(screen.getByRole("option", { name: /Alice Example/ }));
     expect(onChange).toHaveBeenCalledWith({ assignee: 2 });
     expect(screen.queryByRole("listbox")).toBeNull();

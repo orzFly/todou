@@ -123,7 +123,7 @@ export function pages({
   });
   const openEditor = [
     button(/^edit comment$/i, { in: NO_PHONE }),
-    button(/^comment actions$/i, { in: PHONE }),
+    button(/^Comment actions$/i, { in: PHONE }),
     { click: /^edit$/i, among: "[role=menuitem]", in: PHONE },
   ];
   const revisions = (what) => ({ url: /\/revisions(\?|$)/, ...what });
@@ -225,7 +225,7 @@ export function pages({
       path: `${A}/issues/${forms}/spec?v=2&file=note.md`,
       tall: true,
     }),
-    page("notes", [button(/comment\(s\) on this block$/i)], {
+    page("notes", [button(/comments? on this block$/i)], {
       path: `${A}/issues/${forms}/spec?v=2&file=note.md`,
     }),
   ];

@@ -112,7 +112,7 @@ const disableUserRoute = createRoute({
   method: "post",
   path: "/users/{ref}/disable",
   summary:
-    "Disable an account: a person is signed out and their agents stop; an agent's tokens are revoked (instance admin)",
+    "Deactivate an account: a person is signed out and their agents stop; an agent's tokens are revoked (instance admin)",
   request: { params: userParams },
   responses: adminUserResponse,
 });
@@ -120,7 +120,7 @@ const disableUserRoute = createRoute({
 const enableUserRoute = createRoute({
   method: "post",
   path: "/users/{ref}/enable",
-  summary: "Re-enable an account (instance admin)",
+  summary: "Reactivate an account (instance admin)",
   request: { params: userParams },
   responses: adminUserResponse,
 });

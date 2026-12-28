@@ -97,6 +97,7 @@ import {
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
+import { plural } from "@/lib/plural.ts";
 import { blockquote } from "@/lib/quote-markdown.ts";
 import {
   buildCommandRegistry,
@@ -457,10 +458,10 @@ export function settledToast(result: CommandSubmitResult): string | null {
   const parts = [
     settled.declined_questions.length === 0
       ? null
-      : `declined ${settled.declined_questions.length} unanswered question(s)`,
+      : `declined ${plural(settled.declined_questions.length, "unanswered question")}`,
     settled.resolved_annotations.length === 0
       ? null
-      : `resolved ${settled.resolved_annotations.length} annotation(s)`,
+      : `resolved ${plural(settled.resolved_annotations.length, "annotation")}`,
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : `Hiding also ${parts.join(" and ")}.`;
 }

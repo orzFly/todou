@@ -297,7 +297,7 @@ describe("spec review drafts across navigation", () => {
       screen.getByLabelText("Spec comment") as HTMLElement,
     );
     act(() => setEditorValue(composerOnCurrent, "composer marker in full!"));
-    fireEvent.click(view.getByRole("button", { name: "Stage comment" }));
+    fireEvent.click(view.getByRole("button", { name: "Save draft" }));
     const stored = JSON.parse(
       localStorage.getItem("todou-spec-review:demo:7") ?? "[]",
     );
@@ -367,7 +367,7 @@ describe("spec review drafts across navigation", () => {
         "duplicate probe",
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Stage comment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     fireEvent.click(screen.getByRole("button", { name: /finish review/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Comment" }));
     expect(submit).toHaveBeenCalledTimes(1);

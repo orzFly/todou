@@ -32,7 +32,7 @@ export function oidcErrorText(code: string, label?: string): string {
     case "provision_denied":
       return "Signed in, but no account exists here for that identity (and auto-creation is off).";
     case "account_disabled":
-      return "This account is disabled.";
+      return "This account is deactivated.";
     default:
       return "Couldn't sign in.";
   }

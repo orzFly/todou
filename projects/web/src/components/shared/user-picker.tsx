@@ -129,6 +129,7 @@ export function UserPicker<U extends PickerUser>({
   check = true,
   busy = false,
   noun = "people",
+  title = `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`,
   empty,
   partialIds,
   open: openProp,
@@ -157,6 +158,8 @@ export function UserPicker<U extends PickerUser>({
   busy?: boolean;
   /** Plural, for the filter's placeholder and label. */
   noun?: string;
+  /** Over the list, where a phone shows it as a sheet; the noun unless said. */
+  title?: string;
   /** What to say when there are no candidates at all. */
   empty?: string;
   /**
@@ -236,7 +239,7 @@ export function UserPicker<U extends PickerUser>({
       }
       placeholder={`Filter ${noun}…`}
       inputLabel={`Filter ${noun}`}
-      listLabel={noun}
+      listLabel={title}
       empty={() =>
         users.length === 0 && empty !== undefined
           ? empty

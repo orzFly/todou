@@ -41,7 +41,7 @@ afterEach(() => {
 /** Radix opens on pointerdown, not on click. */
 const openMenu = async (container: HTMLElement) => {
   const trigger = await waitFor(() =>
-    within(container).getByRole("button", { name: "action actions" }),
+    within(container).getByRole("button", { name: "Comment actions" }),
   );
   fireEvent.pointerDown(trigger, { button: 0, pointerType: "mouse" });
   await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
@@ -116,7 +116,7 @@ describe("an action on the timeline", () => {
       [...el.querySelectorAll("button")].map((b) =>
         b.getAttribute("aria-label"),
       ),
-    ).toEqual(["action actions"]);
+    ).toEqual(["Comment actions"]);
     expect(el.textContent).not.toContain("#comment-");
     const time = el.querySelector("time")?.closest("a");
     expect(time?.getAttribute("href")).toBe(

@@ -33,6 +33,7 @@ import {
 } from "@/components/spec/use-review-completion.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { plural } from "@/lib/plural.ts";
 import {
   confirmSubmittedSpecReviewDrafts,
   type SpecReviewDraft,
@@ -224,7 +225,7 @@ export function ReviewSubmitDialog({
   const commentTitle = staleVersion
     ? staleTitle
     : saysNothing
-      ? "Write a summary or stage a comment first"
+      ? "Write a summary or draft a comment first"
       : undefined;
   const submit = (verdict: SpecReviewVerdict) => {
     if (
@@ -332,10 +333,10 @@ export function ReviewSubmitDialog({
           )}
           <p className="todou-note todou-note--size-xs">
             {drafts.length === 0
-              ? "No staged comments — this review carries the summary only."
+              ? "No draft comments — this review carries the summary only."
               : outdatedCount === 0
-                ? `${drafts.length} staged comment(s) will be posted with this review.`
-                : `${drafts.length} staged comment(s) will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
+                ? `${plural(drafts.length, "draft comment")} will be posted with this review.`
+                : `${plural(drafts.length, "draft comment")} will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
           </p>
 
           <div ref={field}>

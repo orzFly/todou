@@ -354,7 +354,7 @@ describe("cli device authorization", () => {
       cookie,
     );
     expect(res.status).toBe(409);
-    expect((await json(res)).error.message).toContain("disabled");
+    expect((await json(res)).error.message).toContain("deactivated");
   });
 
   it("keeps an approval voided by a disable voided after re-enabling", async () => {

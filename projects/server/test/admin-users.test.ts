@@ -320,7 +320,7 @@ describe("admin account routes", () => {
       const disabled = await setAdmin(p.user.id, true);
       expect(disabled.status).toBe(409);
       expect((await json(disabled)).error.message).toBe(
-        `"${p.user.login}" is disabled; enable the account before making it an instance admin`,
+        `"${p.user.login}" is deactivated; reactivate the account before making it an instance admin`,
       );
     });
 

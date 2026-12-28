@@ -162,7 +162,7 @@ describe("a timeline comment's own header (T-435)", () => {
       view.container.querySelector("[aria-label='edit comment']") !== null,
     ).toBe(mayEdit);
     expect(
-      view.container.querySelector("[aria-label='comment actions']"),
+      view.container.querySelector("[aria-label='Comment actions']"),
     ).not.toBeNull();
   });
 
@@ -421,7 +421,7 @@ describe("a comment header's narrow-screen shape (T-445, T-696)", () => {
     expectSplitHeader(row, {
       identity: ["Alice", "gpt-6-astra", "edited"],
       actions: [
-        row.querySelector("[aria-label='comment actions']"),
+        row.querySelector("[aria-label='Comment actions']"),
         row.querySelector("[aria-label='edit comment']"),
       ],
     });

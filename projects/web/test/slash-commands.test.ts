@@ -1103,10 +1103,10 @@ describe("/approve and /request-changes (T-1002)", () => {
       undefined,
     );
     expect(reason({ staged: 1 })).toBe(
-      "/approve: 1 spec comment is staged but not submitted",
+      "/approve: 1 spec comment is still a draft",
     );
     expect(reason({ staged: 2 }, "/request-changes x")).toBe(
-      "/request-changes: 2 spec comments are staged but not submitted",
+      "/request-changes: 2 spec comments are still drafts",
     );
     expect(parse("/approve", onSpec({ staged: 2 })).commands).toEqual([]);
   });

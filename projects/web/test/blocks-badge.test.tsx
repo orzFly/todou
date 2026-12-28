@@ -205,13 +205,13 @@ describe("blocks badge (T-886)", () => {
       const both = { ...blocker, blocked_by: [block(40)] };
       const view = renderWithProviders(surfaces(both)[surface], client);
       const blocks = await view.findByRole("img", {
-        name: "blocking 3 other issue(s)",
+        name: "blocking 3 other issues",
       });
-      expect(blocks.getAttribute("title")).toBe("blocking 3 other issue(s)");
+      expect(blocks.getAttribute("title")).toBe("blocking 3 other issues");
       const paused = view.getByRole("img", {
-        name: "waiting for 1 other issue(s)",
+        name: "waiting for 1 other issue",
       });
-      expect(paused.getAttribute("title")).toBe("waiting for 1 other issue(s)");
+      expect(paused.getAttribute("title")).toBe("waiting for 1 other issue");
     },
   );
 

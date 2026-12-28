@@ -1057,10 +1057,10 @@ any account is looked up or created. Two things it does not reach:
   and slides on use; PATs, including those the CLI obtained through
   device authorization, do not expire by themselves, and neither do
   the agents the account owns. Removing someone from the IdP group
-  stops their next sign-in and nothing else. To end the rest, disable
+  stops their next sign-in and nothing else. To end the rest, deactivate
   the account under **Administration → Users**: its sessions end at
   once, and its tokens and those of its agents stop working while it
-  stays disabled. Enabling it again brings the tokens and agents back
+  stays deactivated. Reactivating it brings the tokens and agents back
   as they were; the person signs in again.
 - **The first instance admin.** The bootstrap below still applies, but
   only to the first sign-in that passes admission — so set the
@@ -1254,7 +1254,7 @@ automatically. Hand it your IdP identity explicitly:
 3. `todou-server user adopt --into user --from <your-idp-username>` —
    the history account takes over every sign-in of the new account
    *and* its login; the emptied shell is renamed `…-retired-<id>` and
-   disabled. Add `--keep-login` if the history account already has the
+   deactivated. Add `--keep-login` if the history account already has the
    login you want (the shell then carries a suffixed variant of it).
 4. Start the server and sign in again: you are your history.
 5. Decide what happens to [the tokens issued in `single`

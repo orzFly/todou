@@ -166,7 +166,7 @@ describe("role values from newer servers", () => {
       expect(add.disabled).toBe(role === future);
       fireEvent.click(add);
       if (role === future) {
-        expect(screen.queryByRole("listbox", { name: "agents" })).toBeNull();
+        expect(screen.queryByRole("listbox", { name: "Agents" })).toBeNull();
         expect(setMember).not.toHaveBeenCalled();
       } else {
         fireEvent.click(

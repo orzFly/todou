@@ -47,6 +47,7 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { PageHead } from "@/components/shared/page-head.tsx";
 import { type FailureMessage, toastFailure } from "@/lib/failure-toast.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
+import { plural } from "@/lib/plural.ts";
 import {
   arrangementOf,
   canPlace,
@@ -679,8 +680,6 @@ function deleteBlock(
   }
   return null;
 }
-
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 function exceptionText(
   category: string,

@@ -423,7 +423,7 @@ function PlainCommentItem({
       commentId={comment.id}
       body={comment.body}
       bodyRef={bodyRef}
-      label="comment actions"
+      label="Comment actions"
       triggerRef={menuTrigger}
       edit={
         mayEdit

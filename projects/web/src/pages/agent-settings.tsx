@@ -92,7 +92,7 @@ export function AgentSettings({ login }: { login: string }) {
               aria-hidden
             />
             <div className="min-w-0 flex-1">
-              <div className="todou-account-header-line flex min-w-0 items-center">
+              <div className="todou-account-header-line flex min-w-0 flex-wrap items-center">
                 <h1 className="todou-account-header-name truncate">
                   <Link
                     to="/users/$ref"
@@ -170,11 +170,11 @@ function DisableAgentButton({ agent }: { agent: Agent }) {
     onSuccess: () => {
       setConfirming(false);
       queryClient.invalidateQueries({ queryKey: ["agents"] });
-      toast.success(`${agent.login} disabled; its tokens were revoked.`);
+      toast.success(`${agent.login} deactivated; its tokens were revoked.`);
     },
     onError: (error) => {
       setConfirming(false);
-      toastFailure(`Couldn't disable ${agent.login}`, error);
+      toastFailure(`Couldn't deactivate ${agent.login}`, error);
     },
   });
   return (
@@ -185,14 +185,14 @@ function DisableAgentButton({ agent }: { agent: Agent }) {
         intent="danger"
         onClick={() => setConfirming(true)}
       >
-        Disable…
+        Deactivate…
       </Button>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Disable ${agent.login}?`}
-        description="Disabling revokes every token at once. Re-enabling does not bring them back."
-        confirmLabel="Disable"
+        title={`Deactivate ${agent.login}?`}
+        description="Deactivating revokes every token at once. Reactivating does not bring them back."
+        confirmLabel="Deactivate"
         destructive
         pending={disable.isPending}
         onConfirm={() => disable.mutate()}
@@ -208,11 +208,11 @@ function EnableAgentButton({ agent }: { agent: Agent }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       toast.success(
-        `${agent.login} re-enabled. Old tokens stay revoked — issue a new one.`,
+        `${agent.login} reactivated. Old tokens stay revoked — generate a new one.`,
       );
     },
     onError: (error) =>
-      toastFailure(`Couldn't re-enable ${agent.login}`, error),
+      toastFailure(`Couldn't reactivate ${agent.login}`, error),
   });
   return (
     <Button
@@ -221,7 +221,7 @@ function EnableAgentButton({ agent }: { agent: Agent }) {
       disabled={enable.isPending}
       onClick={() => enable.mutate()}
     >
-      <PowerIcon /> Enable
+      <PowerIcon /> Reactivate
     </Button>
   );
 }

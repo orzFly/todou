@@ -292,7 +292,7 @@ describe.each([390, 640])("T-428 title precedence at %ipx", (width) => {
     });
     const { comment, request } = actions();
     expectDisabled(comment, true);
-    expect(comment.title).toBe("Write a summary or stage a comment first");
+    expect(comment.title).toBe("Write a summary or draft a comment first");
     fireEvent.click(comment);
     await act(async () => {});
     expect(onSubmit).not.toHaveBeenCalled();

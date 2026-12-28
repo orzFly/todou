@@ -164,7 +164,7 @@ export async function setAccountInstanceAdmin(
         error.code === "account_disabled"
       ) {
         throw new ConflictError(
-          `"${row.login}" is disabled; enable the account before making it an instance admin`,
+          `"${row.login}" is deactivated; reactivate the account before making it an instance admin`,
         );
       }
       throw error;

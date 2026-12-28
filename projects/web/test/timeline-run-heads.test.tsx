@@ -320,7 +320,7 @@ describe("the head of a run", () => {
     expect(within(reach).getByLabelText("edit comment")).toBeTruthy();
     const corner = within(item).getByTestId("comment-corner");
     expect(corner.querySelector("time")?.closest("a")).not.toBeNull();
-    fireEvent.keyDown(within(corner).getByLabelText("comment actions"), {
+    fireEvent.keyDown(within(corner).getByLabelText("Comment actions"), {
       key: "Enter",
     });
     // Shown at every width: out of a pointer's reach the menu has it alone.

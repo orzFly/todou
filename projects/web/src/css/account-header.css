@@ -9,9 +9,10 @@
     .todou-account-header-who {
       @apply gap-3.5;
     }
-    /* The name with the badges after it. */
+    /* The name with the badges after it, or under it on a phone, where the
+       buttons beside them would leave the name a few letters. */
     .todou-account-header-line {
-      @apply gap-2;
+      @apply gap-x-2 gap-y-0.5;
     }
     /* A long name is cut off here, and the ring of the link in it is not: it
        has 4px around it, which the margin takes back. */

@@ -4,7 +4,7 @@
  * header's account button (T-500), at 700px, where it still has a name; and at
  * 390px an event row's inline author (T-501), the project's name in the header,
  * which the account's no longer takes the room of (T-1178), and two form fields
- * holding a picked name, Issue for on the New token form and Project in the
+ * holding a picked name, Generate for on the New token form and Project in the
  * move dialog (T-919).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -43,7 +43,7 @@ flex-none, the chip's pre-T-501 percentage cap, and the account button as wide
 as it was with a name before T-1178 — and each must leave the other surface
 green, so a pass names which of them it is evidence for.
 
-Two fields that show a picked name (T-919): Issue for on /settings/tokens,
+Two fields that show a picked name (T-919): Generate for on /settings/tokens,
 which shows the renamed author by default once an agent exists, and Project in
 the move dialog with a second project of the longest legal name picked. Each
 trigger and its ▾ must end inside its box (the form; the dialog's content
@@ -106,7 +106,7 @@ async function seed(stack) {
   // An assignment is what puts an author chip inside a sentence, which is the
   // shape T-501 is about; without it the event row has no chip to measure.
   await call("PATCH", `${path}/${issue.number}`, { assignees: [me.login] });
-  // Issue for is drawn only once there is an agent to issue for; the field
+  // Generate for is drawn only once there is an agent to generate for; the field
   // then shows the author, whose name is the long one.
   await call("POST", "/agents", { login: "bot-one", display_name: "bot-one" });
   // Somewhere for the move dialog to pick, named as long as a project may be.

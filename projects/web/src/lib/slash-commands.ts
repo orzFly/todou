@@ -454,9 +454,9 @@ function specReviewProblem(
   if (spec.staged > 0) {
     return `${command}: ${
       spec.staged === 1
-        ? "1 spec comment is"
-        : `${spec.staged} spec comments are`
-    } staged but not submitted`;
+        ? "1 spec comment is still a draft"
+        : `${spec.staged} spec comments are still drafts`
+    }`;
   }
   return null;
 }

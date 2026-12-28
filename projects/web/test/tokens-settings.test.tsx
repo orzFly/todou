@@ -339,12 +339,12 @@ describe("personal tokens by holder (T-560)", () => {
     const createMine = vi.spyOn(api, "createMyToken");
     const view = await page();
 
-    fireEvent.click(await view.findByRole("button", { name: /^Issue for/ }));
+    fireEvent.click(await view.findByRole("button", { name: /^Generate for/ }));
     fireEvent.click(await screen.findByRole("option", { name: /@bot-two/ }));
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
       target: { value: "deploy" },
     });
-    fireEvent.click(view.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(view.getByRole("button", { name: "Generate token" }));
 
     await waitFor(() =>
       expect(issueAgent).toHaveBeenCalledWith(8, {
@@ -355,7 +355,7 @@ describe("personal tokens by holder (T-560)", () => {
     expect(createMine).not.toHaveBeenCalled();
     expect(
       await screen.findByRole("heading", {
-        name: "Token created for @bot-two",
+        name: "Token generated for @bot-two",
       }),
     ).toBeTruthy();
   });
@@ -363,7 +363,7 @@ describe("personal tokens by holder (T-560)", () => {
   it("offers only active agents to issue for", async () => {
     mountAt("/settings/tokens", [BOT, agent(9, "retired-bot", true)]);
     const view = await page();
-    fireEvent.click(await view.findByRole("button", { name: /^Issue for/ }));
+    fireEvent.click(await view.findByRole("button", { name: /^Generate for/ }));
     // The login is the row's third child, after the avatar and the name.
     const options = (await screen.findAllByRole("option")).map(
       (o) => o.children[2]?.textContent,
@@ -371,11 +371,11 @@ describe("personal tokens by holder (T-560)", () => {
     expect(options).toEqual(["@user", "@bot-one"]);
   });
 
-  it("draws Issue for as orz's SelectButton, named by its label and the pick (T-751, T-918)", async () => {
+  it("draws Generate for as orz's SelectButton, named by its label and the pick (T-751, T-918)", async () => {
     mountAt("/settings/tokens");
     const view = await page();
     const trigger = await view.findByRole("button", {
-      name: "Issue for User",
+      name: "Generate for User",
     });
     // Drawn as the Expiration select beside it, not as a Button.
     expect(trigger.dataset.slot).toBe("select-button");
@@ -386,7 +386,7 @@ describe("personal tokens by holder (T-560)", () => {
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("option", { name: /@bot-two/ }));
     expect(
-      await view.findByRole("button", { name: "Issue for bot-two" }),
+      await view.findByRole("button", { name: "Generate for bot-two" }),
     ).toBeTruthy();
   });
 
@@ -395,7 +395,7 @@ describe("personal tokens by holder (T-560)", () => {
     const view = await page();
     await waitFor(() => expect(rowNames(view)).toHaveLength(1));
     expect(view.queryByRole("group", { name: "Token holder" })).toBeNull();
-    expect(view.queryByRole("button", { name: /^Issue for/ })).toBeNull();
+    expect(view.queryByRole("button", { name: /^Generate for/ })).toBeNull();
   });
 });
 
@@ -433,7 +433,7 @@ describe("token scopes (T-693)", () => {
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
       target: { value: "proxy" },
     });
-    fireEvent.click(view.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(view.getByRole("button", { name: "Generate token" }));
 
     await waitFor(() =>
       expect(createMine).toHaveBeenCalledWith({
@@ -443,7 +443,7 @@ describe("token scopes (T-693)", () => {
       }),
     );
     const dialog = within(
-      await screen.findByRole("dialog", { name: "Token created" }),
+      await screen.findByRole("dialog", { name: "Token generated" }),
     );
     expect(dialog.getByTestId("token-plaintext").textContent).toBe(
       "todou_pat_fallback",
@@ -489,13 +489,13 @@ describe("token scopes (T-693)", () => {
     );
     expect(ticked(scopeBox(view, "agents:act"))).toBe(true);
 
-    fireEvent.click(view.getByRole("button", { name: /^Issue for/ }));
+    fireEvent.click(view.getByRole("button", { name: /^Generate for/ }));
     fireEvent.click(await screen.findByRole("option", { name: /@bot-two/ }));
     await waitFor(() => expect(scopeBox(view, "agents:act")).toBeNull());
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
       target: { value: "deploy" },
     });
-    fireEvent.click(view.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(view.getByRole("button", { name: "Generate token" }));
     await waitFor(() =>
       expect(issueAgent).toHaveBeenCalledWith(8, {
         name: "deploy",
@@ -507,12 +507,12 @@ describe("token scopes (T-693)", () => {
     fireEvent.click(
       within(
         await screen.findByRole("dialog", {
-          name: "Token created for @bot-two",
+          name: "Token generated for @bot-two",
         }),
       ).getByRole("button", { name: "Done" }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(view.getByRole("button", { name: /^Issue for/ }));
+    fireEvent.click(view.getByRole("button", { name: /^Generate for/ }));
     fireEvent.click(await screen.findByRole("option", { name: /@user/ }));
     await waitFor(() => {
       expect(scopeBox(view, "agents:act")).not.toBeNull();
@@ -548,7 +548,7 @@ describe("token scopes (T-693)", () => {
 
 describe("the auth scope and editing a token's scopes (T-640)", () => {
   const AUTH_GRANTS =
-    "Manage your tokens and your agents' tokens, and approve CLI logins. Revoking this token does not revoke the ones it issued.";
+    "Manage your tokens and your agents' tokens, and approve CLI logins. Revoking this token does not revoke the ones it generated.";
   const box = (scope: ReturnType<typeof within>, name: string) =>
     scope.getByRole("checkbox", { name: new RegExp(`^${name}$`) });
   const ticked = (element: Element) =>
@@ -578,7 +578,7 @@ describe("the auth scope and editing a token's scopes (T-640)", () => {
     });
     const view = await page();
     const form = within(
-      (await view.findByRole("button", { name: "Issue token" })).closest(
+      (await view.findByRole("button", { name: "Generate token" })).closest(
         "form",
       ) as HTMLElement,
     );
@@ -593,7 +593,7 @@ describe("the auth scope and editing a token's scopes (T-640)", () => {
     fireEvent.change(view.getByRole("textbox", { name: "Name" }), {
       target: { value: "manager" },
     });
-    fireEvent.click(view.getByRole("button", { name: "Issue token" }));
+    fireEvent.click(view.getByRole("button", { name: "Generate token" }));
     await waitFor(() =>
       expect(createMine).toHaveBeenCalledWith({
         name: "manager",

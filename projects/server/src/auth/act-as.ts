@@ -57,7 +57,7 @@ export async function resolveActAs(
   }
   if (!canActAs(holder, agent)) throw notMine();
   if (agent.disabledAt || (await ownerDisabled(db, holder, agent))) {
-    throw new UnauthorizedError(`agent "${login}" is disabled`);
+    throw new UnauthorizedError(`agent "${login}" is deactivated`);
   }
   return agent;
 }

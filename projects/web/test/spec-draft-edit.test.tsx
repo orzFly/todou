@@ -58,7 +58,7 @@ describe("draft chip Edit affordance", () => {
         onResolve={() => {}}
       />,
     );
-    const chip = await view.findByLabelText(/comment\(s\) on this block/);
+    const chip = await view.findByLabelText(/comments? on this block/);
     fireEvent.click(chip);
     return view;
   }
@@ -105,7 +105,7 @@ describe("a block's comments on a phone (T-1178)", () => {
         onRemoveDraft={() => {}}
       />,
     );
-    fireEvent.click(await view.findByLabelText("1 comment(s) on this block"));
+    fireEvent.click(await view.findByLabelText("1 comment on this block"));
     await view.findByText("needs a caveat");
     return view;
   };
@@ -150,7 +150,7 @@ describe("a block's comments on a phone (T-1178)", () => {
         onRemoveDraft={() => {}}
       />,
     );
-    const counts = await view.findAllByLabelText("1 comment(s) on this block");
+    const counts = await view.findAllByLabelText("1 comment on this block");
     const tap = (count: HTMLElement | undefined) => {
       const target = count as HTMLElement;
       fireEvent.pointerDown(target, { button: 0, pointerType: "touch" });
@@ -214,7 +214,7 @@ describe("SpecComposer editing an existing draft", () => {
       />,
     );
 
-    const submit = await view.findByText("Stage comment");
+    const submit = await view.findByText("Save draft");
     expect(cmGetValue(view.baseElement)).toBe("");
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     expect(view.queryByText("Update draft")).toBeNull();

@@ -335,7 +335,7 @@ describe("the list's rows know what the reader is here (T-1094)", () => {
     mountList({ fetch: asking }, { role });
     await screen.findByText("card 22");
     const badges = screen.getAllByRole("link", {
-      name: "1 unanswered question(s)",
+      name: "1 unanswered question",
     });
     expect(badges).toHaveLength(4);
     for (const badge of badges) {

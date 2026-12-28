@@ -48,6 +48,7 @@ import {
   SpecVersionMenu,
 } from "@/components/spec/spec-version-menu.tsx";
 import { focusHome } from "@/lib/focus-keeper.ts";
+import { plural } from "@/lib/plural.ts";
 import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
 import type { Passages } from "@/lib/spec-passages.ts";
 import type { SpecSearch, SpecView } from "@/lib/spec-search.ts";
@@ -380,7 +381,7 @@ export function SpecToolbar({
   );
   const staged = finish?.staged ?? 0;
   const finishLabel =
-    staged > 0 ? `Finish review (${staged} staged)` : "Finish review";
+    staged > 0 ? `Finish review (${plural(staged, "draft")})` : "Finish review";
   const finishContent = (
     <>
       Finish review
