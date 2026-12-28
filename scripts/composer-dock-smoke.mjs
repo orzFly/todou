@@ -360,10 +360,14 @@ async function anchorCase(context, fixture, index) {
     const rect = await evaluate(
       page,
       (anchor) => {
-        const r = document.getElementById(anchor).getBoundingClientRect();
-        const top = Number.parseFloat(
-          getComputedStyle(document.documentElement).scrollPaddingTop,
-        );
+        const comment = document.getElementById(anchor);
+        const r = comment.getBoundingClientRect();
+        // The head of its run stands over it on a phone (T-1161), which the
+        // comment's own margin leaves room for.
+        const top =
+          Number.parseFloat(
+            getComputedStyle(document.documentElement).scrollPaddingTop,
+          ) + Number.parseFloat(getComputedStyle(comment).scrollMarginTop);
         return { top: r.top, bottom: r.bottom, paddingTop: top };
       },
       `comment-${id}`,
