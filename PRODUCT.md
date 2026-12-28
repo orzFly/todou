@@ -94,5 +94,8 @@ This repository is developed by agents coordinated through todou itself.
 
 ## Accessibility & Inclusion
 
-No accessibility standard is committed to yet. Audits judge contrast, focus and keyboard reach by
-common sense. Whether to adopt a standard such as WCAG 2.2 AA is open on T-804.
+Every screen meets the Accessibility page of `@orz/ui`'s guidelines, todou's own parts included. The
+page ships in the package, at
+`projects/web/node_modules/@orz/ui/docs/guidelines/content/accessibility/index.md`, and names the
+WCAG 2.2 criterion behind each of its numbers. It is not copied here; a copy would go stale. What a
+card adds or changes is checked against it, and a gap found in something older is a card of its own.
