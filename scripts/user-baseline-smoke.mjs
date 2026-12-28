@@ -1259,7 +1259,9 @@ async function measureAvatars(page, settle = "initial") {
           phase,
           spread: Number(spread.toFixed(5)),
           rowHeight: Number(rowBox.height.toFixed(5)),
-          nameY: Number(nameY.toFixed(5)),
+          // From its own row's top: the page is still scrolling to the comment
+          // in its address, smoothly, while these are measured (T-1210).
+          nameY: Number((nameY - rowBox.top).toFixed(5)),
           avatar: avatar
             ? {
                 width: Number(avatar.getBoundingClientRect().width.toFixed(5)),
@@ -1285,6 +1287,104 @@ async function measureAvatars(page, settle = "initial") {
   );
 }
 
+/**
+ * The avatars before their pictures come and after, each case held against
+ * itself. `meanwhile` is run on the page between the two.
+ */
+async function settleAvatars(page, network, meanwhile = null) {
+  const initial = await measureAvatars(page, "initial");
+  if (meanwhile) await evaluate(page, meanwhile);
+  await network.release();
+  await sleep(250);
+  const settled = await measureAvatars(page, "settled");
+  const initialById = new Map(initial.map((entry) => [entry.id, entry]));
+  for (const entry of settled) {
+    const before = initialById.get(entry.id);
+    const requiresImage =
+      entry.id.endsWith("-success") || entry.id.endsWith("-delayed");
+    const requiresFailure = entry.id.endsWith("-failure");
+    if (
+      !before ||
+      Math.abs(entry.rowHeight - before.rowHeight) > EPSILON ||
+      Math.abs(entry.nameY - before.nameY) > EPSILON
+    ) {
+      entry.status = "failure";
+      entry.reason = "fallback-to-image changed name baseline or row height";
+    } else if (requiresImage && entry.image?.naturalWidth <= 0) {
+      entry.status = "failure";
+      entry.reason = "successful avatar image did not load";
+    } else if (
+      requiresFailure &&
+      entry.image &&
+      entry.image.naturalWidth !== 0
+    ) {
+      entry.status = "failure";
+      entry.reason = "failed avatar request unexpectedly loaded";
+    }
+  }
+  return { initial, settled };
+}
+
+/**
+ * What may happen as the pictures come, and whether the avatars are to be red
+ * for it. Neither red one parts the name from the sentence beside it, which is
+ * measured by itself.
+ */
+const AVATAR_MEANWHILE = [
+  {
+    id: "avatar-page-scrolls",
+    red: false,
+    run: () => window.scrollBy({ top: -3, behavior: "instant" }),
+  },
+  {
+    id: "avatar-words-sink",
+    red: true,
+    run: () => {
+      for (const row of document.querySelectorAll("[data-avatar-case]")) {
+        row.style.height = `${row.getBoundingClientRect().height}px`;
+        row.style.paddingTop = "1px";
+      }
+    },
+  },
+  {
+    id: "avatar-row-grows",
+    red: true,
+    run: () => {
+      for (const row of document.querySelectorAll("[data-avatar-case]"))
+        row.style.paddingBottom = "1px";
+    },
+  },
+];
+
+async function avatarMeanwhileRun(browser, base, seeded, { id, red, run }) {
+  const url = `${base}${FIXTURE_URL}?slug=${encodeURIComponent(seeded.slug)}&number=${seeded.number}`;
+  const page = await pageFor(browser, VIEWPORTS[0], seeded.cookie, url);
+  try {
+    const network = await armAvatarNetwork(page);
+    const errors = await load(page, url);
+    const { settled } = await settleAvatars(page, network, run);
+    const moved = settled.filter(
+      ({ reason }) =>
+        reason === "fallback-to-image changed name baseline or row height",
+    ).length;
+    const others = settled.filter(({ status }) => status !== "hit").length;
+    return {
+      id,
+      status:
+        errors.length === 0 &&
+        moved === (red ? settled.length : 0) &&
+        others === moved
+          ? "pass"
+          : "FAIL",
+      moved,
+      of: settled.length,
+      errors,
+    };
+  } finally {
+    await page.close();
+  }
+}
+
 async function browserRun(browser, base, seeded, viewport, fault = null) {
   // Every clean viewport and every fault gets a new target. Mutation isolation
   // is data-driven over CASES and does not rely on undoing styles correctly.
@@ -1293,43 +1393,13 @@ async function browserRun(browser, base, seeded, viewport, fault = null) {
   try {
     const network = await armAvatarNetwork(page);
     const fixtureErrors = await load(page, url);
-    const avatarInitial = await measureAvatars(page, "initial");
-    await network.release();
-    await sleep(250);
-    const avatarSettled = await measureAvatars(page, "settled");
-    const initialById = new Map(
-      avatarInitial.map((entry) => [entry.id, entry]),
-    );
-    for (const entry of avatarSettled) {
-      const initial = initialById.get(entry.id);
-      const requiresImage =
-        entry.id.endsWith("-success") || entry.id.endsWith("-delayed");
-      const requiresFailure = entry.id.endsWith("-failure");
-      if (
-        !initial ||
-        Math.abs(entry.rowHeight - initial.rowHeight) > EPSILON ||
-        Math.abs(entry.nameY - initial.nameY) > EPSILON
-      ) {
-        entry.status = "failure";
-        entry.reason = "fallback-to-image changed name baseline or row height";
-      } else if (requiresImage && entry.image?.naturalWidth <= 0) {
-        entry.status = "failure";
-        entry.reason = "successful avatar image did not load";
-      } else if (
-        requiresFailure &&
-        entry.image &&
-        entry.image.naturalWidth !== 0
-      ) {
-        entry.status = "failure";
-        entry.reason = "failed avatar request unexpectedly loaded";
-      }
-    }
+    const avatars = await settleAvatars(page, network);
     const result = {
       viewport: viewport.name,
       fault,
       fixtureErrors,
       rows: await measure(page, fault, FIXTURE_CASES),
-      avatars: { initial: avatarInitial, settled: avatarSettled },
+      avatars,
       // Clean runs only: the fault list damages the very classes this
       // compares, so a difference under one of them would say nothing.
       pillParity: fault ? null : await evaluate(page, probePillParity),
@@ -2562,6 +2632,7 @@ try {
       "name-lookup",
       ...SPLIT_FAULTS.map((entry) => entry[1]),
       ...SCOPE_FAULTS,
+      ...AVATAR_MEANWHILE.map((entry) => entry.id),
     ];
     if (
       selfTestCases.length === 0 &&
@@ -2574,6 +2645,15 @@ try {
       const lookup = await nameLookupRun(browser, base, seeded);
       console.log(`\nNAME LOOKUP: ${JSON.stringify(lookup)}`);
       if (lookup.status !== "pass" || lookup.fixtureErrors.length) fatal = true;
+    }
+    for (const entry of AVATAR_MEANWHILE) {
+      if (options.selfTestCase && options.selfTestCase !== entry.id) continue;
+      const run = await avatarMeanwhileRun(browser, base, seeded, entry);
+      console.log(
+        `\nAVATARS ${run.id}: ${run.status}, ${run.moved}/${run.of} red, expected ${entry.red ? run.of : 0}`,
+      );
+      for (const error of run.errors) console.log(`  fixture: ${error}`);
+      if (run.status !== "pass") fatal = true;
     }
     console.log(
       `\nSELF-TEST: ${selfTestCases.length} rule mutation(s), each followed by a clean page`,
