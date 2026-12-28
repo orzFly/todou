@@ -4,6 +4,11 @@ import { BRAND_OPENING_DEFAULT, type Branding } from "@todou/shared";
 import type { AppContext } from "../bootstrap.ts";
 import { readShellBranding } from "../services/branding.ts";
 
+/**
+ * What a phone calls the page on its home screen, todou's own name. Without one
+ * it takes the title of the page the reader is on (T-1266).
+ */
+const NAMES = /<!-- brand-name -->[\s\S]*?<!-- \/brand-name -->/;
 /** What stands between these in `index.html` is todou's own icons. */
 const ICONS = /<!-- brand-icons -->[\s\S]*?<!-- \/brand-icons -->/;
 /**
@@ -87,7 +92,9 @@ export function brandShell(
   const titled =
     name === null
       ? html
-      : html.replace(TITLE, () => `<title>${escaped(name)}</title>`);
+      : html
+          .replace(TITLE, () => `<title>${escaped(name)}</title>`)
+          .replace(NAMES, "");
   const drawn =
     icons.length === 0 ? titled : titled.replace(ICONS, () => icons.join(""));
   return openingShell(drawn, brand).replace(

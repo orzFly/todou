@@ -1,9 +1,10 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { systemSettings } from "../src/db/system-schema.ts";
+import { brandShell } from "../src/http/branded-shell.ts";
 import { enumerateBlobKeys } from "../src/services/storage-admin.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 import { testTmpDir } from "./setup.ts";
@@ -38,9 +39,17 @@ const TOUCH = png(180);
 const SHELL = [
   '<!doctype html><html><head><meta charset="UTF-8">',
   "<title>todou</title>",
+  '<!-- brand-name --><meta name="application-name" content="todou"><meta name="apple-mobile-web-app-title" content="todou"><!-- /brand-name -->',
   '<!-- brand-icons --><link rel="icon" href="/todou.svg"><!-- /brand-icons -->',
   '</head><body><div id="root"></div><!-- opening --><div class="opening"><!-- opening-runner -->a potato<!-- /opening-runner --></div><!-- /opening --></body></html>',
 ].join("");
+/** What a phone or a browser is told the page is called, in their order. */
+const homeScreen = (html: string) =>
+  [
+    ...html.matchAll(
+      /<meta name="(application-name|apple-mobile-web-app-title)" content="([^"]*)"/g,
+    ),
+  ].map(([, key, name]) => [key, name]);
 const opening = (html: string) =>
   /<div id="root"><\/div>([\s\S]*)<\/body>/.exec(html)?.[1];
 
@@ -317,10 +326,44 @@ describe("branding", () => {
         expect(html, path).toContain(
           `<link rel="apple-touch-icon" href="/api/branding/touch?v=${version}">`,
         );
-        expect(html, path).toContain(
-          '<meta name="apple-mobile-web-app-title" content="Riverside">',
-        );
+        // One of each: a phone that finds two takes whichever it likes.
+        expect(homeScreen(html), path).toEqual([
+          ["application-name", "Riverside"],
+          ["apple-mobile-web-app-title", "Riverside"],
+        ]);
       }
+    });
+
+    it("is called todou on a home screen where no name is set", async () => {
+      const todou = [
+        ["application-name", "todou"],
+        ["apple-mobile-web-app-title", "todou"],
+      ];
+      expect(homeScreen(await page())).toEqual(todou);
+      // A page the server writes for its logo.
+      await put("light");
+      const html = await page();
+      expect(html).not.toContain("todou.svg");
+      expect(homeScreen(html)).toEqual(todou);
+      await patch({ name: "Riverside" });
+      await patch({ name: null });
+      expect(homeScreen(await page())).toEqual(todou);
+    });
+
+    it("finds in the web client's own page what it replaces", async () => {
+      const index = readFileSync(
+        new URL("../../web/index.html", import.meta.url),
+        "utf8",
+      );
+      const named = { ...(await read()), name: "Riverside" };
+      expect(homeScreen(index).map(([, name]) => name)).toEqual([
+        "todou",
+        "todou",
+      ]);
+      expect(homeScreen(brandShell(index, named, null))).toEqual([
+        ["application-name", "Riverside"],
+        ["apple-mobile-web-app-title", "Riverside"],
+      ]);
     });
 
     it("tells the web client the rest, as it is under /api/admin", async () => {
