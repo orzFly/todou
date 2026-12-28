@@ -1,4 +1,5 @@
 import {
+  type CompletionContext,
   completionStatus,
   selectedCompletion,
   startCompletion,
@@ -340,6 +341,62 @@ const commandRegistry = buildCommandRegistry({
 const commandExtensions = editorCompletion([
   commandCompletion(() => commandRegistry),
 ]);
+
+describe("a box left before its panel came (T-1254)", () => {
+  /** `#` typed in a box whose cards answer only once `answer` is called. */
+  async function asked() {
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const source = vi.fn(async (context: CompletionContext) => {
+      const word = context.matchBefore(/#\d*$/);
+      await answered;
+      return word && { from: word.from, options: [{ label: "#17" }] };
+    });
+    const { container } = render(
+      <MarkdownEditor extensions={editorCompletion([source])} />,
+    );
+    const view = cmView(container);
+    view.focus();
+    act(() => cmType(container, "你好#"));
+    const settled = () =>
+      act(() => new Promise((done) => setTimeout(done, 40)));
+    return { container, view, source, answer, settled };
+  }
+
+  it("opens nothing with an answer that comes after", async () => {
+    const { container, view, source, answer, settled } = await asked();
+    await waitFor(() => expect(source).toHaveBeenCalled());
+    view.contentDOM.blur();
+    await settled();
+    answer();
+    await settled();
+    expect(completionStatus(view.state)).toBeNull();
+    view.focus();
+    cmPressKey(container, "Enter");
+    expect(cmGetValue(container)).toBe("你好#\n");
+  });
+
+  it("does not ask for one it was about to ask for", async () => {
+    const { view, source } = await asked();
+    expect(completionStatus(view.state)).toBe("pending");
+    view.contentDOM.blur();
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(source).not.toHaveBeenCalled();
+    expect(completionStatus(view.state)).toBeNull();
+  });
+
+  it("still opens one in a box the focus came straight back to", async () => {
+    const { view, source, answer, settled } = await asked();
+    await waitFor(() => expect(source).toHaveBeenCalled());
+    view.contentDOM.blur();
+    view.focus();
+    await settled();
+    answer();
+    await waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+  });
+});
 
 describe("the slash panel's keys", () => {
   it("ends the command on Enter rather than reaching force", async () => {

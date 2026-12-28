@@ -10,7 +10,7 @@ import {
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, Prec } from "@codemirror/state";
-import { keymap } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 import { inCodeContext } from "@orz/ui-codemirror/extensions/code-context";
 import { completionWith } from "@orz/ui-codemirror/extensions/completion";
 import { applyWithSpace } from "@orz/ui-codemirror/extensions/completion-space";
@@ -272,6 +272,22 @@ const projectPanelEnter = Prec.highest(
 );
 
 /**
+ * CodeMirror closes an open panel as the box is left, but one still waiting
+ * for its answer opened all the same, off screen on iOS, and took the next
+ * Enter for a row nobody had seen (T-1254). After the event, by which time a
+ * focus that only passed through is back.
+ */
+const leftWaiting = EditorView.domEventObservers({
+  blur: (_event, view) => {
+    setTimeout(() => {
+      if (!view.hasFocus && completionStatus(view.state) === "pending") {
+        closeCompletion(view);
+      }
+    });
+  },
+});
+
+/**
  * The completion panel of a todou editor: orz's `completionWith` over
  * `sources`, with a person, a project, a card, a status and a label drawn as
  * the rest of the app draws them. One per surface: a second would install a
@@ -287,6 +303,7 @@ export function editorCompletion(
 ): Extension {
   return [
     projectPanelEnter,
+    leftWaiting,
     completionWith(sources, {
       optionClass: (completion) =>
         userOptionClass(completion) ||
