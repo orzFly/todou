@@ -4,12 +4,13 @@
     .todou-settings-layout {
       @apply gap-4;
     }
-    /* A project's categories, beside the chosen one. */
+    /* A project's categories, beside the chosen one: the first of them and
+       the page's title on one line, which is every page's (`page-title.css`). */
     .todou-settings-layout--on-paper {
-      @apply -ml-2 gap-8 pt-1;
+      @apply -mt-0.5 -ml-2 gap-8 max-lg:mt-2.25;
     }
     .todou-settings-layout-pane {
-      @apply mx-auto max-w-6xl px-6 pt-4 pb-8;
+      @apply mx-auto max-w-6xl px-6 pt-2.5 pb-8 max-lg:pt-5.25;
     }
 
     /* The window's own sidebar has its links where the home sidebar has. */

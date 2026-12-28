@@ -34,6 +34,13 @@ import { useSkinShell } from "@/lib/skin-shell.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /**
+ * How wide a settings page is (T-1182): a form is this, a list fills the
+ * page, and a sample beside its control has a width of its own.
+ */
+export const FORM_WIDTH = "max-w-xl";
+export const SAMPLE_WIDTH = "max-w-4xl";
+
+/**
  * Categories on the left, the chosen one on the right (T-557). Below `md`
  * they move into a sheet, opened from a button naming the current one.
  * Exactly one of the two is mounted, so there is one nav to find.

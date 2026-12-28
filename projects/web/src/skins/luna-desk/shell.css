@@ -997,11 +997,8 @@
 
   /* ---- a page with a title and no more: the same bar, to the window's edges ---- */
   .todou-page
-  .todou-page-main.todou-page-main:has(
-    > div > div > .todou-page-title,
-    > div > .todou-page-title,
-    form > .todou-page-title,
-    > div:is([data-kind="muted"], [data-kind="new-issue"], [data-kind="search"])
+  .todou-page-main.todou-page-main:has(.todou-page-head):not(
+    :has(.todou-settings-layout)
   ) {
     padding-top: 0;
   }
@@ -1010,43 +1007,29 @@
     border-radius: 7px 7px 0 0;
     background: var(--paper);
   }
-  .todou-page-main > div > div:has(> .todou-page-title),
-  [data-kind="muted"] > :first-child {
-    position: relative;
-    isolation: isolate;
-    padding-bottom: 5px;
+  .todou-page-head {
+    top: 0;
+    box-sizing: border-box;
+    min-height: 39px;
+    padding: 0;
   }
-  .todou-page-main > div > div:has(> .todou-page-title)::before,
-  [data-kind="muted"] > :first-child::before,
-  [data-kind="new-issue"]::before,
-  [data-kind="search"]::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 0 0 auto;
-    height: 39px;
+  /* On a page of settings the paper draws it. Left out here, not taken back
+     there: the build writes `border-image: none` as nothing at all. */
+  .todou-page-head:not(
+    :is(.todou-settings-layout, .todou-settings-layout-pane) *
+  ) {
     border: 0 solid;
     border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
-  }
-  .todou-page-main > div > .todou-page-title,
-  form > .todou-page-title {
-    padding: 9px 0 10px;
-    border: 0 solid;
-    border-image: var(--titlebar) 0 fill / 0 / 0 100vw;
-  }
-  .todou-page-main
-    > div
-    > div:has(> .todou-page-title)
-    + :has(.todou-project-card) {
-    margin-top: -8px;
   }
   /* The title of a new card stands over its details as well, where they are
      beside it: out of the form, and the room for it over them both. */
-  div:has(> form > .todou-page-title) {
+  div:has(> form > .todou-page-head),
+  [data-kind="new-issue"] {
     position: relative;
     padding-top: 51px;
   }
-  form > .todou-page-title {
+  form > .todou-page-head,
+  [data-kind="new-issue"] .todou-page-head {
     position: absolute;
     inset: 0 0 auto;
   }
@@ -1091,21 +1074,5 @@
   }
   .todou-new-issue-side .orz-button--variant-ghost svg {
     color: var(--b);
-  }
-  [data-kind="search"],
-  [data-kind="new-issue"] {
-    position: relative;
-    isolation: isolate;
-    padding-top: 17px;
-  }
-  [data-kind="search"] > .orz-skeleton:first-child {
-    translate: 0 -8px;
-  }
-  [data-kind="new-issue"] {
-    padding-top: 51px;
-  }
-  [data-kind="new-issue"] > :first-child > .orz-skeleton:first-child {
-    position: absolute;
-    top: 9px;
   }
 }

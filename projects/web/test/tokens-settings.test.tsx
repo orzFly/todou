@@ -135,7 +135,7 @@ const page = async () =>
         level: 1,
         name: "Personal access tokens",
       })
-    ).closest("div.space-y-10") as HTMLElement,
+    ).closest(".todou-page-head")?.parentElement as HTMLElement,
   );
 
 const segment = (view: Awaited<ReturnType<typeof page>>, name: string) =>

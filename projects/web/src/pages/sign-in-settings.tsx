@@ -7,6 +7,7 @@ import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import type { AuthProvider, Identity } from "@todou/shared";
 import { LogInIcon } from "lucide-react";
 import { api, authModeQuery, myIdentitiesQuery } from "@/api/queries.ts";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 import { oidcErrorText } from "@/pages/login.tsx";
@@ -99,8 +100,8 @@ export function SignInSettingsPage() {
   const linkedCount = providers.filter((p) => byProvider.has(p.id)).length;
 
   return (
-    <div className="space-y-6">
-      <h1 className="todou-page-title">Sign-in</h1>
+    <>
+      <PageHead title="Sign-in" />
       <div className="space-y-4">
         {errorCode !== null && (
           <p role="alert" className="todou-sign-in-settings-error">
@@ -147,7 +148,7 @@ export function SignInSettingsPage() {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }
 

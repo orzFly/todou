@@ -22,6 +22,7 @@ import { CardLink } from "@/components/shared/card-link.tsx";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 
@@ -39,8 +40,7 @@ export function MutedPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex h-11 items-center justify-between gap-2">
-        <h1 className="todou-page-title">Muted</h1>
+      <PageHead title="Muted">
         <Button variant="ghost" asChild>
           {/* Exact: the inbox's path is a prefix of this page's, and a way
               back is not where the reader already is. */}
@@ -49,7 +49,7 @@ export function MutedPage() {
             Inbox
           </Link>
         </Button>
-      </div>
+      </PageHead>
       {isError ? (
         <LoadFailure
           orientation="vertical"

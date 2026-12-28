@@ -3,6 +3,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { adminUsersQuery, authModeQuery } from "@/api/queries.ts";
 import { AccountRow } from "@/components/admin/account-row.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { groupAccounts, providerLabelsOf } from "@/lib/admin-accounts.ts";
 
 /** Every account on the deployment, for instance admins (T-909). */
@@ -12,8 +13,8 @@ export function AdminUsersPage() {
   const groups = groupAccounts(accounts);
 
   return (
-    <div className="space-y-6">
-      <h1 className="todou-page-title">Users</h1>
+    <>
+      <PageHead title="Users" />
       <List variant="collection" framed className="@container">
         <ul>
           {groups.map(({ account, agents }) => (
@@ -29,6 +30,6 @@ export function AdminUsersPage() {
           ))}
         </ul>
       </List>
-    </div>
+    </>
   );
 }

@@ -23,6 +23,7 @@ import {
   MacroDialog,
   type MacroOwner,
 } from "@/components/macros/macro-dialog.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 
 const SECTIONS: readonly { kind: MacroKind; heading: string }[] = [
   { kind: "comment", heading: "Comments" },
@@ -44,26 +45,28 @@ export function MacrosSettingsPage() {
   const macros = useSuspenseQuery(macrosQuery);
   const mutations = useMacroMutations();
   return (
-    <div className="space-y-10">
-      <h1 className="todou-page-title">Macros</h1>
-      {SECTIONS.map(({ kind, heading }) => (
-        <MacroList
-          key={kind}
-          kind={kind}
-          heading={heading}
-          macros={macros.data.filter((m) => m.kind === kind).sort(byPosition)}
-          owner={{ personal: true }}
-          mayManage
-          onOrder={(ids) =>
-            mutations.orderMine.mutate({ input: { kind, ids } })
-          }
-          ordering={mutations.orderMine.isPending}
-          onDelete={(macro) =>
-            mutations.deleteMine.mutateAsync({ id: macro.id })
-          }
-        />
-      ))}
-    </div>
+    <>
+      <PageHead title="Macros" />
+      <div className="space-y-8">
+        {SECTIONS.map(({ kind, heading }) => (
+          <MacroList
+            key={kind}
+            kind={kind}
+            heading={heading}
+            macros={macros.data.filter((m) => m.kind === kind).sort(byPosition)}
+            owner={{ personal: true }}
+            mayManage
+            onOrder={(ids) =>
+              mutations.orderMine.mutate({ input: { kind, ids } })
+            }
+            ordering={mutations.orderMine.isPending}
+            onDelete={(macro) =>
+              mutations.deleteMine.mutateAsync({ id: macro.id })
+            }
+          />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -74,26 +77,28 @@ export function MacrosSection({ slug }: { slug: string }) {
   const mayManage = useCan(slug, "macro.manage");
   const mutations = useMacroMutations();
   return (
-    <div className="space-y-10">
-      <h1 className="todou-page-title">Macros</h1>
-      {SECTIONS.map(({ kind, heading }) => (
-        <MacroList
-          key={kind}
-          kind={kind}
-          heading={heading}
-          macros={macros.data.filter((m) => m.kind === kind).sort(byPosition)}
-          owner={{ personal: false, slug: project.data.slug }}
-          mayManage={mayManage}
-          onOrder={(ids) =>
-            mutations.orderShared.mutate({ slug, input: { kind, ids } })
-          }
-          ordering={mutations.orderShared.isPending}
-          onDelete={(macro) =>
-            mutations.deleteShared.mutateAsync({ slug, id: macro.id })
-          }
-        />
-      ))}
-    </div>
+    <>
+      <PageHead title="Macros" />
+      <div className="space-y-8">
+        {SECTIONS.map(({ kind, heading }) => (
+          <MacroList
+            key={kind}
+            kind={kind}
+            heading={heading}
+            macros={macros.data.filter((m) => m.kind === kind).sort(byPosition)}
+            owner={{ personal: false, slug: project.data.slug }}
+            mayManage={mayManage}
+            onOrder={(ids) =>
+              mutations.orderShared.mutate({ slug, input: { kind, ids } })
+            }
+            ordering={mutations.orderShared.isPending}
+            onDelete={(macro) =>
+              mutations.deleteShared.mutateAsync({ slug, id: macro.id })
+            }
+          />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -138,9 +143,16 @@ function MacroList({
       className="todou-settings-group todou-settings-group--list-macro"
       aria-labelledby={headingId}
     >
-      <GroupHeading asChild>
-        <h2 id={headingId}>{heading}</h2>
-      </GroupHeading>
+      <div className="todou-settings-group-head flex items-center justify-between">
+        <GroupHeading asChild>
+          <h2 id={headingId}>{heading}</h2>
+        </GroupHeading>
+        {mayManage && (
+          <Button variant="outline" onClick={() => setEditing("new")}>
+            <PlusIcon /> New macro
+          </Button>
+        )}
+      </div>
       {macros.length > 0 && (
         <List variant="collection" framed className="@container">
           {mayManage ? (
@@ -156,11 +168,6 @@ function MacroList({
             <ul>{rows}</ul>
           )}
         </List>
-      )}
-      {mayManage && (
-        <Button variant="outline" onClick={() => setEditing("new")}>
-          <PlusIcon /> New macro
-        </Button>
       )}
       <MacroDialog
         open={editing !== null}

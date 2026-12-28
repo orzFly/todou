@@ -13,6 +13,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { api, meQuery } from "../src/api/queries.ts";
+import { FORM_WIDTH } from "../src/components/settings-layout.tsx";
 import { boardWidthKey } from "../src/lib/board-width.ts";
 import { createTodouThemeStore } from "../src/lib/theme-store.ts";
 import {
@@ -119,8 +120,9 @@ describe("profile after moving Muted (T-380)", () => {
       name: "Profile",
     });
     expect(heading.className).toBe(H1);
-    const page = heading.parentElement;
-    expect(page?.classList.contains("max-w-lg")).toBe(true);
+    // As wide as every form in the settings (T-1182).
+    const form = heading.closest(".todou-page-head")?.nextElementSibling;
+    expect(form?.classList.contains(FORM_WIDTH)).toBe(true);
     expect(
       view.getAllByRole("heading").map((node) => node.textContent),
     ).toEqual(["Profile"]);
@@ -213,7 +215,7 @@ describe("the login field (T-799)", () => {
 });
 
 describe("preferences split into categories (T-557)", () => {
-  /** Each h2 heads a group of its own directly under the page's h1. */
+  /** Each h2 heads a group of its own, right under the page's title. */
   async function sectionsOf(
     view: ReturnType<typeof renderSettings>,
     title: string,
@@ -223,7 +225,7 @@ describe("preferences split into categories (T-557)", () => {
     return view.getAllByRole("heading", { level: 2 }).map((node) => {
       const section = node.closest("section");
       expect(section?.parentElement, `${node.textContent}`).toBe(
-        h1.parentElement,
+        h1.closest(".todou-page-head")?.nextElementSibling,
       );
       expect(node.getAttribute("data-slot")).toBe("group-heading");
       return node.textContent;
@@ -288,7 +290,8 @@ describe("the theme on Appearance (T-799)", () => {
     );
     const h1 = await view.findByRole("heading", { level: 1 });
     // The first row of the page, before every group.
-    const first = h1.nextElementSibling as HTMLElement;
+    const first = h1.closest(".todou-page-head")?.nextElementSibling
+      ?.firstElementChild as HTMLElement;
     expect(first.textContent).toBe("Theme");
     const trigger = within(first).getByRole("button", { name: "Theme" });
     expect(store.getPref().ui?.mode).not.toBe("dark");

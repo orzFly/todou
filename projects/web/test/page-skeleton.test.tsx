@@ -166,11 +166,26 @@ describe("PageSkeleton", () => {
     expect(root.className.split(" ")).toContain("grid-cols-[1fr_240px]");
   });
 
+  // Its own row, as high as the real one: a title that is on its way stands
+  // where it will be read (T-1182).
+  it.each(["sections", "muted", "new-issue", "search"] as const)(
+    "starts the %s shape with the row every page's title has",
+    (kind) => {
+      const { container } = render(<PageSkeleton kind={kind} />);
+      const [head, ...more] = container.querySelectorAll<HTMLElement>(
+        ".todou-page-head[data-loading]",
+      );
+      expect(more).toEqual([]);
+      expect(look.on(head as HTMLElement)).toMatchObject(look.words("min-h-8"));
+      expect(head?.querySelector("[data-slot=skeleton]")).not.toBeNull();
+    },
+  );
+
   it("draws Insights controls, two charts and activity", () => {
     const view = render(<PageSkeleton kind="insights" />);
     // One bar as tall as the real one: the title and the two choices.
     const controls = view.getByTestId("insights-skeleton-controls");
-    expect(look.on(controls)).toMatchObject(look.words("min-h-11"));
+    expect(look.on(controls)).toMatchObject(look.words("min-h-8"));
     expect(controls.querySelectorAll("[data-slot=skeleton]")).toHaveLength(3);
     // The page's own module grid, the charts its cells and the calendar a
     // whole row of it.
@@ -489,8 +504,7 @@ describe("the shared skeletons (T-762)", () => {
         expect(rest).not.toHaveProperty("transition-property");
         expect(look.on(part, { state: ":hover" })).toEqual(rest);
       }
-      // `sections` stands for no part of ours.
-      expect(parts.length > 0).toBe(!container.querySelector("section"));
+      expect(parts.length).toBeGreaterThan(0);
     },
   );
 

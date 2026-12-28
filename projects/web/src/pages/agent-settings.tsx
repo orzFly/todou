@@ -68,7 +68,7 @@ export function AgentSettings({ login }: { login: string }) {
 
   if (agent === undefined) {
     return (
-      <div className="space-y-4">
+      <div>
         <BackToAgents deactivated={false} />
         <EmptyState
           icon={BotIcon}
@@ -80,8 +80,8 @@ export function AgentSettings({ login }: { login: string }) {
 
   const disabled = agent.disabled_at !== null;
   return (
-    <div className="max-w-2xl space-y-8">
-      <div className="space-y-4">
+    <div className="space-y-8">
+      <div>
         <BackToAgents deactivated={disabled} />
         <div className="todou-account-header flex min-w-0 flex-wrap items-center">
           <div className="todou-account-header-who flex min-w-0 flex-1 items-center">
@@ -147,16 +147,19 @@ export function AgentSettings({ login }: { login: string }) {
 
 function BackToAgents({ deactivated }: { deactivated: boolean }) {
   return (
-    <Button variant="ghost" size="sm" asChild>
-      <Link
-        to="/settings/agents"
-        search={deactivated ? { state: "deactivated" } : {}}
-        activeOptions={NOT_CURRENT}
-      >
-        <ArrowLeftIcon aria-hidden />
-        Agents
-      </Link>
-    </Button>
+    // Where the title of the page it leads to stands.
+    <div className="todou-page-head flex items-center">
+      <Button variant="ghost" size="sm" asChild>
+        <Link
+          to="/settings/agents"
+          search={deactivated ? { state: "deactivated" } : {}}
+          activeOptions={NOT_CURRENT}
+        >
+          <ArrowLeftIcon aria-hidden />
+          Agents
+        </Link>
+      </Button>
+    </div>
   );
 }
 

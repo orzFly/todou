@@ -22,6 +22,7 @@ import {
   type CreatedToken,
   TokenCreatedDialog,
 } from "@/components/settings/token-created-dialog.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { TokenTable } from "@/components/shared/token-table.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 
@@ -108,64 +109,65 @@ export function TokensSettingsPage() {
   });
 
   return (
-    <div className="space-y-10">
-      <section className="space-y-4">
-        <h1 className="todou-page-title">Personal access tokens</h1>
+    <>
+      <PageHead title="Personal access tokens" />
+      <div className="space-y-8">
+        <section className="space-y-4">
+          {hasAgents && (
+            <SegmentedControl
+              aria-label="Token holder"
+              value={filter}
+              onValueChange={(next) =>
+                navigate({
+                  to: ".",
+                  search:
+                    next === "agents" || next === "all" ? { holder: next } : {},
+                  // Flipping a segment is a view of this page, not a place to
+                  // go back to.
+                  replace: true,
+                })
+              }
+              className="w-fit"
+            >
+              {SEGMENTS.map(([value, label]) => (
+                <SegmentedControlItem key={value} value={value}>
+                  {label}
+                  <SegmentedControlCount>
+                    {(byFilter[value] ?? []).length}
+                  </SegmentedControlCount>
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          )}
 
-        {hasAgents && (
-          <SegmentedControl
-            aria-label="Token holder"
-            value={filter}
-            onValueChange={(next) =>
-              navigate({
-                to: ".",
-                search:
-                  next === "agents" || next === "all" ? { holder: next } : {},
-                // Flipping a segment is a view of this page, not a place to
-                // go back to.
-                replace: true,
-              })
+          <TokenTable
+            tokens={byFilter[filter] ?? byFilter.user}
+            showHolder={filter !== "user"}
+            showScopes
+            onRevoke={(token) => revoke.mutateAsync(token)}
+            onEditScopes={(token, scopes) =>
+              rescope.mutateAsync({ token, scopes })
             }
-            className="w-fit"
-          >
-            {SEGMENTS.map(([value, label]) => (
-              <SegmentedControlItem key={value} value={value}>
-                {label}
-                <SegmentedControlCount>
-                  {(byFilter[value] ?? []).length}
-                </SegmentedControlCount>
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-        )}
+            canEditScopes={(token) => token.holder.id === me.id}
+          />
+        </section>
 
-        <TokenTable
-          tokens={byFilter[filter] ?? byFilter.user}
-          showHolder={filter !== "user"}
-          showScopes
-          onRevoke={(token) => revoke.mutateAsync(token)}
-          onEditScopes={(token, scopes) =>
-            rescope.mutateAsync({ token, scopes })
-          }
-          canEditScopes={(token) => token.holder.id === me.id}
-        />
-      </section>
+        <section
+          className="todou-settings-group todou-settings-group--area-account"
+          aria-labelledby="new-token-heading"
+        >
+          <GroupHeading asChild>
+            <h2 id="new-token-heading">New token</h2>
+          </GroupHeading>
+          <IssueTokenForm
+            holders={{ me, agents }}
+            pending={issue.isPending}
+            onIssue={(input) => issue.mutateAsync(input)}
+          />
+        </section>
 
-      <section
-        className="todou-settings-group todou-settings-group--area-account"
-        aria-labelledby="new-token-heading"
-      >
-        <GroupHeading asChild>
-          <h2 id="new-token-heading">New token</h2>
-        </GroupHeading>
-        <IssueTokenForm
-          holders={{ me, agents }}
-          pending={issue.isPending}
-          onIssue={(input) => issue.mutateAsync(input)}
-        />
-      </section>
-
-      <TokenCreatedDialog created={created} onDone={() => setCreated(null)} />
-    </div>
+        <TokenCreatedDialog created={created} onDone={() => setCreated(null)} />
+      </div>
+    </>
   );
 }

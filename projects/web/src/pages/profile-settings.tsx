@@ -24,6 +24,7 @@ import type {
   RefPlacement,
   UserAvatarFallback,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -47,11 +48,13 @@ import {
   ListPreview,
   ReferencePreview,
 } from "@/components/appearance-previews.tsx";
+import { FORM_WIDTH, SAMPLE_WIDTH } from "@/components/settings-layout.tsx";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
 import {
   type FallbackGenerator,
   FallbackGlyph,
 } from "@/components/shared/fallback-glyph.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { BOARD_WIDTH_NAME, BOARD_WIDTHS } from "@/lib/board-width.ts";
@@ -116,98 +119,103 @@ export function ProfileSettingsPage() {
   useDirtySource(() => dirty);
 
   return (
-    <div className="max-w-lg space-y-6">
-      <h1 className="todou-page-title">Profile</h1>
+    <>
+      <PageHead title="Profile" />
+      <div className={clsx("space-y-6", FORM_WIDTH)}>
+        <AvatarEditor
+          subject={{
+            name: me.data.display_name,
+            imageUrl: me.data.avatar_url,
+          }}
+          onUpload={(file) => upload.mutate(file)}
+          onRemove={() => removeAvatar.mutateAsync()}
+          removeTitle="Remove your avatar?"
+          pending={upload.isPending || removeAvatar.isPending}
+        />
 
-      <AvatarEditor
-        subject={{
-          name: me.data.display_name,
-          imageUrl: me.data.avatar_url,
-        }}
-        onUpload={(file) => upload.mutate(file)}
-        onRemove={() => removeAvatar.mutateAsync()}
-        removeTitle="Remove your avatar?"
-        pending={upload.isPending || removeAvatar.isPending}
-      />
-
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (dirty) save.mutate(patch);
-        }}
-      >
-        <div className="space-y-2">
-          <Label htmlFor="profile-display">Display name</Label>
-          <Input
-            id="profile-display"
-            {...refused.control("display_name")}
-            value={displayName}
-            onChange={(e) => {
-              setDisplayName(e.target.value);
-              refused.edited("display_name");
-            }}
-            maxLength={200}
-            required
-          />
-          {refused.errorLine("display_name")}
-        </div>
-        <div className="space-y-2">
-          <div className="todou-profile-settings-label-line flex items-center">
-            <Label htmlFor="profile-login">Login</Label>
-            <InfoPopover label="About login">
-              Your old login stops working at once, and someone else can take
-              it. Scripts and CLI commands that spell it out need updating.
-            </InfoPopover>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (dirty) save.mutate(patch);
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="profile-display">Display name</Label>
+            <Input
+              id="profile-display"
+              {...refused.control("display_name")}
+              value={displayName}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                refused.edited("display_name");
+              }}
+              maxLength={200}
+              required
+            />
+            {refused.errorLine("display_name")}
           </div>
-          <Input
-            id="profile-login"
-            {...refused.control("login", "profile-login-rule")}
-            value={login}
-            onChange={(e) => {
-              setLogin(e.target.value);
-              refused.edited("login");
-            }}
-            pattern={LOGIN_PATTERN}
-            maxLength={64}
-            required
-          />
-          <FieldDescription id="profile-login-rule">
-            Lowercase letters, digits and dashes, not all digits.
-          </FieldDescription>
-          {refused.errorLine("login")}
-        </div>
-        {refused.failures}
-        <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
-          Save changes
-        </Button>
-      </form>
-    </div>
+          <div className="space-y-2">
+            <div className="todou-profile-settings-label-line flex items-center">
+              <Label htmlFor="profile-login">Login</Label>
+              <InfoPopover label="About login">
+                Your old login stops working at once, and someone else can take
+                it. Scripts and CLI commands that spell it out need updating.
+              </InfoPopover>
+            </div>
+            <Input
+              id="profile-login"
+              {...refused.control("login", "profile-login-rule")}
+              value={login}
+              onChange={(e) => {
+                setLogin(e.target.value);
+                refused.edited("login");
+              }}
+              pattern={LOGIN_PATTERN}
+              maxLength={64}
+              required
+            />
+            <FieldDescription id="profile-login-rule">
+              Lowercase letters, digits and dashes, not all digits.
+            </FieldDescription>
+            {refused.errorLine("login")}
+          </div>
+          {refused.failures}
+          <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
+            Save changes
+          </Button>
+        </form>
+      </div>
+    </>
   );
 }
 
 /** How issues, references and icons are drawn for this account (T-557). */
 export function AppearanceSettingsPage() {
   return (
-    <div className="@container max-w-4xl space-y-8">
-      <h1 className="todou-page-title">Appearance</h1>
-      <ThemeRow />
-      <DisplaySection />
-      <BoardSection />
-      <BodyReferencesSection />
-      <FallbackAvatarsSection />
-      <ExternalContentSection />
-      <TextEditorSection />
-    </div>
+    <>
+      <PageHead title="Appearance" />
+      <div className={clsx("@container space-y-8", SAMPLE_WIDTH)}>
+        <ThemeRow />
+        <DisplaySection />
+        <BoardSection />
+        <BodyReferencesSection />
+        <FallbackAvatarsSection />
+        <ExternalContentSection />
+        <TextEditorSection />
+      </div>
+    </>
   );
 }
 
 export function InboxSettingsPage() {
   return (
-    <div className="max-w-lg space-y-8">
-      <h1 className="todou-page-title">Inbox</h1>
-      <UnreadIndicatorsSection />
-    </div>
+    <>
+      <PageHead title="Inbox" />
+      <div className={FORM_WIDTH}>
+        <UnreadIndicatorsSection />
+      </div>
+    </>
   );
 }
 

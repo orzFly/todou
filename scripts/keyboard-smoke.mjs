@@ -379,6 +379,12 @@ const RETURNS = {
     presses: [/^edit status Todo$/, /^Cancel$/],
     back: /^edit status Todo$/,
   },
+  // Its button is across from the title, and gone while the form is there.
+  "person-cancel": {
+    path: () => `${HOME}/settings/members`,
+    presses: [/^Add person$/, /^Cancel$/],
+    back: /^Add person$/,
+  },
   "restored-row": {
     path: () => `${HOME}?deleted=true`,
     presses: [/^Restore$/],

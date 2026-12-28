@@ -64,16 +64,18 @@ import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { RolePicker } from "@/components/settings/role-picker.tsx";
 import { StatusesSection } from "@/components/settings/statuses-section.tsx";
 import { projectSettings } from "@/components/settings-categories.ts";
-import { SettingsLayout } from "@/components/settings-layout.tsx";
+import { FORM_WIDTH, SettingsLayout } from "@/components/settings-layout.tsx";
 import { AddAgentPicker } from "@/components/shared/add-agent-picker.tsx";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
 import { IndentElbow } from "@/components/shared/indent-elbow.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { projectIconFallback } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { UserOption } from "@/components/shared/user-picker.tsx";
 import { useComposedInput, VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
@@ -126,11 +128,13 @@ function useSettingsSlug(): string {
 export function ProjectGeneralSettingsPage() {
   const slug = useSettingsSlug();
   return (
-    <div className="space-y-8">
-      <h1 className="todou-page-title">General</h1>
-      <ProjectSection slug={slug} />
-      <SlugSection slug={slug} />
-    </div>
+    <>
+      <PageHead title="General" />
+      <div className={clsx("space-y-8", FORM_WIDTH)}>
+        <ProjectSection slug={slug} />
+        <SlugSection slug={slug} />
+      </div>
+    </>
   );
 }
 
@@ -250,12 +254,12 @@ export function SlugSection({ slug }: { slug: string }) {
 
   return (
     <Group title="Slug">
-      <p className="todou-note todou-note--size-ui max-w-xl text-pretty">
+      <p className="todou-note todou-note--size-ui text-pretty">
         Renaming keeps the old slug working — it redirects here until some other
         project takes it over.
       </p>
       <form
-        className="grid max-w-md gap-2"
+        className="grid gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (dirty) rename.mutate({ slug, target, reclaim: false });
@@ -439,7 +443,7 @@ export function ProjectSection({ slug }: { slug: string }) {
 
   if (!mayUpdate) {
     return (
-      <dl className="grid max-w-xl gap-5">
+      <dl className="grid gap-5">
         <div className="grid gap-2">
           <dt className="todou-project-settings-term">Name</dt>
           <dd className="todou-project-settings-value">{current.name}</dd>
@@ -460,7 +464,7 @@ export function ProjectSection({ slug }: { slug: string }) {
     <>
       <ProjectIconEditor slug={slug} />
       <form
-        className="grid max-w-xl gap-5"
+        className="grid gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           if (dirty)
@@ -531,7 +535,7 @@ function RequireTitleRow({ slug }: { slug: string }) {
     ? toggle.variables.require
     : project.data.require_title === true;
   return (
-    <div className="flex max-w-xl items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-4">
       <Label htmlFor="project-settings-require-title">Require a title</Label>
       <Switch
         id="project-settings-require-title"
@@ -671,167 +675,176 @@ export function ReferencesSection({ slug }: { slug: string }) {
   const autolinks = config.data.autolinks;
 
   return (
-    <div className="space-y-8">
-      <h1 className="todou-page-title">References</h1>
-      <Group title="Issue reference format">
-        {mayManage ? (
-          <form
-            className="grid max-w-md gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (dirty) {
-                setFormat.mutate({ slug, prefix: draft.trim() || null, draft });
-              }
-            }}
-          >
-            <div className="flex items-center gap-3">
-              <Input
-                {...prefixInput}
-                {...VERBATIM_FIELD}
-                {...formatRefused.control("prefix", "ref-format-rules")}
-                autoCapitalize="characters"
-                placeholder="#"
-                aria-label="Issue reference format"
-                className="todou-code w-32"
-              />
-              <span
-                className="todou-code todou-note todou-note--size-ui"
-                data-testid="ref-format-preview"
-              >
-                {formatRef(draft.trim() || null, 76)}
-              </span>
-              <Button type="submit" disabled={!dirty || setFormat.isPending}>
-                {setFormat.isPending ? "Saving…" : "Save"}
-              </Button>
-            </div>
-            <FieldDescription id="ref-format-rules">
-              Capital letters, digits and _, up to 20; empty uses #.
-            </FieldDescription>
-            {formatRefused.errorLine("prefix")}
-            {formatRefused.failures}
-          </form>
-        ) : (
-          <p className="todou-code" data-testid="ref-format-preview">
-            {formatRef(current, 76)}
-          </p>
-        )}
-      </Group>
-      <Group title="Autolinks">
-        {autolinks.length === 0 ? (
-          <EmptyState
-            icon={HashIcon}
-            title="No autolinks yet"
-            orientation="horizontal"
-          />
-        ) : (
-          <List variant="collection" framed className="max-w-2xl">
-            <ul>
-              {autolinks.map((rule) => (
-                <ListItem key={rule.id} asChild>
-                  <li className="todou-setting-row todou-setting-row--list-link flex items-center touch:has-[button]:min-h-touch">
-                    <span className="todou-setting-row-name min-w-16 shrink-0">
-                      {rule.prefix}
-                    </span>
-                    <span className="todou-setting-row-note min-w-0 flex-1 break-all">
-                      {rule.url_template}
-                    </span>
-                    {mayManage && (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove autolink ${rule.prefix}`}
-                        disabled={removeAutolink.isPending}
-                        onClick={() => removeAutolink.mutate({ slug, rule })}
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    )}
-                  </li>
-                </ListItem>
-              ))}
-            </ul>
-          </List>
-        )}
-        {mayManage && (
-          <form
-            // Labels, fields and the rule under the template each take a row
-            // of the grid on a wide screen, so Add lines up with the fields.
-            className="grid max-w-2xl gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:gap-x-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (linkPrefix && linkTemplate)
-                addAutolink.mutate({
-                  slug,
-                  prefix: linkPrefix,
-                  urlTemplate: linkTemplate,
-                });
-            }}
-          >
-            <Label
-              htmlFor="autolink-prefix"
-              className="sm:col-start-1 sm:row-start-1"
+    <>
+      <PageHead title="References" />
+      <div className="space-y-8">
+        <Group title="Issue reference format">
+          {mayManage ? (
+            <form
+              className={clsx("grid gap-2", FORM_WIDTH)}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (dirty) {
+                  setFormat.mutate({
+                    slug,
+                    prefix: draft.trim() || null,
+                    draft,
+                  });
+                }
+              }}
             >
-              Prefix
-            </Label>
-            <Input
-              id="autolink-prefix"
-              {...linkPrefixInput}
-              {...VERBATIM_FIELD}
-              {...linkRefused.control("prefix")}
-              autoCapitalize="none"
-              placeholder="#"
-              className="todou-code sm:col-start-1 sm:row-start-2"
-            />
-            {/* Across the row: a sentence does not fit the field's own width. */}
-            {linkRefused.errorLine(
-              "prefix",
-              "sm:col-span-3 sm:col-start-1 sm:row-start-4",
-            )}
-            <Label
-              htmlFor="autolink-template"
-              className="mt-3 sm:col-start-2 sm:row-start-1 sm:mt-0"
-            >
-              URL template
-            </Label>
-            <Input
-              id="autolink-template"
-              {...linkTemplateInput}
-              {...VERBATIM_FIELD}
-              {...linkRefused.control(
-                "url_template",
-                "autolink-template-rules",
-              )}
-              autoCapitalize="none"
-              placeholder="https://tracker.example/issues/<num>"
-              className="todou-code sm:col-start-2 sm:row-start-2"
-            />
-            <FieldDescription
-              id="autolink-template-rules"
-              className="sm:col-start-2 sm:row-start-3"
-            >
-              Put {"<num>"} where the number after the prefix goes.
-            </FieldDescription>
-            {linkRefused.errorLine(
-              "url_template",
-              "sm:col-start-2 sm:row-start-5",
-            )}
-            {linkRefused.failures && (
-              <div className="sm:col-span-3 sm:col-start-1 sm:row-start-6">
-                {linkRefused.failures}
+              <div className="flex items-center gap-3">
+                <Input
+                  {...prefixInput}
+                  {...VERBATIM_FIELD}
+                  {...formatRefused.control("prefix", "ref-format-rules")}
+                  autoCapitalize="characters"
+                  placeholder="#"
+                  aria-label="Issue reference format"
+                  className="todou-code w-32"
+                />
+                <span
+                  className="todou-code todou-note todou-note--size-ui"
+                  data-testid="ref-format-preview"
+                >
+                  {formatRef(draft.trim() || null, 76)}
+                </span>
+                <Button type="submit" disabled={!dirty || setFormat.isPending}>
+                  {setFormat.isPending ? "Saving…" : "Save"}
+                </Button>
               </div>
-            )}
-            <Button
-              type="submit"
-              variant="outline"
-              className="justify-self-start sm:col-start-3 sm:row-start-2"
-              disabled={!linkPrefix || !linkTemplate || addAutolink.isPending}
+              <FieldDescription id="ref-format-rules">
+                Capital letters, digits and _, up to 20; empty uses #.
+              </FieldDescription>
+              {formatRefused.errorLine("prefix")}
+              {formatRefused.failures}
+            </form>
+          ) : (
+            <p className="todou-code" data-testid="ref-format-preview">
+              {formatRef(current, 76)}
+            </p>
+          )}
+        </Group>
+        <Group title="Autolinks">
+          {autolinks.length === 0 ? (
+            <EmptyState
+              icon={HashIcon}
+              title="No autolinks yet"
+              orientation="horizontal"
+            />
+          ) : (
+            <List variant="collection" framed>
+              <ul>
+                {autolinks.map((rule) => (
+                  <ListItem key={rule.id} asChild>
+                    <li className="todou-setting-row todou-setting-row--list-link flex items-center touch:has-[button]:min-h-touch">
+                      <span className="todou-setting-row-name min-w-16 shrink-0">
+                        {rule.prefix}
+                      </span>
+                      <span className="todou-setting-row-note min-w-0 flex-1 break-all">
+                        {rule.url_template}
+                      </span>
+                      {mayManage && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Remove autolink ${rule.prefix}`}
+                          disabled={removeAutolink.isPending}
+                          onClick={() => removeAutolink.mutate({ slug, rule })}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      )}
+                    </li>
+                  </ListItem>
+                ))}
+              </ul>
+            </List>
+          )}
+          {mayManage && (
+            <form
+              // Labels, fields and the rule under the template each take a row
+              // of the grid on a wide screen, so Add lines up with the fields.
+              className={clsx(
+                "grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:gap-x-3",
+                FORM_WIDTH,
+              )}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (linkPrefix && linkTemplate)
+                  addAutolink.mutate({
+                    slug,
+                    prefix: linkPrefix,
+                    urlTemplate: linkTemplate,
+                  });
+              }}
             >
-              <PlusIcon /> Add
-            </Button>
-          </form>
-        )}
-      </Group>
-    </div>
+              <Label
+                htmlFor="autolink-prefix"
+                className="sm:col-start-1 sm:row-start-1"
+              >
+                Prefix
+              </Label>
+              <Input
+                id="autolink-prefix"
+                {...linkPrefixInput}
+                {...VERBATIM_FIELD}
+                {...linkRefused.control("prefix")}
+                autoCapitalize="none"
+                placeholder="#"
+                className="todou-code sm:col-start-1 sm:row-start-2"
+              />
+              {/* Across the row: a sentence does not fit the field's own width. */}
+              {linkRefused.errorLine(
+                "prefix",
+                "sm:col-span-3 sm:col-start-1 sm:row-start-4",
+              )}
+              <Label
+                htmlFor="autolink-template"
+                className="mt-3 sm:col-start-2 sm:row-start-1 sm:mt-0"
+              >
+                URL template
+              </Label>
+              <Input
+                id="autolink-template"
+                {...linkTemplateInput}
+                {...VERBATIM_FIELD}
+                {...linkRefused.control(
+                  "url_template",
+                  "autolink-template-rules",
+                )}
+                autoCapitalize="none"
+                placeholder="https://tracker.example/issues/<num>"
+                className="todou-code sm:col-start-2 sm:row-start-2"
+              />
+              <FieldDescription
+                id="autolink-template-rules"
+                className="sm:col-start-2 sm:row-start-3"
+              >
+                Put {"<num>"} where the number after the prefix goes.
+              </FieldDescription>
+              {linkRefused.errorLine(
+                "url_template",
+                "sm:col-start-2 sm:row-start-5",
+              )}
+              {linkRefused.failures && (
+                <div className="sm:col-span-3 sm:col-start-1 sm:row-start-6">
+                  {linkRefused.failures}
+                </div>
+              )}
+              <Button
+                type="submit"
+                variant="outline"
+                className="justify-self-start sm:col-start-3 sm:row-start-2"
+                disabled={!linkPrefix || !linkTemplate || addAutolink.isPending}
+              >
+                <PlusIcon /> Add
+              </Button>
+            </form>
+          )}
+        </Group>
+      </div>
+    </>
   );
 }
 
@@ -942,41 +955,46 @@ export function MembersSection({ slug }: { slug: string }) {
   };
 
   return (
-    <section className="todou-settings-group">
-      <h1 className="todou-page-title">Members</h1>
-      <MemberList groups={groups} {...rowProps} />
-      <div className="flex max-w-3xl flex-wrap items-center gap-2">
-        <AddAgentPicker
-          agents={agents.data}
-          memberIds={memberIds}
-          busy={setRole.isPending || addAgentRole === null}
-          onAdd={(agent) => {
-            // Null means no role of my own to hand down; the picker is not
-            // offered a write it cannot make.
-            if (addAgentRole === null) return;
-            setRole.mutate({ slug, userId: agent.id, role: addAgentRole });
-          }}
-        />
-        {iAmAdmin && !addingPerson && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setAddingPerson(true)}
-          >
-            <PlusIcon /> Add person
-          </Button>
+    <section>
+      <PageHead title="Members">
+        <div className="flex flex-wrap items-center gap-2">
+          <AddAgentPicker
+            agents={agents.data}
+            memberIds={memberIds}
+            busy={setRole.isPending || addAgentRole === null}
+            onAdd={(agent) => {
+              // Null means no role of my own to hand down; the picker is not
+              // offered a write it cannot make.
+              if (addAgentRole === null) return;
+              setRole.mutate({ slug, userId: agent.id, role: addAgentRole });
+            }}
+          />
+          {iAmAdmin && !addingPerson && (
+            <Button
+              variant="outline"
+              onClick={() => setAddingPerson(true)}
+              {...focusHome("add-person")}
+            >
+              <PlusIcon /> Add person
+            </Button>
+          )}
+        </div>
+      </PageHead>
+      <div className="todou-settings-group">
+        {iAmAdmin && addingPerson && (
+          <AddPersonForm
+            busy={addPerson.isPending}
+            onClose={() => setAddingPerson(false)}
+            onAdd={(login, role) =>
+              addPerson.mutateAsync({ slug, login, role })
+            }
+          />
         )}
-        <span className="ml-auto">
+        <MemberList groups={groups} {...rowProps} />
+        <div className="flex justify-end">
           <RolePermissionsDialog />
-        </span>
+        </div>
       </div>
-      {iAmAdmin && addingPerson && (
-        <AddPersonForm
-          busy={addPerson.isPending}
-          onClose={() => setAddingPerson(false)}
-          onAdd={(login, role) => addPerson.mutateAsync({ slug, login, role })}
-        />
-      )}
       <ConfirmDialog
         open={confirming !== null}
         onOpenChange={(open) => {
@@ -1051,7 +1069,7 @@ type RowProps = {
 
 function MemberList({ groups, ...rowProps }: RowProps & { groups: Group[] }) {
   return (
-    <List variant="collection" framed className="@container max-w-3xl">
+    <List variant="collection" framed className="@container">
       <ul>
         {groups.map((group) => (
           <GroupRows key={group.head.user.id} group={group} {...rowProps} />
@@ -1268,7 +1286,8 @@ function AddPersonForm({
     // A box set in the settings pane's flow is orz's frame (T-883).
     <Frame inset asChild>
       <form
-        className="todou-project-settings-add-person grid max-w-xl"
+        className={clsx("todou-project-settings-add-person grid", FORM_WIDTH)}
+        {...focusBack("add-person")}
         onSubmit={(e) => {
           e.preventDefault();
           if (!login.trim()) return;
@@ -1349,7 +1368,7 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
 
   return (
     <Group title="Declined access requests">
-      <List variant="collection" framed className="max-w-3xl">
+      <List variant="collection" framed>
         <ul>
           {denials.data.map((denial: AccessDenial) => (
             <ListItem key={denial.user.id} asChild>
@@ -1528,15 +1547,14 @@ export function LabelsSection({ slug }: { slug: string }) {
   const deletingUses = deleting ? usageById.get(deleting.id)?.issues : 0;
 
   return (
-    <section className="todou-settings-group todou-settings-group--list-label">
-      <div className="todou-settings-group-head flex items-center justify-between">
-        <h1 className="todou-page-title">Labels</h1>
+    <section>
+      <PageHead title="Labels">
         {mayCreate && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
             <PlusIcon /> New label
           </Button>
         )}
-      </div>
+      </PageHead>
       {labels.data.length === 0 && open !== "new" ? (
         <EmptyState icon={TagIcon} title="No labels yet" />
       ) : (

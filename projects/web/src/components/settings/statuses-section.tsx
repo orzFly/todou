@@ -44,6 +44,7 @@ import {
   useCan,
 } from "@/api/queries.ts";
 import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { type FailureMessage, toastFailure } from "@/lib/failure-toast.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import {
@@ -511,123 +512,124 @@ export function StatusesSection({ slug }: { slug: string }) {
   });
 
   return (
-    <section className="todou-settings-group todou-settings-group--list-status">
-      <div className="todou-settings-group-head flex items-center justify-between">
-        <h1 className="todou-page-title">Statuses</h1>
+    <section>
+      <PageHead title="Statuses">
         {canManage && open !== "new" && (
           <Button variant="outline" onClick={startNew}>
             <PlusIcon /> New status
           </Button>
         )}
-      </div>
-      <List variant="collection" framed className="@container">
-        {open === "new" && draft && (
-          <ul>
-            <ListItem asChild>
-              {/* Its own list above the ordered one, which `Reorder` owns
+      </PageHead>
+      <div className="todou-settings-group todou-settings-group--list-status">
+        <List variant="collection" framed className="@container">
+          {open === "new" && draft && (
+            <ul>
+              <ListItem asChild>
+                {/* Its own list above the ordered one, which `Reorder` owns
                   whole, and so a block of its own in the groove. */}
-              <li data-open="" className="todou-setting-row-item mb-1.5">
-                <div
-                  data-open=""
-                  className="todou-setting-row todou-setting-row--list-status todou-setting-row--new flex items-center"
-                >
-                  {draft.name.trim() ? (
-                    <StatusPill
-                      status={{ name: draft.name.trim(), color: draft.color }}
-                    />
-                  ) : (
-                    <span className="todou-setting-row-unnamed">
-                      New status
-                    </span>
-                  )}
-                </div>
-                <StatusEditor
-                  draft={draft}
-                  saved={null}
-                  firstStatus={firstStatus}
-                  onDraft={(next, picked) => {
-                    if (picked === "role") setRolePicked(true);
-                    if (picked === "color") setColorPicked(true);
-                    setDraft(editedNew(next, picked));
-                  }}
-                  refused={refused}
-                  submitLabel={madeStatus === null ? "Create" : "Save"}
-                  canSubmit={
-                    draft.name.trim() !== "" &&
-                    (madeStatus === null || newDirty)
-                  }
-                  pending={create.isPending || save.isPending}
-                  onCancel={() => setOpen(null)}
-                  onSubmit={() => {
-                    if (madeStatus !== null) return saveChanges(madeStatus);
-                    if (held === null) return;
-                    const { name, category, role } = held.draft;
-                    create.mutate({
-                      sent: held,
-                      row: newRow.current,
-                      slug,
-                      role:
-                        isRole(role) &&
-                        role !== defaultInsightsRole({ name, category })
-                          ? role
-                          : null,
-                    });
-                  }}
-                />
-              </li>
-            </ListItem>
-          </ul>
-        )}
-        {canManage ? (
-          <Reorder
-            items={items.map(itemId)}
-            onMove={(step) => sendOrder(move(items, step))}
-            canMove={(id) => !(openDirty && id === String(open))}
-            canDrop={(id, to) => canPlace(items, id, to)}
-            labels={{ moved: (_name, position) => moved(position - 1) }}
-            asChild
-          >
-            <ul>{rows}</ul>
-          </Reorder>
-        ) : (
-          <ul>{rows}</ul>
-        )}
-      </List>
-      {lineStatusId === null && (
-        <div className="todou-statuses-section-no-line flex flex-wrap items-center">
-          <span>Blocks clear at any closed status.</span>
-          {canManage && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => sendOrder(drawLine(items, statuses.data))}
-            >
-              Draw a line
-            </Button>
+                <li data-open="" className="todou-setting-row-item mb-1.5">
+                  <div
+                    data-open=""
+                    className="todou-setting-row todou-setting-row--list-status todou-setting-row--new flex items-center"
+                  >
+                    {draft.name.trim() ? (
+                      <StatusPill
+                        status={{ name: draft.name.trim(), color: draft.color }}
+                      />
+                    ) : (
+                      <span className="todou-setting-row-unnamed">
+                        New status
+                      </span>
+                    )}
+                  </div>
+                  <StatusEditor
+                    draft={draft}
+                    saved={null}
+                    firstStatus={firstStatus}
+                    onDraft={(next, picked) => {
+                      if (picked === "role") setRolePicked(true);
+                      if (picked === "color") setColorPicked(true);
+                      setDraft(editedNew(next, picked));
+                    }}
+                    refused={refused}
+                    submitLabel={madeStatus === null ? "Create" : "Save"}
+                    canSubmit={
+                      draft.name.trim() !== "" &&
+                      (madeStatus === null || newDirty)
+                    }
+                    pending={create.isPending || save.isPending}
+                    onCancel={() => setOpen(null)}
+                    onSubmit={() => {
+                      if (madeStatus !== null) return saveChanges(madeStatus);
+                      if (held === null) return;
+                      const { name, category, role } = held.draft;
+                      create.mutate({
+                        sent: held,
+                        row: newRow.current,
+                        slug,
+                        role:
+                          isRole(role) &&
+                          role !== defaultInsightsRole({ name, category })
+                            ? role
+                            : null,
+                      });
+                    }}
+                  />
+                </li>
+              </ListItem>
+            </ul>
           )}
-        </div>
-      )}
-      <ConfirmDialog
-        open={deletingStatus !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setDeleting(null);
-        }}
-        title="Delete this status?"
-        description={
-          deletingStatus && (
-            <>
-              <StatusPill status={deletingStatus} /> Burn charts will count time
-              spent in it as unknown.
-            </>
-          )
-        }
-        confirmLabel="Delete status"
-        destructive
-        pending={remove.isPending}
-        onConfirm={() => {
-          if (deletingStatus) remove.mutate({ slug, id: deletingStatus.id });
-        }}
-      />
+          {canManage ? (
+            <Reorder
+              items={items.map(itemId)}
+              onMove={(step) => sendOrder(move(items, step))}
+              canMove={(id) => !(openDirty && id === String(open))}
+              canDrop={(id, to) => canPlace(items, id, to)}
+              labels={{ moved: (_name, position) => moved(position - 1) }}
+              asChild
+            >
+              <ul>{rows}</ul>
+            </Reorder>
+          ) : (
+            <ul>{rows}</ul>
+          )}
+        </List>
+        {lineStatusId === null && (
+          <div className="todou-statuses-section-no-line flex flex-wrap items-center">
+            <span>Blocks clear at any closed status.</span>
+            {canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => sendOrder(drawLine(items, statuses.data))}
+              >
+                Draw a line
+              </Button>
+            )}
+          </div>
+        )}
+        <ConfirmDialog
+          open={deletingStatus !== null}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setDeleting(null);
+          }}
+          title="Delete this status?"
+          description={
+            deletingStatus && (
+              <>
+                <StatusPill status={deletingStatus} /> Burn charts will count
+                time spent in it as unknown.
+              </>
+            )
+          }
+          confirmLabel="Delete status"
+          destructive
+          pending={remove.isPending}
+          onConfirm={() => {
+            if (deletingStatus) remove.mutate({ slug, id: deletingStatus.id });
+          }}
+        />
+      </div>
     </section>
   );
 }

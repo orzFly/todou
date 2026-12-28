@@ -33,7 +33,7 @@ export function AdminUserPanel({ login }: { login: string }) {
 
   if (account === undefined) {
     return (
-      <div className="space-y-4">
+      <div>
         <BackToUsers />
         <EmptyState icon={UserIcon} title={`No account called @${login}`} />
       </div>
@@ -51,7 +51,7 @@ export function AdminUserPanel({ login }: { login: string }) {
       : accounts.find((a) => a.id === account.owner?.id);
 
   return (
-    <div className="max-w-2xl space-y-8">
+    <div className="space-y-8">
       <AccountHeader
         account={account}
         self={self}

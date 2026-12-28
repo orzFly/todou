@@ -3,5 +3,22 @@
     .todou-page-title {
       @apply font-heading text-title font-semibold;
     }
+    /* The title's row, high enough for a button under a mouse or a finger. Its
+       middle is where the bar over the inbox, a list and a board has its own:
+       26px under the header, and 37px in a window too narrow for the sidebar,
+       where that bar has the page's padding over it. Moved there without a
+       margin, which a page that spaces its parts sets. */
+    .todou-page-head {
+      @apply relative -top-0.5 mb-4 box-content min-h-8 gap-x-3 gap-y-2 max-lg:top-0 max-lg:pt-2.25;
+    }
+  }
+
+  @layer context {
+    /* There the layout has the room over it, and over its categories: the row
+       is not moved, and what is under it starts as far down. */
+    .todou-settings-layout .todou-page-head,
+    .todou-settings-layout-pane .todou-page-head {
+      @apply top-0 mb-4.5 pt-0;
+    }
   }
 }

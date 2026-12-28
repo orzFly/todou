@@ -5,7 +5,6 @@
       @apply space-y-3;
     }
     .todou-settings-group--list-status,
-    .todou-settings-group--list-label,
     .todou-settings-group--list-macro,
     .todou-settings-group--area-account {
       @apply space-y-4;

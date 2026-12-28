@@ -85,6 +85,7 @@ import {
   MarkdownEditor,
   type MarkdownEditorHandle,
 } from "@/components/shared/markdown-editor.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useCommandRegistry } from "@/components/timeline/composer.tsx";
 import { LG_UP } from "@/lib/breakpoints.ts";
@@ -740,7 +741,7 @@ function NewIssueForm({
           void submit();
         }}
       >
-        <h1 className="todou-page-title">New issue</h1>
+        <PageHead title="New issue" />
         <div className="space-y-2">
           <Label htmlFor="new-issue-title">Title</Label>
           {/* No `required`: the browser's own bubble would answer the press

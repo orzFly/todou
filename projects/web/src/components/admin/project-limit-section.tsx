@@ -15,6 +15,7 @@ import {
   type ProjectCreationSettings,
   type UserProjectLimit,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -22,6 +23,7 @@ import {
   projectCreationSettingsQuery,
   userProjectLimitQuery,
 } from "@/api/queries.ts";
+import { FORM_WIDTH } from "@/components/settings-layout.tsx";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** The three choices; the stored override nests them as two levels. */
@@ -93,7 +95,10 @@ export function ProjectLimitSection({ account }: { account: AdminUser }) {
   return (
     <section
       aria-labelledby={id("heading")}
-      className="todou-settings-group todou-settings-group--area-account"
+      className={clsx(
+        "todou-settings-group todou-settings-group--area-account",
+        FORM_WIDTH,
+      )}
     >
       <GroupHeading asChild>
         <h2 id={id("heading")}>Project limit</h2>

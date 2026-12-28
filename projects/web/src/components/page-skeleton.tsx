@@ -1323,7 +1323,7 @@ function NewIssueSkeleton() {
         data-kind="new-issue"
       >
         <div className="min-w-0 space-y-4">
-          <Skeleton className="h-5.5 w-20" />
+          <TitleRowSkeleton width="w-20" />
           <div className="space-y-2">
             <Skeleton className="h-3.25 w-12" />
             <Skeleton className={clsx(CONTROL, "w-full")} />
@@ -1351,32 +1351,39 @@ function NewIssueSkeleton() {
 function SectionsSkeleton() {
   return (
     <Waits>
-      <div
-        className="space-y-10"
-        data-testid="page-skeleton"
-        data-kind="sections"
-      >
-        {SECTIONS.map((section) => (
-          <section key={section.id} className="space-y-3">
-            <Skeleton className="h-6 w-32" />
-            <div className="todou-page-skeleton-section">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className={clsx("h-4", section.width)} />
-            </div>
-          </section>
-        ))}
+      <div data-testid="page-skeleton" data-kind="sections">
+        <TitleRowSkeleton width="w-32" />
+        <div className="space-y-8">
+          {SECTIONS.map((section, at) => (
+            <section key={section.id} className="space-y-3">
+              {/* The page's title is over the first. */}
+              {at > 0 && <Skeleton className="h-6 w-32" />}
+              <div className="todou-page-skeleton-section">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className={clsx("h-4", section.width)} />
+              </div>
+            </section>
+          ))}
+        </div>
       </div>
     </Waits>
   );
 }
 
-/**
- * A page title with its back link, as the muted page starts (T-797).
- */
-function TitleRowSkeleton({ children }: { children?: ReactNode }) {
+/** A page's title, and what stands across from it: `PageHead`'s own row. */
+function TitleRowSkeleton({
+  width,
+  children,
+}: {
+  width: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="flex h-11 items-center gap-3">
-      <Skeleton className="h-5 w-16" />
+    <div
+      className="todou-page-head flex items-center justify-between"
+      data-loading=""
+    >
+      <Skeleton className={clsx("h-5", width)} />
       {children}
     </div>
   );
@@ -1444,8 +1451,8 @@ function MutedSkeleton() {
   return (
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
-        <TitleRowSkeleton>
-          <Skeleton className={clsx(CONTROL, "ml-auto w-20")} />
+        <TitleRowSkeleton width="w-16">
+          <Skeleton className={clsx(CONTROL, "w-20")} />
         </TitleRowSkeleton>
         {MUTED_SECTIONS.map((section) => (
           <List
@@ -1534,7 +1541,7 @@ function SearchSkeleton({ query }: { query: boolean }) {
   return (
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="search">
-        <Skeleton className="h-5.5 w-20" />
+        <TitleRowSkeleton width="w-20" />
         <div className="todou-search-bar -mx-4" data-loading="">
           <Skeleton className={clsx(CONTROL, "w-full")} />
         </div>

@@ -18,6 +18,7 @@ import {
   PROJECT_CREATION_LIMIT_MAX,
   type ProjectCreationSettings,
 } from "@todou/shared";
+import { clsx } from "clsx";
 import { ChevronRightIcon, FolderIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,8 @@ import {
   myProjectCreationQuery,
   projectCreationSettingsQuery,
 } from "@/api/queries.ts";
+import { FORM_WIDTH } from "@/components/settings-layout.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
@@ -60,11 +63,13 @@ function settingsOf(who: Who, limit: number): ProjectCreationSettings {
  *  there is (T-909). */
 export function AdminProjectsPage() {
   return (
-    <div className="max-w-3xl space-y-6">
-      <h1 className="todou-page-title">Projects</h1>
-      <ProjectCreationForm />
-      <AllProjectsSection />
-    </div>
+    <>
+      <PageHead title="Projects" />
+      <div className="space-y-8">
+        <ProjectCreationForm />
+        <AllProjectsSection />
+      </div>
+    </>
   );
 }
 
@@ -102,7 +107,7 @@ function ProjectCreationForm() {
 
   return (
     <form
-      className="max-w-lg space-y-6"
+      className={clsx("space-y-6", FORM_WIDTH)}
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !save.isPending) save.mutate(draft);

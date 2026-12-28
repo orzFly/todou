@@ -1,7 +1,8 @@
 @layer components {
   @layer context {
+    /* Its name where every page has its title (`page-title.css`). */
     .todou-insights-bar {
-      @apply min-h-11 py-1.5;
+      @apply relative -top-0.5 box-content min-h-8 py-0 max-lg:top-0 max-lg:pt-2.25;
     }
     /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-insights-bar[data-loading] {

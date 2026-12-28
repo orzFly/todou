@@ -13,14 +13,17 @@ import { toastFailure } from "@/lib/failure-toast.ts";
 
 export function BackToUsers() {
   return (
-    <Button variant="ghost" size="sm" asChild>
-      {/* Exact: on an account's page beneath it, the way back is not the
-          page the reader is on. */}
-      <Link to="/admin/users" activeOptions={{ exact: true }}>
-        <ArrowLeftIcon aria-hidden />
-        Users
-      </Link>
-    </Button>
+    // Where the title of the page it leads to stands.
+    <div className="todou-page-head flex items-center">
+      <Button variant="ghost" size="sm" asChild>
+        {/* Exact: on an account's page beneath it, the way back is not the
+            page the reader is on. */}
+        <Link to="/admin/users" activeOptions={{ exact: true }}>
+          <ArrowLeftIcon aria-hidden />
+          Users
+        </Link>
+      </Button>
+    </div>
   );
 }
 

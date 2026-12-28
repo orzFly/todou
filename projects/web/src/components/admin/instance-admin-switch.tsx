@@ -2,8 +2,10 @@ import { Label } from "@orz/ui/components/label";
 import { Switch } from "@orz/ui/components/switch";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AdminUser } from "@todou/shared";
+import { clsx } from "clsx";
 import { toast } from "sonner";
 import { adminUsersQuery, api } from "@/api/queries.ts";
+import { FORM_WIDTH } from "@/components/settings-layout.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 
 /**
@@ -41,7 +43,9 @@ export function InstanceAdminSwitch({
     : account.is_instance_admin;
   const id = `admin-user-${account.id}-instance-admin`;
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div
+      className={clsx("flex items-center justify-between gap-4", FORM_WIDTH)}
+    >
       <Label htmlFor={id}>Instance admin</Label>
       <Switch
         id={id}

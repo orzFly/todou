@@ -204,6 +204,40 @@ describe("page titles (T-760)", () => {
     },
   );
 
+  // Written by hand, a title is as high as what stands beside it on that page,
+  // and moves as the reader goes from one page to the next (T-1182).
+  it("draws each page's title in the one row, or in a bar", () => {
+    const BARS = [
+      "components/inbox/inbox-panel.tsx",
+      "pages/insights.tsx",
+      "pages/issue-list.tsx",
+    ];
+    const by = sources()
+      .filter(({ text }) => /<h1\s+className="todou-page-title/.test(text))
+      .map(({ file }) => file);
+    expect(by.sort()).toEqual(
+      [...BARS, "components/shared/page-head.tsx"].sort(),
+    );
+  });
+
+  // Seven of them made the right edge jump from page to page (T-1182). A form
+  // is `FORM_WIDTH`, a sample beside its control `SAMPLE_WIDTH`, and a list
+  // fills the page; a dialog has a width of its own, with a breakpoint.
+  it("gives a settings page no width of its own", () => {
+    const widths = sources()
+      .filter(({ file }) =>
+        /^(?:pages\/(?:.*settings|admin-.*)|components\/(?:settings|admin)\/.*)\.tsx$/.test(
+          file,
+        ),
+      )
+      .flatMap(({ file, text }) =>
+        [...text.matchAll(/(?<=["\s])max-w-(?!full\b)[\w[\].-]+/g)].map(
+          ([width]) => `${file} ${width}`,
+        ),
+      );
+    expect(widths).toEqual([]);
+  });
+
   it("matches each declaration to exactly one h1 in its file", () => {
     const byFile = new Map(sources().map(({ file, text }) => [file, text]));
     const unmatched = DECLARED.filter(({ file, className }) => {

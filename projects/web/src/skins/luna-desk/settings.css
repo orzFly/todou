@@ -144,29 +144,29 @@
     padding: 13px 11px 10px;
   }
 
-  /* the page's own bar, to the window's edges as every page's is */
+  /* the page's own bar, to the window's edges as every page's is: the paper
+     draws it, over the categories as well */
+  :is(.todou-settings-layout-pane, .todou-settings-layout) .todou-page-head {
+    min-height: 26px;
+    margin-bottom: 12px;
+  }
   @media (min-width: 48rem) {
     :is(
         .todou-page-main:has(> .todou-settings-layout),
         .todou-page-main--own-sidebar .todou-page-paper
-      ):has(.todou-page-title) {
+      ):has(.todou-page-head) {
       padding-top: 0;
       background: var(--titlebar) 0 0 / 100% 39px no-repeat;
     }
-    .todou-settings-layout-pane:has(.todou-page-title) {
+    .todou-settings-layout-pane:has(.todou-page-head) {
       padding-top: 0;
     }
-    .todou-settings-layout--on-paper:has(.todou-page-title) > nav {
+    .todou-settings-layout--on-paper:has(.todou-page-head) > nav {
       margin-top: 51px;
     }
     :is(.todou-settings-layout-pane, .todou-settings-layout--on-paper)
-      .todou-page-title:not(:has(+ .orz-button)),
-    :is(.todou-settings-layout-pane, .todou-settings-layout--on-paper)
-      :has(> .todou-page-title + .orz-button) {
-      display: flex;
-      align-items: center;
+      .todou-page-head {
       min-height: 39px;
-      margin-bottom: 12px;
     }
   }
 
@@ -216,12 +216,12 @@
     background: var(--heading);
   }
   /* a setting that stands before the groups has a sheet too */
-  .todou-page-title + .todou-profile-settings-columns {
+  .todou-page-head + * > .todou-profile-settings-columns {
     padding: 7px 7px 7px 14px;
     border: 1px solid var(--field-edge);
     background: var(--paper);
   }
-  .todou-page-title + .todou-profile-settings-columns > * {
+  .todou-page-head + * > .todou-profile-settings-columns > * {
     grid-column: 1 / -1;
   }
   .todou-project-card {
@@ -286,7 +286,7 @@
   /* rows, or a table, right under the caption run to the sheet's edges: the
      sheet is their box */
   .todou-settings-group
-  > .orz-group-heading:has(
+  > :is(.orz-group-heading, .todou-settings-group-head):has(
     + :is(.orz-list[data-framed], .orz-table-container, .orz-empty-state):not(
         [class*="max-w-"]
       )
@@ -294,7 +294,7 @@
     margin-bottom: 0;
   }
   .todou-settings-group
-    > .orz-group-heading
+    > :is(.orz-group-heading, .todou-settings-group-head)
     + :is(.orz-list[data-framed], .orz-table-container, .orz-empty-state):not(
       [class*="max-w-"]
     ) {
@@ -302,10 +302,15 @@
     border-width: 0 0 1px;
   }
   .todou-settings-group
-    > .orz-group-heading
+    > :is(.orz-group-heading, .todou-settings-group-head)
     + :is(.orz-list[data-framed], .orz-table-container, .orz-empty-state):not(
       [class*="max-w-"]
     ):last-child {
+    margin-bottom: -14px;
+    border-bottom-width: 0;
+  }
+  /* no macro yet: a caption with its button, and no sheet under it */
+  .todou-settings-group > .todou-settings-group-head:only-child {
     margin-bottom: -14px;
     border-bottom-width: 0;
   }
@@ -610,6 +615,8 @@
     padding-top: 0;
   }
   .todou-insights-bar {
+    top: 0;
+    box-sizing: border-box;
     min-height: 38px;
     padding: 0 4px;
     border: 0 solid;

@@ -37,6 +37,7 @@ import {
   AgentProjectsNotice,
   AgentProjectsSummary,
 } from "@/components/shared/agent-projects.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
@@ -56,11 +57,10 @@ export function AgentsSettingsPage() {
   const shown = segment === "active" ? active : deactivated;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="todou-page-title">Agents</h1>
+    <>
+      <PageHead title="Agents">
         <CreateAgentDialog />
-      </div>
+      </PageHead>
       {agents.data.length === 0 ? (
         <EmptyState icon={BotIcon} title="No agents yet">
           Build one to help dig the potatoes 🤖🥔
@@ -116,7 +116,7 @@ export function AgentsSettingsPage() {
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -182,7 +182,7 @@ function CreateAgentDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="outline">
           <PlusIcon /> New agent
         </Button>
       </DialogTrigger>

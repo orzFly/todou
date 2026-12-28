@@ -4,8 +4,10 @@ import { Label } from "@orz/ui/components/label";
 import { SelectButton } from "@orz/ui/components/select";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import type { Agent, Me, TokenScope } from "@todou/shared";
+import { clsx } from "clsx";
 import { useId, useState } from "react";
 import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
+import { FORM_WIDTH } from "@/components/settings-layout.tsx";
 import {
   expiresAtFrom,
   TokenExpirySelect,
@@ -73,7 +75,7 @@ export function IssueTokenForm({
 
   return (
     <form
-      className="max-w-xl space-y-5"
+      className={clsx("space-y-5", FORM_WIDTH)}
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;

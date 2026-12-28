@@ -12,6 +12,7 @@ import {
 } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import { CreateProjectDialog } from "@/components/create-project-dialog.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import {
   ProjectCard,
   ProjectCardGrid,
@@ -40,42 +41,47 @@ export function AllProjectsPage() {
   const mayCreate = useMayCreateProjects();
   const empty = projects.data.length === 0;
 
-  const create = mayCreate ? (
-    <Button size="sm" asChild>
-      <Link to="/projects" search={{ new: true }}>
-        <PlusIcon /> New project
-      </Link>
-    </Button>
-  ) : undefined;
+  const create = (
+    <Link to="/projects" search={{ new: true }}>
+      <PlusIcon /> New project
+    </Link>
+  );
 
   return (
     <>
-      <div className="space-y-6">
-        <div className="flex min-h-11 items-center justify-between gap-2">
-          <h1 className="todou-page-title">Projects</h1>
-          {!empty && create}
-        </div>
-        {empty ? (
-          <EmptyState
-            icon={FolderIcon}
-            title="No projects yet"
-            action={create}
-          />
-        ) : (
-          <ProjectCardGrid>
-            {ordered.map(({ project, neverVisited }, index) => (
-              <AllProjectsCard
-                key={project.id}
-                project={project}
-                prefix={refs.get(project.slug)?.prefix ?? null}
-                muted={neverVisited}
-                online={projectWatched(watchers[index]?.data)}
-                count={counts[project.slug] ?? 0}
-              />
-            ))}
-          </ProjectCardGrid>
+      <PageHead title="Projects">
+        {!empty && mayCreate && (
+          <Button variant="outline" asChild>
+            {create}
+          </Button>
         )}
-      </div>
+      </PageHead>
+      {empty ? (
+        <EmptyState
+          icon={FolderIcon}
+          title="No projects yet"
+          action={
+            mayCreate && (
+              <Button size="sm" asChild>
+                {create}
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <ProjectCardGrid>
+          {ordered.map(({ project, neverVisited }, index) => (
+            <AllProjectsCard
+              key={project.id}
+              project={project}
+              prefix={refs.get(project.slug)?.prefix ?? null}
+              muted={neverVisited}
+              online={projectWatched(watchers[index]?.data)}
+              count={counts[project.slug] ?? 0}
+            />
+          ))}
+        </ProjectCardGrid>
+      )}
       <CreateProjectDialog at="/projects" />
     </>
   );

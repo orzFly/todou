@@ -55,13 +55,8 @@ export function AddAgentPicker({
       empty="Every agent you own is already a member."
       defaultOpen={defaultOpen}
       trigger={
-        <Button
-          variant="outline"
-          size="sm"
-          aria-haspopup="listbox"
-          disabled={busy}
-        >
-          <PlusIcon className="size-3.5" /> Add agent
+        <Button variant="outline" aria-haspopup="listbox" disabled={busy}>
+          <PlusIcon /> Add agent
         </Button>
       }
     />

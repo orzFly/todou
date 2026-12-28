@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+/**
+ * Every page's title stands in one place (T-1182): a reader who goes from one
+ * page to the next sees the words change and nothing move. In a real browser,
+ * on a page the router goes to, as a reader does:
+ *
+ *   one-line    the middle of each page's title is where the inbox has its
+ *               own, at 1280px and on a phone; on a phone the settings have
+ *               their categories over the title, and are held to one another
+ *   one-edge    a list in the settings ends where the title's row does, and a
+ *               form is 576px wide
+ *   no-jump     the placeholder of a page has the title's row where the page
+ *               then has it, and as high
+ *
+ * Every case runs once as the pages are, and once more for each fault, which
+ * takes away what keeps it and has to turn it red.
+ *
+ * Usage: node scripts/page-head-smoke.mjs [--only <regex>] [--keep] [--help]
+ * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
+ * (default /usr/bin/chromium) as the other browser smokes.
+ * Exit: 0 every case as expected; 1 an assertion; 2 the infrastructure failed.
+ */
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
+import { createBrowserStack } from "./lib/browser-stack.mjs";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const { values: args } = parseArgs({
+  options: {
+    only: { type: "string", default: "." },
+    keep: { type: "boolean", default: false },
+    help: { type: "boolean", default: false },
+  },
+});
+
+const DESK = { width: 1280, height: 800 };
+const PHONE = { width: 390, height: 844 };
+const P = "/projects/heads";
+const PAGES = [
+  "/projects",
+  "/inbox/muted",
+  `${P}/issues/new`,
+  `${P}/search`,
+  `${P}/insights`,
+];
+const LISTS = [
+  `${P}/settings/members`,
+  `${P}/settings/statuses`,
+  `${P}/settings/labels`,
+  `${P}/settings/macros`,
+  `${P}/settings/references`,
+  "/settings/macros",
+  "/settings/agents",
+  "/settings/tokens",
+  "/admin/users",
+  "/admin/projects",
+];
+const FORMS = [`${P}/settings`, "/settings/profile", "/settings/inbox"];
+const SETTINGS = [...FORMS, ...LISTS, "/settings/appearance"];
+const LEAST = 0.75;
+
+/** Reads wait while `__hold` is set, so that a placeholder can be looked at. */
+const HOLD = `{
+  const real = window.fetch;
+  window.fetch = async (...given) => {
+    while (window.__hold) await new Promise((go) => setTimeout(go, 20));
+    return real(...given);
+  };
+}`;
+
+/** Until `fn` answers something in the page twice the same, or an error. */
+async function settled(page, fn, what, ...given) {
+  let last = null;
+  for (const end = Date.now() + 40_000; Date.now() < end; await sleep(80)) {
+    const now = JSON.stringify(await evaluate(page, fn, ...given));
+    if (now !== "null" && now !== undefined && now === last) {
+      return JSON.parse(now);
+    }
+    last = now;
+  }
+  throw new Error(`never saw ${what}, last ${last}`);
+}
+
+/** The router's own way there, with nothing loaded again. */
+const go = (page, path) =>
+  evaluate(page, (to) => window.history.pushState({}, "", to), path);
+
+/** Runs in the page: where its title is, and what the title's row spans. */
+function title(path, loading) {
+  if (location.pathname !== path) return null;
+  const row = document.querySelector(
+    `.todou-page-head${loading ? "[data-loading]" : ":not([data-loading])"}`,
+  );
+  const h1 = [...document.querySelectorAll("h1")].find((one) =>
+    one.checkVisibility(),
+  );
+  if (loading ? row === null : h1 === undefined) return null;
+  const header = document.querySelector("header").getBoundingClientRect();
+  const box = row?.getBoundingClientRect();
+  const words = h1?.getBoundingClientRect();
+  return {
+    middle: loading ? null : (words.top + words.bottom) / 2 - header.bottom,
+    row: box && {
+      top: box.top - header.bottom,
+      height: box.height,
+      right: box.right,
+    },
+  };
+}
+
+async function oneLine(page) {
+  const { middle: inbox } = await settled(page, title, "the inbox", "/", false);
+  const phone = await evaluate(page, () => innerWidth < 768);
+  const saw = {};
+  for (const path of [...PAGES, ...SETTINGS]) {
+    await go(page, path);
+    saw[path] = (await settled(page, title, path, path, false)).middle;
+  }
+  const off = (paths, line) =>
+    paths.filter((path) => Math.abs(saw[path] - line) > LEAST);
+  const settings = phone ? saw[SETTINGS[0]] : inbox;
+  const bad = [...off(PAGES, inbox), ...off(SETTINGS, settings)];
+  return {
+    ok: bad.length === 0,
+    saw: { inbox, settings, off: bad.map((path) => [path, saw[path]]) },
+  };
+}
+
+async function oneEdge(page) {
+  const bad = [];
+  for (const path of LISTS) {
+    await go(page, path);
+    const saw = await settled(
+      page,
+      (at) => {
+        if (location.pathname !== at) return null;
+        const row = document.querySelector(
+          ".todou-page-head:not([data-loading])",
+        );
+        const list = row
+          ?.closest("main")
+          .querySelector(
+            ".orz-list:not(nav *, form *), .orz-table-container, .orz-empty-state",
+          );
+        return list
+          ? [list, row].map((el) => el.getBoundingClientRect().right)
+          : null;
+      },
+      `a list at ${path}`,
+      path,
+    );
+    if (Math.abs(saw[0] - saw[1]) > LEAST) bad.push([path, ...saw]);
+  }
+  for (const path of FORMS) {
+    await go(page, path);
+    const width = await settled(
+      page,
+      (at) =>
+        location.pathname === at
+          ? (document
+              .querySelector(".todou-page-head:not([data-loading]) + *")
+              ?.getBoundingClientRect().width ?? null)
+          : null,
+      `a form at ${path}`,
+      path,
+    );
+    if (Math.abs(width - 576) > LEAST) bad.push([path, width]);
+  }
+  await go(page, "/admin/users/user");
+  const widths = await settled(
+    page,
+    () => {
+      const group = document.querySelector("section:has(form)");
+      const row = document.querySelector("main [role=switch]")?.parentElement;
+      return group && row
+        ? [group, row].map((el) => el.getBoundingClientRect().width)
+        : null;
+    },
+    "an account's own page",
+  );
+  if (widths.some((width) => Math.abs(width - 576) > LEAST))
+    bad.push(["/admin/users/user", ...widths]);
+  return { ok: bad.length === 0, saw: bad };
+}
+
+async function noJump(page) {
+  const bad = [];
+  for (const path of [
+    `${P}/settings/statuses`,
+    `${P}/issues/new`,
+    "/settings/tokens",
+    "/admin/users",
+  ]) {
+    await evaluate(page, () => {
+      window.__hold = true;
+    });
+    await go(page, path);
+    const waiting = await settled(
+      page,
+      title,
+      `${path} on its way`,
+      path,
+      true,
+    );
+    await evaluate(page, () => {
+      window.__hold = false;
+    });
+    const there = await settled(page, title, path, path, false);
+    if (
+      Math.abs(waiting.row.top - there.row.top) > LEAST ||
+      Math.abs(waiting.row.height - there.row.height) > LEAST
+    ) {
+      bad.push([path, waiting.row, there.row]);
+    }
+  }
+  return { ok: bad.length === 0, saw: bad };
+}
+
+const CASES = [
+  {
+    name: "one-line",
+    viewport: DESK,
+    run: oneLine,
+    faults: {
+      "as-high-as-what-is-in-it": ".todou-page-head{min-height:0!important}",
+      "insights-bar-as-it-was":
+        ".todou-insights-bar{min-height:44px!important}",
+    },
+  },
+  {
+    name: "one-line-on-a-phone",
+    viewport: PHONE,
+    touch: true,
+    run: oneLine,
+    faults: {
+      "no-room-over-it": ".todou-page-head{padding-top:0!important}",
+    },
+  },
+  {
+    name: "one-edge",
+    viewport: DESK,
+    run: oneEdge,
+    faults: {
+      "a-list-of-its-own-width": "main .orz-list{max-width:48rem!important}",
+    },
+  },
+  {
+    name: "no-jump",
+    viewport: DESK,
+    run: noJump,
+    faults: {
+      "a-placeholder-of-its-own":
+        ".todou-page-head[data-loading]{min-height:44px!important}",
+    },
+  },
+];
+
+async function seed(stack) {
+  let cookie = "";
+  const call = async (method, path, body) => {
+    const response = await fetch(`${stack.serverUrl}/api${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...(cookie ? { cookie } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const setCookie = response.headers.get("set-cookie");
+    if (setCookie) cookie = setCookie.split(";", 1)[0];
+    if (!response.ok)
+      throw new Error(
+        `${method} ${path}: ${response.status} ${await response.text()}`,
+      );
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  };
+  await call("POST", "/auth/login");
+  await call("POST", "/projects", {
+    slug: "heads",
+    name: "Heads",
+    description: "",
+  });
+  await call("POST", "/projects/heads/issues", { title: "A card", body: "" });
+  await call("POST", "/projects/heads/labels", { name: "area:web" });
+  await call("POST", "/agents", { login: "bot-one", display_name: "Bot One" });
+  const macro = { kind: "comment", name: "Close it", body: "/close" };
+  await call("POST", "/me/macros", { ...macro, project_id: null });
+  await call("POST", "/projects/heads/macros", macro);
+  return cookie;
+}
+
+async function once(browser, stack, cookie, test, css) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage({
+      viewport: { deviceScaleFactor: 1, ...test.viewport },
+      cookie: {
+        name: cookie.split("=")[0],
+        value: cookie.slice(cookie.indexOf("=") + 1),
+        url: stack.webUrl,
+      },
+      scripts: [
+        HOLD,
+        ...(css
+          ? [
+              `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(css)};document.head.append(s)})`,
+            ]
+          : []),
+      ],
+    });
+    if (test.touch)
+      await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.navigate(`${stack.webUrl}/`);
+    await settled(page, title, "the inbox", "/", false);
+    return await test.run(page);
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const tests = CASES.filter(({ name }) => new RegExp(args.only).test(name));
+  if (args.help || tests.length === 0) {
+    console.log(
+      `node scripts/page-head-smoke.mjs [--only <regex>] [--keep]\n\n${CASES.map(({ name, faults }) => `  ${name}  (faults: ${Object.keys(faults).join(", ")})`).join("\n")}`,
+    );
+    return args.help ? 0 : 2;
+  }
+  let stack;
+  let exitCode = 0;
+  try {
+    stack = await createBrowserStack({
+      root: ROOT,
+      prefix: "page-head-smoke-",
+      keep: args.keep,
+    });
+    const cookie = await seed(stack);
+    const browser = await startBrowser({
+      dir: stack.dir,
+      chromium: stack.chromium,
+      registerChild: stack.registerChild,
+    });
+    stack.addCleanup(() => browser.close());
+    const runs = tests.flatMap((test) => [
+      { test, name: test.name, wanted: true },
+      ...Object.entries(test.faults).map(([fault, css]) => ({
+        test,
+        css,
+        name: `${test.name} / ${fault}`,
+        wanted: false,
+      })),
+    ]);
+    // The first page alone: Vite transforms the client for it.
+    await once(browser, stack, cookie, { ...tests[0], run: async () => {} });
+    const turn = async () => {
+      for (let run = runs.shift(); run; run = runs.shift()) {
+        // One case that never gets where it measures costs the others nothing.
+        const { ok, saw } = await once(
+          browser,
+          stack,
+          cookie,
+          run.test,
+          run.css,
+        ).catch((error) => ({ ok: null, saw: String(error) }));
+        if (ok === null) exitCode = 2;
+        else if (ok !== run.wanted) exitCode ||= 1;
+        console.log(
+          `${ok === run.wanted ? "ok  " : "FAIL"} ${run.name}: ${ok === null ? "not measured" : ok ? "holds" : "red"} ${JSON.stringify(saw)}`,
+        );
+      }
+    };
+    await Promise.all([1, 2, 3, 4].map(turn));
+  } catch (error) {
+    exitCode = 2;
+    console.error(`page-head-smoke: ${error.stack ?? error}`);
+  } finally {
+    try {
+      await stack?.cleanup();
+    } catch (error) {
+      exitCode = 2;
+      console.error(`page-head-smoke: ${error.stack ?? error}`);
+    }
+  }
+  return exitCode;
+}
+
+process.exitCode = await main();

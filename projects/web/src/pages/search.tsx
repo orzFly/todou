@@ -61,6 +61,7 @@ import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
+import { PageHead } from "@/components/shared/page-head.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
   useRegisterReturnArea,
@@ -230,7 +231,7 @@ export function SearchResults({
 
   return (
     <div ref={rootRef} className="space-y-4">
-      <h1 className="todou-page-title">Search</h1>
+      <PageHead title="Search" />
 
       {/* The query stays on screen while the hits scroll past it (T-454). It
           pins from `sm` for the reason the list page's toolbar does: below
