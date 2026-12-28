@@ -1681,67 +1681,74 @@ function AuthTargetSkeleton({ rows }: { rows: string[] }) {
   );
 }
 
-const GRANT_TARGETS = ["t1", "t2"];
-
 /**
- * The access-request page: its card, with the title and the line under it,
- * a framed list of requested projects (60px rows: the box, icon, name over
- * slug, the role), the account picker and the button row (measured
- * 2026-11-30). On a phone the role and the button each take a line of their
- * own, as the real ones do.
+ * The access-request page: one card, with the question, the agent and the
+ * project it is about, the role and the two answers (measured 2026-12-28).
  */
 function GrantAccessSkeleton() {
   return (
     <Waits>
       <div
-        className="todou-auth-page todou-auth-page--kind-grant mx-auto max-w-2xl"
+        className="todou-auth-page todou-auth-page--kind-grant mx-auto flex max-w-lg flex-col"
         data-loading=""
         data-testid="page-skeleton"
         data-kind="grant-access"
       >
-        <Card>
-          <CardContent
-            className="todou-auth-page-body flex flex-col"
+        <GrantCardSkeleton />
+      </div>
+    </Waits>
+  );
+}
+
+const GRANT_SIDES = ["agent", "project"] as const;
+
+/** The card alone, for one of several that is still being read. */
+export function GrantCardSkeleton() {
+  const [agent, project] = GRANT_SIDES.map((side) => (
+    <div
+      key={side}
+      className="todou-grant-access-side flex min-w-0 flex-col items-center"
+      data-loading=""
+    >
+      <Skeleton className="size-12 shrink-0" />
+      <Skeleton className="h-5 w-28 max-w-full" />
+      <Skeleton className="h-4.5 w-20 max-w-full" />
+      {side === "agent" ? <Skeleton className="h-4.5 w-16" /> : null}
+      <Skeleton className={clsx(CONTROL_SM, "mt-auto w-20")} />
+    </div>
+  ));
+  return (
+    <Waits>
+      <Card data-loading="">
+        <CardContent
+          className="todou-auth-page-body flex flex-col"
+          data-loading=""
+        >
+          <Skeleton className="h-5.5 w-56 max-w-full self-center" />
+          <div
+            className="todou-grant-access-pair grid grid-cols-[minmax(0,1fr)_1.25rem_minmax(0,1fr)]"
             data-loading=""
           >
-            <div className="todou-auth-page-head flex flex-col" data-loading="">
-              <Skeleton className="h-5.5 w-40" />
-              {/* The sentence under the title takes two lines on a phone. */}
-              <TextLinesSkeleton lines={["w-4/5"]} phoneLines={["w-1/3"]} />
-            </div>
-            <List variant="collection" framed>
-              <ul>
-                {GRANT_TARGETS.map((target) => (
-                  <ListItem key={target} asChild>
-                    <li
-                      className="todou-auth-target todou-auth-target--kind-project flex flex-wrap items-center"
-                      data-loading=""
-                    >
-                      <Skeleton className="size-4 shrink-0" />
-                      <div className="todou-auth-target-identity flex min-w-40 flex-1 items-center">
-                        <Skeleton className="size-5 shrink-0" />
-                        <div className="grid h-9.5 min-w-0 flex-1 content-center gap-1.5">
-                          <Skeleton className="h-4 w-28 max-w-full" />
-                          <Skeleton className="h-3 w-16" />
-                        </div>
-                      </div>
-                      <Skeleton className={clsx(CONTROL_SM, "w-28 shrink-0")} />
-                    </li>
-                  </ListItem>
-                ))}
-              </ul>
-            </List>
-            <AuthTargetSkeleton rows={["a1"]} />
-            <div
-              className="todou-auth-page-actions flex flex-wrap items-center justify-between"
-              data-loading=""
-            >
-              <Skeleton className="h-6 w-32" />
-              <Skeleton className={clsx(CONTROL, "ml-auto w-44")} />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            {agent}
+            <span />
+            {project}
+          </div>
+          <div
+            className="todou-grant-access-as flex items-center justify-between"
+            data-loading=""
+          >
+            <Skeleton className={clsx(CONTROL_SM, "w-34")} />
+            <Skeleton className="h-6 w-32" />
+          </div>
+          <Skeleton className="h-control-lg w-full touch:h-field-touch" />
+          <div
+            className="todou-grant-access-decline flex justify-center"
+            data-loading=""
+          >
+            <Skeleton className={clsx(CONTROL, "w-16")} />
+          </div>
+        </CardContent>
+      </Card>
     </Waits>
   );
 }

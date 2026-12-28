@@ -1,0 +1,80 @@
+@layer components {
+  @layer default {
+    /* Who goes where: an agent, an arrow, a project. The arrow turns into a
+       tick, or a cross, as the question is answered. */
+    .todou-grant-access-pair {
+      @apply gap-3 text-center;
+    }
+    .todou-grant-access-side {
+      @apply gap-1;
+    }
+    .todou-grant-access-name {
+      @apply max-w-full text-ui font-medium text-balance wrap-anywhere;
+    }
+    /* The words under a name tell apart two accounts that share it. */
+    .todou-grant-access-login,
+    .todou-grant-access-owner {
+      @apply max-w-full text-ui-sm text-muted-foreground wrap-anywhere;
+    }
+    /* An account or a project as the link, or the tracker, spells it. */
+    .todou-grant-access-raw {
+      @apply max-w-full font-mono text-ui-sm text-muted-foreground wrap-anywhere;
+    }
+    .todou-grant-access-says .todou-grant-access-raw {
+      @apply text-ui text-foreground;
+    }
+
+    .todou-grant-access-seat {
+      @apply size-12;
+    }
+    /* Where a face would be: nobody chosen yet, or none to be shown. */
+    .todou-grant-access-slot {
+      @apply size-12 rounded-control border-2 border-dashed border-input text-title text-muted-foreground;
+    }
+    .todou-grant-access-slot--of-agent {
+      @apply rounded-full;
+    }
+    .todou-grant-access-mark {
+      @apply h-12 text-muted-foreground;
+    }
+    .todou-grant-access-mark > svg {
+      @apply size-5;
+    }
+    .todou-grant-access-mark[data-mark="done"] {
+      @apply text-success-ink;
+    }
+
+    .todou-grant-access-says {
+      @apply text-center text-ui text-balance text-muted-foreground;
+    }
+    .todou-grant-access-ask {
+      @apply gap-1;
+    }
+    .todou-grant-access-as {
+      @apply gap-2;
+    }
+    .todou-grant-access-role {
+      @apply gap-2 text-ui font-medium;
+    }
+    .todou-grant-access-note {
+      @apply text-ui text-muted-foreground;
+    }
+    .todou-grant-access-choices {
+      @apply gap-2;
+    }
+  }
+
+  @layer context {
+    /* On orz's avatar, in place of the size it has beside a name. */
+    .todou-grant-access-face {
+      @apply size-12;
+    }
+    .todou-grant-access-next {
+      @apply gap-2 p-3 text-ui;
+    }
+    /* As near to the button over it as the two are to one answer. */
+    .todou-grant-access-decline {
+      @apply -mt-3;
+    }
+  }
+}

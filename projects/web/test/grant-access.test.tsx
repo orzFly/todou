@@ -1,33 +1,35 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import type {
-  Agent,
-  Me,
-  Member,
-  Project,
-  ReferenceDirectory,
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import {
+  type AccessDenial,
+  type Agent,
+  type AgentMemberships,
+  type Me,
+  type Member,
+  type MemberRole,
+  type Project,
+  type PublicUser,
+  type ReferenceDirectory,
+  TodouError,
 } from "@todou/shared";
-import { Toaster } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  agentMembershipsQuery,
   agentsQuery,
   api,
   meQuery,
   projectsQuery,
 } from "../src/api/queries.ts";
 import { referenceDirectoryQuery } from "../src/api/references.ts";
-import { resolveGrantTarget } from "../src/lib/grant-target.ts";
-import {
-  GrantAccessCard,
-  GrantAccessPage,
-  GrantFailure,
-  type GrantSearch,
-  parseGrantSearch,
-  readReason,
-} from "../src/pages/grant-access.tsx";
+import { GrantAccessPage } from "../src/pages/grant-access.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 const SINCE = "2026-01-01T00:00:00.000Z";
-const NOW = "2026-06-01T00:00:00.000Z";
 
 const me: Me = {
   id: 1,
@@ -41,141 +43,181 @@ const me: Me = {
   created_at: SINCE,
 };
 
-function agent(id: number, login: string): Agent {
-  return {
-    id,
-    login,
-    display_name: `Agent ${id}`,
-    kind: "machine",
-    avatar_url: null,
-    owner: { id: 1, login: "alice" },
-    email: null,
-    is_instance_admin: false,
-    created_at: SINCE,
-    disabled_at: null,
-  };
-}
+const agent = (
+  id: number,
+  login: string,
+  more: Partial<Agent> = {},
+): Agent => ({
+  id,
+  login,
+  display_name: `Agent ${id}`,
+  kind: "machine",
+  avatar_url: null,
+  owner: { id: 1, login: "alice" },
+  email: null,
+  is_instance_admin: false,
+  created_at: SINCE,
+  disabled_at: null,
+  ...more,
+});
 
-/** `mine` is alice's to administer; `theirs` is only readable. */
-const PROJECTS = [
-  {
-    id: 7,
-    slug: "mine",
-    name: "Mine",
-    icon_url: "/api/projects/7/icon?v=grant",
-  },
-  {
-    id: 8,
-    slug: "theirs",
-    name: "Theirs",
-    icon_url: "/api/projects/8/icon?v=grant",
-  },
-];
+const keeper: PublicUser = {
+  id: 2,
+  login: "keeper",
+  display_name: "Keeper",
+  kind: "human",
+  avatar_url: null,
+  owner: null,
+  created_at: SINCE,
+};
+/** Looks like one of alice's: the same display name as Agent 5. */
+const helper: PublicUser = {
+  ...keeper,
+  id: 9,
+  login: "helper",
+  display_name: "Agent 5",
+  kind: "machine",
+  owner: { id: 2, login: "keeper" },
+};
+
+const project = (
+  id: number,
+  slug: string,
+  name: string,
+  viewer_role: MemberRole,
+): Project => ({
+  id,
+  slug,
+  name,
+  description: "",
+  icon_url: `/api/projects/${id}/icon?v=grant`,
+  created_at: SINCE,
+  viewer_role,
+  viewer_is_member: true,
+});
 
 const DIRECTORY: ReferenceDirectory = {
   entries: [
     { prefix: "MI", slug: "mine", from: SINCE, to: null },
-    { prefix: "TH", slug: "theirs", from: SINCE, to: null },
+    { prefix: "SH", slug: "shared", from: SINCE, to: null },
   ],
   contested: [],
-  slug_entries: [
-    { slug: "mine", canonical: "mine", from: SINCE, to: null },
-    { slug: "theirs", canonical: "theirs", from: SINCE, to: null },
-    // `mine` used to be called `old-mine`, so that spelling still points here.
-    { slug: "old-mine", canonical: "mine", from: SINCE, to: null },
-  ],
+  slug_entries: [],
 };
 
-const memberRow = (
-  user: { id: number; login: string },
-  role: "admin" | "writer" | "reader",
-): Member => ({
-  user: {
-    id: user.id,
-    login: user.login,
-    display_name: user.login,
-    kind: user.id === 1 ? "human" : "machine",
-    avatar_url: null,
-    owner: user.id === 1 ? null : { id: 1, login: "alice" },
-  },
-  role,
-  created_at: SINCE,
+type World = {
+  me: Me;
+  agents: Agent[];
+  /** Accounts the server would show alice, beyond her own agents. */
+  others: PublicUser[];
+  projects: Project[];
+  /** By slug, then user id; alice's own role is `viewer_role`. */
+  roles: Record<string, Record<number, MemberRole>>;
+  denied: Record<string, number[]>;
+};
+
+/** `mine` is alice's to administer; in `shared` she is a writer. */
+const world = (over: Partial<World> = {}): World => ({
+  me,
+  agents: [agent(5, "bot"), agent(6, "other")],
+  others: [keeper, helper],
+  projects: [
+    project(7, "mine", "Mine", "admin"),
+    project(8, "shared", "Shared", "writer"),
+  ],
+  roles: { mine: { 2: "writer" }, shared: { 2: "admin" } },
+  denied: {},
+  ...over,
 });
 
-type Call = { url: string; method: string; body?: string };
+const gone = (message: string) => new TodouError(404, "not_found", message);
 
-/**
- * Member lists per project, everything else a 404. Unmatched writes are
- * captured rather than answered generously: a test that asserts on a request
- * must fail when the request never happens.
- */
-function stubFetch(): Call[] {
-  const calls: Call[] = [];
-  vi.stubGlobal("fetch", (async (input: unknown, init?: RequestInit) => {
-    const url = String(input);
-    calls.push({
-      url,
-      method: init?.method ?? "GET",
-      body: init?.body === undefined ? undefined : String(init.body),
-    });
-    const members: Record<string, unknown[]> = {
-      mine: [
-        memberRow(me, "admin"),
-        memberRow({ id: 5, login: "bot" }, "reader"),
-      ],
-      theirs: [
-        memberRow(me, "reader"),
-        memberRow({ id: 2, login: "keeper" }, "admin"),
-      ],
-    };
-    const list = /\/api\/projects\/([^/]+)\/members$/.exec(url)?.[1];
-    if (list !== undefined && members[list] !== undefined) {
-      return new Response(JSON.stringify(members[list]), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    return new Response(null, { status: 204 });
-  }) as typeof fetch);
-  return calls;
-}
-
-function loadImages(): void {
-  class LoadedImage extends EventTarget {
-    complete = true;
-    naturalWidth = 20;
-    crossOrigin: string | null = null;
-    referrerPolicy = "";
-    src = "";
-  }
-  vi.stubGlobal("Image", LoadedImage);
-}
-
-function renderCard(
-  search: GrantSearch,
-  opts: { agents?: Agent[]; reason?: string | null } = {},
-) {
-  return renderWithProviders(
-    <GrantAccessCard
-      search={search}
-      reason={opts.reason ?? null}
-      me={me}
-      agents={opts.agents ?? [agent(5, "bot")]}
-      projects={PROJECTS}
-      directory={DIRECTORY}
-    />,
-  );
-}
-
-function withResolvers<T>() {
-  const promiseConstructor = Promise as unknown as {
-    withResolvers<U>(): {
-      promise: Promise<U>;
-      resolve: (value: U | PromiseLike<U>) => void;
-      reject: (reason?: unknown) => void;
-    };
+/** A server small enough to read, whose answers follow from what was written. */
+function serve(w: World) {
+  const writes: string[] = [];
+  const spy = vi.spyOn;
+  const rolesOf = (slug: string) => {
+    w.roles[slug] ??= {};
+    return w.roles[slug];
   };
-  return promiseConstructor.withResolvers<T>();
+  spy(api, "me").mockImplementation(async () => w.me);
+  spy(api, "listAgents").mockImplementation(async () => w.agents);
+  spy(api, "listProjects").mockImplementation(async () => w.projects);
+  spy(api, "getReferenceDirectory").mockResolvedValue(DIRECTORY);
+  spy(api, "getUser").mockImplementation(async (ref) => {
+    const user = w.others.find((u) => String(u.id) === ref || u.login === ref);
+    if (user === undefined) throw gone("user not found");
+    return user;
+  });
+  spy(api, "listAgentMemberships").mockImplementation(
+    async (): Promise<AgentMemberships> => ({
+      memberships: w.projects.flatMap((p) =>
+        w.agents.flatMap((a) => {
+          const role = rolesOf(p.slug)[a.id];
+          return role === undefined
+            ? []
+            : [{ agent_id: a.id, project: p, role, created_at: SINCE }];
+        }),
+      ),
+      manageable_projects: w.projects.map((p) => ({
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        my_role: p.viewer_role,
+      })),
+    }),
+  );
+  spy(api, "listMembers").mockImplementation(
+    async (slug): Promise<Member[]> =>
+      [...w.agents, ...w.others].flatMap((user) => {
+        const role = rolesOf(slug)[user.id];
+        return role === undefined ? [] : [{ user, role, created_at: SINCE }];
+      }),
+  );
+  spy(api, "listAccessDenials").mockImplementation(
+    async (slug): Promise<AccessDenial[]> =>
+      (w.denied[slug] ?? []).map((id) => ({
+        user: { ...keeper, id },
+        denied_by: keeper,
+        created_at: SINCE,
+      })),
+  );
+  spy(api, "setMember").mockImplementation(async (slug, id, role) => {
+    writes.push(`set ${slug} ${id} ${role}`);
+    rolesOf(slug)[id] = role;
+  });
+  spy(api, "removeMember").mockImplementation(async (slug, id) => {
+    writes.push(`remove ${slug} ${id}`);
+    delete rolesOf(slug)[id];
+  });
+  spy(api, "denyAccess").mockImplementation(async (slug, id) => {
+    writes.push(`deny ${slug} ${id}`);
+    w.denied[slug] = [...(w.denied[slug] ?? []), id];
+  });
+  spy(api, "allowAccess").mockImplementation(async (slug, id) => {
+    writes.push(`allow ${slug} ${id}`);
+    w.denied[slug] = (w.denied[slug] ?? []).filter((one) => one !== id);
+  });
+  return writes;
+}
+
+function open(link: string, over: Partial<World> = {}) {
+  const writes = serve(world(over));
+  const client = testQueryClient();
+  const view = renderWithProviders(<GrantAccessPage />, client, {
+    initialEntry: `/${link}`,
+  });
+  return { ...view, client, writes };
+}
+
+const LINK = "?target=mine&login=bot&uid=5";
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const title = (name: string | RegExp) =>
+  screen.findByRole("heading", { level: 1, name });
+
+async function choose(trigger: string, option: RegExp) {
+  fireEvent.click(await button(trigger));
+  fireEvent.click(await screen.findByRole("option", { name: option }));
 }
 
 afterEach(() => {
@@ -183,668 +225,486 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("resolveGrantTarget", () => {
-  const ctx = { projects: PROJECTS, directory: DIRECTORY, at: NOW };
-
-  it("takes every spelling of a readable project to its slug", () => {
-    for (const [target, slug] of [
-      ["mine", "mine"],
-      // A retired slug still points at whoever holds it now.
-      ["old-mine", "mine"],
-      ["7", "mine"],
-      ["MI-158", "mine"],
-      ["mine/158", "mine"],
-      ["theirs", "theirs"],
-    ] as const) {
-      expect([target, resolveGrantTarget(target, ctx)]).toEqual([
-        target,
-        { kind: "one", slug },
-      ]);
+describe("a link opened by the agent's owner", () => {
+  it("asks one question, naming the account, its owner, the project and the role", async () => {
+    const { writes, container } = open(LINK);
+    await title("Add this agent to Mine?");
+    for (const said of ["Agent 5", "@bot", "your agent", "Mine", "mine"]) {
+      expect(screen.getByText(said)).toBeTruthy();
     }
+    await button("Add to Mine as writer");
+    await button("Decline");
+    // The link has said which agent: no other is on the page until asked for.
+    expect(container.textContent).not.toContain("Agent 6");
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    // Opening it writes nothing.
+    expect(writes).toEqual([]);
   });
 
-  it("offers both when two readable projects hold one prefix", () => {
-    const both: ReferenceDirectory = {
-      ...DIRECTORY,
-      entries: [
-        { prefix: "M", slug: "mine", from: SINCE, to: null },
-        { prefix: "M", slug: "theirs", from: SINCE, to: null },
-      ],
-    };
-    expect(resolveGrantTarget("M-1", { ...ctx, directory: both })).toEqual({
-      kind: "several",
-      slugs: ["mine", "theirs"],
+  it("becomes the answer where it stands, says what is next, and can be undone", async () => {
+    const copied = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", {
+      ...window.navigator,
+      clipboard: { writeText: copied },
     });
-  });
-
-  it("says nothing about a project outside the viewer's reach", () => {
-    // The same answer as a name nobody holds — which is the whole point.
-    for (const target of ["hidden", "HID-1", "hidden/1", "99", ""]) {
-      expect([target, resolveGrantTarget(target, ctx)]).toEqual([
-        target,
-        { kind: "none" },
-      ]);
-    }
-  });
-
-  it("resolves nothing at all without a directory", () => {
-    // A live slug still answers: it comes from the project list, not the
-    // cross-project grammar, which stays shut exactly as it does elsewhere.
-    const shut = { ...ctx, directory: null };
-    expect(resolveGrantTarget("mine", shut)).toEqual({
-      kind: "one",
-      slug: "mine",
-    });
-    expect(resolveGrantTarget("MI-1", shut)).toEqual({ kind: "none" });
-    expect(resolveGrantTarget("old-mine", shut)).toEqual({ kind: "none" });
-  });
-});
-
-describe("parseGrantSearch", () => {
-  it("puts the router's coerced values back to strings", () => {
-    // `?target=41` arrives as a number and `?target=true` as a boolean.
-    expect(parseGrantSearch({ target: 41 }).targets).toEqual(["41"]);
-    expect(parseGrantSearch({ target: true }).targets).toEqual(["true"]);
-  });
-
-  it("takes several targets, deduped, and ignores a broken uid", () => {
+    const { writes } = open(LINK);
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 5 is a writer in Mine");
+    expect(writes).toEqual(["set mine 5 writer"]);
+    expect(screen.getByText("Tell it to run the command again.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
     expect(
-      parseGrantSearch({ target: ["a", "b", "a"], login: "bot", uid: "x" }),
-    ).toEqual({ targets: ["a", "b"], login: "bot" });
-    expect(parseGrantSearch({ target: "a", uid: 41 }).uid).toBe(41);
-  });
-});
-
-describe("readReason", () => {
-  it("reads the fragment, and nothing when there is none", () => {
-    expect(readReason("#reason=needs%20the%20board")).toBe("needs the board");
-    expect(readReason("")).toBeNull();
-    expect(readReason("#reason=%20%20")).toBeNull();
-  });
-});
-
-describe("the access page as an admin of the target", () => {
-  it("names the project and offers a role, a grant and a decline", async () => {
-    stubFetch();
-    renderCard({ targets: ["mine"], login: "bot", uid: 5 });
-    expect(await screen.findByText("Mine")).toBeTruthy();
-    expect(await screen.findByLabelText("Role in Mine")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-    // The button says who goes where, so the one press is not a guess.
-    expect(
-      screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
-    ).toBeTruthy();
-  });
-
-  it("draws the project icon beside the target's name", async () => {
-    loadImages();
-    stubFetch();
-    renderCard({ targets: ["mine"], login: "bot", uid: 5 });
-
-    const name = await screen.findByText("Mine");
-    expect(
-      name.parentElement?.parentElement
-        ?.querySelector("img")
-        ?.getAttribute("src"),
-    ).toBe("/api/projects/7/icon?v=grant");
-  });
-
-  it("grants to the account picked here, never to the uid in the URL", async () => {
-    const calls = stubFetch();
-    // Two agents, so nothing is preselected and the choice has to be made.
-    renderCard(
-      { targets: ["mine"], login: "nobody-here", uid: 999 },
-      { agents: [agent(5, "bot"), agent(6, "other")] },
-    );
-    const add = await screen.findByRole("button", { name: "Add to project" });
-    expect(add.hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(await screen.findByLabelText("Agent 6 @other"));
-    // Agent 6 is no member of `mine`, so the row falls back to the default.
-    const role = await screen.findByLabelText("Role in Mine");
-    expect(role).not.toBeNull();
-    await waitFor(() => expect(role.textContent).toContain("writer"));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add Agent 6 to Mine" }),
-    );
+      screen.getByRole("link", { name: "Open Mine" }).getAttribute("href"),
+    ).toBe("/projects/mine");
+    fireEvent.click(await button("Copy for the agent"));
     await waitFor(() =>
-      expect(calls.some((c) => c.method === "PUT")).toBe(true),
-    );
-    const put = calls.find((c) => c.method === "PUT");
-    expect(put?.url).toContain("/api/projects/mine/members/6");
-    expect(put?.url).not.toContain("999");
-  });
-
-  it("declines against the uid in the URL, which the opener may not own", async () => {
-    const calls = stubFetch();
-    renderCard({ targets: ["mine"], login: "bot", uid: 41 });
-    fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
-    await waitFor(() =>
-      expect(calls.some((c) => c.method === "PUT")).toBe(true),
-    );
-    expect(calls.find((c) => c.method === "PUT")?.url).toContain(
-      "/api/projects/mine/access-denials/41",
-    );
-  });
-
-  it("undoes a decline from its toast, allowing the same agent here again", async () => {
-    const calls = stubFetch();
-    renderWithProviders(
-      <>
-        <GrantAccessCard
-          search={{ targets: ["mine"], login: "bot", uid: 41 }}
-          reason={null}
-          me={me}
-          agents={[agent(5, "bot")]}
-          projects={PROJECTS}
-          directory={DIRECTORY}
-        />
-        <Toaster />
-      </>,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
-    expect(
-      await screen.findByText(
-        "Declined — the CLI will stop offering this link",
+      expect(copied).toHaveBeenCalledWith(
+        "You now have writer access to mine. Run the command again.",
       ),
-    ).toBeTruthy();
-    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() =>
-      expect(calls.some((c) => c.method === "DELETE")).toBe(true),
     );
-    expect(
-      calls.filter((c) => c.method === "DELETE").map((c) => c.url),
-    ).toEqual([
-      expect.stringContaining("/api/projects/mine/access-denials/41"),
+
+    fireEvent.click(await button("Undo"));
+    await title("Add this agent to Mine?");
+    expect(writes).toEqual(["set mine 5 writer", "remove mine 5"]);
+  });
+
+  it("offers it to a writer too, who needs no admin for an agent of their own", async () => {
+    const { writes } = open("?target=shared&login=bot&uid=5");
+    fireEvent.click(await button("Add to Shared as writer"));
+    await title("Agent 5 is a writer in Shared");
+    expect(writes).toEqual(["set shared 5 writer"]);
+    expect(screen.queryByText(/not an admin/)).toBeNull();
+  });
+
+  it("keeps the question, and says why, when the server refuses", async () => {
+    open(LINK);
+    const add = await button("Add to Mine as writer");
+    vi.spyOn(api, "setMember").mockRejectedValueOnce(new Error("no such luck"));
+    fireEvent.click(add);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't add the agent.");
+    expect(alert.textContent).toContain("no such luck");
+    await title("Add this agent to Mine?");
+    await waitFor(() =>
+      expect((add as HTMLButtonElement).disabled).toBe(false),
+    );
+  });
+});
+
+describe("a role that is too low", () => {
+  const roles = { mine: { 5: "reader" }, shared: {} } as const;
+
+  it("starts at the role it has, says what the link asks for, and writes only a change", async () => {
+    const { writes } = open(`${LINK}&role=writer`, { roles });
+    await title("Agent 5 is a reader in Mine");
+    expect(screen.getByText("The link asks for writer.")).toBeTruthy();
+    // Writing back what it holds would say "done" and change nothing.
+    const change = await button("Change role");
+    expect((change as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Role in Mine" }));
+    fireEvent.click(await screen.findByRole("option", { name: "writer" }));
+    fireEvent.click(await button("Change to writer"));
+    await title("Agent 5 is a writer in Mine");
+    // Back to what it had, not out of the project.
+    fireEvent.click(await button("Undo"));
+    await title("Agent 5 is a reader in Mine");
+    expect(writes).toEqual(["set mine 5 writer", "set mine 5 reader"]);
+  });
+
+  it("works the same from a link of an older CLI, which names no role", async () => {
+    open(LINK, { roles });
+    await title("Agent 5 is a reader in Mine");
+    expect(screen.queryByText(/The link asks for/)).toBeNull();
+    await button("Change role");
+  });
+
+  it("says it is done where the agent has what the link asks for", async () => {
+    open(`${LINK}&role=writer`, {
+      roles: { mine: { 5: "admin" }, shared: {} },
+    });
+    await title("Agent 5 is an admin in Mine");
+    expect(screen.getByText("Tell it to run the command again.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+});
+
+describe("changing the agent or the project", () => {
+  it("adds the agent chosen instead, and drops what only the link's request had", async () => {
+    const { writes } = open(`${LINK}&role=admin`);
+    await screen.findByText("The link asks for admin.");
+    await choose("Change agent", /Agent 6/);
+    await screen.findByText("@other");
+    expect(screen.queryByText(/The link asks for/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 6 is a writer in Mine");
+    expect(writes).toEqual(["set mine 6 writer"]);
+    // Nothing of that agent's failed, so there is nothing to run again.
+    expect(screen.queryByText(/run the command again/)).toBeNull();
+  });
+
+  it("adds to the project chosen instead", async () => {
+    const { writes } = open(LINK);
+    await title("Add this agent to Mine?");
+    await choose("Change project", /Shared/);
+    await title("Add this agent to Shared?");
+    fireEvent.click(await button("Add to Shared as writer"));
+    await title("Agent 5 is a writer in Shared");
+    expect(writes).toEqual(["set shared 5 writer"]);
+  });
+
+  it("goes back to the link's own request once both are its again", async () => {
+    open(LINK);
+    await choose("Change agent", /Agent 6/);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Decline" })).toBeNull(),
+    );
+    await choose("Change agent", /Agent 5/);
+    await button("Decline");
+  });
+
+  it("starts empty without a link, and asks once both are chosen", async () => {
+    const { writes } = open("");
+    await title("Add an agent to a project");
+    const add = await button("Add to project");
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    await choose("Choose an agent", /Agent 6/);
+    await choose("Choose a project", /Mine/);
+    await title("Add this agent to Mine?");
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 6 is a writer in Mine");
+    expect(writes).toEqual(["set mine 6 writer"]);
+  });
+
+  it("offers active agents, and projects an agent can be brought to", async () => {
+    open("", {
+      agents: [agent(5, "bot"), agent(6, "other", { disabled_at: SINCE })],
+      projects: [
+        project(7, "mine", "Mine", "admin"),
+        project(8, "shared", "Shared", "guest"),
+      ],
+    });
+    fireEvent.click(await button("Choose an agent"));
+    expect(await screen.findAllByRole("option")).toHaveLength(1);
+    fireEvent.click(await screen.findByRole("option", { name: /Agent 5/ }));
+    fireEvent.click(await button("Choose a project"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringContaining("Mine"),
     ]);
   });
 
-  it("starts the role at what that account already holds", async () => {
-    stubFetch();
-    // `bot` is a reader of `mine`; this is the 403 path, where the point is
-    // to raise a role rather than to add a member.
-    renderCard({ targets: ["mine"], login: "bot", uid: 5 });
-    const role = await screen.findByLabelText("Role in Mine");
-    expect(role).not.toBeNull();
-    await waitFor(() => expect(role.textContent).toContain("reader"));
-  });
+  it.each([
+    ["Create an agent", [], "/settings/agents"],
+    [
+      "Reactivate an agent",
+      [agent(5, "bot", { disabled_at: SINCE })],
+      "/settings/agents?state=deactivated",
+    ],
+  ] as const)(
+    "leads to “%s” where there is none to choose",
+    async (name, agents, href) => {
+      open("", { agents: [...agents] });
+      const link = await screen.findByRole("link", { name });
+      expect(link.getAttribute("href")).toBe(href);
+    },
+  );
 });
 
-describe("who the access page may grant to", () => {
-  it("never offers the opener themselves, not even when the link names them", async () => {
-    stubFetch();
-    // `alice` is the opener's own login, so this is the link that used to
-    // preselect the yourself row.
-    renderCard({ targets: ["mine"], login: "alice", uid: 1 });
-    expect(await screen.findByLabelText("Agent 5 @bot")).not.toBeNull();
-    expect(screen.queryByRole("radio", { name: /yourself/ })).toBeNull();
-    expect(screen.getAllByRole("radio")).toHaveLength(1);
-  });
-
-  it("writes to the agent, and to no account of the opener's own", async () => {
-    const calls = stubFetch();
-    renderCard({ targets: ["mine"], login: "alice", uid: 1 });
-    // The sole agent is preselected, so the grant is one click away.
-    const add = await screen.findByRole("button", {
-      name: "Add Agent 5 to Mine",
+describe("somebody else's agent", () => {
+  it("is shown with its owner, and placed by an admin under the owner's role", async () => {
+    // Its display name is that of one of alice's own.
+    const { writes } = open("?target=mine&login=bot&uid=9", {
+      roles: { mine: { 2: "reporter" }, shared: { 9: "reader" } },
     });
-    await waitFor(() => expect(add.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(add);
-    await waitFor(() =>
-      expect(calls.some((c) => c.method === "PUT")).toBe(true),
-    );
-    expect(calls.find((c) => c.method === "PUT")?.url).toContain(
-      "/api/projects/mine/members/5",
-    );
-    // `me.id` is 1, and no request anywhere in the run is addressed to it.
-    expect(calls.some((c) => c.url.includes("/members/1"))).toBe(false);
+    await title("Add this agent to Mine?");
+    expect(screen.getByText("@helper")).toBeTruthy();
+    expect(screen.getByText("@keeper’s agent")).toBeTruthy();
+    expect(screen.queryByText("your agent")).toBeNull();
+    fireEvent.click(await button("Add to Mine as reporter"));
+    await title("Agent 5 is a reporter in Mine");
+    expect(writes).toEqual(["set mine 9 reporter"]);
   });
 
-  it("says how to get an agent instead of showing an empty box", async () => {
-    stubFetch();
-    renderCard({ targets: ["mine"], login: "alice", uid: 1 }, { agents: [] });
-    const link = await screen.findByRole("link", { name: "create an agent" });
-    expect(link.getAttribute("href")).toContain("/settings/agents");
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+  it("is not alice's to place where she is no admin, and names whom to ask", async () => {
+    const { writes } = open("?target=shared&login=helper&uid=9");
+    await title("You can’t add this agent to Shared");
+    const ask = screen
+      .getByText("You are not an admin of Shared")
+      .closest("p") as HTMLElement;
     expect(
-      screen
-        .getByRole("button", { name: "Add to project" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+      within(ask).getByRole("link", { name: "Keeper" }).getAttribute("href"),
+    ).toBe("/users/keeper");
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+    fireEvent.click(await button("Decline"));
+    await title("Declined");
+    expect(writes).toEqual(["deny shared 9"]);
   });
 
-  it("points at reactivation when every agent the opener owns is off", async () => {
-    stubFetch();
-    renderCard(
-      { targets: ["mine"], login: "alice", uid: 1 },
-      { agents: [{ ...agent(5, "bot"), disabled_at: SINCE }] },
-    );
-    const link = await screen.findByRole("link", { name: "reactivate one" });
-    expect(link.getAttribute("href")).toContain("state=deactivated");
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+  it("waits for its owner to be in the project", async () => {
+    open("?target=mine&login=helper&uid=9", { roles: {} });
+    await title("@keeper, its owner, is not in Mine");
     expect(
-      screen
-        .getByRole("button", { name: "Add to project" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+      screen.getByRole("link", { name: "Open members" }).getAttribute("href"),
+    ).toBe("/projects/mine/settings/members");
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+  });
+
+  it("says that the members could not be read, and reads them again on Retry", async () => {
+    open("?target=mine&login=helper&uid=9");
+    vi.spyOn(api, "listMembers").mockRejectedValueOnce(
+      new Error("members unavailable"),
+    );
+    await screen.findByText("Couldn't load the members");
+    expect(screen.getByText("members unavailable")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+    fireEvent.click(await button("Retry"));
+    await button("Add to Mine as writer");
+  });
+
+  it("is said not to be hers where she cannot see it, by the link's word for it alone", async () => {
+    const { writes } = open("?target=mine&login=b0t&uid=41");
+    await title("This is not one of your agents");
+    expect(screen.getByText("@b0t")).toBeTruthy();
+    expect(
+      screen.getByText("Only its owner can add it. Send them this link."),
+    ).toBeTruthy();
+    await button("Copy link");
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+    // Declined against the account in the link, which alice need not see.
+    fireEvent.click(await button("Decline"));
+    await title("Declined");
+    expect(writes).toEqual(["deny mine 41"]);
+  });
+
+  it("never lands on a person, the one who opened it included", async () => {
+    for (const [link, others] of [
+      ["?target=mine&login=keeper&uid=2", [keeper]],
+      ["?target=mine&login=alice&uid=1", [{ ...keeper, ...me }]],
+    ] as const) {
+      const { writes, unmount } = open(link, { others: [...others] });
+      await title("This account is not an agent");
+      expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+      expect(writes).toEqual([]);
+      unmount();
+      vi.restoreAllMocks();
+    }
   });
 });
 
-describe("the access page on an ambiguous target", () => {
-  it("waits for the opener to say which project it means", async () => {
-    stubFetch();
-    renderWithProviders(
-      <GrantAccessCard
-        search={{ targets: ["M-1"], login: "bot", uid: 5 }}
-        reason={null}
-        me={me}
-        agents={[agent(5, "bot")]}
-        projects={PROJECTS}
-        directory={{
-          ...DIRECTORY,
-          entries: [
-            { prefix: "M", slug: "mine", from: SINCE, to: null },
-            { prefix: "M", slug: "theirs", from: SINCE, to: null },
-          ],
-        }}
-      />,
-    );
-    expect(await screen.findByText(/pick the one it means/)).toBeTruthy();
-    // Nothing to act on until then.
-    expect(screen.queryByRole("button", { name: "Add to project" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "mine" }));
+describe("declining", () => {
+  it("says so on the card until it is undone, and again after a reload", async () => {
+    const denied = { mine: [] as number[] };
+    const { writes, unmount } = open(LINK, { denied });
+    fireEvent.click(await button("Decline"));
+    await title("Declined");
     expect(
-      await screen.findByRole("button", { name: "Add Agent 5 to Mine" }),
+      screen.getByText("Its CLI will stop offering this link."),
     ).toBeTruthy();
-    expect(await screen.findByLabelText("Role in Mine")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+    unmount();
+    vi.restoreAllMocks();
+
+    const again = open(LINK, { denied });
+    await title("Declined");
+    fireEvent.click(await button("Undo"));
+    await title("Add this agent to Mine?");
+    expect([...writes, ...again.writes]).toEqual([
+      "deny mine 5",
+      "allow mine 5",
+    ]);
   });
 
-  it("draws each candidate project's icon inside its button", async () => {
-    loadImages();
-    stubFetch();
-    renderWithProviders(
-      <GrantAccessCard
-        search={{ targets: ["M-1"], login: "bot", uid: 5 }}
-        reason={null}
-        me={me}
-        agents={[agent(5, "bot")]}
-        projects={PROJECTS}
-        directory={{
-          ...DIRECTORY,
-          entries: [
-            { prefix: "M", slug: "mine", from: SINCE, to: null },
-            { prefix: "M", slug: "theirs", from: SINCE, to: null },
-          ],
-        }}
-      />,
-    );
-
-    const candidate = await screen.findByRole("button", { name: "mine" });
-    expect(candidate.querySelector("img")?.getAttribute("src")).toBe(
-      "/api/projects/7/icon?v=grant",
-    );
+  it("is taken back by a later yes, or its CLI would stay silent", async () => {
+    // Agent 6 was declined some time ago, and is chosen here now.
+    const { writes } = open(LINK, { denied: { mine: [6] } });
+    await choose("Change agent", /Agent 6/);
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 6 is a writer in Mine");
+    expect(writes).toEqual(["allow mine 6", "set mine 6 writer"]);
   });
 });
 
-describe("the access page without admin of the target", () => {
-  it("says so, names who to ask, and still offers a decline", async () => {
-    stubFetch();
-    renderCard({ targets: ["theirs"], login: "bot", uid: 5 });
-    expect(
-      await screen.findByText(/You are not an admin of Theirs/),
-    ).toBeTruthy();
-    expect(await screen.findByText("keeper")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-    // No role to set, and nothing to add: the grant half is absent entirely.
-    expect(screen.queryByLabelText("Role in Theirs")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add to project" })).toBeNull();
-  });
-
-  // "Ask one of these people" is only useful if you can reach them, and the
-  // opener shares this project with every admin named here, so the page
-  // resolves (T-391). Scoped to that sentence: the rest of the card carries
-  // chips of its own.
-  it("makes each admin it names reachable", async () => {
-    stubFetch();
-    renderCard({ targets: ["theirs"], login: "bot", uid: 5 });
-    // Wait on the admin's own name: the sentence renders before the member
-    // list arrives, so the paragraph alone is not yet the thing to measure.
-    const sentence = (await screen.findByText("keeper")).closest(
-      "p",
-    ) as HTMLElement;
-
-    expect(
-      [...sentence.querySelectorAll('a[href^="/users/"]')].map((a) =>
-        a.getAttribute("href"),
-      ),
-    ).toEqual(["/users/keeper"]);
-  });
-});
-
-describe("the access page on a target it cannot see", () => {
-  it("says the same thing whether or not the project exists", async () => {
-    stubFetch();
-    renderCard({ targets: ["hidden", "definitely-not-a-project"], uid: 5 });
-    const rows = await screen.findAllByText(
-      /No project you can read answers to this/,
+describe("a project the opener cannot see", () => {
+  it("is said to be nothing more than that, whether or not it exists", async () => {
+    open("?target=hidden&target=no-such&login=bot&uid=5");
+    const said = await screen.findAllByText(/^No project you can read/);
+    expect(said).toHaveLength(2);
+    // The name the link gave is all that may tell the two apart.
+    expect(said[0]?.textContent?.replace("hidden", "no-such")).toBe(
+      said[1]?.textContent,
     );
-    expect(rows).toHaveLength(2);
-    // Byte-for-byte, because the difference between the two is the leak.
-    expect(rows[0]?.textContent).toBe(rows[1]?.textContent);
-  });
-
-  it("offers no decline, which would name a project", async () => {
-    stubFetch();
-    renderCard({ targets: ["hidden"], login: "bot", uid: 5 });
-    expect(
-      await screen.findByText(/No project you can read answers to this/),
-    ).toBeTruthy();
+    expect(said[0]?.textContent).toBe(
+      "No project you can read is called hidden. If it exists, someone in it has to open this link.",
+    );
+    // Declining would name a project.
     expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add to/ })).toBeNull();
+  });
+});
+
+describe("a link that names several things", () => {
+  it("asks of each project by itself, under one title", async () => {
+    const { writes } = open("?target=mine&target=shared&login=bot&uid=5");
+    fireEvent.click(await button("Add to Shared as writer"));
+    await screen.findByRole("heading", {
+      name: "Agent 5 is a writer in Shared",
+    });
+    await button("Add to Mine as writer");
+    expect(writes).toEqual(["set shared 5 writer"]);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("waits for the opener to say which project a shared prefix means", async () => {
+    const { writes } = open("?target=M-1&login=bot&uid=5");
+    vi.spyOn(api, "getReferenceDirectory").mockResolvedValue({
+      ...DIRECTORY,
+      entries: ["mine", "shared"].map((slug) => ({
+        prefix: "M",
+        slug,
+        from: SINCE,
+        to: null,
+      })),
+    });
+    await title("Which project?");
+    fireEvent.click(await button("mine"));
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 5 is a writer in Mine");
+    expect(writes).toEqual(["set mine 5 writer"]);
+  });
+});
+
+describe("an instance admin", () => {
+  const admin = { ...me, is_instance_admin: true };
+  const elsewhere = {
+    ...project(7, "mine", "Mine", "admin"),
+    viewer_is_member: false,
+  };
+  const sentence = "This also adds you to Mine as writer.";
+
+  it("is told that placing an agent of theirs puts them in the project too", async () => {
+    open(LINK, { me: admin, projects: [elsewhere] });
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+
+  it("is told nothing of the kind where they are in it", async () => {
+    open(LINK, { me: admin });
+    await button("Add to Mine as writer");
+    expect(screen.queryByText(/This also adds you/)).toBeNull();
   });
 });
 
 describe("the reason the requester attached", () => {
   it("shows it literally, marked unverified, with no markup of its own", async () => {
-    stubFetch();
     const reason = "**urgent** <b>now</b> [link](http://evil.test)";
-    renderCard({ targets: ["mine"], login: "bot", uid: 5 }, { reason });
-    const shown = await screen.findByText(reason);
-    expect(shown).not.toBeNull();
-    // Rendered as text: no element the markup would have produced exists.
-    expect(shown.querySelector("b")).toBeNull();
-    expect(shown.querySelector("strong")).toBeNull();
-    expect(shown.querySelector("a")).toBeNull();
-    expect(screen.getByText(/not verified/)).toBeTruthy();
+    window.location.hash = `#reason=${encodeURIComponent(reason)}`;
+    try {
+      open(LINK);
+      const shown = await screen.findByText(reason);
+      // Rendered as text: no element the markup would have produced exists.
+      expect(shown.querySelector("b, strong, a")).toBeNull();
+      expect(screen.getByText(/not verified/)).toBeTruthy();
+    } finally {
+      window.location.hash = "";
+    }
   });
 });
 
-describe("the refusal Grant can now walk into (T-340)", () => {
-  it("names the project and what to do about it", () => {
-    const failure = new GrantFailure(
-      "acme",
-      new Error(
-        "the owner of this machine, @bob, is not a member of this project — add them first",
-      ),
-    );
-
-    // The server knows the owner but not which project was being written,
-    // and Grant writes several in a row — so the slug has to come back in.
-    expect(failure.slug).toBe("acme");
-    expect(failure.message).toBe(
-      "Add @bob, this agent's owner, to acme first — an agent cannot hold a role where its owner holds none.",
-    );
-  });
-
-  it("passes any other failure through, keeping the project beside it", () => {
-    const failure = new GrantFailure("acme", new Error("requires admin role"));
-    expect(failure.slug).toBe("acme");
-    expect(failure.message).toBe("requires admin role");
-  });
-});
-
-const PAGE_PROJECTS: Project[] = PROJECTS.map((project) => ({
-  ...project,
-  description: "",
-  created_at: SINCE,
-}));
-
-function renderPage({
-  cached = false,
-  projectsFailure,
-  directoryFailure,
-  agentsPending = false,
-}: {
-  cached?: boolean;
-  projectsFailure?: Error;
-  directoryFailure?: Error;
-  /** The agents never answer, so the page stays loading. */
-  agentsPending?: boolean;
-} = {}) {
-  const getMe = vi.spyOn(api, "me").mockResolvedValue(me);
-  const getAgents = vi.spyOn(api, "listAgents");
-  if (agentsPending) getAgents.mockReturnValue(new Promise(() => {}));
-  else getAgents.mockResolvedValue([agent(5, "bot")]);
-  const getProjects = vi
-    .spyOn(api, "listProjects")
-    .mockResolvedValue(PAGE_PROJECTS);
-  const getDirectory = vi
-    .spyOn(api, "getReferenceDirectory")
-    .mockResolvedValue(DIRECTORY);
-  const getMembers = vi
-    .spyOn(api, "listMembers")
-    .mockImplementation(async (slug) => {
-      if (slug === "mine")
-        return [
-          memberRow(me, "admin"),
-          memberRow({ id: 5, login: "bot" }, "reader"),
-        ];
-      if (slug === "theirs") return [memberRow(me, "reader")];
-      throw new Error(`Unexpected members request for ${slug}`);
-    });
-  if (projectsFailure) getProjects.mockRejectedValueOnce(projectsFailure);
-  if (directoryFailure) getDirectory.mockRejectedValueOnce(directoryFailure);
-
-  const client = testQueryClient();
-  if (cached) {
-    client.setQueryData(meQuery.queryKey, me);
-    client.setQueryData(agentsQuery.queryKey, [agent(5, "bot")]);
-    client.setQueryData(projectsQuery.queryKey, PAGE_PROJECTS);
-    client.setQueryData(referenceDirectoryQuery.queryKey, DIRECTORY);
-  }
-  const view = renderWithProviders(<GrantAccessPage />, client, {
-    initialEntry: "/?target=mine&login=bot",
-  });
-  return {
-    ...view,
-    client,
-    getMe,
-    getAgents,
-    getProjects,
-    getDirectory,
-    getMembers,
-  };
-}
-
-describe("GrantAccessPage · loading (T-762)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("draws the page's own shape, the one its route draws first", async () => {
-    renderPage({ agentsPending: true });
+describe("what the page waits for and what it keeps", () => {
+  it("draws the page's own shape while it loads, the one its route draws first (T-762)", async () => {
+    open(LINK);
+    vi.spyOn(api, "listAgents").mockReturnValue(new Promise(() => {}));
     const skeleton = await screen.findByTestId("page-skeleton");
     expect(skeleton.getAttribute("data-kind")).toBe("grant-access");
-    expect(
-      screen.queryByRole("heading", { name: "Access request" }),
-    ).toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
   });
-});
 
-describe("GrantAccessPage · a link that names no project (T-1184)", () => {
-  it("says so, what to do, and one way out", async () => {
-    renderWithProviders(<GrantAccessPage />, testQueryClient(), {
-      initialEntry: "/?login=bot",
-    });
-    const title = await screen.findByRole("heading", {
-      level: 1,
-      name: "This access link names no project",
-    });
-    expect(title.closest("[data-slot=empty-state]")?.textContent).toContain(
-      "Re-run the command that printed it.",
+  it("says what could not be loaded, and Retry loads it", async () => {
+    open(LINK);
+    vi.spyOn(api, "listAgentMemberships").mockRejectedValueOnce(
+      Object.assign(new Error("memberships unavailable"), { status: 500 }),
     );
-    expect(
-      screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
-    ).toBe("/projects");
+    await screen.findByText("Couldn't load your agents and projects");
+    expect(screen.getByText("memberships unavailable")).toBeTruthy();
+    fireEvent.click(await button("Retry"));
+    await title("Add this agent to Mine?");
   });
-});
 
-describe("GrantAccessPage · saved core data", () => {
-  it("keeps the concrete project card on a 500 refresh and Retry replaces it with fresh data", async () => {
-    const { client, getMe, getAgents, getProjects, getDirectory, getMembers } =
-      renderPage({ cached: true });
-    expect(
-      await screen.findByRole("checkbox", { name: "include mine" }),
-    ).toBeTruthy();
-    expect(screen.getByText("Mine")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
-    ).toBeTruthy();
-    expect(getMembers).toHaveBeenCalledWith("mine");
+  it("does not take an account it failed to read for one it may not see", async () => {
+    open("?target=mine&login=helper&uid=9");
+    vi.spyOn(api, "getUser").mockRejectedValueOnce(
+      Object.assign(new Error("users unavailable"), { status: 500 }),
+    );
+    await screen.findByText("users unavailable");
+    expect(screen.queryByText("This is not one of your agents")).toBeNull();
+    fireEvent.click(await button("Retry"));
+    await title("Add this agent to Mine?");
+  });
 
-    getProjects.mockRejectedValueOnce(
+  it("keeps the card over a refresh that fails, and does without the directory", async () => {
+    const { client } = open(LINK);
+    vi.spyOn(api, "getReferenceDirectory").mockRejectedValue(
+      Object.assign(new Error("directory unavailable"), { status: 500 }),
+    );
+    await title("Add this agent to Mine?");
+    vi.spyOn(api, "listProjects").mockRejectedValueOnce(
       Object.assign(new Error("projects unavailable"), { status: 500 }),
     );
     await act(async () => {
       await client.refetchQueries({ queryKey: projectsQuery.queryKey });
     });
-    const notice = await screen.findByText(/Couldn't refresh your projects/);
-    expect(notice.title).toBe("projects unavailable");
-    expect(screen.getByText("Mine")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "include mine" })).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
-
-    const updated = withResolvers<Project[]>();
-    getProjects.mockReturnValueOnce(updated.promise);
-    const directoryCalls = getDirectory.mock.calls.length;
-    const meCalls = getMe.mock.calls.length;
-    const agentCalls = getAgents.mock.calls.length;
-    const projectCalls = getProjects.mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() =>
-      expect(getProjects).toHaveBeenCalledTimes(projectCalls + 1),
+    const notice = await screen.findByText(
+      /Couldn't refresh your agents and projects/,
     );
-    expect(getMe.mock.calls.length).toBeGreaterThan(meCalls);
-    expect(getAgents.mock.calls.length).toBeGreaterThan(agentCalls);
-    expect(getDirectory).toHaveBeenCalledTimes(directoryCalls);
-    await act(async () => {
-      updated.resolve(
-        PAGE_PROJECTS.map((project) =>
-          project.slug === "mine"
-            ? { ...project, name: "Mine after retry" }
-            : project,
-        ),
-      );
-    });
-    expect(await screen.findByText("Mine after retry")).toBeTruthy();
-    expect(screen.queryByText("Mine")).toBeNull();
-    expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
+    expect(notice.title).toBe("projects unavailable");
+    await title("Add this agent to Mine?");
   });
 
-  it("lets a projects 403 replace cache even when me also failed with 500", async () => {
-    const { client, getMe, getProjects } = renderPage({ cached: true });
-    await screen.findByRole("checkbox", { name: "include mine" });
-    expect(screen.getByText("Mine")).toBeTruthy();
-    getMe.mockRejectedValue(
-      Object.assign(new Error("me temporarily unavailable"), { status: 500 }),
-    );
-    getProjects.mockRejectedValue(
+  it("lets a refusal take the place of what was saved", async () => {
+    const { client } = open(LINK);
+    await title("Add this agent to Mine?");
+    vi.spyOn(api, "listProjects").mockRejectedValue(
       Object.assign(new Error("projects forbidden"), { status: 403 }),
     );
-
     await act(async () => {
-      await Promise.all([
-        client.refetchQueries({ queryKey: meQuery.queryKey, exact: true }),
-        client.refetchQueries({
-          queryKey: projectsQuery.queryKey,
-          exact: true,
-        }),
-      ]);
+      await client.refetchQueries({ queryKey: projectsQuery.queryKey });
     });
-    await waitFor(() => {
-      expect(client.getQueryState(meQuery.queryKey)?.status).toBe("error");
-      expect(client.getQueryState(projectsQuery.queryKey)?.status).toBe(
-        "error",
-      );
-    });
-    await screen.findByText("Couldn't load your projects");
-    // What failed is the title; the server's own words sit under it.
-    expect(screen.getByText("projects forbidden")).toBeTruthy();
+    await screen.findByText("projects forbidden");
     expect(screen.queryByText("Mine")).toBeNull();
-    expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
   });
 
-  it("keeps a cold 500 LoadFailure during a deferred Retry, then shows the fetched card", async () => {
-    const { getProjects, getMembers } = renderPage({
-      projectsFailure: Object.assign(new Error("projects unavailable"), {
-        status: 500,
-      }),
-    });
-    expect(await screen.findByText("Couldn't load your projects")).toBeTruthy();
-    expect(screen.getByText("projects unavailable")).toBeTruthy();
-    expect(screen.queryByText("Mine")).toBeNull();
-
-    const recovered = withResolvers<Project[]>();
-    getProjects.mockReturnValueOnce(recovered.promise);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() =>
-      expect(
-        (screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(true),
-    );
-    expect(screen.getByText("Couldn't load your projects")).toBeTruthy();
-    await act(async () => {
-      recovered.resolve(
-        PAGE_PROJECTS.map((project) =>
-          project.slug === "mine"
-            ? { ...project, name: "Recovered Mine" }
-            : project,
-        ),
-      );
-    });
-    expect(await screen.findByText("Recovered Mine")).toBeTruthy();
-    expect(
-      await screen.findByRole("checkbox", { name: "include mine" }),
-    ).toBeTruthy();
-    expect(getMembers).toHaveBeenCalledWith("mine");
-    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
-  });
-
-  it("does not gate the concrete page on a failed reference directory", async () => {
-    const { client, getDirectory, getMembers } = renderPage({
-      directoryFailure: Object.assign(new Error("directory unavailable"), {
-        status: 500,
-      }),
-    });
-    expect(
-      await screen.findByRole("checkbox", { name: "include mine" }),
-    ).toBeTruthy();
-    expect(screen.getByText("Mine")).toBeTruthy();
-    await waitFor(() =>
-      expect(
-        client.getQueryState(referenceDirectoryQuery.queryKey)?.status,
-      ).toBe("error"),
-    );
-    expect(getDirectory).toHaveBeenCalledTimes(1);
-    expect(getMembers).toHaveBeenCalledWith("mine");
-    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
-    expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
-  });
-
-  it("keeps cached content on a me 401 without a page failure notice", async () => {
-    const { client, getMe, getMembers } = renderPage({ cached: true });
-    expect(
-      await screen.findByRole("checkbox", { name: "include mine" }),
-    ).toBeTruthy();
-    getMe.mockRejectedValueOnce(
+  it("keeps the card without a word when the session is what ended", async () => {
+    const { client } = open(LINK);
+    await title("Add this agent to Mine?");
+    vi.spyOn(api, "me").mockRejectedValueOnce(
       Object.assign(new Error("session expired"), { status: 401 }),
     );
     await act(async () => {
       await client.refetchQueries({ queryKey: meQuery.queryKey });
     });
-    await waitFor(() =>
-      expect(client.getQueryState(meQuery.queryKey)?.status).toBe("error"),
-    );
-    expect(getMembers).toHaveBeenCalledWith("mine");
-    await waitFor(() => expect(screen.getByText("Mine")).toBeTruthy());
-    expect(
-      screen.getByRole("button", { name: "Add Agent 5 to Mine" }),
-    ).toBeTruthy();
-    expect(screen.queryByText(/Couldn't load your projects/)).toBeNull();
-    expect(screen.queryByText(/Couldn't refresh your projects/)).toBeNull();
+    await title("Add this agent to Mine?");
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("opens at once from what is saved", async () => {
+    const w = world();
+    serve(w);
+    const client = testQueryClient();
+    client.setQueryData(meQuery.queryKey, w.me);
+    client.setQueryData(agentsQuery.queryKey, w.agents);
+    client.setQueryData(projectsQuery.queryKey, w.projects);
+    client.setQueryData(referenceDirectoryQuery.queryKey, DIRECTORY);
+    client.setQueryData(agentMembershipsQuery.queryKey, {
+      memberships: [],
+      manageable_projects: [
+        { id: 7, slug: "mine", name: "Mine", my_role: "admin" },
+      ],
+    });
+    renderWithProviders(<GrantAccessPage />, client, {
+      initialEntry: `/${LINK}`,
+    });
+    await title("Add this agent to Mine?");
   });
 });

@@ -18,6 +18,10 @@
  *               the file's name does, and never the card's ref (T-1184)
  *   card-room   the card that lets a CLI in has 24px on every side of what is
  *               in it (T-1184)
+ *   who-and-where  on the card that gives an agent access, the names of the
+ *               agent and of the project are on one line under their pictures,
+ *               and both answers are in a phone's window as it opens, whatever
+ *               number of agents there is (T-1225)
  *   one-row     where a label or a status is written, the button of its colour
  *               stands beside its name's box, and is as high (T-1199)
  *   in-step     in the header, the mark and the name of the site are on the
@@ -399,6 +403,37 @@ async function cardRoom(page) {
   return { ok: room.every((side) => Math.abs(side - 24) <= LEAST), saw: room };
 }
 
+async function whoAndWhere(page) {
+  await go(page, "/grant-access?target=heads&login=bot-one");
+  const saw = await settled(
+    page,
+    () => {
+      const top = (el) => el.getBoundingClientRect().top;
+      const names = [...document.querySelectorAll(".todou-grant-access-name")];
+      const answers = [...document.querySelectorAll("main button")].filter(
+        (button) =>
+          /^(Add to Heads as writer|Decline)$/.test(
+            button.ariaLabel ?? button.innerText,
+          ),
+      );
+      if (names.length !== 2 || answers.length !== 2) return null;
+      return {
+        names: names.map(top),
+        under: Math.max(
+          ...answers.map((el) => el.getBoundingClientRect().bottom),
+        ),
+        window: innerHeight,
+      };
+    },
+    "the card that gives an agent access",
+  );
+  return {
+    ok:
+      Math.abs(saw.names[0] - saw.names[1]) <= LEAST && saw.under <= saw.window,
+    saw,
+  };
+}
+
 /** Where the header's parts are, and what is under them. */
 function header(to) {
   if (location.pathname !== to) return null;
@@ -618,6 +653,17 @@ const CASES = [
     },
   },
   {
+    name: "who-and-where",
+    viewport: PHONE,
+    touch: true,
+    run: whoAndWhere,
+    faults: {
+      "each-as-high-as-it-is-drawn":
+        ".todou-grant-access-seat{height:auto!important}",
+      "every-agent-in-between": ".todou-grant-access-pair{margin-bottom:600px}",
+    },
+  },
+  {
     name: "one-row",
     viewport: DESK,
     run: oneRow,
@@ -673,6 +719,9 @@ async function seed(stack) {
     files[name] = `/projects/heads/attachments/${(await response.json()).id}`;
   }
   await call("POST", "/projects/heads/labels", { name: "area:web" });
+  // More than a window holds, for a page that would list them.
+  for (let n = 2; n <= 24; n++)
+    await call("POST", "/agents", { login: `bot-${n}`, display_name: `Bot` });
   await call("POST", "/agents", { login: "bot-one", display_name: "Bot One" });
   const macro = { kind: "comment", name: "Close it", body: "/close" };
   await call("POST", "/me/macros", { ...macro, project_id: null });

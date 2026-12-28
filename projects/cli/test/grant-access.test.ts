@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { roleNeeded } from "../src/grant-access.ts";
 import { fakeFetch, loggedInEnv, type Route, runCli } from "./harness.ts";
 
 /**
@@ -158,8 +159,23 @@ describe("the access hint on a role that is too low", () => {
     expect(result.stderr).toBe(
       "error: forbidden — requires writer role (issue.create)\n" +
         'ask an admin to raise bot-one\'s role in "homelab":\n' +
-        `${LINK}\n`,
+        `${LINK}&role=writer\n`,
     );
+  });
+
+  it("leaves the role out where the refusal names none it knows", () => {
+    expect(roleNeeded("requires writer role (issue.create)")).toBe("writer");
+    expect(roleNeeded("requires admin role")).toBe("admin");
+    for (const message of [
+      "requires owner role",
+      "requires writer",
+      "instance admin required",
+      "you cannot change your own membership — ask another admin",
+      "this requires writer role",
+      "",
+    ]) {
+      expect([message, roleNeeded(message)]).toEqual([message, undefined]);
+    }
   });
 });
 

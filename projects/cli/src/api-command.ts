@@ -2,6 +2,7 @@ import {
   ACT_AS_HEADER,
   AGENT_CONTEXT_HEADER,
   type AgentContext,
+  type MemberRole,
   type MovedTo,
   PROJECT_NOT_FOUND,
   TodouClient,
@@ -25,7 +26,11 @@ import {
 import { discoverDirConfig, displayPath } from "./dir-config.ts";
 import { CliError, NoAccessError, reportError } from "./errors.ts";
 import { makePainter, printableJson, writeText } from "./format.ts";
-import { type GrantAccessKind, grantAccessLines } from "./grant-access.ts";
+import {
+  type GrantAccessKind,
+  grantAccessLines,
+  roleNeeded,
+} from "./grant-access.ts";
 import { detectAgentContext, liveSessionIdReader } from "./harness/index.ts";
 import type { ProcessTreeIo } from "./harness/process-tree.ts";
 import type { LiveSession } from "./harness/types.ts";
@@ -94,7 +99,7 @@ export function cursorRecord(
  */
 function accessTargetOf(
   error: unknown,
-): { target: string; kind: GrantAccessKind } | undefined {
+): { target: string; kind: GrantAccessKind; needs?: MemberRole } | undefined {
   if (error instanceof NoAccessError) {
     return { target: error.target, kind: "unreadable" };
   }
@@ -111,7 +116,9 @@ function accessTargetOf(
     return { target, kind: "unreadable" };
   }
   // The project reads fine here, so the wording may name it outright.
-  if (error.status === 403) return { target, kind: "role" };
+  if (error.status === 403) {
+    return { target, kind: "role", needs: roleNeeded(error.message) };
+  }
   return undefined;
 }
 
@@ -399,6 +406,7 @@ export abstract class ApiCommand extends Command<CliContext> {
       asked.target,
       who,
       asked.kind,
+      asked.needs,
     );
   }
 

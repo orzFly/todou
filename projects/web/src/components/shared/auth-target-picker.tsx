@@ -12,19 +12,14 @@ import { AVATAR_SLOT, UserOption } from "@/components/shared/user-picker.tsx";
 
 /**
  * "Which of my accounts is this for?" — asked by `todou login`'s two
- * authorization flows and by the access-request page (T-280).
+ * authorization flows.
  *
  * The candidates are only ever accounts the viewer holds: the agents they
- * own, plus themselves wherever the flow hands over `me`. That is not a UI
- * simplification but the whole security argument of the access page — a link
- * may suggest a login, and the account the write lands on still comes from
- * this list. `todou login` offers the viewer themselves, because minting a
- * token for your own machine is what that page is for; the access-request
- * page passes no `me`, so a grant there never lands on whoever opened it
- * (T-301).
+ * own, and themselves, because minting a token for your own machine is what
+ * that page is for.
  */
 
-/** Who the minted token, or the new membership, will belong to. */
+/** Who the minted token will belong to. */
 export type AuthTarget =
   | { kind: "me" }
   | { kind: "agent"; id: number }
@@ -72,23 +67,16 @@ export function defaultSelection(
   return agents.length === 1 ? { kind: "agent", id: agents[0].id } : null;
 }
 
-/**
- * Picking who gets the token is the same question in every flow.
- *
- * `initial` overrides the default rule for a flow that knows better: the
- * access page is told which account hit the wall, and has no create form for
- * `defaultSelection`'s no-agents fallback to land on.
- */
+/** Picking who gets the token is the same question in both flows. */
 export function useTargetSelection(
   agents: Agent[],
   lastAgentId: number | null,
-  initial?: Selection,
 ) {
   // Disabled agents cannot receive tokens (the server refuses), so they are
   // not offered at all.
   const candidates = agents.filter((a) => a.disabled_at === null);
   const [selection, setSelection] = useState<Selection>(() =>
-    initial === undefined ? defaultSelection(candidates, lastAgentId) : initial,
+    defaultSelection(candidates, lastAgentId),
   );
   const [newLogin, setNewLogin] = useState("");
   const newLoginValid = LoginInput.safeParse(newLogin).success;
@@ -130,17 +118,11 @@ const ROW =
   "todou-auth-target todou-auth-target--kind-account flex items-center";
 
 export function AuthTargetFieldset({
-  /** Left out where the viewer may not be the target at all (T-301). */
   me,
   picker,
-  legend = "Authorize as",
-  /** Left out where creating an account is not part of the flow (T-280). */
-  allowNew = true,
 }: {
-  me?: Me;
+  me: Me;
   picker: TargetSelection;
-  legend?: string;
-  allowNew?: boolean;
 }) {
   const { candidates, selection, setSelection, newLogin, setNewLogin } = picker;
   const id = useId();
@@ -151,7 +133,7 @@ export function AuthTargetFieldset({
   return (
     <div className="todou-auth-target-picker flex min-w-0 flex-col">
       <GroupHeading asChild>
-        <h2 id={headingId}>{legend}</h2>
+        <h2 id={headingId}>Authorize as</h2>
       </GroupHeading>
       <List variant="listbox" framed>
         <RadioGroup
@@ -175,70 +157,60 @@ export function AuthTargetFieldset({
                   aria-label={`${displayNameOf(agent)} @${agent.login}`}
                 />
                 <span className="todou-auth-target-identity flex min-w-0 flex-1 items-center">
-                  {/* The badge only earns its place once `me` is in the list:
-                      otherwise every row is an agent (T-236). */}
-                  <UserOption user={agent} badge={me !== undefined} />
+                  <UserOption user={agent} />
                 </span>
               </label>
             </ListItem>
           ))}
-          {allowNew ? (
-            <ListItem asChild selected={selection?.kind === "new"}>
-              <label className={ROW} htmlFor={`${id}-new`}>
-                <RadioGroupItem
-                  id={`${id}-new`}
-                  value="new"
-                  aria-label="New agent"
-                />
-                {/* The plus centred where the rows above have an avatar, and
-                    the label where they have a name, so the list reads in
-                    columns. */}
-                <span className="todou-auth-target-identity flex items-center whitespace-nowrap">
-                  <span className={AVATAR_SLOT}>
-                    <span className="flex w-5 justify-center">
-                      <PlusIcon
-                        className="todou-auth-target-icon"
-                        aria-hidden
-                      />
-                    </span>
+          <ListItem asChild selected={selection?.kind === "new"}>
+            <label className={ROW} htmlFor={`${id}-new`}>
+              <RadioGroupItem
+                id={`${id}-new`}
+                value="new"
+                aria-label="New agent"
+              />
+              {/* The plus centred where the rows above have an avatar, and the
+                  label where they have a name, so the list reads in columns. */}
+              <span className="todou-auth-target-identity flex items-center whitespace-nowrap">
+                <span className={AVATAR_SLOT}>
+                  <span className="flex w-5 justify-center">
+                    <PlusIcon className="todou-auth-target-icon" aria-hidden />
                   </span>
-                  New agent
                 </span>
-                <Input
-                  value={newLogin}
-                  onChange={(e) => {
-                    setNewLogin(e.target.value);
-                    setSelection({ kind: "new" });
-                  }}
-                  onFocus={() => setSelection({ kind: "new" })}
-                  placeholder="agent-login"
-                  aria-label="New agent login"
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={invalid ? errorId : undefined}
-                  className="todou-auth-target-input min-w-0 flex-1 touch:h-field-touch"
-                  maxLength={64}
-                />
-              </label>
-            </ListItem>
-          ) : null}
-          {me === undefined ? null : (
-            <ListItem asChild selected={selection?.kind === "me"}>
-              <label className={ROW} htmlFor={`${id}-me`}>
-                <RadioGroupItem
-                  id={`${id}-me`}
-                  value="me"
-                  aria-label={`${displayNameOf(me)} (yourself)`}
-                />
-                <span className="todou-auth-target-identity flex min-w-0 flex-1 items-center">
-                  <UserOption user={me}>
-                    <span className="todou-auth-target-note ml-auto">
-                      yourself
-                    </span>
-                  </UserOption>
-                </span>
-              </label>
-            </ListItem>
-          )}
+                New agent
+              </span>
+              <Input
+                value={newLogin}
+                onChange={(e) => {
+                  setNewLogin(e.target.value);
+                  setSelection({ kind: "new" });
+                }}
+                onFocus={() => setSelection({ kind: "new" })}
+                placeholder="agent-login"
+                aria-label="New agent login"
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? errorId : undefined}
+                className="todou-auth-target-input min-w-0 flex-1 touch:h-field-touch"
+                maxLength={64}
+              />
+            </label>
+          </ListItem>
+          <ListItem asChild selected={selection?.kind === "me"}>
+            <label className={ROW} htmlFor={`${id}-me`}>
+              <RadioGroupItem
+                id={`${id}-me`}
+                value="me"
+                aria-label={`${displayNameOf(me)} (yourself)`}
+              />
+              <span className="todou-auth-target-identity flex min-w-0 flex-1 items-center">
+                <UserOption user={me}>
+                  <span className="todou-auth-target-note ml-auto">
+                    yourself
+                  </span>
+                </UserOption>
+              </span>
+            </label>
+          </ListItem>
         </RadioGroup>
       </List>
       {invalid ? (

@@ -219,23 +219,49 @@ export function pages({ 0: { me, agent } }) {
       "-picked",
       all,
       [directory, two],
-      { click: "main [role=checkbox]" },
       // After the letters on its icon.
       button(/^(bea)?\s*beacon$/i),
     ),
     grant(
       "-sending",
-      `target=beacon&login=${agent.login}`,
+      "target=beacon&uid=901",
       [two],
-      button(/^add claude agent to beacon$/i),
+      button(/^add to beacon as writer$/i),
     ),
-    grant("-reader", `target=alpha&target=beacon&uid=${agent.id}`, [
-      alone,
-      readable("alpha", "bob", "carol"),
-      readable("beacon"),
+    grant("-asks", `target=alpha&uid=${agent.id}&role=admin`, []),
+    grant("-empty", "", [two]),
+    grant("-unseen", "target=alpha&login=bot-two&uid=903", []),
+    grant("-declined", "target=alpha&uid=901", [
+      two,
+      {
+        url: /^\/projects\/alpha\/access-denials$/,
+        json: [
+          {
+            user: machine(901, "bot-one", "Bot One"),
+            denied_by: person(950, "bob"),
+            created_at: FROM,
+          },
+        ],
+      },
     ]),
-    grant("-no-agents", "target=alpha", [agents({ json: [] })]),
-    grant("-no-active-agents", "target=alpha", [
+    // Somebody else's agent, in a project that is not Alice's to administer.
+    grant("-refused", "target=alpha&uid=904", [
+      alone,
+      {
+        url: /^\/projects(\?|$)/,
+        change: (projects) =>
+          projects.map((project) => ({ ...project, viewer_role: "writer" })),
+      },
+      {
+        url: /^\/users\/904$/,
+        json: machine(904, "bobs-bot", "Bob's bot", {
+          owner: { id: 950, login: "bob" },
+        }),
+      },
+      readable("alpha", "bob", "carol"),
+    ]),
+    grant("-no-agents", "", [agents({ json: [] })]),
+    grant("-no-active-agents", "", [
       agents({
         json: [machine(902, "bot-two", "Bot Two", { disabled_at: FROM })],
       }),

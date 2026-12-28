@@ -1,7 +1,6 @@
 @layer components {
   @layer default {
-    /* The accounts to choose from under their heading, or what is said where
-       there is none. */
+    /* The accounts to choose from under their heading. */
     .todou-auth-target-picker {
       @apply gap-2;
     }
@@ -12,29 +11,9 @@
     .todou-auth-target-icon {
       @apply size-4 text-muted-foreground;
     }
-    .todou-auth-target-name {
-      @apply text-ui font-medium;
-    }
-    .todou-auth-target-slug {
-      @apply font-mono text-ui-sm text-muted-foreground;
-    }
-    /* In place of a name: the project as the link spells it. */
-    .todou-auth-target-ref {
-      @apply font-mono text-ui;
-    }
 
     .todou-auth-target-note {
       @apply text-muted-foreground;
-    }
-    .todou-auth-target-note--size-sm {
-      @apply text-ui;
-    }
-    /* Laid out as a row, for the people to ask whom it ends in. */
-    .todou-auth-target-note--with-admins {
-      @apply gap-1;
-    }
-    .todou-auth-target-choices {
-      @apply gap-2;
     }
   }
 
@@ -45,9 +24,7 @@
       @apply grid-cols-[minmax(0,1fr)] gap-0;
     }
 
-    /* A row: an account to choose, or a project the link asks for. Of a link
-       that no project answers to it is `unknown`, of one that several do
-       `ambiguous`, until one is picked. */
+    /* A row: an account to choose. */
     .todou-auth-target {
       @apply p-3;
     }
@@ -56,15 +33,6 @@
     }
     .todou-auth-target--kind-account:not([data-loading]) {
       @apply cursor-pointer;
-    }
-    .todou-auth-target--kind-project {
-      @apply gap-3;
-    }
-    .todou-auth-target--kind-unknown {
-      @apply space-y-1;
-    }
-    .todou-auth-target--kind-ambiguous {
-      @apply space-y-2;
     }
 
     .todou-auth-target-input {

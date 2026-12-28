@@ -197,12 +197,8 @@ function UntouchedGap({ name, reason }: { name: string; reason: string }) {
 
 function AuthTargetSample({ me, agents }: { me: Me; agents: Agent[] }) {
   const firstActive = agents.find((agent) => agent.disabled_at === null);
-  const picker = useTargetSelection(
-    agents,
-    null,
-    firstActive ? { kind: "agent", id: firstActive.id } : { kind: "me" },
-  );
-  return <AuthTargetFieldset me={me} picker={picker} allowNew={false} />;
+  const picker = useTargetSelection(agents, firstActive?.id ?? null);
+  return <AuthTargetFieldset me={me} picker={picker} />;
 }
 
 function AnsweredQuestionSample({

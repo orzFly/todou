@@ -1,23 +1,33 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
-import { Checkbox } from "@orz/ui/components/checkbox";
+import { CopyButton } from "@orz/ui/components/copy-button";
+import { FilterMenu } from "@orz/ui/components/filter-menu";
 import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
-import { List, ListItem } from "@orz/ui/components/list";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { Skeleton } from "@orz/ui/components/skeleton";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import type {
-  Agent,
-  Me,
-  Member,
-  MemberRole,
-  ReferenceDirectory,
-} from "@todou/shared";
-import { UnlinkIcon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
 import {
+  type Agent,
+  type AgentMemberships,
+  can,
+  type Me,
+  type MemberRole,
+  type PublicUser,
+  type ReferenceDirectory,
+  type UserRef,
+} from "@todou/shared";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  XIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import {
+  accessDenialsQuery,
+  agentMembershipsQuery,
   agentsQuery,
   api,
   membersQuery,
@@ -25,598 +35,928 @@ import {
   projectsQuery,
 } from "@/api/queries.ts";
 import { referenceDirectoryQuery } from "@/api/references.ts";
-import { PageSkeleton } from "@/components/page-skeleton.tsx";
+import { userQuery } from "@/api/users.ts";
+import {
+  GrantCardSkeleton,
+  PageSkeleton,
+} from "@/components/page-skeleton.tsx";
 import { RolePicker } from "@/components/settings/role-picker.tsx";
-import {
-  AuthTargetFieldset,
-  readLastAgentId,
-  type Selection,
-  useTargetSelection,
-} from "@/components/shared/auth-target-picker.tsx";
-import { DeadLink } from "@/components/shared/dead-link.tsx";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
+import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
-import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
-import { detailText, toastFailure } from "@/lib/failure-toast.ts";
-import { type GrantTarget, resolveGrantTarget } from "@/lib/grant-target.ts";
 import {
-  type ProjectRefOption,
-  projectSpellings,
-} from "@/lib/project-spellings.ts";
+  displayNameOf,
+  UserAvatar,
+  UserChip,
+} from "@/components/shared/user-chip.tsx";
+import { UserPicker } from "@/components/shared/user-picker.tsx";
+import { detailText } from "@/lib/failure-toast.ts";
+import {
+  aRole,
+  type GrantPlace,
+  type GrantProject,
+  type GrantSearch,
+  type GrantStage,
+  type GrantSubject,
+  grantStage,
+  linkedSubject,
+  parseGrantSearch,
+  readReason,
+  strangerRef,
+  subjectOf,
+  userIdOf,
+} from "@/lib/grant-request.ts";
+import { resolveGrantTarget } from "@/lib/grant-target.ts";
+import { classifyReadFailure, statusOf } from "@/lib/http-status.ts";
+import { matchProject } from "@/lib/project-match.ts";
+import { projectSpellings } from "@/lib/project-spellings.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
 /**
  * Where the link a failed CLI command printed lands (T-280): an agent could
  * not read some project, and somebody who can decides — a role here, or no.
+ * One card asks one question about one agent and one project, and turns into
+ * its answer where it stands (T-1225). Both sides can be changed, so the page
+ * opened without a link asks the same question from the start.
  *
  * The page implements no visibility policy of its own. What the opener may
  * see comes from the projects they can already list, so a target outside
  * that reach is indistinguishable from a target naming nothing, and the
  * agent that printed the link learns nothing by opening it itself.
  */
-
-/** Nothing in the URL is trusted except `uid`, and that only as a subject. */
-export type GrantSearch = {
-  /** Deduped; a link may name several projects. */
-  targets: string[];
-  /** A display hint only — never what a write is addressed to. */
-  login?: string;
-  /** Who a Decline is recorded against; the opener may not own that agent. */
-  uid?: number;
-};
-
-/**
- * The router's search decoder coerces `?target=41` to a number and
- * `?target=true` to a boolean, and gives a scalar rather than an array for a
- * key that appears once — so every value is put back to the string it was on
- * the wire before anything reads it as a project ref.
- */
-export function parseGrantSearch(search: Record<string, unknown>): GrantSearch {
-  const raw = search.target;
-  const targets = (Array.isArray(raw) ? raw : [raw])
-    .filter((value) => value !== undefined && value !== null && value !== "")
-    .map((value) => String(value));
-  const login = search.login === undefined ? "" : String(search.login);
-  const uid = Number(search.uid);
-  return {
-    targets: [...new Set(targets)],
-    ...(login === "" ? {} : { login }),
-    ...(Number.isInteger(uid) && uid > 0 ? { uid } : {}),
-  };
-}
-
-/**
- * The requester's own words, carried in the fragment so they never reach the
- * server or its access log. Capped, and rendered as plain text: an agent
- * writes this, and markdown here would let it forge the page's own voice.
- */
-const REASON_MAX = 500;
-
-export function readReason(hash: string): string | null {
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
-  const reason = params.get("reason")?.trim();
-  return reason === undefined || reason === ""
-    ? null
-    : reason.slice(0, REASON_MAX);
-}
-
-/** The role a fresh grant offers, matching every other agent-adding UI. */
-const DEFAULT_ROLE: MemberRole = "writer";
-
-export type ProjectBriefRow = {
-  id: number;
-  slug: string;
-  name: string;
-  icon_url?: string | null;
-};
-
-/** One line of the page: a target, and everything decided about it so far. */
-type Row = {
-  raw: string;
-  target: GrantTarget;
-  /** Null while several candidates are still on offer. */
-  slug: string | null;
-  members: Member[] | undefined;
-  isAdmin: boolean;
-  role: MemberRole;
-  included: boolean;
-};
-
-function PageShell({ children }: { children: React.ReactNode }) {
+function PageShell({ children }: { children: ReactNode }) {
   return (
-    <div className="todou-auth-page todou-auth-page--kind-grant mx-auto max-w-2xl">
-      <Card>
-        <CardContent className="todou-auth-page-body flex flex-col">
-          {children}
-        </CardContent>
-      </Card>
+    <div className="todou-auth-page todou-auth-page--kind-grant mx-auto flex max-w-lg flex-col">
+      {children}
     </div>
   );
 }
 
-/**
- * Which agent a grant would land on. Given no `me` on purpose (T-301): this
- * is the only place the page turns a selection into a user id, and with the
- * opener's id out of reach, a grant landing on them is not a case anyone has
- * to remember to exclude.
- */
-function subjectOf(selection: Selection, agents: Agent[]): number | null {
-  if (selection === null || selection.kind !== "agent") return null;
-  return agents.some((a) => a.id === selection.id) ? selection.id : null;
-}
-
-/**
- * The agent the link names, if the opener owns it. A preselection only:
- * `login` is whatever the CLI wrote, and picking the wrong row here is the
- * same mistake as picking it by hand. A link naming the opener themselves
- * therefore preselects nothing, exactly as one naming a stranger does.
- */
-function preselect(
-  login: string | undefined,
-  agents: Agent[],
-): Selection | undefined {
-  if (login === undefined) return undefined;
-  const agent = agents.find((a) => a.login === login && a.disabled_at === null);
-  return agent === undefined ? undefined : { kind: "agent", id: agent.id };
-}
-
-/**
- * An agent cannot be given a role in a project its owner holds none in
- * (T-340), which is a refusal Grant can now walk into. The server's message
- * names the owner but has no idea which project was being written, and Grant
- * writes several in a row — so the slug has to be put back in, or the reader
- * is told to add somebody somewhere.
- */
-export class GrantFailure extends Error {
-  readonly slug: string;
-
-  constructor(slug: string, cause: unknown) {
-    const message = detailText(cause);
-    const owner = /@([a-z0-9][a-z0-9-]*)/.exec(message)?.[1];
-    super(
-      owner !== undefined && message.includes("not a member")
-        ? `Add @${owner}, this agent's owner, to ${slug} first — an agent cannot hold a role where its owner holds none.`
-        : message,
-    );
-    this.slug = slug;
-  }
-}
+/** An answer given on this card; it stands until either side is changed. */
+type Given = {
+  slug: string;
+  userId: number;
+  role: MemberRole;
+  /** What it held before, for Undo; null for not a member. */
+  before: MemberRole | null;
+};
 
 export function GrantAccessCard({
   search,
+  target,
+  first = true,
   reason,
   me,
   agents,
+  stranger,
   projects,
   directory,
-  refreshFailure,
+  memberships,
 }: {
   search: GrantSearch;
+  /** The project as the link spells it; undefined where it names none. */
+  target: string | undefined;
+  /** A page has one title, whatever number of cards a link asks for. */
+  first?: boolean;
   reason: string | null;
   me: Me;
   agents: Agent[];
-  projects: readonly ProjectBriefRow[];
+  /** The account the link names, where it is not one of `agents`. */
+  stranger: PublicUser | undefined;
+  projects: readonly GrantProject[];
   directory: ReferenceDirectory | null;
-  refreshFailure?: React.ReactNode;
+  memberships: AgentMemberships;
 }) {
-  const refs: Record<string, ProjectRefOption> = Object.fromEntries(
-    projectSpellings(projects, directory).map((project) => [
-      project.slug,
-      project,
-    ]),
-  );
-  const found = search.targets.map((raw) => ({
-    raw,
-    target: resolveGrantTarget(raw, { projects, directory }),
-  }));
-  // A target several readable projects answer to waits on the opener; until
-  // then it contributes no row to act on.
-  const [chosen, setChosen] = useState<Record<string, string>>({});
-  const [roles, setRoles] = useState<Record<string, MemberRole>>({});
-  const [dropped, setDropped] = useState<Record<string, true>>({});
+  const queryClient = useQueryClient();
+  // Undefined for as long as the link's own stands.
+  const [pickedAgent, setPickedAgent] = useState<number>();
+  const [pickedSlug, setPickedSlug] = useState<string>();
+  const [pickedRole, setPickedRole] = useState<{
+    pair: string;
+    role: MemberRole;
+  }>();
+  const [given, setGiven] = useState<Given | null>(null);
+  // Ahead of the list of declines, which is read again behind it.
+  const [turnedDown, setTurnedDown] = useState<boolean>();
 
-  const slugs = found
-    .map((entry) =>
-      entry.target.kind === "one"
-        ? entry.target.slug
-        : (chosen[entry.raw] ?? null),
-    )
-    .filter((slug): slug is string => slug !== null);
-  const memberLists = useQueries({
-    queries: slugs.map((slug) => membersQuery(slug)),
+  const linked = linkedSubject(search, agents, stranger);
+  const picked = agents.find((agent) => agent.id === pickedAgent);
+  const subject = picked === undefined ? linked : subjectOf(picked);
+  const userId = userIdOf(subject);
+  const asLinkedAgent = picked === undefined && linked !== null;
+
+  const answers =
+    target === undefined
+      ? null
+      : resolveGrantTarget(target, { projects, directory });
+  const place = placeOf(target, answers, pickedSlug, projects);
+  const project = place?.kind === "project" ? place.project : undefined;
+  const slug = project?.slug;
+  const asLinkedPlace =
+    slug !== undefined &&
+    (answers?.kind === "one"
+      ? answers.slug === slug
+      : answers?.kind === "several" && answers.slugs.includes(slug));
+  // Decline, and what the command needed, are about the request the link
+  // made. They say nothing of another agent or another project.
+  const asLinked = asLinkedAgent && asLinkedPlace;
+  /** Whom a Decline is recorded against, who may be nobody the opener sees. */
+  const requester = asLinked ? (userId ?? search.uid) : undefined;
+
+  const role = project?.viewer_role ?? null;
+  const members = useQuery({
+    ...membersQuery(slug ?? ""),
+    enabled:
+      slug !== undefined &&
+      (subject?.kind === "theirs" || subject?.kind === "person") &&
+      can(role, "member.list"),
   });
-  const membersOf = (slug: string): Member[] | undefined =>
-    memberLists[slugs.indexOf(slug)]?.data;
-
-  // The same predicate `useTargetSelection` applies to build `candidates`,
-  // computed a second time because `initial` has to be ready before the hook
-  // runs and so cannot read the hook's own answer.
-  const enabled = agents.filter((a) => a.disabled_at === null);
-  const picker = useTargetSelection(
-    agents,
-    readLastAgentId(),
-    preselect(search.login, agents) ??
-      // No create form here and no yourself row, so `defaultSelection`'s
-      // no-agents fallback would leave a selection no row on this page can
-      // render. Nothing is selected instead, and `NoTarget` says why.
-      (enabled.length === 0 ? null : undefined),
-  );
-  const subject = subjectOf(picker.selection, agents);
-
-  const rows: Row[] = found.map((entry) => {
-    const slug =
-      entry.target.kind === "one"
-        ? entry.target.slug
-        : (chosen[entry.raw] ?? null);
-    if (slug === null) {
-      return {
-        ...entry,
-        slug,
-        members: undefined,
-        isAdmin: false,
-        role: DEFAULT_ROLE,
-        included: false,
-      };
-    }
-    const members = membersOf(slug);
-    // An instance admin is an admin everywhere and holds no membership row,
-    // so the member list alone would read them as a stranger.
-    const isAdmin =
-      me.is_instance_admin ||
-      (members ?? []).some((m) => m.user.id === me.id && m.role === "admin");
-    const current = members?.find((m) => m.user.id === subject);
-    return {
-      ...entry,
-      slug,
-      members,
-      isAdmin,
-      role: roles[slug] ?? current?.role ?? DEFAULT_ROLE,
-      included: dropped[slug] === undefined,
-    };
+  const denials = useQuery({
+    ...accessDenialsQuery(slug ?? ""),
+    enabled: slug !== undefined && can(role, "access_denial.list"),
   });
+  const denied = (id: number | undefined) =>
+    denials.data?.some((denial) => denial.user.id === id) ?? false;
+  const waiting =
+    members.isLoading || (requester !== undefined && denials.isLoading);
 
-  const grantable = rows.flatMap((row) =>
-    row.slug !== null && row.isAdmin && row.included
-      ? [{ slug: row.slug, role: row.role }]
-      : [],
-  );
+  const stage: GrantStage = waiting
+    ? { kind: "loading" }
+    : grantStage({
+        subject,
+        place,
+        instanceAdmin: me.is_instance_admin,
+        memberships,
+        members: members.data,
+        declined: requester !== undefined && (turnedDown ?? denied(requester)),
+        asked: asLinked ? (search.role ?? null) : null,
+      });
 
-  const grant = useMutation({
-    mutationFn: async (userId: number) => {
-      // Sequential: each is a separate decision, and a failure part-way
-      // through must leave the ones already written in place rather than
-      // report a single verdict for the batch.
-      for (const row of grantable) {
-        try {
-          await api.setMember(row.slug, userId, row.role);
-        } catch (cause) {
-          throw new GrantFailure(row.slug, cause);
-        }
+  // Not returned to a mutation unless its answer has to be drawn from them.
+  const refresh = (at: string) =>
+    Promise.all(
+      [
+        ["members", at],
+        ["access-denials", at],
+        agentMembershipsQuery.queryKey,
+        projectsQuery.queryKey,
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+
+  const add = useMutation({
+    mutationFn: async (next: Given) => {
+      // Somebody's earlier no would go on silencing this agent's CLI here.
+      if (denied(next.userId)) {
+        await api
+          .allowAccess(next.slug, next.userId)
+          .catch((error: unknown) => {
+            if (statusOf(error) !== 404) throw error;
+          });
       }
-      return grantable.map((row) => row.slug);
+      await api.setMember(next.slug, next.userId, next.role);
     },
-    onSuccess: (done) =>
-      toast.success(
-        done.length === 1
-          ? `Added to ${done[0]}`
-          : `Added to ${done.length} projects`,
-      ),
-    onError: (error) =>
-      toastFailure(
-        error instanceof GrantFailure
-          ? `Couldn't add to ${error.slug}`
-          : "Couldn't add to the projects",
-        error,
-      ),
+    onSuccess: (_data, next) => setGiven(next),
+    onSettled: (_data, _error, next) => void refresh(next.slug),
   });
-
-  const allow = useMutation({
-    mutationFn: (vars: { slug: string; userId: number }) =>
-      api.allowAccess(vars.slug, vars.userId),
-    onError: (error) => toastFailure("Couldn't undo the decline", error),
+  const undo = useMutation({
+    mutationFn: async (was: Given) => {
+      if (was.before === null) await api.removeMember(was.slug, was.userId);
+      else await api.setMember(was.slug, was.userId, was.before);
+      await refresh(was.slug);
+    },
+    onSuccess: () => setGiven(null),
   });
   const decline = useMutation({
-    mutationFn: (vars: { slug: string; userId: number }) =>
-      api.denyAccess(vars.slug, vars.userId),
-    onSuccess: (_data, vars) =>
-      toast("Declined — the CLI will stop offering this link", {
-        action: { label: "Undo", onClick: () => allow.mutate(vars) },
-      }),
-    onError: (error) => toastFailure("Couldn't decline the request", error),
+    mutationFn: (vars: { slug: string; userId: number; denied: boolean }) =>
+      vars.denied
+        ? api.denyAccess(vars.slug, vars.userId)
+        : api.allowAccess(vars.slug, vars.userId),
+    onSuccess: (_data, vars) => setTurnedDown(vars.denied),
+    onSettled: (_data, _error, vars) => void refresh(vars.slug),
   });
+  const busy = add.isPending || undo.isPending || decline.isPending;
+  /** Another agent or another project is another question. */
+  const change = (apply: () => void) => {
+    add.reset();
+    undo.reset();
+    decline.reset();
+    apply();
+  };
 
-  const subjectAgent = agents.find((a) => a.id === subject);
-  const grantLabel =
-    subjectAgent === undefined
-      ? "Add to project"
-      : grantable.length === 1
-        ? `Add ${displayNameOf(subjectAgent)} to ${
-            projects.find((p) => p.slug === grantable[0]?.slug)?.name ??
-            grantable[0]?.slug
-          }`
-        : `Add ${displayNameOf(subjectAgent)} to ${grantable.length} projects`;
-
-  return (
-    <PageShell>
-      {refreshFailure}
-      <div className="todou-auth-page-head flex flex-col">
-        <h1 className="todou-auth-page-title">Access request</h1>
-        <p className="todou-auth-page-text todou-auth-page-text--size-sm">
-          {/* Said as the link's claim, not the server's: nothing here has
-              been checked, and the account a grant lands on is the one
-              picked below. */}
-          The link says{" "}
-          <span className="todou-emphasis todou-emphasis--tone-foreground">
-            {search.login ?? "an agent"}
-          </span>{" "}
-          could not reach the{" "}
-          {search.targets.length === 1 ? "project" : "projects"} below.
-        </p>
-      </div>
-
-      {reason === null ? null : (
-        <Frame inset className="todou-auth-page-reason">
-          <GroupHeading>Reason given by the CLI · not verified</GroupHeading>
-          {/* Plain text on purpose — see REASON_MAX. */}
-          <p className="todou-auth-page-reason-text whitespace-pre-wrap break-words">
-            {reason}
-          </p>
-        </Frame>
-      )}
-
-      <List variant="collection" framed asChild>
-        <ul>
-          {rows.map((row) => (
-            <TargetRow
-              key={row.raw}
-              row={row}
-              project={projects.find((p) => p.slug === row.slug)}
-              projects={projects}
-              refs={refs}
-              denyUid={search.uid}
-              busy={decline.isPending || grant.isPending}
-              onChoose={(slug) =>
-                setChosen((prev) => ({ ...prev, [row.raw]: slug }))
-              }
-              onRole={(slug, role) =>
-                setRoles((prev) => ({ ...prev, [slug]: role }))
-              }
-              onInclude={(slug, next) =>
-                setDropped((prev) => {
-                  const copy = { ...prev };
-                  if (next) delete copy[slug];
-                  else copy[slug] = true;
-                  return copy;
-                })
-              }
-              onDeny={(slug, userId) => decline.mutate({ slug, userId })}
-            />
-          ))}
-        </ul>
-      </List>
-
-      {grantable.length === 0 ? null : (
-        <>
-          {picker.candidates.length === 0 ? (
-            <NoTarget hasAgents={agents.length > 0} />
-          ) : (
-            <AuthTargetFieldset
-              // No `me`: a grant here never lands on the opener (T-301).
-              picker={picker}
-              legend="Grant access to"
-              // Creating an account here would grant a role to something that
-              // is not the caller that failed.
-              allowNew={false}
-            />
-          )}
-          <div className="todou-auth-page-actions flex flex-wrap items-center justify-between">
-            <RolePermissionsDialog />
-            <Button
-              className="ml-auto max-w-full"
-              onClick={() => subject !== null && grant.mutate(subject)}
-              disabled={subject === null || grant.isPending}
-            >
-              <span className="truncate">
-                {grant.isPending ? "Adding…" : grantLabel}
-              </span>
-            </Button>
-          </div>
-        </>
-      )}
-    </PageShell>
-  );
-}
-
-/**
- * Stands where the fieldset would be when the opener owns no account a grant
- * could land on. The two causes need different instructions, so they are told
- * apart here rather than folded into one sentence (as on AddAgentPicker).
- */
-function NoTarget({ hasAgents }: { hasAgents: boolean }) {
-  const linkClass =
-    "todou-emphasis todou-emphasis--tone-foreground todou-plain-link";
-  return (
-    <div className="todou-auth-target-picker flex flex-col">
-      <GroupHeading asChild>
-        <h2>Grant access to</h2>
-      </GroupHeading>
-      <p className="todou-auth-page-text todou-auth-page-text--size-sm">
-        A grant here lands on an agent you own — never on your own account.{" "}
-        {hasAgents ? (
-          <>
-            Every agent you own is deactivated:{" "}
-            <Link
-              to="/settings/agents"
-              search={{ state: "deactivated" }}
-              className={linkClass}
-            >
-              reactivate one
-            </Link>
-            , then come back to this page.
-          </>
-        ) : (
-          <>
-            You own none yet:{" "}
-            <Link to="/settings/agents" className={linkClass}>
-              create an agent
-            </Link>
-            , then come back to this page.
-          </>
-        )}
-      </p>
-    </div>
-  );
-}
-
-function TargetRow({
-  row,
-  project,
-  projects,
-  refs,
-  denyUid,
-  busy,
-  onChoose,
-  onRole,
-  onInclude,
-  onDeny,
-}: {
-  row: Row;
-  project: ProjectBriefRow | undefined;
-  projects: readonly ProjectBriefRow[];
-  refs: Record<string, ProjectRefOption>;
-  denyUid: number | undefined;
-  busy: boolean;
-  onChoose: (slug: string) => void;
-  onRole: (slug: string, role: MemberRole) => void;
-  onInclude: (slug: string, next: boolean) => void;
-  onDeny: (slug: string, userId: number) => void;
-}) {
-  const { raw, target, slug, members, isAdmin, role, included } = row;
-  if (target.kind === "none") {
-    return (
-      <ListItem asChild>
-        <li className="todou-auth-target todou-auth-target--kind-unknown">
-          <p className="todou-auth-target-ref">{raw}</p>
-          {/* The one sentence this page may say about a project it cannot see,
-            and therefore the same sentence it says about one that does not
-            exist. No Decline either: declining names a project. */}
-          <p className="todou-auth-target-note todou-auth-target-note--size-sm">
-            No project you can read answers to this. If such a project does
-            exist, only someone who can see it can act on this request.
-          </p>
-        </li>
-      </ListItem>
-    );
+  if (
+    stage.kind === "loading" &&
+    !members.isError &&
+    pickedAgent === undefined &&
+    pickedSlug === undefined
+  ) {
+    return <GrantCardSkeleton />;
   }
 
-  if (slug === null) {
-    return (
-      <ListItem asChild>
-        <li className="todou-auth-target todou-auth-target--kind-ambiguous">
-          <p className="todou-auth-target-ref">{raw}</p>
-          <p className="todou-auth-target-note todou-auth-target-note--size-sm">
-            Several projects you can read answer to this — pick the one it
-            means.
-          </p>
-          <div className="todou-auth-target-choices flex flex-wrap">
-            {(target.kind === "several" ? target.slugs : []).map(
-              (candidate) => {
-                const candidateProject = projects.find(
-                  (project) => project.slug === candidate,
-                );
-                return (
+  const answer =
+    given !== null && given.slug === slug && given.userId === userId
+      ? given
+      : null;
+  const projectName = project?.name ?? "";
+  const who = subject === null || subject.kind === "unseen" ? null : subject;
+  const agentName = who === null ? "" : displayNameOf(who.user);
+  const pair = `${userId}:${slug}`;
+  const nextRole =
+    stage.kind !== "ready"
+      ? null
+      : pickedRole?.pair === pair
+        ? pickedRole.role
+        : stage.role;
+  const mayDecline =
+    answer === null &&
+    slug !== undefined &&
+    requester !== undefined &&
+    subject?.kind !== "person" &&
+    can(role, "access_denial.set");
+  const Title = first ? "h1" : "h2";
+
+  const openProject = (
+    <Button asChild variant="outline">
+      <Link to="/projects/$slug" params={{ slug: slug ?? "" }}>
+        <span className="truncate">Open {projectName}</span>
+      </Link>
+    </Button>
+  );
+  const openMembers = (
+    <Button asChild variant="outline" className="w-full">
+      <Link to="/projects/$slug/settings/members" params={{ slug: slug ?? "" }}>
+        Open members
+      </Link>
+    </Button>
+  );
+  const nowHolds = (held: string) =>
+    `${agentName} is ${aRole(held)} in ${projectName}`;
+  const tellIt = (held: string) =>
+    // An agent the opener put here themselves has no command to run again.
+    asLinkedAgent ? (
+      <Frame
+        inset
+        className="todou-grant-access-next flex flex-wrap items-center justify-between"
+      >
+        <p>Tell it to run the command again.</p>
+        <CopyButton
+          variant="outline"
+          size="sm"
+          text={`You now have ${held} access to ${slug}. Run the command again.`}
+        >
+          Copy for the agent
+        </CopyButton>
+      </Frame>
+    ) : null;
+
+  const said = ((): {
+    title: string;
+    mark?: "done" | "no";
+    body?: ReactNode;
+  } => {
+    if (answer !== null) {
+      return {
+        title: nowHolds(answer.role),
+        mark: "done",
+        body: (
+          <>
+            {tellIt(answer.role)}
+            {undo.isError ? (
+              <ActionFailure message="Couldn't undo it." detail={undo.error} />
+            ) : null}
+            <div className="todou-auth-page-actions flex flex-wrap justify-between">
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => undo.mutate(answer)}
+              >
+                Undo
+              </Button>
+              {openProject}
+            </div>
+          </>
+        ),
+      };
+    }
+    switch (stage.kind) {
+      case "choose":
+        return {
+          title: "Add an agent to a project",
+          body: (
+            <Button size="lg" className="w-full" disabled>
+              Add to project
+            </Button>
+          ),
+        };
+      case "unread":
+        return {
+          title: "You can’t see this project",
+          // The one thing this page may say about a project it cannot see, and
+          // therefore the same thing it says about one that does not exist.
+          // No Decline either: declining names a project.
+          body: (
+            <p className="todou-grant-access-says">
+              No project you can read is called{" "}
+              <span className="todou-grant-access-raw">{stage.raw}</span>. If it
+              exists, someone in it has to open this link.
+            </p>
+          ),
+        };
+      case "several":
+        return {
+          title: "Which project?",
+          body: (
+            <>
+              <p className="todou-grant-access-says">
+                Several projects you can read answer to this — pick the one it
+                means.
+              </p>
+              <div className="todou-grant-access-choices flex flex-wrap justify-center">
+                {stage.slugs.map((candidate) => (
                   <Button
                     key={candidate}
                     size="sm"
                     variant="outline"
-                    onClick={() => onChoose(candidate)}
+                    onClick={() => change(() => setPickedSlug(candidate))}
                   >
-                    <ProjectIcon
-                      project={{
-                        slug: candidate,
-                        name: candidateProject?.name ?? candidate,
-                        prefix: refs[candidate]?.prefix ?? null,
-                        icon_url: candidateProject?.icon_url,
-                      }}
-                      className="todou-project-icon"
-                      aria-hidden
+                    <PlaceIcon
+                      project={projects.find((p) => p.slug === candidate)}
+                      directory={directory}
                     />
                     {candidate}
                   </Button>
-                );
-              },
-            )}
-          </div>
-        </li>
-      </ListItem>
-    );
-  }
-
-  const admins = (members ?? []).filter((m) => m.role === "admin");
-  const name = project?.name ?? slug;
+                ))}
+              </div>
+            </>
+          ),
+        };
+      case "unseen":
+        return {
+          title: "This is not one of your agents",
+          body: (
+            <>
+              <p className="todou-grant-access-says">
+                Only its owner can add it. Send them this link.
+              </p>
+              <CopyButton
+                variant="outline"
+                className="w-full"
+                text={() => window.location.href}
+              >
+                Copy link
+              </CopyButton>
+            </>
+          ),
+        };
+      case "deactivated":
+        return {
+          title: "This agent is deactivated",
+          body: (
+            <Button asChild variant="outline" className="w-full">
+              <Link
+                to="/settings/agents/$login"
+                params={{ login: who?.user.login ?? "" }}
+              >
+                Open its settings
+              </Link>
+            </Button>
+          ),
+        };
+      case "person":
+        return {
+          title: "This account is not an agent",
+          body:
+            slug === undefined ? null : userId !== me.id &&
+              can(role, "member.set") ? (
+              openMembers
+            ) : (
+              <WhomToAsk
+                name={projectName}
+                admins={(members.data ?? [])
+                  .filter((member) => member.role === "admin")
+                  .map((member) => member.user)}
+              />
+            ),
+        };
+      case "refused":
+        return {
+          title: `You can’t add this agent to ${projectName}`,
+          body: <WhomToAsk name={projectName} admins={stage.admins} />,
+        };
+      case "ownerless":
+        return {
+          title: `@${stage.owner}, its owner, is not in ${projectName}`,
+          body: openMembers,
+        };
+      case "declined":
+        return {
+          title: "Declined",
+          mark: "no",
+          body: (
+            <>
+              <p className="todou-grant-access-says">
+                Its CLI will stop offering this link.
+              </p>
+              {decline.isError ? (
+                <ActionFailure
+                  message="Couldn't undo it."
+                  detail={decline.error}
+                />
+              ) : null}
+              <Button
+                variant="outline"
+                className="w-full"
+                disabled={busy}
+                onClick={() =>
+                  slug !== undefined &&
+                  requester !== undefined &&
+                  decline.mutate({ slug, userId: requester, denied: false })
+                }
+              >
+                Undo
+              </Button>
+            </>
+          ),
+        };
+      case "granted":
+        return {
+          title: nowHolds(stage.role),
+          mark: "done",
+          body: (
+            <>
+              {tellIt(stage.role)}
+              <div className="todou-auth-page-actions flex justify-end">
+                {openProject}
+              </div>
+            </>
+          ),
+        };
+      case "loading":
+        return {
+          title: `Add this agent to ${projectName}?`,
+          // What the owner may give there is in the list of members alone.
+          body: members.isError ? (
+            <LoadFailure
+              orientation="horizontal"
+              message="Couldn't load the members"
+              detail={detailText(members.error)}
+              onRetry={() => void members.refetch()}
+              retrying={members.isFetching}
+            />
+          ) : (
+            <>
+              <Skeleton className="h-control-sm w-36 touch:h-field-touch" />
+              <Skeleton className="h-control-lg w-full touch:h-field-touch" />
+            </>
+          ),
+        };
+      case "ready": {
+        const next = nextRole ?? stage.role;
+        const joins =
+          stage.held === null &&
+          subject?.kind === "mine" &&
+          me.is_instance_admin &&
+          project?.viewer_is_member === false;
+        return {
+          title:
+            stage.held === null
+              ? `Add this agent to ${projectName}?`
+              : nowHolds(stage.held),
+          body: (
+            <>
+              <div className="todou-grant-access-as flex flex-wrap items-center justify-between">
+                <span className="todou-grant-access-role flex items-center">
+                  as
+                  <RolePicker
+                    value={next}
+                    onValueChange={(to) => setPickedRole({ pair, role: to })}
+                    ceiling={stage.ceiling}
+                    ceilingSuffix={
+                      subject?.kind === "theirs"
+                        ? "— above the owner"
+                        : "— above your role"
+                    }
+                    disabled={busy}
+                    aria-label={`Role in ${projectName}`}
+                  />
+                </span>
+                <RolePermissionsDialog />
+                {/* The link's word, and no more than that: the role above is
+                    what it would be without the link. */}
+                {stage.asked === null ? null : (
+                  <p className="todou-grant-access-note basis-full">
+                    The link asks for {stage.asked}.
+                  </p>
+                )}
+                {joins ? (
+                  <p className="todou-grant-access-note basis-full">
+                    This also adds you to {projectName} as {next}.
+                  </p>
+                ) : null}
+              </div>
+              {add.isError ? (
+                <ActionFailure
+                  message={
+                    stage.held === null
+                      ? "Couldn't add the agent."
+                      : "Couldn't change the role."
+                  }
+                  detail={add.error}
+                />
+              ) : decline.isError ? (
+                <ActionFailure
+                  message="Couldn't decline the request."
+                  detail={decline.error}
+                />
+              ) : null}
+              <Button
+                size="lg"
+                className="w-full"
+                // In two boxes, so that a long name is cut and the role is not.
+                aria-label={
+                  stage.held === null
+                    ? `Add to ${projectName} as ${next}`
+                    : undefined
+                }
+                disabled={busy || next === stage.held}
+                onClick={() =>
+                  slug !== undefined &&
+                  userId !== undefined &&
+                  add.mutate({ slug, userId, role: next, before: stage.held })
+                }
+              >
+                {stage.held !== null ? (
+                  next === stage.held ? (
+                    "Change role"
+                  ) : (
+                    `Change to ${next}`
+                  )
+                ) : (
+                  <span className="flex min-w-0">
+                    <span className="truncate">Add to {projectName}</span>
+                    <span className="shrink-0 whitespace-pre"> as {next}</span>
+                  </span>
+                )}
+              </Button>
+            </>
+          ),
+        };
+      }
+    }
+  })();
 
   return (
-    <ListItem asChild>
-      <li className="todou-auth-target todou-auth-target--kind-project flex flex-wrap items-center">
-        {isAdmin ? (
-          <Checkbox
-            aria-label={`include ${slug}`}
-            checked={included}
-            onCheckedChange={(checked) => onInclude(slug, checked === true)}
-          />
-        ) : null}
-        <div className="todou-auth-target-identity flex min-w-40 flex-1 items-center">
-          <ProjectIcon
-            project={{
-              slug,
-              name,
-              prefix: refs[slug]?.prefix ?? null,
-              icon_url: project?.icon_url,
-            }}
-            className="todou-project-icon"
-            aria-hidden
-          />
-          <div>
-            <p className="todou-auth-target-name">{name}</p>
-            <p className="todou-auth-target-slug">{slug}</p>
-          </div>
+    <Card>
+      <CardContent className="todou-auth-page-body flex flex-col">
+        {/* The question becomes its answer in place, and a screen reader hears
+            it. Said round the title: on it, it would be more than a heading. */}
+        <div
+          aria-live="polite"
+          className="todou-auth-page-head flex flex-col text-center text-balance"
+        >
+          <Title className="todou-auth-page-title">{said.title}</Title>
         </div>
-        {isAdmin ? (
-          <RolePicker
-            value={role}
-            onValueChange={(next) => onRole(slug, next)}
-            aria-label={`Role in ${name}`}
+        <div className="todou-grant-access-pair grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <AgentSide
+            subject={subject}
+            agents={agents}
+            linked={linked}
+            busy={busy}
+            onPick={(id) =>
+              change(() =>
+                setPickedAgent(id === userIdOf(linked) ? undefined : id),
+              )
+            }
           />
-        ) : (
-          <p className="todou-auth-target-note todou-auth-target-note--size-sm todou-auth-target-note--with-admins flex flex-wrap items-center">
-            {/* Naming the project is no disclosure: reading it is what got the
-              opener this far, and saying nothing would read as a broken
-              link. Same wording as the read-only member row elsewhere. */}
-            <span>You are not an admin of {name}</span>
-            {admins.length === 0 ? null : (
-              <>
-                <span>— ask</span>
-                {admins.map((admin) => (
-                  <UserChip key={admin.user.id} user={admin.user} />
-                ))}
-              </>
+          <span
+            className="todou-grant-access-mark flex items-center"
+            data-mark={said.mark}
+            aria-hidden
+          >
+            {said.mark === "done" ? (
+              <CheckIcon />
+            ) : said.mark === "no" ? (
+              <XIcon />
+            ) : (
+              <ArrowRightIcon />
             )}
-          </p>
+          </span>
+          <ProjectSide
+            place={place}
+            projects={projects}
+            directory={directory}
+            busy={busy}
+            onPick={(to) => change(() => setPickedSlug(to))}
+          />
+        </div>
+        {reason === null ? null : (
+          <Frame inset className="todou-auth-page-reason">
+            <GroupHeading>Reason given by the CLI · not verified</GroupHeading>
+            {/* Plain text on purpose — see REASON_MAX. */}
+            <p className="todou-auth-page-reason-text whitespace-pre-wrap break-words">
+              {reason}
+            </p>
+          </Frame>
         )}
-        {denyUid === undefined ? null : (
+        {said.body}
+        {mayDecline &&
+        (stage.kind === "ready" ||
+          stage.kind === "refused" ||
+          stage.kind === "unseen" ||
+          stage.kind === "ownerless") ? (
           <Button
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            className="todou-grant-access-decline w-full"
             disabled={busy}
-            onClick={() => onDeny(slug, denyUid)}
+            onClick={() =>
+              slug !== undefined &&
+              requester !== undefined &&
+              decline.mutate({ slug, userId: requester, denied: true })
+            }
           >
             Decline
           </Button>
-        )}
-      </li>
-    </ListItem>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
+
+function placeOf(
+  target: string | undefined,
+  answers: ReturnType<typeof resolveGrantTarget> | null,
+  pickedSlug: string | undefined,
+  projects: readonly GrantProject[],
+): GrantPlace | null {
+  const slug =
+    pickedSlug ?? (answers?.kind === "one" ? answers.slug : undefined);
+  const project = projects.find((candidate) => candidate.slug === slug);
+  if (project !== undefined) return { kind: "project", project };
+  if (target === undefined || answers === null) return null;
+  return answers.kind === "several"
+    ? { kind: "several", raw: target, slugs: answers.slugs }
+    : { kind: "unread", raw: target };
+}
+
+/** Naming the project is no disclosure: reading it is what got them here. */
+function WhomToAsk({ name, admins }: { name: string; admins: UserRef[] }) {
+  return (
+    <p className="todou-grant-access-says todou-grant-access-ask flex flex-wrap items-center justify-center">
+      <span>You are not an admin of {name}</span>
+      {admins.length === 0 ? null : (
+        <>
+          <span>— ask</span>
+          {admins.map((admin) => (
+            <UserChip key={admin.id} user={admin} />
+          ))}
+        </>
+      )}
+    </p>
+  );
+}
+
+const SIDE = "todou-grant-access-side flex min-w-0 flex-col items-center";
+/** One height for a hexagon and a square, so the names under them line up. */
+const SEAT = "todou-grant-access-seat grid place-items-center";
+
+/** What a side is changed with, or filled with where it is empty. */
+function PickButton({
+  chosen,
+  noun,
+  busy,
+  ...props
+}: {
+  chosen: boolean;
+  noun: "agent" | "project";
+  busy: boolean;
+} & Omit<React.ComponentProps<typeof Button>, "children">) {
+  return (
+    <Button
+      variant={chosen ? "ghost" : "outline"}
+      size="sm"
+      className="mt-auto max-w-full"
+      disabled={busy}
+      aria-label={chosen ? `Change ${noun}` : undefined}
+      {...props}
+    >
+      <span className="truncate">
+        {chosen
+          ? "Change"
+          : noun === "agent"
+            ? "Choose an agent"
+            : "Choose a project"}
+      </span>
+      <ChevronDownIcon />
+    </Button>
+  );
+}
+
+/**
+ * The account a grant would land on. The names come from the server's own
+ * record, never from the link, with the login and the owner under them: two
+ * agents may well carry one display name.
+ */
+function AgentSide({
+  subject,
+  linked,
+  agents,
+  busy,
+  onPick,
+}: {
+  subject: GrantSubject | null;
+  linked: GrantSubject | null;
+  agents: Agent[];
+  busy: boolean;
+  onPick: (id: number) => void;
+}) {
+  const active = agents
+    .filter((agent) => agent.disabled_at === null)
+    .sort((a, b) => displayNameOf(a).localeCompare(displayNameOf(b)));
+  // The link's own stays on offer, to come back to.
+  const users = [
+    ...(linked?.kind === "theirs" ? [linked.user] : []),
+    ...active,
+  ];
+  const id = userIdOf(subject);
+  const nobodyElse = users.every((user) => user.id === id);
+  return (
+    <div className={SIDE}>
+      {subject === null || subject.kind === "unseen" ? (
+        <>
+          <span
+            className="todou-grant-access-slot todou-grant-access-slot--of-agent grid place-items-center"
+            aria-hidden
+          >
+            {subject === null ? null : "?"}
+          </span>
+          {subject?.login === undefined ? null : (
+            <span className="todou-grant-access-raw">@{subject.login}</span>
+          )}
+        </>
+      ) : (
+        <>
+          <span className={SEAT}>
+            <UserAvatar
+              user={subject.user}
+              className="todou-grant-access-face"
+              aria-hidden
+            />
+          </span>
+          <span className="todou-grant-access-name">
+            {displayNameOf(subject.user)}
+          </span>
+          <span className="todou-grant-access-login">
+            @{subject.user.login}
+          </span>
+          {subject.kind === "person" ? null : (
+            <span className="todou-grant-access-owner">
+              {subject.kind === "theirs"
+                ? `@${subject.owner.login}’s agent`
+                : "your agent"}
+            </span>
+          )}
+        </>
+      )}
+      {active.length === 0 && subject === null ? (
+        <Button asChild variant="outline" size="sm" className="mt-auto">
+          <Link
+            to="/settings/agents"
+            search={agents.length > 0 ? { state: "deactivated" } : {}}
+          >
+            {agents.length > 0 ? "Reactivate an agent" : "Create an agent"}
+          </Link>
+        </Button>
+      ) : nobodyElse ? null : (
+        <UserPicker
+          users={users}
+          selectedIds={id === undefined ? [] : [id]}
+          onPick={(user) => user !== null && onPick(user.id)}
+          noun="agents"
+          badge={false}
+          trigger={
+            <PickButton chosen={subject !== null} noun="agent" busy={busy} />
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+function PlaceIcon({
+  project,
+  directory,
+  className = "todou-project-icon",
+}: {
+  project: GrantProject | undefined;
+  directory: ReferenceDirectory | null;
+  className?: `todou-${string}`;
+}) {
+  if (project === undefined) return null;
+  return (
+    <ProjectIcon
+      project={{ ...project, prefix: prefixOf(project, directory) }}
+      className={className}
+      aria-hidden
+    />
+  );
+}
+
+const prefixOf = (
+  project: GrantProject,
+  directory: ReferenceDirectory | null,
+): string | null => projectSpellings([project], directory)[0]?.prefix ?? null;
+
+function ProjectSide({
+  place,
+  projects,
+  directory,
+  busy,
+  onPick,
+}: {
+  place: GrantPlace | null;
+  projects: readonly GrantProject[];
+  directory: ReferenceDirectory | null;
+  busy: boolean;
+  onPick: (slug: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const project = place?.kind === "project" ? place.project : undefined;
+  // Nobody can put an agent where they may not even bring their own.
+  const candidates = projects.filter((candidate) =>
+    can(candidate.viewer_role ?? null, "member.set_own_agent"),
+  );
+  const rows = candidates.flatMap((candidate) => {
+    const prefix = prefixOf(candidate, directory);
+    const match = q === "" ? null : matchProject({ ...candidate, prefix }, q);
+    return q !== "" && match === null
+      ? []
+      : [{ id: candidate.slug, project: candidate, prefix, match }];
+  });
+  return (
+    <div className={SIDE}>
+      {project === undefined ? (
+        <>
+          <span
+            className="todou-grant-access-slot grid place-items-center"
+            aria-hidden
+          >
+            {place === null ? null : "?"}
+          </span>
+          {place === null || place.kind === "project" ? null : (
+            <span className="todou-grant-access-raw">{place.raw}</span>
+          )}
+        </>
+      ) : (
+        <>
+          <span className={SEAT}>
+            <PlaceIcon
+              project={project}
+              directory={directory}
+              className="todou-grant-access-face"
+            />
+          </span>
+          <span className="todou-grant-access-name">{project.name}</span>
+          <span className="todou-grant-access-raw">{project.slug}</span>
+        </>
+      )}
+      {candidates.every(
+        (candidate) => candidate.slug === project?.slug,
+      ) ? null : (
+        <FilterMenu
+          open={open}
+          onOpenChange={setOpen}
+          query={query}
+          onQueryChange={setQuery}
+          selection="single"
+          selectedId={project?.slug}
+          sections={[{ id: "projects", rows }]}
+          onSelect={(row) => onPick(row.id)}
+          renderRow={(row) => (
+            <ProjectRow
+              project={{ ...row.project, prefix: row.prefix }}
+              match={row.match}
+              icon={<PlaceIcon project={row.project} directory={directory} />}
+            />
+          )}
+          placeholder="Search projects…"
+          inputLabel="Search projects"
+          listLabel="Projects"
+          empty={() => "No projects match"}
+          align="end"
+          className="w-75 max-w-[calc(100vw-2rem)]"
+        >
+          <PickButton chosen={place !== null} noun="project" busy={busy} />
+        </FilterMenu>
+      )}
+    </div>
+  );
+}
+
+/** "No such account, or none you can see", as against a read that failed. */
+const isGone = (error: unknown) =>
+  error !== null && classifyReadFailure(error) === "refused";
 
 export function GrantAccessPage() {
   const routerSearch = useSearch({ strict: false }) as Record<string, unknown>;
@@ -630,64 +970,91 @@ export function GrantAccessPage() {
   const me = useQuery(meQuery);
   const agents = useQuery(agentsQuery);
   const projects = useQuery(projectsQuery);
+  const memberships = useQuery(agentMembershipsQuery);
   const directory = useQuery(referenceDirectoryQuery);
-  const meData = me.data;
-  const agentsData = agents.data;
-  const projectsData = projects.data;
+  const ref =
+    agents.data === undefined ? null : strangerRef(search, agents.data);
+  const stranger = useQuery({
+    ...userQuery(ref ?? ""),
+    enabled: ref !== null,
+    retry: false,
+  });
+  const strangerGone = isGone(stranger.error);
+  const reads = [me, agents, projects, memberships];
   const hasContent =
-    meData !== undefined &&
-    agentsData !== undefined &&
-    projectsData !== undefined;
+    me.data !== undefined &&
+    agents.data !== undefined &&
+    projects.data !== undefined &&
+    memberships.data !== undefined &&
+    (ref === null || stranger.data !== undefined || strangerGone);
   const { replace, notice } = useReadFailure(
-    [me.error, agents.error, projects.error],
+    [
+      ...reads.map((read) => read.error),
+      strangerGone ? null : (stranger.error as Error | null),
+    ],
     hasContent,
-    [meQuery.queryKey, agentsQuery.queryKey, projectsQuery.queryKey],
+    [
+      meQuery.queryKey,
+      agentsQuery.queryKey,
+      projectsQuery.queryKey,
+      agentMembershipsQuery.queryKey,
+      ref,
+    ],
   );
   const retry = () =>
-    void Promise.all([me.refetch(), agents.refetch(), projects.refetch()]);
-  const retrying = me.isFetching || agents.isFetching || projects.isFetching;
+    void Promise.all([
+      ...reads.map((read) => read.refetch()),
+      ...(ref === null ? [] : [stranger.refetch()]),
+    ]);
+  const retrying = reads.some((read) => read.isFetching) || stranger.isFetching;
 
-  if (search.targets.length === 0) {
-    return (
-      <DeadLink icon={UnlinkIcon} title="This access link names no project">
-        Re-run the command that printed it.
-      </DeadLink>
-    );
-  }
   if (replace) {
     return (
       <PageShell>
-        <LoadFailure
-          orientation="vertical"
-          message="Couldn't load your projects"
-          detail={replace}
-          onRetry={retry}
-          retrying={retrying}
-        />
+        <Card>
+          <CardContent className="todou-auth-page-body flex flex-col">
+            <LoadFailure
+              orientation="vertical"
+              message="Couldn't load your agents and projects"
+              detail={replace}
+              onRetry={retry}
+              retrying={retrying}
+            />
+          </CardContent>
+        </Card>
       </PageShell>
     );
   }
   if (!hasContent || directory.isPending) {
     return <PageSkeleton kind="grant-access" />;
   }
+  // A link may name several projects; each is a decision of its own.
+  const targets = search.targets.length === 0 ? [undefined] : search.targets;
   return (
-    <GrantAccessCard
-      search={search}
-      reason={reason}
-      me={meData}
-      agents={agentsData}
-      projects={projectsData}
-      directory={directory.data ?? null}
-      refreshFailure={
-        notice ? (
-          <RefreshFailure
-            what="your projects"
-            detail={notice}
-            onRetry={retry}
-            retrying={retrying}
-          />
-        ) : null
-      }
-    />
+    <PageShell>
+      {notice ? (
+        <RefreshFailure
+          what="your agents and projects"
+          detail={notice}
+          onRetry={retry}
+          retrying={retrying}
+        />
+      ) : null}
+      {targets.map((target, index) => (
+        <GrantAccessCard
+          key={target ?? ""}
+          search={search}
+          target={target}
+          first={index === 0}
+          reason={index === 0 ? reason : null}
+          me={me.data as Me}
+          agents={agents.data as Agent[]}
+          stranger={strangerGone ? undefined : stranger.data}
+          projects={projects.data ?? []}
+          directory={directory.data ?? null}
+          memberships={memberships.data as AgentMemberships}
+        />
+      ))}
+    </PageShell>
   );
 }

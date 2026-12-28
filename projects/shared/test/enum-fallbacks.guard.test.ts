@@ -222,10 +222,10 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Router query dictionary: carriedSearch copies only the fixed keys CARRIED lists for the route on screen out of its validated search, and switchTarget reads the fixed quote_issue and quote_project properties to decide whether a quote travels. No computed enum lookup consumes this dictionary.",
   "projects/web/src/pages/cli-auth.tsx :: mapping search #1":
     "Router query dictionary: parseCliAuthSearch reads fixed code/port/state/name/grant/challenge properties and checks port, state and challenge before constructing a local request. This is not an enum dispatch mapping.",
-  "projects/web/src/pages/grant-access.tsx :: mapping refs #1":
-    "Project-slug dictionary: projectSpellings builds refs keyed by slug and GrantAccessCard passes it to TargetRow. The actual consumers read refs[candidate]?.prefix ?? null and refs[slug]?.prefix ?? null for ProjectIcon; missing references fall back to null.",
+  "projects/web/src/pages/grant-access.tsx :: switch stage.kind #1":
+    "Closed local union: grantStage in lib/grant-request.ts builds every GrantStage from literals of its own, and the switch returns for each member or does not type-check. The roles and account kinds it was built from are wire values, compared there through can, roleCovers and cappedRole, which refuse what they do not know.",
   "projects/web/src/pages/grant-access.tsx :: mapping routerSearch #1":
-    "Router query dictionary: parseGrantSearch reads fixed target/login/uid properties, normalizes targets and login, and retains only a positive integer uid. Targets are resolved separately by resolveGrantTarget; no enum label table is indexed by routerSearch.",
+    "Router query dictionary: parseGrantSearch reads fixed target/login/uid/role properties, normalizes targets and login, and retains only a positive integer uid and a role MemberRole parses. Targets are resolved separately by resolveGrantTarget; no enum label table is indexed by routerSearch.",
   "projects/web/src/components/inbox/inbox-panel.tsx :: mapping search #1":
     "Router query dictionary: the fixed search.tab property is matched against local INBOX_TABS and falls back to all before tab dispatch or label selection. The search object itself is not an enum label mapping.",
   "projects/web/src/pages/login.tsx :: mapping search #1":

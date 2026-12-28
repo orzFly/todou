@@ -119,6 +119,11 @@ const EXEMPT: Array<{ file: string; match: string; why: string }> = [
     match: "border-b",
     why: "the elbow is a drawing of a branch, not a line between two things",
   },
+  {
+    file: "css/grant-access.css",
+    match: "border-2",
+    why: "the dashes are a drawing of a face that is missing, not a line between two things",
+  },
 ];
 
 const exempts = (hit: Hit) =>

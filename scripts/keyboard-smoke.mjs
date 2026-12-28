@@ -391,6 +391,15 @@ const RETURNS = {
     presses: [/^Add person$/, /^Cancel$/],
     back: /^Add person$/,
   },
+  // The button that is pressed is gone with the question it answered (T-1225).
+  // Undone at the end, so that each run finds it as the first did: the question
+  // is back, and the focus is on the first thing in it.
+  "answered-request": {
+    path: () => `/grant-access?target=${SLUG}&login=bot-one`,
+    presses: [/^Add to Keys as writer$/, /^Undo$/],
+    back: /^Role in Keys$/,
+    alone: true,
+  },
   "restored-row": {
     path: () => `${HOME}?deleted=true`,
     presses: [/^Restore$/],
