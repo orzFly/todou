@@ -299,12 +299,11 @@ const declineTexts = (isPicked: boolean) => (state: State) => {
 };
 
 /**
- * Palettes whose own primary or red is too near a card's white or grey to
- * ring a row by itself. The mark in the row's control says it too.
+ * Palettes whose own primary is too near a card's white or grey to ring a row
+ * by itself. The mark in the row's control says it too.
  */
 const FAINT_RING = [
-  "catppuccin/dark/frappe decline",
-  "catppuccin/dark/frappe-gray decline",
+  "prohibitorum/light/citrus decline",
   "prohibitorum/light/citrus option",
 ];
 
@@ -350,8 +349,8 @@ describe("question row hover contrast", () => {
     // this is the assertion that says so. A step to either side: Chrome lays
     // one colour over another in 8 bits, its alpha too.
     const painted = {
-      "default/light": ["#ffffff", "#f7f7f7", "#ededed", "#f9e6e9"],
-      "default/dark": ["#2e2e30", "#1d1d1e", "#3c3c3f", "#423436"],
+      "default/light": ["#ffffff", "#f7f7f7", "#ededed", "#ffffff"],
+      "default/dark": ["#2e2e30", "#1d1d1e", "#3c3c3f", "#2e2e30"],
     };
     for (const [label, pixels] of Object.entries(painted)) {
       const palette = measured.find((m) => m.label === label) as Palette;

@@ -598,21 +598,19 @@ describe("QuestionsCard (unanswered)", () => {
 
     // Exclusive with the selection above, which is why that is read first.
     fireEvent.click(declineButton(view));
-    isPicked(declineRow(view), "bg-destructive/10 ring-destructive");
+    isPicked(declineRow(view), "bg-background ring-primary");
     isUnpicked(optionRow(view, "New entity"));
 
-    // Its icon turns red and its words leave the grey they had, as they do
-    // while the pointer is on the row.
+    // Its icon and its words leave the grey they had, as they do while the
+    // pointer is on the row, and neither turns red: saying no is not what
+    // deletes or fails (T-1192).
     const icon = "svg.lucide-circle-slash";
     const inkOf = (row: HTMLElement, state = "") => {
       const drawn = row.querySelector(icon) as SVGElement;
       const label = drawn.parentElement as HTMLElement;
       return [drawn, label].map((el) => look.on(el, { state, at: row }).color);
     };
-    expect(inkOf(declineRow(view))).toEqual([
-      "var(--orz-destructive-ink)",
-      undefined,
-    ]);
+    expect(inkOf(declineRow(view))).toEqual([undefined, undefined]);
     fireEvent.click(declineButton(view));
     expect(inkOf(declineRow(view))).toEqual([
       undefined,
@@ -1178,7 +1176,17 @@ describe("QuestionsCard (answered)", () => {
     await view.findByText("Answered by");
     expect(view.queryByText("Submit answers")).toBeNull();
     expect(view.queryByText("Awaiting your answer")).toBeNull();
-    expect(view.getByText("declined to answer")).toBeTruthy();
+    // In the row a picked answer has, with its check (T-1192).
+    const declined = answerRow(view, "declined to answer");
+    const picked = answerRow(view, "Inline");
+    const shape = (row: HTMLElement) => [
+      row.className,
+      row.hasAttribute("data-selected"),
+      row.querySelector(".lucide-check") !== null,
+    ];
+    expect(shape(declined)).toEqual(shape(picked));
+    expect(shape(declined).slice(1)).toEqual([true, true]);
+    expect(declined.querySelector(".lucide-circle-slash")).toBeTruthy();
     expect(view.getByText("ship it")).toBeTruthy();
     // No interactive option buttons remain.
     expect(view.getByText("Inline").closest("button")).toBeNull();
@@ -1212,11 +1220,14 @@ describe("QuestionsCard (answered)", () => {
 
     await view.findByText("Answered by");
     const look = await todouLook();
-    const picked = () =>
-      [...view.container.querySelectorAll("[data-selected]")] as HTMLElement[];
-    const checks = () => [
-      ...view.container.querySelectorAll("svg.lucide-check"),
+    // The question that was answered; the one that was declined has its own.
+    const within = (selector: string) => [
+      ...(
+        answerRow(view, "Inline").parentElement as HTMLElement
+      ).querySelectorAll<HTMLElement>(selector),
     ];
+    const picked = () => within("[data-selected]");
+    const checks = () => within("svg.lucide-check");
     const isMarked = () => {
       expect(picked()).toHaveLength(1);
       expect(picked()[0].textContent).toContain("Inline");

@@ -1134,39 +1134,33 @@ function AnsweredQuestion({
         {question.options.map((option, index) => {
           const active = chosen.has(index);
           return (
-            <div
+            <AnswerRow
               key={option.label}
-              data-known={known ? "" : undefined}
-              data-selected={known && active ? "" : undefined}
-              className="todou-question-answer flex items-start"
+              known={known}
+              picked={known && active}
             >
-              <span className="mt-0.5 w-4 shrink-0">
-                {known && active && (
-                  <CheckIcon className="todou-question-answer-check" />
-                )}
-              </span>
-              <div className="todou-question-answer-text min-w-0 flex-1">
-                <InlineMarkdown slug={slug} issueNumber={issueNumber}>
-                  {option.label}
+              <InlineMarkdown slug={slug} issueNumber={issueNumber}>
+                {option.label}
+              </InlineMarkdown>
+              {showDescriptions && option.description !== undefined && (
+                <InlineMarkdown
+                  slug={slug}
+                  issueNumber={issueNumber}
+                  className="todou-question-answer-hint"
+                >
+                  {option.description}
                 </InlineMarkdown>
-                {showDescriptions && option.description !== undefined && (
-                  <InlineMarkdown
-                    slug={slug}
-                    issueNumber={issueNumber}
-                    className="todou-question-answer-hint"
-                  >
-                    {option.description}
-                  </InlineMarkdown>
-                )}
-              </div>
-            </div>
+              )}
+            </AnswerRow>
           );
         })}
         {record?.declined && (
-          <div className="todou-question-declined flex items-center">
-            <CircleSlashIcon className="todou-question-declined-icon shrink-0" />{" "}
-            declined to answer
-          </div>
+          <AnswerRow known picked>
+            <span className="todou-question-declined flex items-center">
+              <CircleSlashIcon className="todou-question-declined-icon shrink-0" />{" "}
+              declined to answer
+            </span>
+          </AnswerRow>
         )}
         {record?.other != null && (
           <div className="todou-question-other flex items-start">
@@ -1182,6 +1176,32 @@ function AnsweredQuestion({
             </InlineMarkdown>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** One row of an answered question: what was picked has a check before it. */
+function AnswerRow({
+  known,
+  picked,
+  children,
+}: {
+  known: boolean;
+  picked: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-known={known ? "" : undefined}
+      data-selected={picked ? "" : undefined}
+      className="todou-question-answer flex items-start"
+    >
+      <span className="mt-0.5 w-4 shrink-0">
+        {picked && <CheckIcon className="todou-question-answer-check" />}
+      </span>
+      <div className="todou-question-answer-text min-w-0 flex-1">
+        {children}
       </div>
     </div>
   );

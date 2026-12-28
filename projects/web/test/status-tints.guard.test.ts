@@ -54,11 +54,6 @@ const EXEMPT: Array<{ file: string; match: string | null; why: string }> = [
     match: "bg-warning/10",
     why: "marks which lines a comment anchors to, as the spec page's annotated blocks do",
   },
-  {
-    file: "css/questions-card.css",
-    match: "bg-destructive/10",
-    why: "a declined option, a row rather than a box; hover-contrast.test.ts holds its contrast (T-889)",
-  },
 ];
 
 const exempts = (hit: Hit) =>
