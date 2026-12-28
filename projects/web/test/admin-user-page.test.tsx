@@ -445,7 +445,11 @@ describe("disabling (T-909)", () => {
   it("asks first for a person, in their own words, then disables", async () => {
     const { writes } = await openAccount("alice");
     await heading();
-    fireEvent.click(screen.getByRole("button", { name: "Disable…" }));
+    const off = screen.getByRole("button", { name: "Disable…" });
+    expect(off.nextElementSibling).toBe(
+      screen.getByRole("button", { name: "Edit…" }),
+    );
+    fireEvent.click(off);
     const dialog = await screen.findByRole("dialog", {
       name: "Disable alice?",
     });

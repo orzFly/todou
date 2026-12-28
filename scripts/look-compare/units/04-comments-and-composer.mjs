@@ -230,11 +230,3 @@ export function pages({
     }),
   ];
 }
-
-export const tested = [
-  // A send's upload draws a spinner beside it, and the page never rests.
-  {
-    rule: ".todou-staged-file-remove:disabled",
-    test: "staged-files.test.tsx",
-  },
-];

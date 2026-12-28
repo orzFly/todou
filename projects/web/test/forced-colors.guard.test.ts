@@ -24,7 +24,6 @@ const EXEMPT: Record<string, string> = {
   ".todou-page-skeleton-section": "orz's placeholders in it have borders",
   ".todou-board-loading .orz-skeleton": "orz's placeholder, with a border",
   ".todou-block-comment-trigger": "orz's badge, with a border",
-  ".todou-staged-file-remove": "a cross that is seen without its ground",
   ".todou-field-value--kind-status":
     "a button's border, where it can be pressed",
 };

@@ -798,7 +798,7 @@ describe("the tray's object URLs", () => {
     expect([...faces].map((face) => face.tagName)).toEqual(["IMG"]);
   });
 
-  it("fades the button that takes a file out while a send uploads", async () => {
+  it("greys the button that takes a file out while a send uploads", async () => {
     renderWithClient(
       <StagedFileTray
         staged={[
@@ -813,10 +813,10 @@ describe("the tray's object URLs", () => {
         disabled
       />,
     );
-    const { on } = await todouLook();
+    const { on } = await todouLook({ orz: ["button"] });
     const remove = screen.getByRole("button", { name: "remove shot.png" });
     expect(remove).toHaveProperty("disabled", true);
-    expect(on(remove).opacity).toBe("50%");
+    expect(on(remove).color).toContain("var(--orz-muted-foreground)");
   });
 
   it("shows no revoked URL under StrictMode, and leaves none behind", async () => {

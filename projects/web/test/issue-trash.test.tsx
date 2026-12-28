@@ -512,7 +512,8 @@ describe("the trash page (T-797)", () => {
     expect(view.getByRole("heading", { level: 1, name: "Trash" })).toBeTruthy();
     expect(view.queryByText(/numbers are never reused/)).toBeNull();
     expect(view.queryByRole("button", { name: /read/i })).toBeNull();
-    const back = view.getByRole("link", { name: "Back to issues" });
+    const back = view.getByRole("link", { name: "Back to Issues" });
+    expect(back.getAttribute("href")).toBe("/projects/todou");
     expect(back.getAttribute("aria-current")).toBeNull();
     expect(back.getAttribute("data-status")).toBeNull();
   });

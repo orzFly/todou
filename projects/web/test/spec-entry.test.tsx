@@ -194,7 +194,8 @@ describe("the sidebar's way to the spec, by role (T-1092)", () => {
       const view = renderWithProviders(
         <SpecSidebarSection slug="p" issueNumber={1} />,
       );
-      const review = can(role, "spec.review") && status !== "withdrawn";
+      // Nothing left to ask of one that is approved (T-1184).
+      const review = can(role, "spec.review") && status === "unreviewed";
       const link = await view.findByRole("link", {
         name: review ? "Read & review →" : "Read →",
       });

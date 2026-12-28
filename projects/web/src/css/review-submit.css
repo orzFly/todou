@@ -29,8 +29,9 @@
     .todou-review-submit-input {
       @apply min-h-16;
     }
+    /* On a phone, where they are all there is at the dialog's foot. */
     .todou-review-submit-verdict {
-      @apply h-9 px-2 text-ui sm:h-7 sm:px-2.5 sm:text-[0.8rem];
+      @apply max-sm:h-9 max-sm:px-2;
     }
   }
 }

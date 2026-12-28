@@ -545,12 +545,10 @@ export function TrashView({
       bar={
         <Toolbar aria-label="Trash" className="todou-issue-list-toolbar">
           {lead}
-          <ToolbarItem>
-            <h1 className="todou-page-title">Trash</h1>
-          </ToolbarItem>
-          <ToolbarSpacer />
-          <TextFilter typed={typed} onTyped={keyword.setTyped} />
-          <ToolbarButton asChild priority={2}>
+          <ToolbarButton
+            asChild
+            className="todou-return-link todou-return-link--at-edge"
+          >
             {/* Exact: the list is this route with no search, and a way back
                 is not the page the reader is on. */}
             <Link
@@ -558,11 +556,16 @@ export function TrashView({
               params={{ slug }}
               search={{}}
               activeOptions={{ exact: true }}
+              aria-label="Back to Issues"
             >
               <ArrowLeftIcon />
-              <ToolbarLabel>Back to issues</ToolbarLabel>
             </Link>
           </ToolbarButton>
+          <ToolbarItem>
+            <h1 className="todou-page-title">Trash</h1>
+          </ToolbarItem>
+          <ToolbarSpacer />
+          <TextFilter typed={typed} onTyped={keyword.setTyped} />
         </Toolbar>
       }
     >

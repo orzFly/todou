@@ -529,7 +529,7 @@ function expectNoOriginInTheAddress() {
  * because the router keeps the previous page mounted while the next one
  * suspends, and a block read a moment too early belongs to the card the reader
  * has just left. The block scopes the query because the trash page carries a
- * "Back to issues" link of its own, which a bare role query would find on the
+ * "Back to Issues" link of its own, which a bare role query would find on the
  * page being left rather than the one being arrived at.
  *
  * The block is the heading's, not the sticky row's: since T-461 the control

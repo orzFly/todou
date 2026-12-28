@@ -1776,14 +1776,16 @@ function LabelEditor({
       </div>
       <div className="todou-setting-row-editor-field grid content-start">
         <div className="todou-setting-row-editor-label">Color</div>
-        <ColorPickerPopover
-          value={color}
-          onValueChange={onColor}
-          format="hex"
-          alpha={false}
-          swatches={PRESET_COLORS}
-          aria-label={`Color of ${name.trim() || "new label"}`}
-        />
+        <div>
+          <ColorPickerPopover
+            value={color}
+            onValueChange={onColor}
+            format="hex"
+            alpha={false}
+            swatches={PRESET_COLORS}
+            aria-label={`Color of ${name.trim() || "new label"}`}
+          />
+        </div>
       </div>
       {refused.failures && (
         <div className="@xl:col-span-2">{refused.failures}</div>

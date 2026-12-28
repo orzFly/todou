@@ -443,15 +443,17 @@ export function StagedFileTray({
             ) : (
               <div {...stagedFileDrag(item.key)}>{face}</div>
             )}
-            <button
+            <Button
               type="button"
+              size="icon-xs"
+              variant="secondary"
               aria-label={`remove ${name}`}
               disabled={disabled}
               onClick={() => onRemove(item.key)}
-              className="todou-staged-file-remove absolute -top-1.5 -right-1.5"
+              className="todou-staged-file-remove absolute -top-2 -right-2 touch:m-0 touch:size-6 touch:hit-area"
             >
               <XIcon />
-            </button>
+            </Button>
           </div>
         );
       })}

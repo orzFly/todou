@@ -14,6 +14,7 @@ import type {
   MemberRole,
   ReferenceDirectory,
 } from "@todou/shared";
+import { UnlinkIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -32,6 +33,7 @@ import {
   type Selection,
   useTargetSelection,
 } from "@/components/shared/auth-target-picker.tsx";
+import { DeadLink } from "@/components/shared/dead-link.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
@@ -647,12 +649,9 @@ export function GrantAccessPage() {
 
   if (search.targets.length === 0) {
     return (
-      <PageShell>
-        <h1 className="sr-only">Access request</h1>
-        <p className="todou-auth-page-error todou-auth-page-error--size-sm">
-          This access link names no project. Re-run the command that printed it.
-        </p>
-      </PageShell>
+      <DeadLink icon={UnlinkIcon} title="This access link names no project">
+        Re-run the command that printed it.
+      </DeadLink>
     );
   }
   if (replace) {

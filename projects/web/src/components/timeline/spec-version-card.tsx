@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useCanIfLoaded } from "@/api/queries.ts";
+import { refConfigFor, referenceConfigQuery } from "@/api/references.ts";
 import {
   specCommentsQuery,
   specQuery,
@@ -29,6 +30,7 @@ import {
 import { SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { linkifyIssueRefs } from "@/components/timeline/event-row.tsx";
 import { UNDER_SENTENCE } from "@/components/timeline/timeline-run.tsx";
 import { diffstatCells, type SpecFileStat } from "@/lib/spec-version-stats.ts";
 
@@ -122,6 +124,7 @@ function SpecVersionCardBody({
     info.review_status === "unreviewed" &&
     !isPusher;
   const canReview = useCanIfLoaded(slug, "spec.review");
+  const refConfig = refConfigFor(useQuery(referenceConfigQuery(slug)).data);
 
   // A rename exists only once both snapshots are in hand, and the payload is
   // added/removed all the way down — so the two rows merge into one when the
@@ -147,7 +150,7 @@ function SpecVersionCardBody({
     >
       <CardHeader
         data-collapsed={expanded ? undefined : ""}
-        className="todou-spec-version-card-head flex-nowrap"
+        className="todou-spec-version-card-head sm:flex-nowrap"
       >
         <Button
           size="icon-sm"
@@ -169,15 +172,20 @@ function SpecVersionCardBody({
           Spec v{version}
         </SpecLink>
         {(currentlyWithdrawn || withdrawal) && (
-          <span className="todou-note todou-note--size-ui-sm">
+          <span className="todou-note todou-note--size-ui-sm max-sm:min-w-0 max-sm:flex-1">
             {currentlyWithdrawn
               ? "withdrawn · reworking"
               : "previously withdrawn"}
           </span>
         )}
         {payload.message !== null && (
-          <span className="todou-note todou-note--size-ui-sm truncate">
-            {payload.message}
+          // On a phone what is beside it leaves it no room for two words, so it
+          // has the line under them.
+          <span
+            className="todou-note todou-note--size-ui-sm line-clamp-2 min-w-0 wrap-anywhere max-sm:order-last max-sm:basis-full"
+            title={payload.message}
+          >
+            {linkifyIssueRefs(payload.message, slug, refConfig)}
           </span>
         )}
         <span className="todou-spec-version-card-totals ml-auto shrink-0">

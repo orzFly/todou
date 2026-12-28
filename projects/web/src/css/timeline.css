@@ -38,6 +38,16 @@
   }
 
   @layer context {
+    /* orz's box round what an address names: as much room in it after the time
+       as before the face, and the words of a group's row off both its edges.
+       Out past the row by as much, so that nothing in it moves. */
+    :is(.todou-event-head-row, .todou-action-item).anchor-flash {
+      @apply -mr-2 pr-2;
+    }
+    .todou-event-group-item.anchor-flash {
+      @apply -mx-2 px-2;
+    }
+
     /* It floats over the page, so its shadow is that of what does. */
     .todou-timeline-new-messages {
       @apply shadow-overlay active:shadow-pressed;

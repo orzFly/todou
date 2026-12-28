@@ -259,6 +259,27 @@ describe("SpecVersionCard", () => {
     expect(view.getByText(/1 outdated by later pushes/)).toBeTruthy();
   });
 
+  it("has the push's message in its head, two lines of it and its references links (T-1184)", async () => {
+    stubFetch();
+    const view = renderWithProviders(
+      <SpecVersionCard
+        slug="p"
+        issueNumber={1}
+        payload={{ ...PAYLOAD, message: "answers #7, and all of round 2" }}
+      />,
+    );
+    const link = await view.findByRole("link", { name: /#7/ });
+    expect(link.getAttribute("href")).toBe("/projects/p/issues/7");
+    const message = link.closest(".line-clamp-2");
+    expect(message?.textContent).toMatch(
+      /^answers .*#7.*, and all of round 2$/,
+    );
+    // Cut, it is whole under the pointer.
+    expect(message?.getAttribute("title")).toBe(
+      "answers #7, and all of round 2",
+    );
+  });
+
   // happy-dom lays nothing out, so the classes stand in for the wrap itself:
   // at 390px the two parts do not fit on one line (T-885).
   it("breaks the annotation footer between its parts, never inside the pill", async () => {

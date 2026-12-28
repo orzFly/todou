@@ -20,6 +20,7 @@ import {
   formatCliAuthCode,
   normalizeCliAuthCode,
 } from "@todou/shared";
+import { TerminalIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   agentsQuery,
@@ -36,6 +37,7 @@ import {
   rememberLastAgent,
   useTargetSelection,
 } from "@/components/shared/auth-target-picker.tsx";
+import { DeadLink } from "@/components/shared/dead-link.tsx";
 import { classifyReadFailure } from "@/lib/http-status.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
@@ -393,15 +395,6 @@ export function CliAuthCodeCard({
   );
 }
 
-function PageError({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="todou-auth-page todou-auth-page--kind-cli todou-auth-page-error mx-auto max-w-lg text-center">
-      <h1 className="sr-only">Authorize todou CLI</h1>
-      {children}
-    </div>
-  );
-}
-
 function PageFailure({
   message,
   detail,
@@ -681,19 +674,21 @@ export function CliAuthPage() {
   const parsed = parseCliAuthSearch(search);
   if (!parsed) {
     return (
-      <PageError>
-        Invalid CLI authorization request. Re-run{" "}
-        <InlineCode>todou login</InlineCode> and follow the link it prints.
-      </PageError>
+      <DeadLink icon={TerminalIcon} title="Invalid CLI authorization request">
+        Re-run <InlineCode>todou login</InlineCode> and follow the link it
+        prints.
+      </DeadLink>
     );
   }
   if (parsed.kind === "outdated") {
     return (
-      <PageError>
-        This todou CLI is too old to log in here. Run{" "}
-        <InlineCode>todou upgrade</InlineCode>, then{" "}
+      <DeadLink
+        icon={TerminalIcon}
+        title="This todou CLI is too old to log in here"
+      >
+        Run <InlineCode>todou upgrade</InlineCode>, then{" "}
         <InlineCode>todou login</InlineCode> again.
-      </PageError>
+      </DeadLink>
     );
   }
   return parsed.kind === "code" ? (

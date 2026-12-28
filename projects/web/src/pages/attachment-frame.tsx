@@ -238,7 +238,7 @@ function FramedFile({
     <>
       {/* Below `sm` the path takes the first line whole and the sentence
       and then the commands wrap under it; nothing is hidden at any width, and only
-      the card's title and the file name give up room. */}
+      the card's title and, after it, the file name give up room. */}
       <header className="todou-attachment-frame-bar flex flex-wrap items-center">
         <nav
           aria-label="Breadcrumb"
@@ -270,7 +270,10 @@ function FramedFile({
                 slug={slug}
                 number={issueNumber}
                 activeOptions={NOT_CURRENT}
-                className={clsx(CRUMB, "min-w-0 truncate")}
+                // The title has the room the file's name leaves it, and never
+                // less than the ref: shrinking both, however unevenly, takes a
+                // hair off the name, and a hair is an ellipsis.
+                className={clsx(CRUMB, "min-w-16 max-w-max flex-1 truncate")}
               >
                 {formatRef(prefix, issueNumber)}
                 {issue.data && (

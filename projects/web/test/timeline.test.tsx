@@ -246,7 +246,8 @@ describe("renderEvent text mirror", () => {
         changed: ["design.md"],
         removed: [],
       }),
-    ).toBe("pushed spec v3 (1 added, 1 changed) — address review");
+      // The message is on the card under the row, once (T-1184).
+    ).toBe("pushed spec v3 (1 added, 1 changed)");
     expect(
       textOf("spec_pushed", {
         version: 1,

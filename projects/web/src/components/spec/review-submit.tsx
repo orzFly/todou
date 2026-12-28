@@ -359,17 +359,15 @@ export function ReviewSubmitDialog({
             (T-1191): each is sent as it is pressed. */}
         <div className="todou-review-submit-actions grid min-w-0 grid-cols-2 sm:flex sm:justify-end">
           <Button
-            variant="ghost"
-            size="sm"
+            variant="outline"
             className="hidden sm:inline-flex"
             onClick={onClose}
           >
             Cancel
           </Button>
           <Button
-            size="sm"
             variant="outline"
-            className="todou-review-submit-verdict sm:touch:h-field-touch"
+            className="todou-review-submit-verdict"
             disabled={commentDisabled}
             title={commentTitle}
             onClick={() => submit("comment")}
@@ -377,10 +375,9 @@ export function ReviewSubmitDialog({
             {pendingVerdict === "comment" ? "Submitting…" : "Comment"}
           </Button>
           <Button
-            size="sm"
             variant="outline"
             intent="danger"
-            className="todou-review-submit-verdict sm:touch:h-field-touch"
+            className="todou-review-submit-verdict"
             disabled={verdictDisabled}
             title={verdictTitle}
             onClick={() => submit("request_changes")}
@@ -390,8 +387,7 @@ export function ReviewSubmitDialog({
               : "Request changes"}
           </Button>
           <Button
-            size="sm"
-            className="todou-review-submit-verdict order-first col-span-2 sm:order-none sm:touch:h-field-touch"
+            className="todou-review-submit-verdict order-first col-span-2 sm:order-none"
             disabled={approveDisabled}
             title={approveTitle}
             onClick={() => submit("approve")}

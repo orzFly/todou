@@ -663,6 +663,24 @@ describe("GrantAccessPage · loading (T-762)", () => {
   });
 });
 
+describe("GrantAccessPage · a link that names no project (T-1184)", () => {
+  it("says so, what to do, and one way out", async () => {
+    renderWithProviders(<GrantAccessPage />, testQueryClient(), {
+      initialEntry: "/?login=bot",
+    });
+    const title = await screen.findByRole("heading", {
+      level: 1,
+      name: "This access link names no project",
+    });
+    expect(title.closest("[data-slot=empty-state]")?.textContent).toContain(
+      "Re-run the command that printed it.",
+    );
+    expect(
+      screen.getByRole("link", { name: "All projects" }).getAttribute("href"),
+    ).toBe("/projects");
+  });
+});
+
 describe("GrantAccessPage · saved core data", () => {
   it("keeps the concrete project card on a 500 refresh and Retry replaces it with fresh data", async () => {
     const { client, getMe, getAgents, getProjects, getDirectory, getMembers } =

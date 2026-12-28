@@ -114,7 +114,11 @@ export function AgentSettings({ login }: { login: string }) {
             </div>
           </div>
           <div className="todou-account-header-actions flex shrink-0 items-center">
-            {disabled && <EnableAgentButton agent={agent} />}
+            {disabled ? (
+              <EnableAgentButton agent={agent} />
+            ) : (
+              <DisableAgentButton agent={agent} />
+            )}
             <EditAgentDialog
               agent={agent}
               // The URL is the login, so a rename has to carry the page along
@@ -135,12 +139,7 @@ export function AgentSettings({ login }: { login: string }) {
 
       <AgentProjectsSection agent={agent} />
 
-      {!disabled && (
-        <>
-          <AgentTokensSection key={agent.id} agent={agent} />
-          <DisableAgentRow agent={agent} />
-        </>
-      )}
+      {!disabled && <AgentTokensSection key={agent.id} agent={agent} />}
     </div>
   );
 }
@@ -163,7 +162,7 @@ function BackToAgents({ deactivated }: { deactivated: boolean }) {
   );
 }
 
-function DisableAgentRow({ agent }: { agent: Agent }) {
+function DisableAgentButton({ agent }: { agent: Agent }) {
   const [confirming, setConfirming] = useState(false);
   const queryClient = useQueryClient();
   const disable = useMutation({
@@ -179,9 +178,10 @@ function DisableAgentRow({ agent }: { agent: Agent }) {
     },
   });
   return (
-    <div>
+    <>
       <Button
         variant="outline"
+        size="sm"
         intent="danger"
         onClick={() => setConfirming(true)}
       >
@@ -197,7 +197,7 @@ function DisableAgentRow({ agent }: { agent: Agent }) {
         pending={disable.isPending}
         onConfirm={() => disable.mutate()}
       />
-    </div>
+    </>
   );
 }
 
@@ -437,45 +437,52 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
   });
 
   return (
-    <section
-      aria-label={`Tokens for ${agent.login}`}
-      className="todou-settings-group todou-settings-group--area-account"
-    >
-      <GroupHeading asChild>
-        <h2>Tokens</h2>
-      </GroupHeading>
-      {replace !== null ? (
-        <LoadFailure
-          orientation="horizontal"
-          icon={KeyRoundIcon}
-          message="Couldn't load the tokens"
-          detail={replace}
-          onRetry={() => tokens.refetch()}
-          retrying={tokens.isFetching}
-        />
-      ) : tokens.data === undefined ? (
-        <TokenTableSkeleton />
-      ) : (
-        <>
-          {notice !== null && (
-            <RefreshFailure
-              what={`tokens for ${agent.login}`}
-              detail={notice}
-              onRetry={() => tokens.refetch()}
-              retrying={tokens.isFetching}
-            />
-          )}
-          <TokenTable
-            tokens={tokens.data}
-            onRevoke={(token) => revoke.mutateAsync(token)}
+    <section aria-label={`Tokens for ${agent.login}`} className="space-y-8">
+      <div className="todou-settings-group todou-settings-group--area-account">
+        <GroupHeading asChild>
+          <h2>Tokens</h2>
+        </GroupHeading>
+        {replace !== null ? (
+          <LoadFailure
+            orientation="horizontal"
+            icon={KeyRoundIcon}
+            message="Couldn't load the tokens"
+            detail={replace}
+            onRetry={() => tokens.refetch()}
+            retrying={tokens.isFetching}
           />
-        </>
-      )}
+        ) : tokens.data === undefined ? (
+          <TokenTableSkeleton />
+        ) : (
+          <>
+            {notice !== null && (
+              <RefreshFailure
+                what={`tokens for ${agent.login}`}
+                detail={notice}
+                onRetry={() => tokens.refetch()}
+                retrying={tokens.isFetching}
+              />
+            )}
+            <TokenTable
+              tokens={tokens.data}
+              onRevoke={(token) => revoke.mutateAsync(token)}
+            />
+          </>
+        )}
+      </div>
 
-      <IssueTokenForm
-        pending={issue.isPending}
-        onIssue={(input) => issue.mutateAsync(input)}
-      />
+      <section
+        className="todou-settings-group todou-settings-group--area-account"
+        aria-labelledby="new-token-heading"
+      >
+        <GroupHeading asChild>
+          <h2 id="new-token-heading">New token</h2>
+        </GroupHeading>
+        <IssueTokenForm
+          pending={issue.isPending}
+          onIssue={(input) => issue.mutateAsync(input)}
+        />
+      </section>
       <TokenCreatedDialog created={created} onDone={() => setCreated(null)} />
     </section>
   );

@@ -399,12 +399,15 @@ describe("the trash's Keyword", () => {
     await mount(3);
     const bar = screen.getByRole("toolbar", { name: "Trash" });
     const commands = [
-      ...within(bar).queryAllByRole("button"),
       ...within(bar).queryAllByRole("link"),
+      ...within(bar).queryAllByRole("button"),
     ];
-    expect(commands.map((el) => el.textContent)).toEqual([
-      "Keyword",
-      "Back to issues",
-    ]);
+    expect(
+      commands.map((el) => el.getAttribute("aria-label") ?? el.textContent),
+    ).toEqual(["Back to Issues", "Keyword"]);
+    // The way back stands ahead of the title, as on a card (T-1184).
+    expect(
+      [...bar.querySelectorAll("a, h1")].map((el) => el.tagName).slice(0, 2),
+    ).toEqual(["A", "H1"]);
   });
 });

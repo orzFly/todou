@@ -124,6 +124,16 @@
     height: 17px;
     stroke-width: 3;
   }
+  /* ahead of a page's title: a round has an edge of its own to stand on */
+  .orz-button.todou-return-link--at-edge {
+    width: 24px;
+    height: 24px;
+    margin: 0 5px 0 0;
+  }
+  .todou-return-link--at-edge svg {
+    width: 14px;
+    height: 14px;
+  }
   /* in the title bar, not in a gutter beside the column: a face stands in the
      head of what it wrote as well */
   .todou-return-link--in-gutter,
@@ -679,6 +689,13 @@
     padding-left: 4px;
     font-size: 13px;
     line-height: 20px;
+  }
+  /* what an address names: a row has the box's room after its time already */
+  :is(.todou-event-head-row, .todou-action-item).anchor-flash {
+    margin-right: 0;
+  }
+  .todou-event-group-item.anchor-flash {
+    padding-inline: 8px;
   }
   .todou-event-group-item {
     padding: 1px 0;

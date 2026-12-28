@@ -391,20 +391,6 @@
   .todou-newer-version .todou-user-chip--named {
     padding-left: 18px;
   }
-  .todou-newer-version-close {
-    width: 22px;
-    height: 22px;
-    border-radius: 3px;
-  }
-  .todou-newer-version-close:hover {
-    background: var(--paper);
-    box-shadow: var(--glow-hot);
-  }
-  .todou-newer-version-close:focus-visible {
-    outline: 1px dotted currentColor;
-    outline-offset: -3px;
-    box-shadow: none;
-  }
   .todou-newer-version-body {
     gap: 9px;
     padding-left: 24px;

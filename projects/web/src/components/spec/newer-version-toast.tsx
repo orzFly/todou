@@ -1,3 +1,4 @@
+import { Button } from "@orz/ui/components/button";
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { SpecVersionInfo } from "@todou/shared";
 import { XIcon } from "lucide-react";
@@ -119,14 +120,17 @@ export function NewerVersionCard({
             <VersionNumber version={version.number} />
           </span>
         </p>
-        <button
+        {/* As high as the line it ends, whatever size it is drawn. */}
+        <Button
           type="button"
+          size="icon-sm"
+          variant="ghost"
           aria-label="Close"
           onClick={onClose}
-          className="todou-newer-version-close -my-1 -mr-1.5 grid shrink-0 place-items-center"
+          className="-my-0.5 -mr-1 shrink-0 touch:-my-1.5 touch:-mr-2"
         >
-          <XIcon className="todou-newer-version-close-icon" />
-        </button>
+          <XIcon />
+        </Button>
       </div>
       <div className="todou-newer-version-body grid">
         {version.message !== null && (

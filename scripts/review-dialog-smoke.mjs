@@ -391,8 +391,10 @@ const CASES = [
         ok:
           buttons.map(({ name }) => name).join() ===
             "Cancel,Comment,Request changes,Approve" &&
+          // One height, orz's own (T-1184).
           buttons.every(
-            ({ bottom }, i) => i === 0 || bottom === buttons[1].bottom,
+            ({ top, bottom }) =>
+              top === buttons[1].top && bottom === buttons[1].bottom,
           ) &&
           buttons.every(
             ({ left }, i) => i === 0 || left - buttons[i - 1].right === 8,
@@ -403,6 +405,9 @@ const CASES = [
     faults: {
       "in-two-lines": {
         css: ".todou-review-submit-actions{display:grid!important}",
+      },
+      "a-lower-cancel": {
+        css: ".todou-review-submit-actions>:first-child{height:24px!important}",
       },
     },
   },

@@ -14,6 +14,8 @@
       @apply pt-0.5 text-[11px] italic;
     }
     .todou-spec-composer-actions {
+      /* As the reply box's (`composer.css`). */
+      --orz-radius-chip: var(--orz-radius-control);
       @apply gap-2;
     }
   }

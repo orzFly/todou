@@ -29,9 +29,10 @@ export function DisableAccount({ account }: { account: AdminUser }) {
     },
   });
   return (
-    <div>
+    <>
       <Button
         variant="outline"
+        size="sm"
         intent="danger"
         onClick={() => setConfirming(true)}
       >
@@ -51,6 +52,6 @@ export function DisableAccount({ account }: { account: AdminUser }) {
         pending={disable.isPending}
         onConfirm={() => disable.mutate()}
       />
-    </div>
+    </>
   );
 }

@@ -333,7 +333,18 @@ describe("one agent's page (T-704)", () => {
     ).toBeTruthy();
     expect(view.queryByRole("button", { name: "Enable" })).toBeNull();
     expect(view.queryByText("Deactivated")).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "Disable…" }));
+    // Beside Edit…, where Enable is once it is off, and the form for a token
+    // under a heading of its own (T-1184).
+    const off = view.getByRole("button", { name: "Disable…" });
+    expect(off.nextElementSibling).toBe(
+      view.getByRole("button", { name: "Edit…" }),
+    );
+    expect(
+      within(view.getByRole("region", { name: "New token" })).getByLabelText(
+        "Name",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(off);
     const dialog = await screen.findByRole("dialog", {
       name: "Disable probe-bot?",
     });

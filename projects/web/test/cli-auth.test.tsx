@@ -942,11 +942,18 @@ describe("CliAuthPage and what the address holds (T-1041)", () => {
     const { view, grant, mints } = open(
       "/?port=4321&state=s3cret&name=cli&delivery=post",
     );
-    const said = await view.findByText(/too old to log in here/);
-    // After the page's title, which only a screen reader is told (T-1165).
-    expect(said.textContent).toBe(
-      "Authorize todou CLIThis todou CLI is too old to log in here. Run todou upgrade, then todou login again.",
+    // Drawn as a card that is not there is (T-1184).
+    const title = await view.findByRole("heading", {
+      level: 1,
+      name: "This todou CLI is too old to log in here",
+    });
+    const said = title.closest("[data-slot=empty-state]");
+    expect(said?.textContent).toContain(
+      "Run todou upgrade, then todou login again.",
     );
+    const out = view.getByRole("link", { name: "All projects" });
+    expect(out.getAttribute("href")).toBe("/projects");
+    expect(partOf(out, "button").variant).toBe("outline");
     expect(view.queryByRole("button")).toBeNull();
     for (const call of [grant, ...mints]) expect(call).not.toHaveBeenCalled();
   });
@@ -958,8 +965,14 @@ describe("CliAuthPage and what the address holds (T-1041)", () => {
   ])("calls a link %s invalid", async (_name, link) => {
     const { view, grant } = open(link);
     expect(
-      await view.findByText(/^Invalid CLI authorization request/),
+      await view.findByRole("heading", {
+        level: 1,
+        name: "Invalid CLI authorization request",
+      }),
     ).toBeTruthy();
+    expect(
+      view.getByText(/Re-run/).closest("[data-slot=empty-state]")?.textContent,
+    ).toContain("Re-run todou login and follow the link it prints.");
     expect(view.queryByRole("button")).toBeNull();
     expect(grant).not.toHaveBeenCalled();
   });

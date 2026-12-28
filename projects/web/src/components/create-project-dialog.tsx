@@ -1,6 +1,7 @@
 import { Button } from "@orz/ui/components/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -252,6 +253,11 @@ export function CreateProjectDialog({ at = "/" }: { at?: "/" | "/projects" }) {
             />
           )}
           <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancel
+              </Button>
+            </DialogClose>
             <Button type="submit" disabled={create.isPending}>
               Create
             </Button>

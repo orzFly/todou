@@ -266,7 +266,9 @@ export function SpecSidebarSection({
         state={returnState}
         className="todou-note todou-note--size-ui-sm todou-plain-link"
       >
-        {canReview && spec.data.review_status !== "withdrawn"
+        {canReview &&
+        spec.data.review_status !== "withdrawn" &&
+        spec.data.review_status !== "approved"
           ? "Read & review →"
           : "Read →"}
       </SpecLink>

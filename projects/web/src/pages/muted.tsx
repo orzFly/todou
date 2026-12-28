@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { MutedIssue, MutedProject } from "@todou/shared";
 import { clsx } from "clsx";
-import { ArrowLeftIcon, BellOffIcon } from "lucide-react";
+import { BellOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   muteLabelOf,
@@ -25,6 +25,7 @@ import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { PageHead } from "@/components/shared/page-head.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { InboxReturnLink } from "@/components/shared/return-link.tsx";
 
 export function MutedPage() {
   const {
@@ -40,16 +41,7 @@ export function MutedPage() {
 
   return (
     <div className="space-y-4">
-      <PageHead title="Muted">
-        <Button variant="ghost" asChild>
-          {/* Exact: the inbox's path is a prefix of this page's, and a way
-              back is not where the reader already is. */}
-          <Link to="/" activeOptions={{ exact: true }}>
-            <ArrowLeftIcon />
-            Inbox
-          </Link>
-        </Button>
-      </PageHead>
+      <PageHead title="Muted" back={<InboxReturnLink scale="heading" edge />} />
       {isError ? (
         <LoadFailure
           orientation="vertical"

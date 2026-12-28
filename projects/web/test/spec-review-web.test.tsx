@@ -1083,9 +1083,21 @@ describe("ReviewSubmitDialog: responsive controls (T-443)", () => {
       reviewViewport(width);
       const posts = stubFetch();
       const { onClose } = mount([DRAFT]);
-      for (const name of ["Cancel", "Comment", "Request changes", "Approve"]) {
-        expect(screen.getByRole("button", { name })).toBeTruthy();
-      }
+      // One size, orz's own for a dialog, and none of them bare (T-1184).
+      expect(
+        ["Cancel", "Comment", "Request changes", "Approve"].map((name) => {
+          const { size, variant } = partOf(
+            screen.getByRole("button", { name }),
+            "button",
+          );
+          return [size, variant];
+        }),
+      ).toEqual([
+        ["default", "outline"],
+        ["default", "outline"],
+        ["default", "outline"],
+        ["default", "default"],
+      ]);
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(posts).toHaveLength(0);

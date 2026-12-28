@@ -37,13 +37,9 @@
     .todou-auth-page-text--size-ui-sm {
       @apply text-ui-sm;
     }
-    /* What went wrong. On a page without a card, which a broken link leads to,
-       it is the page itself, and as large as the words around it. */
+    /* What went wrong. */
     .todou-auth-page-error {
       @apply text-destructive-ink;
-    }
-    .todou-auth-page-error--size-sm {
-      @apply text-ui;
     }
     .todou-auth-page-error--size-ui {
       @apply text-ui;
@@ -78,8 +74,12 @@
   }
 
   @layer context {
+    /* The same room on every side of what is in it. */
+    .todou-auth-page > .orz-card {
+      --orz-card-spacing: --spacing(6);
+    }
     .todou-auth-page-body {
-      @apply gap-5 pt-6;
+      @apply gap-5;
     }
     .todou-auth-page--kind-sign-in .todou-auth-page-body {
       @apply gap-4;

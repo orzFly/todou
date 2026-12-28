@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { adminUsersQuery, api } from "@/api/queries.ts";
 import { AccountEditDialog } from "@/components/admin/account-edit-dialog.tsx";
+import { DisableAccount } from "@/components/admin/disable-account.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 
@@ -81,7 +82,12 @@ export function AccountHeader({
           </div>
         </div>
         <div className="todou-account-header-actions flex shrink-0 items-center">
-          {disabled && !self && <EnableAccountButton account={account} />}
+          {!self &&
+            (disabled ? (
+              <EnableAccountButton account={account} />
+            ) : (
+              <DisableAccount account={account} />
+            ))}
           <AccountEditDialog account={account} onRenamed={onRenamed} />
         </div>
       </div>

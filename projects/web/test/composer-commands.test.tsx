@@ -928,6 +928,8 @@ describe("Composer buttons", () => {
     const box = row.closest(".todou-composer") as Element;
     const { on, words } = await todouLook();
     expect(on(box)).toMatchObject(words("bg-groove p-lip shadow-groove"));
+    // Their corners are the field's, the groove's less its lip (T-1184).
+    expect(on(row)["--orz-radius-chip"]).toBe("var(--orz-radius-control)");
     for (const el of [row, form as Element]) {
       expect(on(el)["background-color"]).toBeUndefined();
     }

@@ -70,6 +70,7 @@ function BackButton({
   floating,
   gutter,
   mirrored,
+  edge,
   children,
 }: {
   scale: BackScale;
@@ -81,6 +82,8 @@ function BackButton({
   gutter?: boolean;
   /** This copy rides inside the floating title bar's click target. */
   mirrored?: boolean;
+  /** At the column's left edge, which the arrow stands on and not its box. */
+  edge?: boolean;
   children: ReactNode;
 }) {
   const onClick = mirrored ? stopBubbling : undefined;
@@ -110,6 +113,7 @@ function BackButton({
         "todou-return-link shrink-0",
         floating && "absolute right-full mr-2",
         gutter && "todou-return-link--in-gutter",
+        edge && "todou-return-link--at-edge",
       )}
       data-toolbar-slot={slot}
       onClick={onClick}
@@ -125,6 +129,7 @@ type BackProps = {
   floating?: boolean;
   gutter?: boolean;
   mirrored?: boolean;
+  edge?: boolean;
 };
 
 /**
@@ -400,6 +405,17 @@ export function ProjectReturnLink({
         activeOptions={NOT_CURRENT}
         aria-label="Back to Issues"
       >
+        <ArrowLeftIcon className="todou-return-link-arrow" />
+      </Link>
+    </BackButton>
+  );
+}
+
+/** Back to the inbox, for the page of what is kept out of it. */
+export function InboxReturnLink({ ...back }: BackProps) {
+  return (
+    <BackButton {...back}>
+      <Link to="/" activeOptions={NOT_CURRENT} aria-label="Back to Inbox">
         <ArrowLeftIcon className="todou-return-link-arrow" />
       </Link>
     </BackButton>

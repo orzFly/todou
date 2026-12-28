@@ -38,12 +38,12 @@
         @apply opacity-100;
       }
     }
+  }
 
+  @layer context {
+    /* On the corner of the file it takes away. */
     .todou-staged-file-remove {
-      @apply rounded-full bg-raised p-0.5 text-muted-foreground shadow-raised hover:bg-raised-hover hover:text-foreground hover:shadow-raised-hover active:bg-raised-held active:shadow-raised-held disabled:opacity-50;
-    }
-    .todou-staged-file-remove > svg {
-      @apply size-3;
+      @apply rounded-full;
     }
   }
 }

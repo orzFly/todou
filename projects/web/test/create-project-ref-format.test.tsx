@@ -102,6 +102,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("leaving New project (T-1184)", () => {
+  it("has a Cancel, which closes it and creates nothing", async () => {
+    const { create } = renderDialog();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
 describe("create-project reference format (T-148)", () => {
   it("uppercases the prefix as typed and previews the spelling live", async () => {
     renderDialog();

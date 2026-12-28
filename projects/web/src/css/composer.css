@@ -84,6 +84,9 @@
        jump did. That is also why nothing here clips: at rest both buttons need
        to draw their focus ring outside the 28px row. */
     .todou-composer-actions {
+      /* A small button has a chip's corner; in the groove's own corner it has
+         the field's, or the two curves part. */
+      --orz-radius-chip: var(--orz-radius-control);
       animation: composer-actions-in 120ms ease-out;
       @apply gap-2 pt-lip pl-1 motion-reduce:animate-none;
     }

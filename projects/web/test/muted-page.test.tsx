@@ -218,13 +218,15 @@ describe("muted page (T-380)", () => {
     expect(skeleton.getAttribute("data-kind")).toBe("muted");
     expect(screen.queryByText(/Nothing is muted/)).toBeNull();
     await act(async () => answer(full));
-    const back = await screen.findByRole("link", { name: "Inbox" });
+    const back = await screen.findByRole("link", { name: "Back to Inbox" });
     expect(back.getAttribute("href")).toBe("/");
     // A way back is not where the reader already is (T-797).
     expect(back.getAttribute("aria-current")).toBeNull();
-    expect(
+    // An arrow ahead of the title, as on a card (T-1184).
+    expect(back.textContent).toBe("");
+    expect(back.nextElementSibling).toBe(
       screen.getByRole("heading", { level: 1, name: "Muted" }),
-    ).toBeTruthy();
+    );
   });
 
   it("uses the project's reference prefix, with a nonblocking #N fallback", async () => {

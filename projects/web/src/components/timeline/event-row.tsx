@@ -506,11 +506,8 @@ export function renderEvent(
         .filter(([n]) => (n as number) > 0)
         .map(([n, word]) => `${n} ${word}`)
         .join(", ");
-      const message =
-        typeof payload.message === "string" ? ` — ${payload.message}` : "";
-      return plain(
-        `pushed spec v${String(payload.version)} (${parts})${message}`,
-      );
+      // Its message is on the card under it, once (T-1184).
+      return plain(`pushed spec v${String(payload.version)} (${parts})`);
     }
     case "spec_withdrawn": {
       const reason =
@@ -917,7 +914,7 @@ export function iconForEvent(
  * `commentId` deep-links every ref to that comment's anchor — only
  * `referenced` events provide it, and they contain exactly one ref.
  */
-function linkifyIssueRefs(
+export function linkifyIssueRefs(
   text: string,
   slug: string,
   config: RefConfig,

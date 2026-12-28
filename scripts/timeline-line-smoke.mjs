@@ -10,7 +10,9 @@
  * and the line and the strip are there to be seen on a page that is black.
  * A comment's own head gives way to the strip where the two have the author at
  * one place, so that nothing jumps, and the strip stays to the end of the run;
- * and what the keyboard goes back to is not under it.
+ * and what the keyboard goes back to is not under it. The box round a row that
+ * an address names has 8px after the time, as before a face, and moves nothing
+ * (T-1184).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -239,6 +241,44 @@ async function clearOfTheStrip(page, at) {
   );
   return {
     ok: saw.taller && saw.top >= saw.strip && saw.top < saw.strip + 40,
+    saw,
+  };
+}
+
+async function roomInTheBox(page, at) {
+  const saw = await evaluate(
+    page,
+    (id) => {
+      const landed = document.getElementById(id);
+      const flashed = landed.classList.contains("anchor-flash");
+      const time = (el) =>
+        el.querySelector("time").getBoundingClientRect().right;
+      // The action it is on, and an event's row, which is boxed as it is.
+      const event = [
+        ...document.querySelectorAll(".todou-event-head-row"),
+      ].find((el) => el.querySelector("time"));
+      const rows = [landed, event].map((el) => {
+        el.classList.remove("anchor-flash");
+        const still = time(el);
+        el.classList.add("anchor-flash");
+        return {
+          room: el.getBoundingClientRect().right - time(el),
+          moved: time(el) - still,
+        };
+      });
+      const wider = document.documentElement.scrollWidth - innerWidth;
+      return { flashed, rows, wider };
+    },
+    `comment-${at.act}`,
+  );
+  return {
+    ok:
+      saw.flashed &&
+      saw.rows.every(
+        ({ room, moved }) =>
+          Math.abs(room - 8) <= TOLERANCE && Math.abs(moved) <= TOLERANCE,
+      ) &&
+      saw.wider <= 0,
     saw,
   };
 }
@@ -477,6 +517,17 @@ const CASES = [
         },
       },
     },
+    {
+      name: `room-in-the-box-${name}`,
+      place,
+      path: (at) => `${card(at)}#comment-${at.act}`,
+      run: roomInTheBox,
+      faults: {
+        "against-the-time": {
+          css: ".anchor-flash { margin-right: 0 !important; padding-right: 0 !important }",
+        },
+      },
+    },
   ]),
   ...Object.entries(LOOKS).map(([name, theme]) => ({
     name: `seen-on-${name}`,
@@ -565,7 +616,9 @@ async function seed(stack) {
   await say(person, "Go on.");
   // The agent's strip, over a comment taller than any window here.
   await move(machine, 1);
-  await say(machine, "is looking at the phone.", { kind: "action" });
+  const act = await say(machine, "is looking at the phone.", {
+    kind: "action",
+  });
   const tall = await say(
     machine,
     Array.from({ length: 60 }, (_, i) =>
@@ -577,7 +630,7 @@ async function seed(stack) {
   await say(machine, "A short one after it.");
   await rename(machine, "A card that is nearly done");
   await say(person, "Good.");
-  return { cookie, at: { card: number, tall: tall.id } };
+  return { cookie, at: { card: number, tall: tall.id, act: act.id } };
 }
 
 /** `picture`: where to leave what the case ended on. */

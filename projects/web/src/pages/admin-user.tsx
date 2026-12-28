@@ -10,7 +10,6 @@ import {
   AccountHeader,
   BackToUsers,
 } from "@/components/admin/account-header.tsx";
-import { DisableAccount } from "@/components/admin/disable-account.tsx";
 import { InstanceAdminSwitch } from "@/components/admin/instance-admin-switch.tsx";
 import { ProjectLimitSection } from "@/components/admin/project-limit-section.tsx";
 import { SignInSection } from "@/components/admin/sign-in-section.tsx";
@@ -76,9 +75,6 @@ export function AdminUserPanel({ login }: { login: string }) {
           <ProjectLimitSection key={account.id} account={account} />
           {agents.length > 0 && <AccountAgents agents={agents} />}
         </>
-      )}
-      {!self && account.disabled_at === null && (
-        <DisableAccount account={account} />
       )}
     </div>
   );

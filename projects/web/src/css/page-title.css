@@ -11,6 +11,10 @@
     .todou-page-head {
       @apply relative -top-0.5 mb-4 box-content min-h-8 gap-x-3 gap-y-2 max-lg:top-0 max-lg:pt-2.25;
     }
+    /* The arrow and the title after it, as near as in the trash's bar. */
+    .todou-page-head-back {
+      @apply gap-0.5;
+    }
   }
 
   @layer context {

@@ -11,6 +11,13 @@
  *               form is 576px wide
  *   no-jump     the placeholder of a page has the title's row where the page
  *               then has it, and as high
+ *   way-back    the muted list and the trash have an arrow ahead of the title
+ *               (T-1184): it stands on the page's left edge, and the title in
+ *               one place on both, on the inbox's line
+ *   file-path   on a file's own page the card's title gives up its room before
+ *               the file's name does, and never the card's ref (T-1184)
+ *   card-room   the card that lets a CLI in has 24px on every side of what is
+ *               in it (T-1184)
  *
  * Every case runs once as the pages are, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -218,6 +225,134 @@ async function noJump(page) {
   return { ok: bad.length === 0, saw: bad };
 }
 
+/** Muted and the trash: where the arrow is, and the title after it. */
+async function wayBack(page) {
+  const read = (to) => {
+    if (location.pathname + location.search !== to) return null;
+    // The header has a way back of its own on a phone.
+    const seen = (what) =>
+      [...document.querySelectorAll(what)].find(
+        (el) => el.closest("header") === null && el.checkVisibility(),
+      );
+    const back = seen("a[aria-label^='Back to ']");
+    const h1 = seen("h1");
+    const under = seen(".orz-empty-state");
+    if (!back || !h1 || !under) return null;
+    const [arrow, words, edge, header] = [
+      back.querySelector("svg"),
+      h1,
+      under,
+      document.querySelector("header"),
+    ].map((el) => el.getBoundingClientRect());
+    const middle = (box) => (box.top + box.bottom) / 2 - header.bottom;
+    return {
+      arrow: arrow.left - edge.left,
+      words: words.left - edge.left,
+      apart: words.left - arrow.right,
+      lines: [middle(arrow), middle(words)],
+    };
+  };
+  const { middle: inbox } = await settled(page, title, "the inbox", "/", false);
+  const phone = await evaluate(page, () => innerWidth < 768);
+  const saw = {};
+  for (const path of ["/inbox/muted", `${P}?deleted=true`]) {
+    await go(page, path);
+    saw[path] = await settled(page, read, `the way back at ${path}`, path);
+  }
+  const [muted, trash] = Object.values(saw);
+  // A bar's first thing may be a pixel in, for its ring.
+  const near = (a, b) => Math.abs(a - b) <= 1 + LEAST;
+  return {
+    ok:
+      [muted, trash].every(
+        (at) =>
+          near(at.arrow, 0) &&
+          at.apart > 0 &&
+          near(at.lines[0], at.lines[1]) &&
+          // A project's own tabs are over its pages on a phone.
+          (phone || near(at.lines[1], inbox)),
+      ) && near(muted.words, trash.words),
+    saw: { inbox, ...saw },
+  };
+}
+
+/** The files of the seed, by name, and the addresses of their pages. */
+const files = {};
+const SHORT = "notes.txt";
+const LONG = `${"a-name-with-no-end-in-sight-".repeat(6)}.txt`;
+
+async function filePath(page) {
+  const saw = {};
+  for (const [name, path] of Object.entries(files)) {
+    await go(page, path);
+    saw[name] = await settled(
+      page,
+      (file) => {
+        const nav = document.querySelector("nav[aria-label=Breadcrumb]");
+        const card = nav?.querySelector("a[href*='/issues/']");
+        const h1 = nav?.querySelector("h1");
+        // The ref alone until the card is read.
+        if (h1?.textContent !== file || !card?.textContent.includes("title"))
+          return null;
+        // By the fraction: a hair too little is an ellipsis, and the whole
+        // pixels of `scrollWidth` do not say so.
+        const cut = (el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          return (
+            words.getBoundingClientRect().width >
+            el.getBoundingClientRect().width
+          );
+        };
+        const range = document.createRange();
+        range.setStart(card.firstChild, 0);
+        range.setEnd(card.firstChild, card.firstChild.length);
+        return {
+          title: cut(card),
+          name: cut(h1),
+          // What the ref lacks of its room.
+          ref:
+            range.getBoundingClientRect().right -
+            card.getBoundingClientRect().right,
+          past: nav.scrollWidth - nav.clientWidth,
+        };
+      },
+      `the page of ${name}`,
+      name,
+    );
+  }
+  const [short, long] = [saw[SHORT], saw[LONG]];
+  return {
+    ok:
+      short.title &&
+      !short.name &&
+      long.name &&
+      [short, long].every(({ ref, past }) => ref <= 0 && past <= 0),
+    saw: { short, long },
+  };
+}
+
+async function cardRoom(page) {
+  await go(page, "/cli-auth");
+  const room = await settled(
+    page,
+    () => {
+      const body = document.querySelector(".todou-auth-page-body");
+      if (!body?.querySelector("input")) return null;
+      const card = body.parentElement.getBoundingClientRect();
+      const parts = [...body.children].map((el) => el.getBoundingClientRect());
+      return [
+        parts[0].top - card.top,
+        card.right - Math.max(...parts.map((box) => box.right)),
+        card.bottom - parts.at(-1).bottom,
+        Math.min(...parts.map((box) => box.left)) - card.left,
+      ];
+    },
+    "the card that lets a CLI in",
+  );
+  return { ok: room.every((side) => Math.abs(side - 24) <= LEAST), saw: room };
+}
+
 const CASES = [
   {
     name: "one-line",
@@ -255,6 +390,45 @@ const CASES = [
         ".todou-page-head[data-loading]{min-height:44px!important}",
     },
   },
+  {
+    name: "way-back",
+    viewport: DESK,
+    run: wayBack,
+    faults: {
+      "the-box-on-the-edge": "a[aria-label^='Back to ']{margin:0!important}",
+      "after-the-title": ".todou-page-head-back{flex-direction:row-reverse}",
+    },
+  },
+  {
+    name: "way-back-on-a-phone",
+    viewport: PHONE,
+    touch: true,
+    run: wayBack,
+    faults: {
+      "the-box-on-the-edge": "a[aria-label^='Back to ']{margin:0!important}",
+    },
+  },
+  {
+    name: "file-path",
+    viewport: PHONE,
+    touch: true,
+    run: filePath,
+    faults: {
+      "both-give-way":
+        ".todou-attachment-frame-crumb{flex:0 1000 auto!important}",
+      "down-to-nothing": ".todou-attachment-frame-crumb{min-width:0!important}",
+    },
+  },
+  {
+    name: "card-room",
+    viewport: DESK,
+    run: cardRoom,
+    faults: {
+      "more-over-it": ".todou-auth-page-body{padding-top:24px!important}",
+      "as-little-as-a-card-has":
+        ".todou-auth-page>.orz-card{--orz-card-spacing:12px!important}",
+    },
+  },
 ];
 
 async function seed(stack) {
@@ -285,6 +459,21 @@ async function seed(stack) {
     description: "",
   });
   await call("POST", "/projects/heads/issues", { title: "A card", body: "" });
+  const { number } = await call("POST", "/projects/heads/issues", {
+    title: `A card with a title that ${"goes on and ".repeat(10)}ends`,
+    body: "",
+  });
+  for (const name of [SHORT, LONG]) {
+    const form = new FormData();
+    form.append("file", new Blob(["words"], { type: "text/plain" }), name);
+    form.append("issue_number", String(number));
+    const response = await fetch(
+      `${stack.serverUrl}/api/projects/heads/attachments`,
+      { method: "POST", headers: { cookie }, body: form },
+    );
+    if (!response.ok) throw new Error(`attaching ${name}: ${response.status}`);
+    files[name] = `/projects/heads/attachments/${(await response.json()).id}`;
+  }
   await call("POST", "/projects/heads/labels", { name: "area:web" });
   await call("POST", "/agents", { login: "bot-one", display_name: "Bot One" });
   const macro = { kind: "comment", name: "Close it", body: "/close" };

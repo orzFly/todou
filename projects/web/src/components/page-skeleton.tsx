@@ -334,13 +334,13 @@ const INBOX_TOOLBAR: BarShape = {
   end: [{ id: "read", width: "w-29" }],
 };
 
-/** The trash's: its name, then its one filter and the way back (T-1137). */
+/** The trash's: the way back and its name, then its one filter (T-1137). */
 const TRASH_TOOLBAR: BarShape = {
-  start: [{ id: "title", width: "w-10", text: true }],
-  end: [
-    { id: "keyword", width: "w-22" },
-    { id: "back", width: "w-32" },
+  start: [
+    { id: "back", width: "w-6" },
+    { id: "title", width: "w-10", text: true },
   ],
+  end: [{ id: "keyword", width: "w-22" }],
 };
 
 function ListSkeleton({ flat = false }: { flat?: boolean }) {
@@ -1449,9 +1449,8 @@ function MutedSkeleton() {
   return (
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="muted">
-        <TitleRowSkeleton width="w-16">
-          <Skeleton className={clsx(CONTROL, "w-20")} />
-        </TitleRowSkeleton>
+        {/* The way back is in it, as wide as the title. */}
+        <TitleRowSkeleton width="w-18" />
         {MUTED_SECTIONS.map((section) => (
           <List
             key={section.id}

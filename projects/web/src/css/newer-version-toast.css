@@ -12,12 +12,6 @@
     .todou-newer-version-number {
       @apply font-semibold;
     }
-    .todou-newer-version-close {
-      @apply size-7 rounded-control text-muted-foreground outline-none hover:bg-highlight hover:text-foreground focus-visible:focus-ring;
-    }
-    .todou-newer-version-close-icon {
-      @apply size-4;
-    }
     /* Under the name: the chip's avatar box and the gap after it. */
     .todou-newer-version-body {
       @apply gap-2.5 pl-6.5;

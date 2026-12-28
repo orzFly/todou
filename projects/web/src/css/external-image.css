@@ -11,7 +11,7 @@
 
   @layer context {
     .todou-external-image-empty {
-      @apply p-4;
+      @apply rounded-frame p-4;
     }
     .todou-external-image-chip {
       /* Drawn by orz's chip. */

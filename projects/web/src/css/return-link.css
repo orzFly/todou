@@ -47,6 +47,14 @@
     .todou-issue-header-back {
       @apply md:absolute md:-left-10;
     }
+    /* Ahead of a page's title: the arrow stands on the column's edge, and the
+       button's own room round it is out past that. */
+    .todou-return-link--at-edge {
+      @apply -ml-1.75;
+      @media (pointer: coarse) {
+        @apply -ml-2;
+      }
+    }
     .todou-issue-header-back {
       @apply md:inset-y-0;
     }
