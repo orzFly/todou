@@ -135,6 +135,7 @@ describe("LoginPage of an instance with a name of its own (T-1203)", () => {
   const none = {
     name: null,
     luna: "light-on-white",
+    opening: "potato",
     light: null,
     dark: null,
     mono: null,

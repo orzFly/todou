@@ -9,6 +9,7 @@ import type { Plugin, PluginOption } from "vite";
 import svgr from "vite-plugin-svgr";
 import { defineConfig } from "vitest/config";
 import { LUNA_LOOKS } from "./src/skins/luna-desk/looks.ts";
+import { opening } from "./vite/opening.ts";
 import { shortNames } from "./vite/short-names.ts";
 
 // The browser can't ask git, so the version is baked in at build time.
@@ -157,6 +158,7 @@ export function plugins(): PluginOption[] {
     orz({ skins: SKINS }),
     shortNames(),
     themePaintGuard(),
+    opening(),
     // Each upstream mark hardcodes a <title> ("Claude", "Hermes Agent").
     // titleProp turns that into a prop, which is the only way to *drop* it
     // short of pulling in svgo — see the render in shared/agent-badge.tsx.

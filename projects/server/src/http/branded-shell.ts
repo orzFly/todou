@@ -1,11 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Branding } from "@todou/shared";
+import { BRAND_OPENING_DEFAULT, type Branding } from "@todou/shared";
 import type { AppContext } from "../bootstrap.ts";
 import { readShellBranding } from "../services/branding.ts";
 
 /** What stands between these in `index.html` is todou's own icons. */
 const ICONS = /<!-- brand-icons -->[\s\S]*?<!-- \/brand-icons -->/;
+/**
+ * What stands in the window until the scripts have drawn the app, and the
+ * potato in it: `projects/web/vite/opening.ts` puts both there.
+ */
+const OPENING = /<!-- opening -->[\s\S]*?<!-- \/opening -->/;
+const RUNNER = /<!-- opening-runner -->[\s\S]*?<!-- \/opening-runner -->/;
 const TITLE = /<title>[^<]*<\/title>/;
 
 const escaped = (text: string) =>
@@ -28,6 +34,20 @@ const png = (href: string, media?: string) =>
     href,
     ...(media === undefined ? {} : { media }),
   });
+
+/**
+ * The page with what the instance admin picked for the opening screen. A logo
+ * that is not there, taken away since perhaps, leaves the potato.
+ */
+function openingShell(html: string, { opening, light, dark }: Branding) {
+  if (opening === "none") return html.replace(OPENING, "");
+  const [onLight, onDark] = [light ?? dark, dark ?? light];
+  if (opening !== "logo" || onLight === null || onDark === null) return html;
+  // Named as variables, so that only the one the theme's ground takes is asked
+  // for.
+  const style = `--light:url("${onLight}");--dark:url("${onDark}")`;
+  return html.replace(RUNNER, () => `<i style="${escaped(style)}"></i>`);
+}
 
 /**
  * The shell with the instance's name and logos in it, for the first frame and
@@ -70,13 +90,16 @@ export function brandShell(
       : html.replace(TITLE, () => `<title>${escaped(name)}</title>`);
   const drawn =
     icons.length === 0 ? titled : titled.replace(ICONS, () => icons.join(""));
-  return drawn.replace("</head>", () => `${[...names, facts].join("")}</head>`);
+  return openingShell(drawn, brand).replace(
+    "</head>",
+    () => `${[...names, facts].join("")}</head>`,
+  );
 }
 
 /**
- * The page to send, or null for the file as it is built: nobody has named this
- * instance, or its settings cannot be read, which must not keep the page, and
- * the message it has for that, from coming up.
+ * The page to send, or null for the file as it is built: nobody has given this
+ * instance anything of its own, or its settings cannot be read, which must not
+ * keep the page, and the message it has for that, from coming up.
  */
 export async function brandedShell(
   ctx: AppContext,
@@ -84,8 +107,14 @@ export async function brandedShell(
 ): Promise<string | null> {
   try {
     const { brand, touch } = await readShellBranding(ctx.router.system());
-    const { name, light, dark, mono } = brand;
-    if (name === null && light === null && dark === null && mono === null) {
+    const { name, opening, light, dark, mono } = brand;
+    if (
+      name === null &&
+      light === null &&
+      dark === null &&
+      mono === null &&
+      opening === BRAND_OPENING_DEFAULT
+    ) {
       return null;
     }
     const html = await readFile(join(root, "index.html"), "utf8");

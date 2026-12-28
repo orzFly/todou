@@ -23,6 +23,14 @@ export type BrandLuna = z.infer<typeof BrandLuna>;
 
 export const BRAND_LUNA_DEFAULT: BrandLuna = "light-on-white";
 
+/** What stands in the window until the web client has drawn itself (T-1216). */
+export const BrandOpening = lazySchema(() =>
+  z.enum(["potato", "logo", "none"]),
+);
+export type BrandOpening = z.infer<typeof BrandOpening>;
+
+export const BRAND_OPENING_DEFAULT: BrandOpening = "potato";
+
 /** One line, with something to see in it. */
 export const BrandName = lazySchema(() =>
   z
@@ -41,6 +49,7 @@ export const Branding = lazySchema(() =>
   z.object({
     name: z.string().nullable(),
     luna: BrandLuna,
+    opening: BrandOpening,
     light: z.string().nullable(),
     dark: z.string().nullable(),
     mono: z.string().nullable(),
@@ -52,6 +61,7 @@ export const BrandingUpdateInput = lazySchema(() =>
   z.strictObject({
     name: BrandName.nullable().optional(),
     luna: BrandLuna.optional(),
+    opening: BrandOpening.optional(),
   }),
 );
 export type BrandingUpdateInput = z.infer<typeof BrandingUpdateInput>;

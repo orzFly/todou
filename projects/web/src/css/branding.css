@@ -22,6 +22,9 @@
     .todou-branding-ground .todou-site-logo {
       @apply size-9;
     }
+    .todou-branding-potato {
+      @apply size-11;
+    }
     .todou-branding-label {
       @apply text-ui font-medium;
     }

@@ -369,12 +369,19 @@ const CASES = [
     run: async (page) => {
       await until(
         page,
-        () => document.querySelectorAll('form [role="radio"]').length === 4,
+        () =>
+          document
+            .querySelector('form [role="radiogroup"]')
+            ?.querySelectorAll('[role="radio"]').length === 4,
         "the four ways",
       );
       await sleep(300);
       const saw = await evaluate(page, () =>
-        [...document.querySelectorAll('form [role="radio"]')].map((radio) => {
+        [
+          ...document
+            .querySelector('form [role="radiogroup"]')
+            .querySelectorAll('[role="radio"]'),
+        ].map((radio) => {
           const { left, right, top } =
             radio.parentElement.previousElementSibling.getBoundingClientRect();
           return [left, right, top].map(Math.round);

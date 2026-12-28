@@ -14,6 +14,7 @@ import { createRoot } from "react-dom/client";
 import { queryClient } from "@/api/queries.ts";
 import { CONTENT_RENDERERS } from "@/lib/content-renderers.ts";
 import { reloadFramesWhenAsked } from "@/lib/frame-reload.ts";
+import { closeOpeningScreen } from "@/lib/opening-screen.ts";
 import { trackPageScrollbarWidth } from "@/lib/page-scrollbar.ts";
 import { themeStore } from "@/lib/theme-store.ts";
 import { router } from "@/router.tsx";
@@ -32,6 +33,7 @@ const noImage = () => null;
 
 const root = document.getElementById("root");
 if (root) {
+  closeOpeningScreen(root);
   createRoot(root).render(
     <StrictMode>
       <ThemeProvider store={themeStore}>

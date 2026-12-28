@@ -1,4 +1,8 @@
-import { BRAND_LUNA_DEFAULT, Branding } from "@todou/shared";
+import {
+  BRAND_LUNA_DEFAULT,
+  BRAND_OPENING_DEFAULT,
+  Branding,
+} from "@todou/shared";
 import { useSyncExternalStore } from "react";
 
 /** What the site is called where no instance admin has named it. */
@@ -7,6 +11,7 @@ export const SITE_NAME = "todou";
 const NONE: Branding = {
   name: null,
   luna: BRAND_LUNA_DEFAULT,
+  opening: BRAND_OPENING_DEFAULT,
   light: null,
   dark: null,
   mono: null,

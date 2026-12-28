@@ -9,6 +9,7 @@ import {
 const NONE: Branding = {
   name: null,
   luna: "light-on-white",
+  opening: "potato",
   light: null,
   dark: null,
   mono: null,

@@ -39,8 +39,10 @@ const SHELL = [
   '<!doctype html><html><head><meta charset="UTF-8">',
   "<title>todou</title>",
   '<!-- brand-icons --><link rel="icon" href="/todou.svg"><!-- /brand-icons -->',
-  "</head><body></body></html>",
+  '</head><body><div id="root"></div><!-- opening --><div class="opening"><!-- opening-runner -->a potato<!-- /opening-runner --></div><!-- /opening --></body></html>',
 ].join("");
+const opening = (html: string) =>
+  /<div id="root"><\/div>([\s\S]*)<\/body>/.exec(html)?.[1];
 
 function form(
   parts: Record<string, Uint8Array<ArrayBuffer> | string>,
@@ -108,6 +110,7 @@ describe("branding", () => {
     expect(await read()).toEqual({
       name: null,
       luna: "light-on-white",
+      opening: "potato",
       light: null,
       dark: null,
       mono: null,
@@ -129,6 +132,44 @@ describe("branding", () => {
     ]);
     expect(answers.map((res) => res.status)).toEqual([403, 403, 403, 403]);
     expect((await read()).name).toBeNull();
+  });
+
+  it("opens with the potato until an admin says otherwise", async () => {
+    await patch({ name: "Riverside" });
+    expect(opening(await page())).toBe(opening(SHELL));
+
+    // On an instance with nothing else of its own, too.
+    await patch({ name: null, opening: "none" });
+    expect(opening(await page())).toBe("");
+    await patch({ opening: "potato" });
+    expect(await page()).toBe(SHELL);
+  });
+
+  it("opens with the logo, each ground's own or the only one there is", async () => {
+    await patch({ opening: "logo" });
+    // None yet: a page that opens with nothing to see was not asked for.
+    expect(opening(await page())).toBe(opening(SHELL));
+
+    const shown = async () => {
+      const html = opening(await page()) ?? "";
+      expect(html).not.toContain("a potato");
+      expect(html).toMatch(/^<!-- opening --><div class="opening"><i style=/);
+      return [
+        ...html.matchAll(/--(light|dark):url\(&quot;([^&]*)&quot;\)/g),
+      ].map(([, ground, address]) => [ground, address]);
+    };
+    await put("dark");
+    const { dark } = await read();
+    expect(await shown()).toEqual([
+      ["light", dark],
+      ["dark", dark],
+    ]);
+    await put("light");
+    const { light } = await read();
+    expect(await shown()).toEqual([
+      ["light", light],
+      ["dark", dark],
+    ]);
   });
 
   it("keeps the name and the choice for Luna Desk, each by itself", async () => {

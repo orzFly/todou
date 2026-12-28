@@ -18,6 +18,7 @@ import {
   type BrandingUpdateInput,
   type BrandLogo,
   type BrandLuna,
+  type BrandOpening,
 } from "@todou/shared";
 import {
   LOGO_20,
@@ -31,6 +32,10 @@ import { Trash2Icon, UploadIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { adminBrandingQuery, api } from "@/api/queries.ts";
+import {
+  OpeningScreenField,
+  openingOf,
+} from "@/components/admin/opening-screen-field.tsx";
 import { FORM_WIDTH } from "@/components/settings-layout.tsx";
 import { PageHead } from "@/components/shared/page-head.tsx";
 import { LogoPicture } from "@/components/shared/site-logo.tsx";
@@ -110,6 +115,7 @@ export function AdminBrandingPage() {
   const queryClient = useQueryClient();
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [lunaDraft, setLunaDraft] = useState<BrandLuna | null>(null);
+  const [openingDraft, setOpeningDraft] = useState<BrandOpening | null>(null);
 
   // null = untouched: the field shows what is stored until it is edited.
   const name = nameDraft ?? brand.name ?? "";
@@ -117,9 +123,16 @@ export function AdminBrandingPage() {
   const luna =
     lunaDraft !== null && hasLogoFor(brand, lunaDraft) ? lunaDraft : stored;
 
+  const storedOpening = openingOf(brand);
+  const opening =
+    openingDraft === null
+      ? storedOpening
+      : openingOf({ ...brand, opening: openingDraft });
+
   const changes: BrandingUpdateInput = {};
   if (name.trim() !== (brand.name ?? "")) changes.name = name.trim() || null;
   if (luna !== stored) changes.luna = luna;
+  if (opening !== storedOpening) changes.opening = opening;
   const dirty = Object.keys(changes).length > 0;
   useDirtySource(() => dirty);
 
@@ -145,6 +158,9 @@ export function AdminBrandingPage() {
       if (vars.nameDraft !== null) nameSaved(vars.nameDraft);
       if (vars.changes.luna !== undefined) {
         setLunaDraft((now) => (now === vars.changes.luna ? null : now));
+      }
+      if (vars.changes.opening !== undefined) {
+        setOpeningDraft((now) => (now === vars.changes.opening ? null : now));
       }
       toast.success("Branding updated");
     },
@@ -213,6 +229,11 @@ export function AdminBrandingPage() {
             </RadioGroup>
           </section>
         )}
+        <OpeningScreenField
+          brand={brand}
+          value={opening}
+          onChange={setOpeningDraft}
+        />
         {refused.failures}
         <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
           Save

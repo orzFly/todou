@@ -4,12 +4,14 @@ import {
   BRAND_LOGO_SIDE,
   BRAND_LOGOS,
   BRAND_LUNA_DEFAULT,
+  BRAND_OPENING_DEFAULT,
   BRAND_TOUCH_SIDE,
   type Branding,
   type BrandingUpdateInput,
   type BrandLogo,
   BrandLuna,
   BrandName,
+  BrandOpening,
 } from "@todou/shared";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -28,6 +30,7 @@ import type { BlobKey } from "./storage-admin.ts";
 
 const NAME = "branding_name";
 const LUNA = "branding_luna";
+const OPENING = "branding_opening";
 const logoSetting = (logo: BrandLogo) => `branding_${logo}`;
 
 const StoredLogo = z.object({
@@ -41,6 +44,7 @@ type StoredLogo = z.infer<typeof StoredLogo>;
 type Stored = {
   name: string | null;
   luna: BrandLuna;
+  opening: BrandOpening;
   logos: Record<BrandLogo, StoredLogo | null>;
 };
 
@@ -58,6 +62,7 @@ async function readStored(db: Db): Promise<Stored> {
       inArray(systemSettings.key, [
         NAME,
         LUNA,
+        OPENING,
         ...BRAND_LOGOS.map(logoSetting),
       ]),
     );
@@ -74,6 +79,7 @@ async function readStored(db: Db): Promise<Stored> {
   return {
     name: read(NAME, BrandName),
     luna: read(LUNA, BrandLuna) ?? BRAND_LUNA_DEFAULT,
+    opening: read(OPENING, BrandOpening) ?? BRAND_OPENING_DEFAULT,
     logos: {
       light: read(logoSetting("light"), StoredLogo),
       dark: read(logoSetting("dark"), StoredLogo),
@@ -85,7 +91,7 @@ async function readStored(db: Db): Promise<Stored> {
 const addressOf = (image: BrandImage, version: string) =>
   `/api/branding/${image}?v=${version}`;
 
-function brandingOf({ name, luna, logos }: Stored): Branding {
+function brandingOf({ name, luna, opening, logos }: Stored): Branding {
   const url = (logo: BrandLogo) => {
     const stored = logos[logo];
     return stored === null ? null : addressOf(logo, stored.version);
@@ -93,6 +99,7 @@ function brandingOf({ name, luna, logos }: Stored): Branding {
   return {
     name,
     luna,
+    opening,
     light: url("light"),
     dark: url("dark"),
     mono: url("mono"),
@@ -120,6 +127,9 @@ export async function updateBranding(
     await writeSetting(db, NAME, input.name);
   }
   if (input.luna !== undefined) await writeSetting(db, LUNA, input.luna);
+  if (input.opening !== undefined) {
+    await writeSetting(db, OPENING, input.opening);
+  }
   return readBranding(db);
 }
 

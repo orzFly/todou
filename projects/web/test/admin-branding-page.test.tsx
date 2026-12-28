@@ -43,6 +43,7 @@ const admin: Me = {
 const NONE: Branding = {
   name: null,
   luna: "light-on-white",
+  opening: "potato",
   light: null,
   dark: null,
   mono: null,
@@ -148,7 +149,9 @@ describe("Administration → Branding", () => {
     expect(nameField().value).toBe("");
     expect(nameField().placeholder).toBe("todou");
     expect(save().disabled).toBe(true);
-    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(
+      screen.queryByRole("radiogroup", { name: "On Luna Desk" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
   });
 
@@ -270,6 +273,51 @@ describe("Administration → Branding", () => {
     it("shows what is drawn once the chosen logo is gone, and that is no change", async () => {
       await openPage({ ...NONE, light: LIGHT, luna: "mono" });
       expect(way("Light, on white").getAttribute("aria-checked")).toBe("true");
+      expect(save().disabled).toBe(true);
+    });
+  });
+
+  describe("opening screen", () => {
+    const picked = () =>
+      within(screen.getByRole("radiogroup", { name: "Opening screen" }))
+        .getAllByRole("radio")
+        .map((radio) => [
+          radio.getAttribute("value"),
+          radio.getAttribute("aria-checked") === "true",
+        ]);
+
+    it("offers the logo once there is one to draw", async () => {
+      await openPage(NONE);
+      expect(picked()).toEqual([
+        ["potato", true],
+        ["none", false],
+      ]);
+      pick("dark logo", "image/png");
+      await waitFor(() =>
+        expect(picked()).toEqual([
+          ["potato", true],
+          ["logo", false],
+          ["none", false],
+        ]),
+      );
+    });
+
+    it("saves the choice, and nothing beside it", async () => {
+      const writes = await openPage({ ...NONE, light: LIGHT });
+      fireEvent.click(way("Logo"));
+      expect(save().disabled).toBe(false);
+      fireEvent.click(save());
+      await waitFor(() => expect(getBranding().opening).toBe("logo"));
+      expect(writes.map(({ body }) => body)).toEqual([{ opening: "logo" }]);
+      await waitFor(() => expect(save().disabled).toBe(true));
+    });
+
+    it("shows the potato again once the logo is gone, and that is no change", async () => {
+      await openPage({ ...NONE, opening: "logo" });
+      expect(picked()).toEqual([
+        ["potato", true],
+        ["none", false],
+      ]);
       expect(save().disabled).toBe(true);
     });
   });

@@ -23,6 +23,7 @@ import { createTodouThemeStore } from "../src/lib/theme-store.ts";
 const NONE: Branding = {
   name: null,
   luna: "light-on-white",
+  opening: "potato",
   light: null,
   dark: null,
   mono: null,

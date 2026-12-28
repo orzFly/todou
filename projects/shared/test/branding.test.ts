@@ -29,12 +29,23 @@ describe("BrandingUpdateInput", () => {
     expect(BrandingUpdateInput.safeParse({ luna: "red" }).success).toBe(false);
     expect(BrandingUpdateInput.safeParse({ light: "x" }).success).toBe(false);
   });
+
+  it("knows what an opening screen may be", () => {
+    for (const opening of ["potato", "logo", "none"]) {
+      const parsed = BrandingUpdateInput.safeParse({ opening });
+      expect(parsed.success, opening).toBe(true);
+    }
+    expect(BrandingUpdateInput.safeParse({ opening: null }).success).toBe(
+      false,
+    );
+  });
 });
 
 it("reads what a server says of an instance nobody has named", () => {
   const none = {
     name: null,
     luna: "light-on-white",
+    opening: "potato",
     light: null,
     dark: null,
     mono: null,
