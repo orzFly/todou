@@ -75,6 +75,7 @@ import {
   useKeepReading,
 } from "@/components/timeline/use-keep-reading.ts";
 import { useQuestionLanding } from "@/components/timeline/use-question-landing.ts";
+import { useStandIns } from "@/components/timeline/use-stand-ins.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
@@ -96,7 +97,7 @@ type InRun = {
    * card in its way. None where a unit is all there is to its run.
    */
   mark?: "icon" | "card";
-  /** The run has a strip for its head, which stands over all of them. */
+  /** The strip of its run may stand over it. */
   headed?: boolean;
   starts?: boolean;
   ends?: boolean;
@@ -420,6 +421,7 @@ export function Timeline({
     return () => clearTimeout(id);
   }, [fillIndex]);
   useKeepReading(listRef, fillIndex > 0);
+  useStandIns(listRef);
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
     // revealBlock has already moved the viewport. Do not wait for a native
     // scroll event before restoring the ordinary follow-bottom policy.
@@ -753,8 +755,9 @@ export function Timeline({
       const { author, units: items, from, to } = whole;
       const joined = author !== null && items.length > 1;
       // A comment has its author in its own head, and what they did after it
-      // goes on from there.
-      const headed = joined && markOf(items[0]) === "icon";
+      // goes on from there. The strip only stands in for that.
+      const standIn = author !== null && markOf(items[0]) === "card";
+      const headed = joined && !standIn;
       const first = line;
       const headAt = cells.push(null) - 1;
       let shown = "";
@@ -768,7 +771,7 @@ export function Timeline({
           ? {
               place: !headed && i === 0 ? null : dated ? "datetime" : "time",
               mark: markOf(unit),
-              headed,
+              headed: headed || i > 0,
               starts: headed && i === 0,
               ends,
               close: !ends,
@@ -794,7 +797,9 @@ export function Timeline({
         );
       });
       const opens = items[0];
-      if (!headed || opens === undefined) return;
+      if (author === null || !(headed || standIn) || opens === undefined) {
+        return;
+      }
       cells[headAt] = (
         <RunHead
           key={`run-${opens.kind === "pending" ? `pending-${opens.key}` : unitKey(opens)}`}
@@ -802,6 +807,7 @@ export function Timeline({
           from={from}
           to={to}
           rows={`${first} / ${line}`}
+          standIn={standIn}
         />
       );
     });

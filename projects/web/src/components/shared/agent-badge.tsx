@@ -57,10 +57,13 @@ export function AgentContextBadge({
   context,
   className,
   interactive = true,
+  mirrored = false,
 }: {
   context: AgentContext | null | undefined;
   className?: string;
   interactive?: boolean;
+  /** A copy of one the page still holds: for the pointer, and no Tab stop. */
+  mirrored?: boolean;
 }) {
   if (!context) return null;
   const sessionId = context.session_id;
@@ -105,6 +108,7 @@ export function AgentContextBadge({
     >
       <button
         type="button"
+        tabIndex={mirrored ? -1 : undefined}
         style={sessionStyle(sessionId)}
         title={`${context.agent} · session ${sessionId} — click to copy ${copyLabel}`}
         onClick={async (e) => {

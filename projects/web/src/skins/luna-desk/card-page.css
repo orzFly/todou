@@ -273,6 +273,9 @@
   .todou-timeline-unit[data-run-mark="card"]::after {
     height: 8px;
   }
+  .todou-timeline-run[data-stand-in] {
+    --run-rise: -1px;
+  }
   /* who did what stands under it: the head a comment has, over the whole run */
   .todou-timeline-run-strip {
     /* its border and this come to the inset */

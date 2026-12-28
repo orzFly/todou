@@ -8,6 +8,9 @@
  * at the last thing done; a strip has room for a long name on a window 320px
  * wide, a comment that an address names is not under the strip of its run,
  * and the line and the strip are there to be seen on a page that is black.
+ * A comment's own head gives way to the strip where the two have the author at
+ * one place, so that nothing jumps, and the strip stays to the end of the run;
+ * and what the keyboard goes back to is not under it.
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -221,25 +224,21 @@ async function clearOfTheStrip(page, at) {
     page,
     (id) => {
       const comment = document.getElementById(id);
-      const top = comment.getBoundingClientRect().top;
-      const heads = [
-        ...document.querySelectorAll("[data-run-head] > [data-header-follow]"),
-      ].map((el) => el.getBoundingClientRect());
-      const strip = heads.find((r) => r.top < innerHeight && r.bottom > 0);
+      // The strip of its own run: the one before stands behind the title.
+      let head = comment.closest(".todou-timeline-unit");
+      while (!head.hasAttribute("data-run-head")) head = head.previousSibling;
       return {
-        top: Math.round(top),
-        strip: strip === undefined ? null : Math.round(strip.bottom),
+        top: Math.round(comment.getBoundingClientRect().top),
+        strip: Math.round(
+          head.firstElementChild.getBoundingClientRect().bottom,
+        ),
         taller: comment.offsetHeight > innerHeight,
       };
     },
     `comment-${at.tall}`,
   );
   return {
-    ok:
-      saw.taller &&
-      saw.strip !== null &&
-      saw.top >= saw.strip &&
-      saw.top < saw.strip + 40,
+    ok: saw.taller && saw.top >= saw.strip && saw.top < saw.strip + 40,
     saw,
   };
 }
@@ -301,6 +300,101 @@ async function seen(page) {
   };
 }
 
+/**
+ * A page scrolled over the first comment of a run a pixel at a time, from
+ * where its head is whole until the strip has taken that one's place.
+ */
+async function handsOver(page) {
+  const saw = await evaluate(page, async () => {
+    const drawn = () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    const unit = [...document.querySelectorAll('[data-run-mark="card"]')].find(
+      (el) => el.querySelector(".todou-comment-head"),
+    );
+    let head = unit;
+    while (!head.hasAttribute("data-run-head")) head = head.previousSibling;
+    const strip = head.querySelector(".todou-timeline-run-strip");
+    const names = (el) => {
+      const face = el.querySelector(".orz-avatar").getBoundingClientRect();
+      const name = el
+        .querySelector(".todou-user-chip-name")
+        .getBoundingClientRect();
+      return [face.x, face.y, name.x, name.y];
+    };
+    const seen = () => getComputedStyle(strip).visibility === "visible";
+    // Both ways once, so that a header that hides on scroll has settled.
+    scrollTo(0, unit.getBoundingClientRect().top + scrollY - 260);
+    await drawn();
+    const early = seen();
+    let before = names(unit);
+    for (let i = 0; i < 260 && !seen(); i++) {
+      before = names(unit);
+      scrollBy(0, 1);
+      await drawn();
+    }
+    if (!seen()) return { early, never: true };
+    const after = names(strip);
+    // The run's last row still under it, the strip is still there.
+    const run = head.getBoundingClientRect();
+    const held = strip.getBoundingClientRect().top;
+    scrollBy(0, run.bottom - held - 60);
+    await drawn();
+    const late = seen() && strip.getBoundingClientRect().top - held;
+    scrollBy(0, -run.height);
+    await drawn();
+    return {
+      early,
+      moves: after.map((v, i) => Math.round((v - before[i]) * 100) / 100),
+      late,
+      back: seen(),
+    };
+  });
+  return {
+    ok:
+      saw.early === false &&
+      saw.never !== true &&
+      // A pixel is what the page was scrolled by.
+      saw.moves.every((by) => Math.abs(by) <= 1.1) &&
+      saw.late !== false &&
+      Math.abs(saw.late) <= 1 &&
+      saw.back === false,
+    saw,
+  };
+}
+
+/**
+ * The focus sent to a link that lies under the strip, where the browser takes
+ * it for one in plain view: it only knows of what is pinned to the window.
+ */
+async function focusIsClear(page) {
+  const saw = await evaluate(page, async () => {
+    const link = document.querySelector('a[href="https://example.com/back"]');
+    const still = () => new Promise((done) => setTimeout(done, 400));
+    let head = link.closest(".todou-timeline-unit");
+    while (!head.hasAttribute("data-run-head")) head = head.previousSibling;
+    const strip = () => head.firstElementChild.getBoundingClientRect();
+    const top = () => link.getBoundingClientRect().top;
+    scrollTo(0, top() + scrollY - 200);
+    await still();
+    // Twice, as the header of a phone goes on the way down.
+    for (let i = 0; i < 2; i++) {
+      scrollBy(0, top() - strip().top - 6);
+      await still();
+    }
+    const under = top() >= strip().top && top() < strip().bottom;
+    link.focus();
+    await still();
+    return {
+      under,
+      link: Math.round(top()),
+      strip: Math.round(strip().bottom),
+    };
+  });
+  return { ok: saw.under && saw.link >= saw.strip, saw };
+}
+
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
 const CASES = [
   ...Object.entries(PLACES).flatMap(([name, place]) => [
@@ -347,6 +441,31 @@ const CASES = [
           },
         ]
       : []),
+    {
+      name: `hands-over-${name}`,
+      place,
+      path: card,
+      run: handsOver,
+      faults: {
+        "not-level-with-it": {
+          css: ".todou-timeline-run[data-stand-in] { --run-rise: 12px !important }",
+        },
+        "always-there": {
+          css: ".todou-timeline-run[data-stand-in] > .todou-timeline-run-ground { visibility: visible !important }",
+        },
+      },
+    },
+    {
+      name: `focus-is-clear-${name}`,
+      place,
+      path: card,
+      run: focusIsClear,
+      faults: {
+        "no-room-for-it": {
+          css: ".todou-timeline-unit a { scroll-margin-top: 0 !important }",
+        },
+      },
+    },
     {
       name: `clear-of-the-strip-${name}`,
       place,
@@ -449,7 +568,11 @@ async function seed(stack) {
   await say(machine, "is looking at the phone.", { kind: "action" });
   const tall = await say(
     machine,
-    Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}.`).join("\n\n"),
+    Array.from({ length: 60 }, (_, i) =>
+      i === 20
+        ? "A paragraph with [a link](https://example.com/back) in it."
+        : `Paragraph ${i + 1}.`,
+    ).join("\n\n"),
   );
   await say(machine, "A short one after it.");
   await rename(machine, "A card that is nearly done");

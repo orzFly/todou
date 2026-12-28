@@ -7,6 +7,7 @@ import { createContext, memo, useContext } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Author } from "@/components/timeline/runs.ts";
+import { STAND_IN } from "@/components/timeline/use-stand-ins.ts";
 
 /**
  * What an item of a run says of when it happened: the day is said over it, but
@@ -28,10 +29,14 @@ export function RunTime({ at, place }: { at: string; place: RunPlace | null }) {
 }
 
 /**
- * The head of a run that starts with a row (T-1161): the author's avatar at
- * the top of the line that goes down through the run's icons, and beside it a
- * strip that says who and how long. It stays under the page's title, which
- * stands under the shell's header, while the run goes by.
+ * The head of a run (T-1161): the author's avatar at the top of the line that
+ * goes down through the run's icons, and beside it a strip that says who and
+ * how long. It stays under the page's title, which stands under the shell's
+ * header, while the run goes by.
+ *
+ * A run that starts with a comment has a head already, in that comment's card.
+ * There it stands in for that one, from when it goes under the title
+ * (`useStandIns`), and is out of sight until then.
  *
  * Laid over the rows of the timeline's grid that the run takes. Not a box
  * around them: a run gains and loses items as comments are hidden and more of
@@ -46,17 +51,22 @@ export const RunHead = memo(function RunHead({
   from,
   to,
   rows,
+  standIn,
 }: {
   author: Author;
   from: string;
   to: string;
   /** The grid lines the run lies between. */
   rows: string;
+  standIn: boolean;
 }) {
   return (
     <div
       data-run-head=""
-      className="todou-timeline-run absolute inset-x-0 top-0 bottom-(--run-gap)"
+      {...{ [STAND_IN]: standIn ? "" : undefined }}
+      // What it says is said in the card as well.
+      aria-hidden={standIn || undefined}
+      className="todou-timeline-run absolute inset-x-0 top-(--run-rise) bottom-(--run-gap)"
       style={{ gridRow: rows }}
     >
       <div
@@ -64,8 +74,8 @@ export const RunHead = memo(function RunHead({
         className="todou-timeline-run-ground sticky top-[calc(var(--row-top)+var(--title-mirror)+var(--orz-vv-top,0px)-var(--orz-header-hide,0px))] z-10"
       >
         <div className="todou-timeline-run-strip flex items-center">
-          <UserChip user={user} hung />
-          <AgentContextBadge context={context} />
+          <UserChip user={user} hung mirrored={standIn} />
+          <AgentContextBadge context={context} mirrored={standIn} />
           <span className="todou-timeline-run-span ms-auto shrink-0 whitespace-nowrap">
             {formatTimestamp(from) === formatTimestamp(to) ? (
               <Timestamp value={from} />

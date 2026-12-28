@@ -40,11 +40,14 @@
     .todou-comment-head {
       @apply min-h-10 items-baseline gap-2 py-1.25 pr-2 pl-(--run-words) text-ui;
     }
-    /* As high as the buttons beside it, so that the avatar, which is taller
-       than the name, clears the card's edge where the time is on a line of
-       its own. */
+    /* Room over the name for the avatar, which is taller, where the time has
+       wrapped under it; and as high as a finger's buttons, filled from its
+       top, so that the name is as far down with one line as with two. */
+    .todou-comment-head > .todou-comment-head-line {
+      @apply max-sm:min-h-8 max-sm:content-start;
+    }
     .todou-comment-head .todou-comment-identity {
-      @apply max-sm:py-0.75;
+      @apply max-sm:pt-1.25 max-sm:pb-0.25;
     }
     .todou-comment-head .todou-user-chip-name {
       @apply text-ui font-semibold text-foreground;

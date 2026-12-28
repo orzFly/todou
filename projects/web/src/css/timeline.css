@@ -25,6 +25,11 @@
     .todou-timeline-unit[data-run-starts] {
       @apply pt-9.5;
     }
+    /* What Tab brings into view is not brought under the strip. */
+    .todou-timeline-unit
+      :is(a, button, input, textarea, summary, [tabindex], [contenteditable]) {
+      @apply scroll-mt-9;
+    }
 
     /* An item of a kind only a newer server knows. */
     .todou-timeline-unknown {

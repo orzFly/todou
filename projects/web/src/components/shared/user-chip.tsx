@@ -167,6 +167,7 @@ export function UserChip({
   link = true,
   live = false,
   hung = false,
+  mirrored = false,
 }: {
   user: UserRef;
   compact?: boolean;
@@ -190,6 +191,8 @@ export function UserChip({
    * page, and the name where the words beside that line start (T-1161).
    */
   hung?: boolean;
+  /** A copy of one the page still holds: for the pointer, and no Tab stop. */
+  mirrored?: boolean;
 }) {
   const watching = compact && live ? " · watching" : "";
   const body = (
@@ -299,6 +302,7 @@ export function UserChip({
         className={box}
         aria-label={label}
         title={label}
+        tabIndex={mirrored ? -1 : undefined}
       >
         {body}
       </Link>

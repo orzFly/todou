@@ -11,6 +11,7 @@ import type {
 import { DEFAULT_REFERENCE_CONFIG } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Timeline } from "../src/components/timeline/timeline.tsx";
+import { standing } from "../src/components/timeline/use-stand-ins.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -117,7 +118,14 @@ function open(items: TimelineItem[]) {
     page,
     ready,
     list,
-    heads: () => [...list().querySelectorAll<HTMLElement>("[data-run-head]")],
+    heads: () => [
+      ...list().querySelectorAll<HTMLElement>(
+        "[data-run-head]:not([data-stand-in])",
+      ),
+    ],
+    standIns: () => [
+      ...list().querySelectorAll<HTMLElement>("[data-run-head][data-stand-in]"),
+    ],
     unit: (key: string) => {
       const unit = list().querySelector<HTMLElement>(`[data-unit="${key}"]`);
       if (!unit) throw new Error(`no unit ${key}`);
@@ -196,6 +204,35 @@ describe("the head of a run", () => {
     // They go on from the card, without the room a strip takes over them.
     expect(page.unit("event-1").dataset.runMark).toBe("icon");
     expect(page.unit("comment-1").dataset.runStarts).toBeUndefined();
+  });
+
+  it("stands in for a comment's own head, over all that comes after it", async () => {
+    const page = open([
+      says(1, alice, "01:00"),
+      does(1, alice, "01:01", "title_changed", { from: "a", to: "b" }),
+      says(2, bot, "01:02"),
+      does(2, alice, "01:03", "title_changed", { from: "b", to: "c" }),
+    ]);
+    await page.ready();
+    const standIns = page.standIns();
+    // A comment alone has one as well; a row of one line has nothing to follow.
+    expect(standIns.map((head) => head.style.gridRow)).toEqual([
+      "1 / 3",
+      "3 / 4",
+    ]);
+    const [first, second] = standIns as [HTMLElement, HTMLElement];
+    expect(nameIn(first)).toBe("Alice");
+    expect(nameIn(second)).toBe("Bot");
+    for (const head of standIns) {
+      // A copy: the card has the same, for a screen reader and the keyboard.
+      expect(head.getAttribute("aria-hidden")).toBe("true");
+      const stops = [...head.querySelectorAll<HTMLElement>("a, button")];
+      expect(stops.length).toBeGreaterThan(0);
+      expect(stops.every((el) => el.tabIndex === -1)).toBe(true);
+    }
+    // What a strip may stand over lands clear of it: all but the card itself.
+    expect(page.unit("comment-1").dataset.runHeaded).toBeUndefined();
+    expect(page.unit("event-1").dataset.runHeaded).toBe("");
   });
 
   it("is not drawn for one thing alone, which says it all itself", async () => {
@@ -302,5 +339,31 @@ describe("the head of a run", () => {
     await waitFor(() => expect(nameIn(kept)).toBeUndefined());
     expect(page.unit("comment-4")).toBe(kept);
     expect(page.heads().map((head) => head.style.gridRow)).toEqual(["2 / 6"]);
+  });
+});
+
+describe("the strips that are past where they start", () => {
+  /** A run `long`, whose strip a title `line` down the window holds. */
+  const run = (top: number, long: number, line: number) => {
+    const place = document.createElement("div");
+    const strip = document.createElement("div");
+    place.append(strip);
+    const height = 32;
+    const held = Math.min(Math.max(top, line), top + long - height);
+    place.getBoundingClientRect = () => new DOMRect(0, top, 100, long);
+    strip.getBoundingClientRect = () => new DOMRect(0, held, 100, height);
+    return place;
+  };
+
+  it("are those of the runs above the title's foot", () => {
+    const line = 90;
+    const at = (...tops: number[]) =>
+      standing(tops.map((top) => run(top, 200, line)));
+    expect(at()).toBe(0);
+    // At the title and not under it, a card's own head is there to be read.
+    expect(at(90, 300, 510)).toBe(0);
+    expect(at(89, 299, 509)).toBe(1);
+    // Long gone by, each stands at the foot of its run.
+    expect(at(-900, -600, -300, -100, 150)).toBe(4);
   });
 });

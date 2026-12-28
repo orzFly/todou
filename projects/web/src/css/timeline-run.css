@@ -1,7 +1,17 @@
 @layer components {
   @layer default {
+    /* How far under its run's top it starts. */
     .todou-timeline-run {
-      /* Laid over its run on its tag. */
+      --run-rise: 0px;
+    }
+    /* As far as brings its names level with those in the card's own head, so
+       that they are at one place when it takes that one's (T-1161). */
+    .todou-timeline-run[data-stand-in] {
+      --run-rise: --spacing(1);
+    }
+    .todou-timeline-run[data-stand-in]:not([data-standing])
+      > .todou-timeline-run-ground {
+      visibility: hidden;
     }
 
     /* The page's own ground, beside the strip and past its corners, and a
