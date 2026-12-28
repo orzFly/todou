@@ -14,7 +14,8 @@
  * an address names has 8px after the time, as before a face, and moves nothing
  * (T-1184). The page fades out under the title and the strips little by
  * little, not over a head that is being taken over, and not at all where
- * nothing has gone under (T-1198).
+ * nothing has gone under (T-1198). The mark that says which agent it was does
+ * not cut the tails off the letters of its name (T-1213).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -507,6 +508,40 @@ async function focusIsClear(page) {
   return { ok: saw.under && saw.link >= saw.strip, saw };
 }
 
+/**
+ * How much of the letters' tails each agent's mark cuts off: a name that may be
+ * cut short clips at its own line, and that one can be less high than they are.
+ */
+async function namesAreWhole(page) {
+  const saw = await evaluate(page, () => {
+    const g = document.createElement("canvas").getContext("2d");
+    return [...document.querySelectorAll(".todou-agent-badge > span")]
+      .filter((name) => name.checkVisibility({ visibilityProperty: true }))
+      .map((name) => {
+        const { fontFamily, fontSize, fontWeight } = getComputedStyle(name);
+        const size = Number.parseFloat(fontSize);
+        const letters = (px) => {
+          g.font = `${fontWeight} ${px}px ${fontFamily}`;
+          return g.measureText("gjpqy");
+        };
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        // The browser rounds a font's ascent to a pixel, and not its letters.
+        const baseline =
+          range.getBoundingClientRect().top +
+          Math.round(letters(size).fontBoundingBoxAscent);
+        const tails = letters(size * 20).actualBoundingBoxDescent / 20;
+        const cut = baseline + tails - name.getBoundingClientRect().bottom;
+        return { tails, cut };
+      });
+  });
+  const most = Math.max(...saw.map(({ cut }) => cut));
+  return {
+    ok: saw.length >= 4 && saw.every(({ tails }) => tails > 1) && most <= 0.05,
+    saw: { names: saw.length, cut: round(most) },
+  };
+}
+
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
 const CASES = [
   ...Object.entries(PLACES).flatMap(([name, place]) => [
@@ -536,6 +571,23 @@ const CASES = [
         "goes-on-past-the-last": {
           css: '.todou-timeline-unit[data-run-ends]::after { content: "" !important }',
         },
+      },
+    },
+    {
+      name: `names-are-whole-${name}`,
+      place,
+      path: card,
+      run: namesAreWhole,
+      faults: {
+        "a-line-less-high-than-letters": {
+          css: ".todou-agent-badge { line-height: 0.9 !important }",
+        },
+        // What it was. In the default look's size nothing shows at that.
+        ...(place.theme && {
+          "a-line-as-high-as-the-size": {
+            css: ".todou-agent-badge { line-height: 1 !important }",
+          },
+        }),
       },
     },
     ...(place.mobile

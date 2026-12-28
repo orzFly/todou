@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { HARNESS_IDS } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
@@ -12,6 +14,11 @@ vi.mock("sonner", async (importOriginal) => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 const { toast } = await import("sonner");
+
+const SKINS = join(process.cwd(), "src/skins");
+/** Of the interface's font, in its size; `hhea` in the file says both. */
+const ASCENT = 0.984;
+const DESCENT = 0.316;
 
 const user = {
   id: 2,
@@ -117,6 +124,29 @@ describe("AgentContextBadge in the timeline", () => {
       parent.append(badge);
     }
   });
+
+  // The name clips at its line, for a model whose name is cut short. A line as
+  // high as the size cuts the tails off g and p, whole or not (T-1213).
+  it.each(readdirSync(SKINS))(
+    "has a line as high as its letters in %s",
+    async (skin) => {
+      const look = await todouLook({
+        orz: ["badge"],
+        extra: `@import "./skins/${skin}/skin.css";`,
+      });
+      const badge = await renderBadge({
+        agent: "claude-code",
+        session_id: "sess-123",
+      });
+      const name = badge.querySelector("span") as HTMLElement;
+      expect(look.on(name)).toMatchObject(look.words("truncate"));
+      const { "font-size": size, "line-height": line } = look.on(badge);
+      const times = line.endsWith("px")
+        ? Number.parseFloat(line) / Number.parseFloat(size)
+        : Number(line);
+      expect(times).toBeGreaterThanOrEqual(ASCENT + DESCENT);
+    },
+  );
 
   it("stays neutral without a session id", async () => {
     const badge = await renderBadge({

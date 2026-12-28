@@ -1352,6 +1352,7 @@
     height: 15px;
     padding: 0 3px;
     font-size: 11px;
+    line-height: 15px;
   }
   .orz-tree-guide {
     background: var(--rule);

@@ -263,7 +263,9 @@
     border: 1px solid var(--face-edge);
     border-radius: 3px;
     font-size: 12px;
-    line-height: 1;
+    /* As high as the letters with their tails: a name that may be cut short
+       clips at its line, and at 1 that cut the tails off g and p (T-1213). */
+    line-height: 16px;
     font-weight: 700;
     white-space: nowrap;
     color: var(--dim-on-paper);
