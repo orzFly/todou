@@ -5,7 +5,10 @@
  */
 
 /** Runs in the page: where words stand, and then hides them. */
-function noteWords() {
+function noteWords(shortNames) {
+  const known = new Set(shortNames);
+  const isPart = (el) =>
+    [...el.classList].some((c) => known.has(c) || c.startsWith("todou-"));
   const style = document.createElement("style");
   style.id = "look-compare-faint";
   style.textContent =
@@ -53,7 +56,8 @@ function noteWords() {
     // Under an open menu the page feels no pointer, and nothing answers.
     if (hit === null || hit === document.documentElement) continue;
     if (!(hit.contains(el) || el.contains(hit))) continue;
-    const own = el.closest("[class*=todou-],[class*=orz-]") ?? el;
+    let own = el;
+    while (own && !isPart(own)) own = own.parentElement;
     words.push({
       x: left,
       y: top,
@@ -63,7 +67,7 @@ function noteWords() {
       size: getComputedStyle(el).fontSize,
       opacity,
       text: text.slice(0, 32),
-      on: own.classList,
+      on: (own ?? el).classList,
     });
   }
   document.head.append(style);
@@ -132,7 +136,7 @@ export async function faintWords(side, least = 4.5) {
     }
     return result.value;
   };
-  const words = await run(noteWords);
+  const words = await run(noteWords, Object.values(side.shortNames));
   const ratios = await run(measureWords, await side.screenshot(), words);
   const parts = Object.fromEntries(
     Object.entries(side.shortNames).map(([long, short]) => [short, long]),

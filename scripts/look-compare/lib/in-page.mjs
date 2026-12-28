@@ -197,11 +197,15 @@ export function install(config) {
     return hash.end();
   };
 
+  /** The classes of an element, each by its long name where it has one. */
+  const longNames = (el) =>
+    [...el.classList].map((name) => config.parts[name] ?? name);
+
   const labelOf = (el) => {
-    const classes = [...el.classList];
+    const classes = longNames(el);
     const part =
       classes.find((name) => name.startsWith("todou-")) ??
-      classes.map((name) => config.parts[name]).find(Boolean);
+      classes.find((name) => name.startsWith("orz-"));
     return `${el.tagName.toLowerCase()}${part ? `.${part}` : ""}`;
   };
 
@@ -283,7 +287,7 @@ export function install(config) {
   let placed = new Set();
   let pending = [];
   const watched = new Set(config.watched);
-  const isPart = (el) => [...el.classList].some((name) => watched.has(name));
+  const isPart = (el) => longNames(el).some((name) => watched.has(name));
   /** The elements whose class list differs from the other build's. */
   let changed = new Set();
   const digest = (text) => {
@@ -292,12 +296,8 @@ export function install(config) {
     return hash.end();
   };
 
-  /** A class list whatever its order, orz's names as they are written. */
-  const listOf = (el) =>
-    [...el.classList]
-      .map((name) => config.parts[name] ?? name)
-      .sort()
-      .join(" ");
+  /** A class list whatever its order. */
+  const listOf = (el) => longNames(el).sort().join(" ");
   /** What a rule can ask of a control besides its attributes. */
   const CONTROL = [":disabled", ":checked", ":read-only", ":placeholder-shown"];
   /** All that a rule of either build can tell an element by, its place aside. */
@@ -341,11 +341,10 @@ export function install(config) {
   const above = (el) => {
     const out = [];
     for (let e = el.parentElement; e; e = e.parentElement) {
-      const names = [...e.classList];
       if (
         isPart(e) ||
         changed.has(e) ||
-        names.some((c) => config.parts[c] || /^(group|peer)/.test(c))
+        longNames(e).some((name) => /^(orz-|group|peer)/.test(name))
       ) {
         out.push(e);
       }
@@ -404,8 +403,8 @@ export function install(config) {
         parents: read.map((el) => place.get(el.parentElement) ?? -1),
         numbers: read.map((el) => numberOf(el, true)),
         boxes: read.map(boxOf),
-        classes: [...new Set(read.flatMap((el) => [...el.classList]))].filter(
-          (name) => watched.has(name),
+        classes: [...new Set(read.flatMap(longNames))].filter((name) =>
+          watched.has(name),
         ),
       };
     },

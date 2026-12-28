@@ -305,8 +305,9 @@ export function pages({ 0: common, 5: unit }) {
       total_count: items.length,
     }),
   });
-  const closed = (testid) => ({
-    click: `[data-testid="${testid}"][aria-expanded="false"]`,
+  const closed = (name) => ({
+    click: name,
+    among: '.todou-event-group-toggle[aria-expanded="false"]',
   });
   // Both ends of a card with more between them than either page holds.
   const folded = [
@@ -349,12 +350,12 @@ export function pages({ 0: common, 5: unit }) {
       tall: true,
       routes: [shows(runs)],
       acts: [
-        closed("event-group-toggle"),
-        closed("event-group-toggle"),
-        closed("event-group-toggle"),
-        closed("event-group-toggle"),
-        closed("event-group-toggle"),
-        closed("fold-toggle"),
+        closed(/ items$/),
+        closed(/ items$/),
+        closed(/ items$/),
+        closed(/ items$/),
+        closed(/ items$/),
+        closed(/^\+/),
       ],
     },
     { name: "u5-said", path: card(said), tall: true },
@@ -388,7 +389,7 @@ export function pages({ 0: common, 5: unit }) {
       name: "u5-spec-hidden",
       path: card(spec.number),
       tall: true,
-      acts: [closed("spec-hidden-toggle")],
+      acts: [closed(/ hidden comments?$/)],
     },
     {
       name: "u5-spec-context",

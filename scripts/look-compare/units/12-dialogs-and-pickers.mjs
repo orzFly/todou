@@ -81,7 +81,7 @@ export function pages({ 0: { me, cards }, 12: own }) {
     page(
       `metadata${name}`,
       own.written,
-      [{ click: "[data-testid=metadata-open]" }, ...acts],
+      [{ click: "button.todou-sidebar-file--kind-metadata" }, ...acts],
       ...routes,
     );
   /** The same, of a card with nothing on it, and something typed in Bulk. */

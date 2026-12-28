@@ -72,7 +72,7 @@ import {
   statefulParts,
 } from "./lib/sheets.mjs";
 import { Slot } from "./lib/slot.mjs";
-import { startStack } from "./lib/stack.mjs";
+import { shortNames, startStack } from "./lib/stack.mjs";
 import { NoRoom, takeTurn, waitForMemory } from "./lib/turn.mjs";
 import { sheetsOf } from "./units.mjs";
 
@@ -137,7 +137,7 @@ const stylesOf = (build) =>
  * Fails where the build after was not made from this tree's sheets, or weighs
  * their two sublayers the other way round.
  */
-function checkBuild(build, classes, rules) {
+function checkBuild(build, names, classes, rules) {
   const css = stylesOf(build);
   const layers = partLayers(css);
   if (layers.join() !== "default,context") {
@@ -145,8 +145,13 @@ function checkBuild(build, classes, rules) {
       `the build after names the sublayers of components in the order ${layers.join(", ")}: the look of a part by itself would win over the one it has in another`,
     );
   }
+  const written = new Set([...css.matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
   const built = new Set(
-    [...css.matchAll(/\.(todou-[\w-]+)/g)].map((m) => m[1]),
+    Object.entries(names)
+      .filter(
+        ([long, short]) => long.startsWith("todou-") && written.has(short),
+      )
+      .map(([long]) => long),
   );
   const own = new Set([...classes.values()].flatMap((names) => [...names]));
   const extra = [...built].filter((name) => !own.has(name));
@@ -211,7 +216,9 @@ async function main() {
   }
   const units = await loadUnits();
   const { rules, classes } = await readSheets(ROOT);
-  if (args.after && !args.self) checkBuild(args.after, classes, rules);
+  if (args.after && !args.self) {
+    checkBuild(args.after, shortNames(args.after), classes, rules);
+  }
 
   const sources = readdirSync(SRC, {
     recursive: true,
@@ -321,7 +328,9 @@ async function compareAll(run) {
           /^(.*[^:])(::(?!before|after|placeholder|marker)[\w-]+)$/.exec(
             selector,
           );
-        return m ? [{ selector: m[1], name: m[2] }] : [];
+        return m
+          ? [{ selector: shorten(m[1], build.shortNames), name: m[2] }]
+          : [];
       }),
       stateful: statefulParts(rules, build.shortNames),
       asked: tests,

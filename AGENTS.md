@@ -201,6 +201,12 @@ The web client is built from `@orz/ui`: its components, hooks, theme store and s
   width, outer margin, touch sizes. Layout that a skin has to change goes into `src/css` too, since
   a skin never wins over a utility on a tag. `projects/web/test/look-on-tags.guard.test.ts` decides
   which is which; it reads the source as text, so `vitest related` never lists it.
+- A production build gives those classes short names, as it does orz's
+  (`projects/web/vite/short-names.ts`); the dev server, the tests and the browser smokes keep the long
+  ones. It finds a class by its text, so write each one whole, never put together from pieces. A name
+  that opens with `todou-` and is no class, a storage key say, goes into `KEPT` there, or the build
+  fails; `projects/web/test/short-names.guard.test.ts` says so first. The build leaves `data-testid`
+  and `data-slot` out, so nothing the app runs may read them.
 - A component `@orz/ui` lacks, or a bug in one, is a card on the orzui project (`-p orzui`, its
   cards read `UI-<n>`), linked from the todou card with blocked-by. Do not draw a local copy in the
   meantime.

@@ -165,7 +165,7 @@ export function pages({
       "preview-annotation",
       [
         {
-          hover: `a[href$="/issues/${forms}#comment-${settled}"]:not([data-testid])`,
+          hover: `a[href$="/issues/${forms}#comment-${settled}"]:not(.todou-comment-meta)`,
         },
       ],
       { path: `${A}/issues/${forms}`, env: MOUSE },

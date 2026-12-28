@@ -43,8 +43,16 @@ function copyBuild(from, to) {
   return to;
 }
 
-const shortNames = (build) =>
-  JSON.parse(readFileSync(join(build, ".vite/orz-class-map.json"), "utf8"));
+/**
+ * The short name a build gives each class, by its long one: orz's, and todou's
+ * own, which a build older than T-1206 writes long.
+ */
+export function shortNames(build) {
+  const map = (kit) => join(build, `.vite/${kit}-class-map.json`);
+  const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+  const own = map("todou");
+  return { ...read(map("orz")), ...(existsSync(own) ? read(own) : {}) };
+}
 
 function configFor(dir, name, build) {
   const data = join(dir, name);

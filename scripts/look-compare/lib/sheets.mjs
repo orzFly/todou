@@ -98,10 +98,11 @@ export function inAnyState(selector) {
   return `${before}${inner}${inAnyState(rest)}`;
 }
 
-/** orz's names as a build writes them. */
+/** The names of classes as a build writes them. */
 export const shorten = (css, shortNames) =>
-  css.replace(/\.(orz-[\w-]+)/g, (whole, name) =>
-    shortNames[name] ? `.${shortNames[name]}` : whole,
+  css.replace(
+    /(?<=\.|::highlight\()[a-z][\w-]*/g,
+    (name) => shortNames[name] ?? name,
   );
 
 /**

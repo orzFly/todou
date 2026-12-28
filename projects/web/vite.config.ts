@@ -9,6 +9,7 @@ import type { Plugin, PluginOption } from "vite";
 import svgr from "vite-plugin-svgr";
 import { defineConfig } from "vitest/config";
 import { LUNA_LOOKS } from "./src/skins/luna-desk/looks.ts";
+import { shortNames } from "./vite/short-names.ts";
 
 // The browser can't ask git, so the version is baked in at build time.
 // TODOU_BUILD_VERSION comes from environments without a .git directory (the
@@ -154,6 +155,7 @@ export function plugins(): PluginOption[] {
     // whichever stylesheet loads first, and the build links Button's look
     // ahead of Tailwind's, which puts it under the preflight.
     orz({ skins: SKINS }),
+    shortNames(),
     themePaintGuard(),
     // Each upstream mark hardcodes a <title> ("Claude", "Hermes Agent").
     // titleProp turns that into a prop, which is the only way to *drop* it

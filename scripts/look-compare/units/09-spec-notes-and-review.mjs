@@ -129,7 +129,7 @@ export function pages({ 9: { number, at, quoted, hidden } }) {
   });
   const onCard = { path: card, env: MOUSE };
   const preview = (id) => ({
-    hover: `a[href$="/issues/${number}#comment-${id}"]:not([data-testid])`,
+    hover: `a[href$="/issues/${number}#comment-${id}"]:not(.todou-comment-meta)`,
   });
   return [
     page("counts", [], { storage }),
@@ -169,7 +169,10 @@ export function pages({ 9: { number, at, quoted, hidden } }) {
     page("preview-quoted", [preview(quoted)], onCard),
     page(
       "preview-hidden",
-      [{ click: '[data-testid="spec-hidden-toggle"]' }, preview(hidden)],
+      [
+        { click: /hidden comments?$/, among: ".todou-event-group-toggle" },
+        preview(hidden),
+      ],
       onCard,
     ),
   ];
