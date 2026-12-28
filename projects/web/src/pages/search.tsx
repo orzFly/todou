@@ -48,7 +48,7 @@ import {
   searchQuery,
   withDomains,
 } from "@/api/search.ts";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { STATUS_ASIDE, StatusPill } from "@/components/issue/status-pill.tsx";
 import { SearchResultsSkeleton } from "@/components/page-skeleton.tsx";
 import {
   type Byline,
@@ -417,7 +417,8 @@ function IssueHits({
       {/* Pushed right by the wide byline where it shows, by itself where not. */}
       <span
         className={clsx(
-          "ml-auto flex shrink-0",
+          "ml-auto",
+          STATUS_ASIDE,
           byline !== null && "@3xl/hits:ml-0",
         )}
       >
@@ -722,7 +723,11 @@ function JumpBanner({ rows }: { rows: JumpRow[] }) {
                 text={<IssueTitle item={row.item} />}
                 textClassName="todou-search-jump-title"
                 byline={row.commentBy}
-                trailing={<StatusPill status={row.item.status} />}
+                trailing={
+                  <span className={STATUS_ASIDE}>
+                    <StatusPill status={row.item.status} />
+                  </span>
+                }
               />
             </CardLink>
           </LinkCard>

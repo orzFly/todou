@@ -71,6 +71,20 @@ import { commentAnchor, eventAnchor } from "@/lib/timeline-anchors.ts";
 /** Entity emphasis inside an event sentence: as the actor's name is. */
 export const IN_SENTENCE = "todou-event-head-row-name";
 
+/**
+ * What an arrow leaves, a status or a person, and the arrow: one piece where
+ * the line breaks, so that the arrow stays with it. A name as wide as the line
+ * is cut to make room for the arrow, which is what the grid is for: in a flex
+ * box a pill may take all of the line (T-1251).
+ */
+export function ArrowFrom({ children }: { children: ReactNode }) {
+  return (
+    <span className="todou-event-row-from inline-grid max-w-full grid-flow-col grid-cols-[minmax(0,auto)] items-baseline sm:min-w-0">
+      {children}
+    </span>
+  );
+}
+
 export type EventRenderContext = {
   /** Enables #N → issue link rendering; omit where there is no project. */
   slug?: string;
@@ -311,11 +325,10 @@ export function renderEvent(
         node: (
           <>
             {"moved "}
-            {/* Where the line breaks, the arrow stays with the one it leaves. */}
-            <span className="sm:whitespace-nowrap">
+            <ArrowFrom>
               <StatusPill status={from} />
               {" →"}
-            </span>{" "}
+            </ArrowFrom>{" "}
             <StatusPill status={to} />
           </>
         ),

@@ -13,6 +13,9 @@
  * push out between 640 and 900 (T-1249): each is graded by whether all of it is
  * painted.
  *
+ * The bar a card's title is pinned in, on a phone, is graded by what is left
+ * of the title beside a long status, and by its Details button (T-1251).
+ *
  * Any other page is graded by the document not scrolling sideways, by nothing
  * painted past the window, and by the controls it names in `pressable`, which a
  * name drawn over them would take the press from.
@@ -198,6 +201,36 @@ export async function probeLongNameOverflow(options = {}) {
       const drawn = Math.max(0, right - left);
       surfaces[name] = { width: round(width), drawn: round(drawn) };
       if (width === 0 || drawn < width - 0.5) failures.push(`${name}-cut`);
+    }
+  }
+
+  if (graded.includes("pinned-bar")) {
+    window.scrollTo(0, document.documentElement.scrollHeight / 2);
+    const bar = '[data-testid="floating-title-bar"]';
+    for (let i = 0; i < 60; i++) {
+      if (document.querySelector(`${bar}[data-state="shown"]`)) break;
+      await new Promise(requestAnimationFrame);
+    }
+    const title = document.querySelector(
+      `${bar}[data-state="shown"] .todou-compact-issue-identity-title`,
+    );
+    const details = document.querySelector(
+      '[data-testid="issue-return-row-controls"] button[aria-label="Details"]',
+    );
+    if (!title || !details) coverageErrors.push("pinned-bar-not-shown");
+    else {
+      const seen = (element) => {
+        const { left, right } = painted(element);
+        return Math.max(0, Math.min(right, viewport) - left);
+      };
+      surfaces["pinned-bar"] = {
+        title: round(seen(title)),
+        details: round(seen(details)),
+      };
+      // Three letters and the ellipsis, at the least.
+      if (seen(title) < 48) failures.push("pinned-title-gone");
+      if (seen(details) < details.getBoundingClientRect().width - 0.5)
+        failures.push("pinned-details-cut");
     }
   }
 

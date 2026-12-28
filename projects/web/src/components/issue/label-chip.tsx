@@ -47,7 +47,8 @@ export function LabelChips({ labels }: { labels: Label[] }) {
  * prefix's, or the first chip's.
  *
  * `min-w-0` lets a group wider than its line narrow to the line, which is what
- * makes its chips wrap rather than push past the edge.
+ * makes its chips wrap rather than push past the edge; `max-w-full` does the
+ * same where the line is of running text (T-1251).
  *
  * The prefix's box is a chip's height with its text centred, and the group
  * aligns to the top rather than the centre: on one line that puts the prefix
@@ -73,7 +74,7 @@ function LabelGroup({
     return (
       <span
         data-label-group=""
-        className="todou-label-chip-group inline-flex min-w-0 items-center"
+        className="todou-label-chip-group inline-flex min-w-0 max-w-full items-center"
       >
         {chips}
       </span>
@@ -82,7 +83,7 @@ function LabelGroup({
   return (
     <span
       data-label-group=""
-      className="todou-label-chip-group inline-flex min-w-0 items-start"
+      className="todou-label-chip-group inline-flex min-w-0 max-w-full items-start"
     >
       <span
         data-label-scope=""

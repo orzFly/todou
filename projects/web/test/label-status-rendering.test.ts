@@ -612,14 +612,14 @@ describe("one status picker, one row height (T-739)", () => {
     // every pill and chip the box draws sits in that slot.
     const search = all.find((s) => s.file === "components/search-box.tsx");
     const source = search?.source ?? "";
-    expect(source).toMatch(/const IN_ROW = "todou-search-box-pill\b/);
+    expect(source).toMatch(/const IN_ROW =\s*"todou-search-box-pill\b/);
     expect(look.of(".todou-search-box-pill")).toMatchObject(
       look.words("h-4.5"),
     );
     const drawn = source.match(/<(StatusPill|LabelChip)\b/g) ?? [];
     const pulled =
       source.match(
-        /<span className=\{IN_ROW\}>\s*<(StatusPill|LabelChip)\b/g,
+        /<span className=\{(?:IN_ROW|clsx\(IN_ROW, STATUS_ASIDE\))\}>\s*<(StatusPill|LabelChip)\b/g,
       ) ?? [];
     expect(drawn.length).toBeGreaterThan(0);
     expect(pulled).toHaveLength(drawn.length);

@@ -11,8 +11,9 @@ import type { CSSProperties } from "react";
  * (`statusColor`, T-1085, T-1207).
  *
  * No box: a stake in its colour and the name, so it reads apart from a label
- * chip at a glance (T-798). `shrink-0` because on a shared line the labels are what
- * give ground. In a sentence its name stands on the words' baseline, which is
+ * chip at a glance (T-798). `shrink-0` because on a shared line the labels are
+ * what give ground, and `max-w-full` because a name can be longer than the line
+ * (T-1251): it is cut there, and never pushes past it. In a sentence its name stands on the words' baseline, which is
  * what an inline box does unless told otherwise: `align-middle` hung it 0.6px
  * under them, a whole pixel once drawn (T-1207).
  *
@@ -25,18 +26,30 @@ export function StatusPill({
   status: Pick<Status, "name" | "color">;
 }) {
   return (
-    <span className="todou-status-pill inline-flex shrink-0 items-center whitespace-nowrap">
+    <span
+      className="todou-status-pill inline-flex max-w-full shrink-0 items-center whitespace-nowrap"
+      title={status.name}
+    >
       <span
-        className="todou-status-pill-dot"
+        className="todou-status-pill-dot shrink-0"
         style={{ backgroundColor: status.color }}
         aria-hidden
       />
       {/* The pill's baseline is its name's: the stake, which comes first, has
-          none and would lend its foot. */}
-      <span className="self-baseline">{status.name}</span>
+          none and would lend its foot. Cut on one axis alone, or Safari
+          takes the foot of the name's box for its baseline (T-574). */}
+      <span className="min-w-0 self-baseline overflow-x-clip text-ellipsis">
+        {status.name}
+      </span>
     </span>
   );
 }
+
+/**
+ * What a pill stands in on a line that is a card's title first: two fifths of
+ * it at the most, or a long name leaves the title a letter wide (T-1251).
+ */
+export const STATUS_ASIDE = "flex max-w-2/5 shrink-0";
 
 /**
  * What a box that is drawn in a status's colour takes as its `style`; the

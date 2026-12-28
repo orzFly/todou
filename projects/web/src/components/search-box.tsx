@@ -43,7 +43,7 @@ import {
 import { referenceDirectoryQuery } from "@/api/references.ts";
 import { hasQualifier, searchFacetsQuery } from "@/api/search.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { STATUS_ASIDE, StatusPill } from "@/components/issue/status-pill.tsx";
 import { JumpRowBody } from "@/components/search/jump-row.tsx";
 import {
   CARD_ROUTE,
@@ -117,7 +117,7 @@ const NO_ICON = <span />;
  * picker is (T-739). `label-status-rendering.test.ts` holds every pill and
  * chip here to it.
  */
-const IN_ROW = "todou-search-box-pill flex shrink-0 items-center";
+const IN_ROW = "todou-search-box-pill flex max-w-full shrink-0 items-center";
 
 /**
  * The icon column with a project's icon in it, as `QueryBox` sets a person's
@@ -606,7 +606,7 @@ export function SearchBox({
               refColumn={peekColumn}
               text={<IssueTitle item={row.item} />}
               trailing={
-                <span className={IN_ROW}>
+                <span className={clsx(IN_ROW, STATUS_ASIDE)}>
                   <StatusPill status={row.item.status} />
                 </span>
               }
@@ -686,7 +686,7 @@ export function SearchBox({
             text={<IssueTitle item={row.item} />}
             byline={row.commentBy}
             trailing={
-              <span className={IN_ROW}>
+              <span className={clsx(IN_ROW, STATUS_ASIDE)}>
                 <StatusPill status={row.item.status} />
               </span>
             }

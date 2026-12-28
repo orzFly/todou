@@ -993,7 +993,11 @@ function QuestionForm({
   );
 
   return (
-    <fieldset className="todou-question" data-question-key={question.key}>
+    // A fieldset is by itself no narrower than its longest word (T-1251).
+    <fieldset
+      className="todou-question min-w-0"
+      data-question-key={question.key}
+    >
       <legend className="todou-question-prompt w-full">
         {question.header !== undefined && (
           <GroupHeading>
@@ -1128,7 +1132,7 @@ function OptionRow({
           // the label, before React's handler at the root could cancel it;
           // cancelled on the way down, it holds in both.
           onClickCapture={guardLabel}
-          className="todou-question-option-label block select-text"
+          className="todou-question-option-label block min-w-0 select-text"
         >
           {label}
         </Label>

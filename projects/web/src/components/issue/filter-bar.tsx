@@ -182,7 +182,10 @@ export function FilterBarParts({
               })
             }
           >
-            <StatusPill status={s} />
+            {/* What gives way to the box before it. */}
+            <span className="flex min-w-0">
+              <StatusPill status={s} />
+            </span>
           </DropdownMenuCheckboxItem>
         ))}
       </ToolbarMenu>

@@ -15,7 +15,7 @@ import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { issueQuery } from "@/api/issues.ts";
 import { LabelChips } from "@/components/issue/label-chip.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { STATUS_ASIDE, StatusPill } from "@/components/issue/status-pill.tsx";
 import {
   CLOSE_DELAY_MS,
   HoverDepth,
@@ -66,7 +66,9 @@ export function IssueHoverCard({
               the text around it, and centring put the ref and the status a
               pixel above the rest of the line. */}
             <div className="todou-hover-card-head todou-hover-card-head--kind-issue mb-2 flex items-baseline">
-              <StatusPill status={item.status} />
+              <span className={STATUS_ASIDE}>
+                <StatusPill status={item.status} />
+              </span>
               <span className="todou-hover-card-ref shrink-0">{spelled}</span>
               {/* Flex, not one truncating line of text: in a line the chip's
                 `max-w-full` is the whole line's width, so a long name pushed

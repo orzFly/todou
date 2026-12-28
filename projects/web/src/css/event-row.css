@@ -17,6 +17,9 @@
     .todou-event-row-annotation {
       @apply gap-2;
     }
+    .todou-event-row-from {
+      @apply gap-1;
+    }
     .todou-event-row-old-title {
       @apply text-muted-foreground line-through;
     }

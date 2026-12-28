@@ -1114,10 +1114,13 @@ describe("EventGroup", () => {
       expect(sentence?.textContent).toContain("→");
       // Where the line breaks, the arrow stays with what it leaves.
       expect(
-        sentence?.querySelector(".todou-event-group-from")?.textContent,
+        sentence?.querySelector(".todou-event-row-from")?.textContent,
       ).toMatch(/→$/);
       expect(group.querySelector(".sm\\:truncate")).toBeNull();
-      expect(group.querySelector("span[title]")).toBeNull();
+      // No tooltip for the whole of it; a status has one, for its own name.
+      expect(
+        group.querySelector("span[title]:not(.todou-status-pill)"),
+      ).toBeNull();
       view.unmount();
     }
   });

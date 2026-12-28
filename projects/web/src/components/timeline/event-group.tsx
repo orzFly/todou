@@ -18,6 +18,7 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { EventHeadRow } from "@/components/timeline/event-head-row.tsx";
 import {
+  ArrowFrom,
   blockEnd,
   blockVerb,
   type EventRenderContext,
@@ -104,7 +105,7 @@ type Summary = {
 /** Chips carry their own gaps only inside a flex box; the summary row is
     inline text flow, so the list needs one of its own. */
 const ChipRow = ({ children }: { children: ReactNode }) => (
-  <span className="todou-event-group-chips inline-flex flex-wrap items-baseline align-baseline">
+  <span className="todou-event-group-chips inline-flex max-w-full flex-wrap items-baseline align-baseline">
     {children}
   </span>
 );
@@ -113,15 +114,7 @@ const ChipRow = ({ children }: { children: ReactNode }) => (
     name is on the words' baseline; from sm up that sentence is a flex box
     itself and breaks between these. */
 const NameRow = ({ children }: { children: ReactNode }) => (
-  <span className="todou-event-group-names inline-flex flex-wrap items-baseline align-baseline sm:contents">
-    {children}
-  </span>
-);
-
-/** What an arrow leaves, and the arrow: one piece where the line breaks, so
-    that the arrow stays with it, and a name as wide as the line is cut. */
-const From = ({ children }: { children: ReactNode }) => (
-  <span className="todou-event-group-from contents sm:inline-flex sm:max-w-full sm:min-w-0 sm:items-baseline">
+  <span className="todou-event-group-names inline-flex max-w-full flex-wrap items-baseline align-baseline sm:contents">
     {children}
   </span>
 );
@@ -161,10 +154,10 @@ function summarize(
             <NameRow>
               {faces.map((face, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: a chain may revisit a status
-                <From key={i}>
+                <ArrowFrom key={i}>
                   <StatusPill status={face} />
                   {i < faces.length - 1 && "→"}
-                </From>
+                </ArrowFrom>
               ))}
             </NameRow>
           </>
@@ -238,10 +231,10 @@ function summarize(
               <>
                 {"reassigned "}
                 <NameRow>
-                  <From>
+                  <ArrowFrom>
                     <UserFace face={from} />
                     {"→"}
-                  </From>
+                  </ArrowFrom>
                   <UserFace face={to} />
                 </NameRow>
               </>

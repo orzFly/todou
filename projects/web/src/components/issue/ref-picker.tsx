@@ -6,7 +6,7 @@ import { clsx } from "clsx";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { projectsQuery } from "@/api/queries.ts";
 import { useRefCandidates } from "@/api/ref-candidates.ts";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { STATUS_ASIDE, StatusPill } from "@/components/issue/status-pill.tsx";
 import {
   ISSUE_REF_FACE,
   refColumnWidth,
@@ -203,7 +203,9 @@ export function RefPicker({
               <span className="min-w-0 flex-1 truncate">
                 <IssueTitle item={row.item} />
               </span>
-              <StatusPill status={row.item.status} />
+              <span className={STATUS_ASIDE}>
+                <StatusPill status={row.item.status} />
+              </span>
             </>
           ) : (
             <>

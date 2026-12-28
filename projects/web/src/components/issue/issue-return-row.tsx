@@ -149,7 +149,10 @@ export function IssueReturnRow({
           // padding. Hidden, the half is moved up, which makes a containing
           // block of its own, so without this the arrow would measure from a
           // different box in each of the two states.
-          className="todou-issue-return-row-title relative flex min-w-0 flex-1 items-center"
+          //
+          // The controls beside it are as wide as they like down to its last
+          // third, and past that the status is cut (T-1251).
+          className="todou-issue-return-row-title relative flex min-w-[30%] flex-1 items-center"
           // On the half, never on the row: scroll-to-top is what this mirror
           // offers in place of the heading it replaced. The two controls it
           // carries go somewhere else entirely and stop the click here
@@ -187,7 +190,7 @@ export function IssueReturnRow({
             data-state={state}
             data-with-close={close === undefined ? undefined : ""}
             data-vt-instant=""
-            className="todou-issue-return-row-controls flex shrink-0 items-center"
+            className="todou-issue-return-row-controls flex min-w-0 items-center"
           >
             {mirror}
             {controls}

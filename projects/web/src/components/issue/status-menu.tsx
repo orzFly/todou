@@ -36,7 +36,14 @@ export function StatusMenu({
   onStatus?: (status: Status) => void;
   trigger?: ReactElement;
 }) {
-  if (!onStatus) return <StatusPill status={status} />;
+  if (!onStatus) {
+    // As the trigger does, it gives way to what shares its line.
+    return (
+      <span className="flex min-w-0">
+        <StatusPill status={status} />
+      </span>
+    );
+  }
   const offered = statuses.length > 0 ? statuses : [status];
   return (
     <DropdownMenu>
@@ -45,7 +52,7 @@ export function StatusMenu({
           <Button
             variant="ghost"
             size="xs"
-            className="todou-status-menu-trigger"
+            className="todou-status-menu-trigger min-w-0 max-w-full shrink"
           >
             <StatusPill status={status} />
           </Button>

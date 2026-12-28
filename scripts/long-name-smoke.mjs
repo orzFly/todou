@@ -6,7 +6,8 @@
  * 390px an event row's inline author (T-501), the project's name in the header,
  * which the account's no longer takes the room of (T-1178), and two form fields
  * holding a picked name, Generate for on the New token form and Project in the
- * move dialog (T-919), and the lists of names a page is made of (T-1250).
+ * move dialog (T-919), and the lists of names a page is made of (T-1250,
+ * T-1251).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -118,6 +119,16 @@ async function seed(stack) {
   // Generate for is drawn only once there is an agent to generate for; the field
   // then shows the author, whose name is the long one.
   await call("POST", "/agents", { login: "bot-one", display_name: "bot-one" });
+  // Long enough to scroll its title out of sight on a phone.
+  const pinned = await call("POST", path, {
+    title: "Pinned over a long card",
+    body: "A paragraph of its own.\n\n".repeat(40),
+  });
+  const status = await call("POST", `/projects/${slug}/statuses`, {
+    name: "W".repeat(60),
+    category: "open",
+  });
+  await call("PATCH", `${path}/${pinned.number}`, { status_id: status.id });
   await call("POST", `/projects/${slug}/macros`, {
     kind: "comment",
     name: "W".repeat(100),
@@ -138,6 +149,8 @@ async function seed(stack) {
     listUrl: `${stack.webUrl}/projects/${slug}`,
     tokensUrl: `${stack.webUrl}/settings/tokens`,
     macrosUrl: `${stack.webUrl}/projects/${slug}/settings/macros`,
+    statusesUrl: `${stack.webUrl}/projects/${slug}/settings/statuses`,
+    pinnedUrl: `${stack.webUrl}/projects/${slug}/issues/${pinned.number}`,
   };
 }
 
@@ -155,6 +168,35 @@ const pagesOfNames = (fixture) => [
     before:
       ".todou-setting-row--list-macro .todou-setting-row-name { display: block; flex-shrink: 0; white-space: nowrap }",
     requiredRed: ["document-scroll-overflow", "painted-past-viewport"],
+  },
+  {
+    name: "statuses",
+    url: fixture.statusesUrl,
+    needs: [".todou-setting-row--list-status"],
+    pressable: ['button[aria-label^="edit status W"]'],
+    before: ".todou-status-pill { max-width: none }",
+    requiredRed: ["document-scroll-overflow", "painted-past-viewport"],
+  },
+  {
+    name: "status-on-list",
+    url: fixture.listUrl,
+    needs: [".todou-status-pill"],
+    before:
+      ".todou-status-pill, .todou-status-menu-trigger { max-width: none; flex-shrink: 0 }",
+    requiredRed: ["document-scroll-overflow", "painted-past-viewport"],
+  },
+  {
+    name: "status-on-card",
+    url: fixture.pinnedUrl,
+    needs: [".todou-status-pill", ".todou-event-row-from"],
+    surfaces: ["pinned-bar"],
+    before:
+      ".todou-status-pill, .todou-status-menu-trigger { max-width: none; flex-shrink: 0 } .todou-issue-return-row-title { min-width: 0 } .todou-issue-return-row-controls { flex-shrink: 0 }",
+    requiredRed: [
+      "document-scroll-overflow",
+      "pinned-title-gone",
+      "pinned-details-cut",
+    ],
   },
 ];
 

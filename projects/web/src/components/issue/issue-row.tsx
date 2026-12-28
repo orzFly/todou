@@ -421,7 +421,7 @@ export function IssueRowStatus({
   return (
     <span
       className={clsx(
-        "todou-issue-row-status shrink-0",
+        "todou-issue-row-status max-w-full shrink-0",
         menu && MENU_LEADS,
         className,
       )}
