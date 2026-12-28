@@ -299,7 +299,7 @@ describe("search results", () => {
     const token = link?.querySelector("[data-jump-part][title]");
     expect(token?.textContent).toBe("T-141");
     expect(look.on(token as Element)).toMatchObject(
-      look.words("font-mono text-ui-sm"),
+      look.words("font-mono text-ui leading-4.5"),
     );
     expect(link?.textContent).not.toMatch(/#comment-|comment by/);
     expect(link?.querySelector("[data-jump-byline]")).toBeNull();
@@ -2944,7 +2944,9 @@ describe("the results page · layout (T-796)", () => {
         a.querySelector(".todou-search-hit-meta, .todou-issue-ref") as Element,
     );
     expect(ref.textContent).toBe("T-141");
-    expect(look.on(ref)).toMatchObject(look.words("font-mono text-ui-sm"));
+    expect(look.on(ref)).toMatchObject(
+      look.words("font-mono text-ui leading-4.5"),
+    );
     expect(where.textContent).toBe("#comment-88");
     expect(look.on(where)).toMatchObject(look.words("font-mono text-ui-sm"));
   });

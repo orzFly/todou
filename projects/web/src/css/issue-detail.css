@@ -35,7 +35,7 @@
       @apply text-xl leading-6.5 font-semibold;
     }
     .todou-issue-title-ref {
-      @apply mr-1 font-mono text-[0.875rem] font-normal text-muted-foreground;
+      @apply mr-1 font-mono text-[1rem] font-normal text-muted-foreground;
     }
 
     .todou-issue-description-actions {

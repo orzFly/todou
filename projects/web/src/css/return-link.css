@@ -28,7 +28,7 @@
       @apply gap-2;
     }
     .todou-compact-issue-identity-ref {
-      @apply font-mono text-ui text-muted-foreground tabular-nums;
+      @apply font-mono text-[0.9375rem] text-muted-foreground tabular-nums;
     }
     .todou-compact-issue-identity-title {
       @apply text-[0.9375rem] font-semibold;

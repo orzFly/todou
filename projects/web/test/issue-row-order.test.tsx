@@ -567,7 +567,7 @@ describe("IssueRow ref placement (T-153, T-157, T-935)", () => {
     for (const placement of ["before", "after"] as const) {
       const { ref } = await renderRow(placement);
       expect(look.on(ref)).toMatchObject({
-        ...look.words("font-mono text-ui-sm"),
+        ...look.words("font-mono text-ui leading-4.5"),
         // In the title it takes the title's line.
         ...(placement === "before" && { "line-height": "1lh" }),
       });

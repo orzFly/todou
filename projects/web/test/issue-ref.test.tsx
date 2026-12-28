@@ -38,7 +38,7 @@ describe("IssueRef (T-757)", () => {
     expect(ref.textContent).toBe(spelled);
     expect(ref.classList).toContain("whitespace-nowrap");
     expect(look.on(ref)).toMatchObject(
-      look.words("font-mono text-ui-sm text-muted-foreground"),
+      look.words("font-mono text-ui leading-4.5 text-muted-foreground"),
     );
   });
 

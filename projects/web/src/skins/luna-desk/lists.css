@@ -457,7 +457,7 @@
   }
   .todou-issue-ref,
   .todou-issue-title-ref {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 18px;
     color: var(--dim);
   }
@@ -544,7 +544,7 @@
       /* as wide for a short number as for a long one: every group has a list
          of its own, and their columns are to stand under one another. A digit
          of the row's type is that much wider than one of the number's. */
-      --num: max(51px, var(--issue-ref-width, 4ch) * 0.82 + 1px);
+      --num: max(55px, var(--issue-ref-width, 4ch) * 0.89 + 1px);
       --status: 112px;
       --rest: max(398px, 36%);
       --box: 0px;

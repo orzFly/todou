@@ -58,7 +58,7 @@
   }
   .todou-issue-title .todou-issue-title-ref {
     margin-right: 5px;
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1;
   }
   /* With the status on a line under the title the green button is the title's
@@ -181,7 +181,7 @@
     letter-spacing: -0.005em;
   }
   .todou-compact-issue-identity-ref {
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 400;
     color: var(--dim);
   }

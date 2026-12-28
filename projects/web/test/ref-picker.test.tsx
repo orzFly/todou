@@ -266,7 +266,7 @@ describe("block reference picker", () => {
       const ref = option.querySelector(".todou-issue-ref") as Element;
       expect(ref.textContent).toMatch(/^T-\d$/);
       expect(look.on(ref)).toMatchObject(
-        look.words("font-mono text-ui-sm text-muted-foreground"),
+        look.words("font-mono text-ui leading-4.5 text-muted-foreground"),
       );
     }
   });
@@ -403,7 +403,9 @@ describe("block reference picker", () => {
       .getByRole("option", { selected: true })
       .querySelector(".todou-issue-ref-face") as Element;
     expect(typed.textContent).toBe("T-998");
-    expect(look.on(typed)).toMatchObject(look.words("font-mono text-ui-sm"));
+    expect(look.on(typed)).toMatchObject(
+      look.words("font-mono text-ui leading-4.5"),
+    );
     expect(look.on(typed)).not.toHaveProperty("color");
     fireEvent.change(input, { target: { value: "sidebar" } });
     await waitFor(() =>
