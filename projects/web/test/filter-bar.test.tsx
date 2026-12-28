@@ -233,10 +233,7 @@ describe("the Assignee filter (T-742)", () => {
 describe("the sort menu (T-740)", () => {
   it("picks one order, the current one checked", async () => {
     const { onChange } = renderBar({});
-    expect(
-      screen.getByRole("button", { name: "Sort Recently updated" }),
-    ).toBeTruthy();
-    const menu = await openMenu("Sort Recently updated");
+    const menu = await openMenu("Sort");
     const rows = within(menu).getAllByRole("menuitemradio");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Newest",
@@ -253,6 +250,18 @@ describe("the sort menu (T-740)", () => {
       within(menu).getByRole("menuitemradio", { name: "Oldest" }),
     );
     expect(onChange).toHaveBeenCalledWith({ sort: "created", order: "asc" });
+  });
+
+  it("is its icon while the order is the list's own (T-1187)", () => {
+    renderBar({});
+    expect(screen.getByRole("button", { name: "Sort" }).textContent).toBe("");
+  });
+
+  it("names any other order", () => {
+    renderBar({ sort: "created", order: "asc" });
+    expect(
+      screen.getByRole("button", { name: "Sort Oldest" }).textContent,
+    ).toContain("Oldest");
   });
 });
 
@@ -394,11 +403,11 @@ describe("the project's own commands (T-100, T-797)", () => {
         onChange={() => {}}
       />,
     );
-    expect(
-      await screen.findByRole("button", {
-        name: "Mark all read in this project",
-      }),
-    ).toBeTruthy();
+    // Its icon alone: the filters have the room its words took (T-1187).
+    const markAll = await screen.findByRole("button", {
+      name: "Mark all read in this project",
+    });
+    expect(markAll.textContent).toBe("");
     // Mute waits in the ⋯, so that the filters keep their words (T-1085).
     expect(
       screen.queryByRole("button", { name: "Mute project alpha" }),

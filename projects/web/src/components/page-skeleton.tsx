@@ -299,12 +299,12 @@ const LIST_TOOLBAR: BarShape = {
   start: [{ id: "category", width: "w-58" }],
   end: [
     { id: "keyword", width: "w-22" },
-    { id: "status", width: "w-13" },
-    { id: "labels", width: "w-13", wide: true },
-    { id: "assignee", width: "w-13", wide: true },
-    { id: "sort", width: "w-41", wide: true },
-    { id: "grouped", width: "w-6.5", wide: true },
-    { id: "read", width: "w-29", wide: true },
+    { id: "status", width: "w-23" },
+    { id: "labels", width: "w-23", wide: true },
+    { id: "assignee", width: "w-27", wide: true },
+    { id: "sort", width: "w-6.5", wide: true },
+    { id: "grouped", width: "w-21", wide: true },
+    { id: "read", width: "w-6.5", wide: true },
     { id: "more", width: "w-7.5" },
   ],
 };
@@ -317,7 +317,7 @@ const BOARD_TOOLBAR: BarShape = {
     { id: "keyword", width: "w-22" },
     { id: "labels", width: "w-23", wide: true },
     { id: "assignee", width: "w-27", wide: true },
-    { id: "read", width: "w-29", wide: true },
+    { id: "read", width: "w-6.5", wide: true },
     { id: "more", width: "w-7.5" },
   ],
 };

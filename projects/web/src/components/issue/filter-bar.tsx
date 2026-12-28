@@ -198,6 +198,9 @@ export function FilterBarParts({
         icon={<ArrowDownUpIcon />}
         label="Sort"
         value={SORTS.find((choice) => choice.key === sortKey)?.name}
+        // In the order a list always opens in there is nothing to say of it,
+        // and the filters keep their words (T-1187).
+        iconOnly={sortKey === DEFAULT_SORT}
         active={sortKey !== DEFAULT_SORT}
         priority={2}
       >

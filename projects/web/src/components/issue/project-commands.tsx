@@ -16,8 +16,9 @@ import { ProjectWatchersChip } from "@/components/shared/project-watchers.tsx";
 /**
  * What acts on the whole project, at the end of the list's and the board's
  * toolbars (T-797). The watchers stay on the bar; the two commands are the
- * first to move into the ⋯, and keep their words when they do not fit rather
- * than standing as two unnamed icons beside the filters (T-100).
+ * first to move into the ⋯. Reading them all is its icon, as the user has it,
+ * so that the filters keep their words (T-1187); its name is the tooltip's,
+ * and its row's in the ⋯. Muted says so in words.
  */
 export function ProjectCommands({
   slug,
@@ -47,13 +48,12 @@ export function ProjectCommands({
       )}
       <ToolbarButton
         priority={1}
-        labelCollapse="never"
         aria-label={read.wordedLabel}
+        tooltip="Mark all read"
         disabled={read.pending}
         onClick={read.markAllRead}
       >
         <CheckCheckIcon />
-        <ToolbarLabel>Mark all read</ToolbarLabel>
       </ToolbarButton>
       {!waits && (
         <ToolbarButton

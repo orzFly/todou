@@ -4,7 +4,8 @@
  * two numbers of a column's head, what the filter leaves and what there is,
  * have room beside its name and its buttons on a phone, in the narrowest
  * column and in a folded one, and a column that was scrolled shows its cards
- * once the filter has made it short.
+ * once the filter has made it short. And of the list's bar, which has the same
+ * filters, that they have room for their words beside the sidebar (T-1187).
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -148,8 +149,54 @@ const CROWDED = {
   },
 };
 
+/** Each part of the list's bar, by its name, and the words it shows. */
+const bar = (page) =>
+  evaluate(page, () =>
+    Object.fromEntries(
+      [
+        ...document.querySelectorAll(
+          '[role="toolbar"][aria-label="Issues"] button',
+        ),
+      ].flatMap((button) => {
+        const name = button.getAttribute("aria-label") ?? button.innerText;
+        return button.checkVisibility({ visibilityProperty: true })
+          ? [[name.trim(), button.innerText.trim()]]
+          : [];
+      }),
+    ),
+  );
+
 /** `run` says whether the case holds, and what it saw. */
 const CASES = [
+  {
+    // What asks for the least room, beside the sidebar (T-1187).
+    name: "the-list-says-its-filters-in-words",
+    viewport: { ...DESKTOP, width: 1100 },
+    path: "",
+    run: async (page) => {
+      await until(
+        page,
+        () => document.querySelector("[data-return-id]") !== null,
+        "the list",
+      );
+      await sleep(300);
+      const saw = await bar(page);
+      return {
+        ok:
+          ["Status", "Labels", "Assignee"].every(
+            (name) => saw[name] === name,
+          ) &&
+          saw.Sort === "" &&
+          saw["Mark all read in this project"] === "",
+        saw,
+      };
+    },
+    faults: {
+      "as-wide-as-its-words": {
+        css: 'button[aria-label^="Mark all read"]{min-width:140px}',
+      },
+    },
+  },
   {
     name: "room-on-a-phone",
     viewport: phone(390),
@@ -340,7 +387,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
     });
     try {
       await page.navigate(
-        `${stack.webUrl}/projects/${SLUG}/board${test.search ?? `?label=${fixture.common}`}`,
+        `${stack.webUrl}/projects/${SLUG}${test.path ?? `/board${test.search ?? `?label=${fixture.common}`}`}`,
       );
       return await test.run(page);
     } finally {

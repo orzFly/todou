@@ -709,15 +709,14 @@ describe("the list's watchers (T-540)", () => {
       issues: {},
     });
     await waitFor(() => expect(chip()).not.toBeNull());
-    const markAll = screen.getByRole("button", {
-      name: "Mark all read in this project",
-    });
+    // One of those that have words, as the chip has faces.
+    const status = screen.getByRole("button", { name: "Status" });
     // A hand-drawn button had a height of its own, 28px beside 24px ones.
     const chipPart = readPart(chip() as HTMLElement, "button");
-    const markAllPart = readPart(markAll, "button");
+    const statusPart = readPart(status, "button");
     expect(chipPart).not.toBeNull();
-    expect(markAllPart).not.toBeNull();
-    expect(chipPart?.size).toBe(markAllPart?.size);
+    expect(statusPart).not.toBeNull();
+    expect(chipPart?.size).toBe(statusPart?.size);
     expect(chipPart?.variant).toBe("ghost");
     // Not a Tab stop of its own beside the bar's one.
     expect(chip()?.tabIndex).toBe(-1);

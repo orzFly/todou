@@ -177,7 +177,7 @@ describe("a picker menu's width (T-750)", () => {
         onChange={vi.fn()}
       />,
     );
-    for (const name of ["Status", "Sort Recently updated"]) {
+    for (const name of ["Status", "Sort"]) {
       const menu = await openMenu(name);
       expectPicker(menu);
       fireEvent.keyDown(menu, { key: "Escape" });
