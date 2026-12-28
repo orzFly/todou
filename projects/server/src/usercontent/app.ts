@@ -12,6 +12,7 @@ import {
   frameHeaders,
   framePolicy,
 } from "../http/external-content.ts";
+import { withHtmlCharset } from "../http/html-charset.ts";
 import { compressMiddleware } from "../middleware/compress.ts";
 import { encodeNameSegment } from "../services/attachment-names.ts";
 import {
@@ -282,7 +283,11 @@ export function usercontentApp(ctx: AppContext) {
     // Every spelling answers alike, `/download` included: a page that wants
     // a file saved says so with `<a download>`.
     return streamBlob(c, row, {
-      "content-type": usercontentType(row.contentType, row.filename),
+      "content-type": await withHtmlCharset(
+        ctx,
+        row,
+        usercontentType(row.contentType, row.filename),
+      ),
       "content-disposition": contentDisposition("inline", row.filename),
       ...(card.external ? opened : fenced),
     });

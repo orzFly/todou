@@ -23,6 +23,7 @@ import {
   servedContentType,
 } from "../http/content-type.ts";
 import { frameHeaders, ownAddresses } from "../http/external-content.ts";
+import { withHtmlCharset } from "../http/html-charset.ts";
 import { spendNetworkPass } from "../http/network-pass.ts";
 import { requestProto } from "../http/proxy.ts";
 import {
@@ -581,9 +582,13 @@ export function attachmentRoutes() {
       storage.backend === "s3"
         ? storage.s3.presign_align_seconds
         : FS_CACHE_SECONDS;
-    const served = servedContentType(
-      row.contentType,
-      disposition === "inline" ? "view" : "download",
+    const served = await withHtmlCharset(
+      c.get("appCtx"),
+      row,
+      servedContentType(
+        row.contentType,
+        disposition === "inline" ? "view" : "download",
+      ),
     );
     return streamBlob(
       c,

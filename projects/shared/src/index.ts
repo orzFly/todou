@@ -5,6 +5,7 @@ export * from "./client.ts";
 export * from "./enum-fallback.ts";
 export * from "./events.ts";
 export * from "./hide-policy.ts";
+export * from "./html-encoding.ts";
 export * from "./inbox-reasons.ts";
 export * from "./label-order.ts";
 export * from "./lazy-schema.ts";

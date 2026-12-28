@@ -1,4 +1,6 @@
 import {
+  declaredHtmlCharset,
+  isUtf8Text,
   PREVIEW_FRAME_PATH,
   PREVIEW_FRAME_READY,
   type PreviewedFile,
@@ -24,45 +26,17 @@ export function previewFrameSrc(url: string): string {
   return `${PREVIEW_FRAME_PATH}#${url}`;
 }
 
-/** A `<meta>` that names the page's encoding, in either of its spellings. */
-const DECLARED_CHARSET = /<meta[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i;
-
 /**
- * An HTML file's text, in the encoding a browser reads the sent file in. No
- * charset is declared for one there either, which leaves the byte order mark,
- * what the page's first 1024 bytes say, and `undeclared`, by default that of
- * the web.
+ * An HTML file's text, in the encoding a browser reads the sent file in: the
+ * one the page names, or UTF-8, which the server says of a page that is in it
+ * (T-1246), or that of the web.
  */
-export async function htmlText(
-  file: Blob,
-  undeclared = "windows-1252",
-): Promise<string> {
+export async function htmlText(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const [a, b, c] = bytes;
-  const head = () => new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
   const charset =
-    a === 0xef && b === 0xbb && c === 0xbf
-      ? "utf-8"
-      : a === 0xfe && b === 0xff
-        ? "utf-16be"
-        : a === 0xff && b === 0xfe
-          ? "utf-16le"
-          : (DECLARED_CHARSET.exec(head())?.[1] ?? undeclared);
-  try {
-    return new TextDecoder(charset).decode(bytes);
-  } catch {
-    // A name no browser knows either.
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
-export async function isUtf8(file: Blob): Promise<boolean> {
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-    return true;
-  } catch {
-    return false;
-  }
+    declaredHtmlCharset(bytes) ??
+    (isUtf8Text(bytes) ? "utf-8" : "windows-1252");
+  return new TextDecoder(charset).decode(bytes);
 }
 
 /**
@@ -75,7 +49,7 @@ async function previewed(file: Blob): Promise<PreviewedFile> {
   const type = (file.type.split(";")[0] ?? "").trim().toLowerCase();
   if (type === "text/html") return { html: await htmlText(file) };
   if (!type.startsWith("text/") || type === "text/xml") return { file };
-  const plain = (await isUtf8(file))
+  const plain = isUtf8Text(new Uint8Array(await file.arrayBuffer()))
     ? "text/plain;charset=utf-8"
     : "text/plain";
   return { file: new Blob([file], { type: plain }) };

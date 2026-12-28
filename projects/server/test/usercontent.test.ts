@@ -866,7 +866,7 @@ describe("the user content site (T-873)", () => {
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(res.headers.get("etag")).toBeNull();
       expect(res.headers.get("x-frame-options")).toBeNull();
-      expect(res.headers.get("content-type")).toBe("text/html");
+      expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     });
   });
 });

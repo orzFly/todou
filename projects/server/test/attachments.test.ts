@@ -173,7 +173,7 @@ describe("attachments (fs backend)", () => {
       // The document must never run with the API's origin: opaque origin
       // even when the URL is opened as a top-level tab.
       expect(view.headers.get("content-security-policy")).toBe(FENCED);
-      expect(view.headers.get("content-type")).toBe("text/html");
+      expect(view.headers.get("content-type")).toBe("text/html; charset=utf-8");
       expect(view.headers.get("x-content-type-options")).toBe("nosniff");
     }
 

@@ -1,10 +1,5 @@
 import type { FileSource } from "@orz/ui-content/attachment";
-import {
-  htmlText,
-  isUtf8,
-  readStagedTab,
-  stagedFiles,
-} from "@/lib/staged-preview.ts";
+import { htmlText, readStagedTab, stagedFiles } from "@/lib/staged-preview.ts";
 
 /**
  * Whether `url` is a part of a mail (T-1062). `@orz/ui-mail` makes an object
@@ -17,15 +12,11 @@ export function isMailPart(url: string | undefined): boolean {
 
 /** A mail that says nothing but the HTML page in `file`. */
 export async function mailOf(file: Blob): Promise<string> {
-  const html = await htmlText(
-    file,
-    (await isUtf8(file)) ? "utf-8" : "windows-1252",
-  );
   return [
     "MIME-Version: 1.0",
     "Content-Type: text/html; charset=utf-8",
     "",
-    html,
+    await htmlText(file),
   ].join("\r\n");
 }
 

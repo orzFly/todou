@@ -19,7 +19,7 @@ const page = (...parts: (string | number[])[]) =>
 const UTF8 = [0xe4, 0xb8, 0xad];
 const GBK = [0xd6, 0xd0];
 
-/** A sent file comes without a charset, and the browser goes by these. */
+/** As the browser reads the sent file, by what the server says of it (T-1246). */
 it.each([
   ["the page's own meta", page('<meta charset="gbk"><p>', GBK), "中"],
   [
@@ -37,17 +37,13 @@ it.each([
     "中",
   ],
   ["the mark of utf-16", page([0xff, 0xfe, 0x2d, 0x4e]), "中"],
-  ["the web's default", page("<p>", UTF8), "ä¸\u00ad"],
+  ["what it is, for one that says nothing", page("<p>", UTF8), "中"],
   [
-    "the default, for a name nobody knows",
+    "what it is, for a name nobody knows",
     page("<meta charset=nonesuch><p>", UTF8),
-    "ä¸\u00ad",
+    "中",
   ],
-  [
-    "the default, for a meta past where browsers look",
-    page(" ".repeat(1024), "<meta charset=utf-8><p>", UTF8),
-    "ä¸\u00ad",
-  ],
+  ["the web's default, for any other", page("<p>", GBK), "ÖÐ"],
 ])("reads an HTML file by %s", async (_what, file, end) => {
   const text = await htmlText(file);
   expect(text.endsWith(end), JSON.stringify(text)).toBe(true);
