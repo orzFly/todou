@@ -6,7 +6,7 @@
  * 390px an event row's inline author (T-501), the project's name in the header,
  * which the account's no longer takes the room of (T-1178), and two form fields
  * holding a picked name, Generate for on the New token form and Project in the
- * move dialog (T-919).
+ * move dialog (T-919), and the lists of names a page is made of (T-1250).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -53,6 +53,10 @@ the move dialog with a second project of the longest legal name picked. Each
 trigger and its ▾ must end inside its box (the form; the dialog's content
 edge), and the document must not scroll sideways. Each has its own required
 red: the field's grid put back to the implicit auto column it had before.
+
+Pages made of names, each at its limit: the page must not scroll sideways, paint
+nothing past the window, and leave the row's own buttons to be pressed. Each has
+a red of its own: a stylesheet that draws the names as they were.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -114,6 +118,11 @@ async function seed(stack) {
   // Generate for is drawn only once there is an agent to generate for; the field
   // then shows the author, whose name is the long one.
   await call("POST", "/agents", { login: "bot-one", display_name: "bot-one" });
+  await call("POST", `/projects/${slug}/macros`, {
+    kind: "comment",
+    name: "W".repeat(100),
+    body: "Words.",
+  });
   // Somewhere for the move dialog to pick, named as long as a project may be.
   await call("POST", "/projects", {
     slug: "long-name-destination",
@@ -128,8 +137,26 @@ async function seed(stack) {
     issueUrl: `${stack.webUrl}/projects/${slug}/issues/${issue.number}`,
     listUrl: `${stack.webUrl}/projects/${slug}`,
     tokensUrl: `${stack.webUrl}/settings/tokens`,
+    macrosUrl: `${stack.webUrl}/projects/${slug}/settings/macros`,
   };
 }
+
+/**
+ * The pages made of names: where, what has to be on it before it is measured,
+ * what has to take a press, and the look it had before its fix with what that
+ * has to redden.
+ */
+const pagesOfNames = (fixture) => [
+  {
+    name: "macros",
+    url: fixture.macrosUrl,
+    needs: [".todou-setting-row--list-macro"],
+    pressable: ['button[aria-label^="Edit W"]'],
+    before:
+      ".todou-setting-row--list-macro .todou-setting-row-name { display: block; flex-shrink: 0; white-space: nowrap }",
+    requiredRed: ["document-scroll-overflow", "painted-past-viewport"],
+  },
+];
 
 const EVENT_AUTHOR = '[id^="event-"] a[href^="/users/"]';
 const ISSUE_FOR = 'button[aria-labelledby$="-for-value"]';
@@ -468,6 +495,44 @@ async function main() {
         );
       } finally {
         await restored.close();
+      }
+
+      for (const page of pagesOfNames(fixture)) {
+        const { surfaces = [], pressable = [], needs } = page;
+        const measure = async (viewport, faultCss = "") => {
+          const tab = await openPage(
+            context,
+            fixture,
+            page.url,
+            needs,
+            viewport,
+          );
+          try {
+            return await evaluate(tab, probeLongNameOverflow, {
+              surfaces,
+              pressable,
+              faultCss,
+              expectPressure: false,
+            });
+          } finally {
+            await tab.close();
+          }
+        };
+        for (const viewport of page.viewports ?? [VIEWPORT, ONE_ROW]) {
+          record(
+            `green-${page.name}-${viewport.width}`,
+            await measure(viewport),
+            {
+              viewport,
+            },
+          );
+        }
+        const [viewport] = page.viewports ?? [VIEWPORT];
+        record(
+          `${page.name}-as-before-red`,
+          await measure(viewport, page.before),
+          { requiredRed: page.requiredRed, viewport },
+        );
       }
 
       const openTokens = () =>

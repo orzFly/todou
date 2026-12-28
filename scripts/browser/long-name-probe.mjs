@@ -13,6 +13,10 @@
  * push out between 640 and 900 (T-1249): each is graded by whether all of it is
  * painted.
  *
+ * Any other page is graded by the document not scrolling sideways, by nothing
+ * painted past the window, and by the controls it names in `pressable`, which a
+ * name drawn over them would take the press from.
+ *
  * What counts as "off screen" is the painted box, not the layout box. A chip
  * that ellipsises still has a full-width name span inside it; that span's
  * rectangle reaches past the viewport and is clipped to nothing, and reading
@@ -33,6 +37,10 @@ export async function probeLongNameOverflow(options = {}) {
     // Which surfaces this page is expected to draw: the issue list has no
     // event row, and a surface the page never had is not a missing one.
     surfaces: graded = ["account-button", "event-author"],
+    // Selectors of controls that have to be there, whole and uncovered.
+    pressable = [],
+    // A stylesheet that puts a row back to how it was drawn before its fix.
+    faultCss = "",
   } = options;
   const known = [
     "accountUnshrinkable",
@@ -114,6 +122,12 @@ export async function probeLongNameOverflow(options = {}) {
       'a[href^="/users/"], span[class*="inline-block"]{max-width:none !important;flex-shrink:0 !important}';
     document.head.append(style);
   }
+  if (faultCss !== "") {
+    const style = document.createElement("style");
+    style.dataset.longNameFault = "css";
+    style.textContent = faultCss;
+    document.head.append(style);
+  }
   await new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve)),
   );
@@ -184,6 +198,25 @@ export async function probeLongNameOverflow(options = {}) {
       const drawn = Math.max(0, right - left);
       surfaces[name] = { width: round(width), drawn: round(drawn) };
       if (width === 0 || drawn < width - 0.5) failures.push(`${name}-cut`);
+    }
+  }
+
+  for (const selector of pressable) {
+    const controls = [...document.querySelectorAll(selector)].filter(
+      (control) => control.getClientRects().length > 0,
+    );
+    if (controls.length === 0) coverageErrors.push(`${selector}-not-rendered`);
+    for (const control of controls) {
+      control.scrollIntoView({ block: "center" });
+      const box = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      if (hit === null || !control.contains(hit)) {
+        failures.push(`${selector}-covered`);
+        break;
+      }
     }
   }
 

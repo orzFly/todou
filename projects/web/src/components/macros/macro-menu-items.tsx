@@ -60,12 +60,12 @@ export function MacroMenuItems({
           params={{ slug }}
           search={{ macro: macro.id }}
         >
-          {macro.name}
+          <Name>{macro.name}</Name>
         </Link>
       </DropdownMenuItem>
     ) : set === null ? (
       <DropdownMenuItem key={macro.id} onSelect={() => onPick?.(macro)}>
-        {macro.name}
+        <Name>{macro.name}</Name>
       </DropdownMenuItem>
     ) : (
       <PeekedMacro
@@ -91,7 +91,11 @@ export function MacroMenuItems({
       )}
       {shared.length > 0 && (
         <DropdownMenuGroup>
-          {named && <DropdownMenuLabel>{projectName}</DropdownMenuLabel>}
+          {named && (
+            <DropdownMenuLabel className="wrap-anywhere">
+              {projectName}
+            </DropdownMenuLabel>
+          )}
           {shared.map(item)}
         </DropdownMenuGroup>
       )}
@@ -101,6 +105,11 @@ export function MacroMenuItems({
       {children}
     </>
   );
+}
+
+/** A name that is one long word breaks too, rather than run past the menu. */
+function Name({ children }: { children: string }) {
+  return <span className="min-w-0 wrap-anywhere">{children}</span>;
 }
 
 /** So that a pointer on its way to a macro it knows meets nothing. */
@@ -153,7 +162,7 @@ function PeekedMacro({
             aria-describedby={id}
             onSelect={onPick}
           >
-            {name}
+            <Name>{name}</Name>
           </DropdownMenuItem>
         </div>
       </HoverCardTrigger>

@@ -216,15 +216,23 @@ function MacroRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  // What it says takes the room the name and the project leave, and only that.
+  // A long name goes on to a second line and is cut there, and the project
+  // moves under it where the two do not fit side by side (T-1250).
   const body = (
-    <div className="todou-setting-row-body flex min-w-0 flex-1 items-baseline">
-      <span className="todou-setting-row-name shrink-0">{macro.name}</span>
+    <div className="todou-setting-row-body flex min-w-0 flex-1 flex-wrap items-baseline">
+      <span
+        className="todou-setting-row-name line-clamp-2 min-w-0 wrap-anywhere"
+        title={macro.name}
+      >
+        {macro.name}
+      </span>
       {personal && (
-        <span className="todou-setting-row-note shrink-0">
+        <span className="todou-setting-row-note max-w-full shrink-0 truncate">
           {macro.project === null ? "All projects" : macro.project.name}
         </span>
       )}
-      <span className="todou-setting-row-note min-w-0 truncate">
+      <span className="todou-setting-row-note min-w-0 flex-1 truncate">
         {firstLine(macro.body)}
       </span>
     </div>

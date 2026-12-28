@@ -74,6 +74,14 @@ diffs-container > [slot^="annotation-"] {
 }
 
 @layer base {
+  /* A name can be one long word, and names stand everywhere: a dialog's title,
+     a toast, a note. Where a line of running text has no other place to break
+     one breaks inside it rather than run out of its box (T-1250). A row that
+     cuts a name says so itself. */
+  body {
+    overflow-wrap: break-word;
+  }
+
   /* Spec review view (T-23): blocks carrying comments, and blocks changed
      since the compare baseline (the ↑/↓ nav jumps between the latter). Here,
      below orz's layers, so that what a document draws on a block of its own
