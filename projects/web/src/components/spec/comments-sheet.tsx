@@ -112,8 +112,8 @@ const NOTHING: Foot = { block: null, height: 0, opening: false };
 /**
  * Room at the end of the page as high as the sheet over its foot, so that the
  * last block can be brought out from under it too. It is one of the page's
- * overlays, being what the sheet covers: the sheet has the focus, and orz
- * counts no overlay that has.
+ * overlays, being what the sheet covers: the focus goes into the sheet as it
+ * opens, and orz counts no overlay that it is on its way into.
  */
 export function useCommentsFoot(): { room: ReactNode; foot: CommentsFoot } {
   const [under, setUnder] = useState(NOTHING);

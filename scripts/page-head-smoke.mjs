@@ -18,6 +18,8 @@
  *               the file's name does, and never the card's ref (T-1184)
  *   card-room   the card that lets a CLI in has 24px on every side of what is
  *               in it (T-1184)
+ *   one-row     where a label or a status is written, the button of its colour
+ *               stands beside its name's box, and is as high (T-1199)
  *   in-step     in the header, the mark and the name of the site are on the
  *               lines of the sidebar's icons and words, and the project on the
  *               line of its list, from one page to the next; with no sidebar
@@ -338,6 +340,44 @@ async function filePath(page) {
   };
 }
 
+/** Of what is written, the name's box and the button of the colour. */
+async function oneRow(page) {
+  const saw = {};
+  for (const [path, opener] of [
+    [`${P}/settings/labels`, "New label"],
+    [`${P}/settings/statuses`, "New status"],
+  ]) {
+    await go(page, path);
+    saw[opener] = await settled(
+      page,
+      (opener) => {
+        const colour = [
+          ...document.querySelectorAll("form .orz-color-picker-trigger"),
+        ].find((el) => el.checkVisibility());
+        if (colour === undefined) {
+          [...document.querySelectorAll("main button")]
+            .find((button) => button.innerText.trim() === opener)
+            ?.click();
+          return null;
+        }
+        const name = colour.closest("form").querySelector("input");
+        return [name, colour].map((el) => {
+          const { top, height } = el.getBoundingClientRect();
+          return [top, height];
+        });
+      },
+      `what “${opener}” opens`,
+      opener,
+    );
+  }
+  return {
+    ok: Object.values(saw).every(([name, colour]) =>
+      name.every((n, i) => Math.abs(n - colour[i]) <= LEAST),
+    ),
+    saw,
+  };
+}
+
 async function cardRoom(page) {
   await go(page, "/cli-auth");
   const room = await settled(
@@ -575,6 +615,16 @@ const CASES = [
       "more-over-it": ".todou-auth-page-body{padding-top:24px!important}",
       "as-little-as-a-card-has":
         ".todou-auth-page>.orz-card{--orz-card-spacing:12px!important}",
+    },
+  },
+  {
+    name: "one-row",
+    viewport: DESK,
+    run: oneRow,
+    faults: {
+      "in-a-line-of-text":
+        "form div:has(>.orz-color-picker-trigger){display:block!important}",
+      "a-small-button": ".orz-color-picker-trigger{height:24px!important}",
     },
   },
 ];

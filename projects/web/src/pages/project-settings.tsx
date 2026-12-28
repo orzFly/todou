@@ -1776,7 +1776,7 @@ function LabelEditor({
       </div>
       <div className="todou-setting-row-editor-field grid content-start">
         <div className="todou-setting-row-editor-label">Color</div>
-        <div>
+        <div className="flex">
           <ColorPickerPopover
             value={color}
             onValueChange={onColor}

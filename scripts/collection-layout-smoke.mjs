@@ -5448,33 +5448,45 @@ async function checkCloseRestyle(context, fixture, { scripts = [] } = {}) {
   return { failures, read };
 }
 
-/** The names the page's parts have as each transition that names no type starts. */
-const READ_NAMES = `(() => {
+/**
+ * The parts of the page, and those of them each transition that names no type
+ * lifts out of it. One lifted out has a group of its own, as wide as it is.
+ */
+const READ_LIFTED = `(() => {
   window.__untyped = [];
   const start = document.startViewTransition;
   if (!start) return;
   document.startViewTransition = function (arg) {
     const transition = start.call(document, arg);
     if (!arg?.types?.length) {
-      window.__untyped.push(
-        [...document.querySelectorAll("[data-vt]")].map((part) => [
-          part.dataset.vt,
-          getComputedStyle(part).viewTransitionName,
-        ]),
+      const parts = [...document.querySelectorAll("[data-vt]")].map(
+        (part) => part.dataset.vt,
+      );
+      transition.ready.then(() =>
+        window.__untyped.push({
+          parts,
+          lifted: parts.filter((part) =>
+            Number.parseFloat(
+              getComputedStyle(
+                document.documentElement,
+                "::view-transition-group(todou-" + part + ")",
+              ).width,
+            ),
+          ),
+        }),
       );
     }
     return transition;
   };
 })();`;
 
-const NAMED_THROUGHOUT = injectStyle(
-  ["header", "sidebar", "collection", "card"]
-    .map(
-      (part) =>
-        `[data-vt="${part}"][data-vt] { view-transition-name: todou-${part} !important; }`,
-    )
-    .join("\n"),
-);
+/** As it is where a page's names are left to reach every transition. */
+const NAMED_THROUGHOUT = `(() => {
+  const real = CSSStyleDeclaration.prototype.setProperty;
+  CSSStyleDeclaration.prototype.setProperty = function (name, ...value) {
+    if (name !== "view-transition-scope") real.call(this, name, ...value);
+  };
+})();`;
 
 /**
  * Another theme picked where the page's parts have names for the card's
@@ -5489,7 +5501,7 @@ async function checkTheme(context, fixture, { scripts = [] } = {}) {
     [1280, "/projects/alpha"],
   ]) {
     const page = await openPage(context, fixture, width, path, {
-      scripts: [READ_NAMES, ...scripts],
+      scripts: [READ_LIFTED, ...scripts],
     });
     try {
       await collectionReady(page);
@@ -5511,22 +5523,21 @@ async function checkTheme(context, fixture, { scripts = [] } = {}) {
       if (!dark) return { failures: [`${width}:no-dark`], coverage: true };
       await click(page, dark);
       await sleep(900);
-      const [parts, ...more] = await evaluate(page, () => {
+      const [seen, ...more] = await evaluate(page, () => {
         // The pages of a context share it, and the next one picks this too.
         localStorage.removeItem("todou-theme");
         return window.__untyped;
       });
       // No transition, or a page with none of the parts on it, says nothing.
-      if (!parts?.some(([part]) => part === "collection") || more.length > 0) {
+      if (!seen?.parts.includes("collection") || more.length > 0) {
         return {
           failures: [`${width}:not-read`],
           coverage: true,
-          timelines: { parts, more },
+          timelines: { seen, more },
         };
       }
-      read[width] = parts;
-      for (const [part, name] of parts)
-        if (name !== "none") failures.push(`${width}:${part}-is-${name}`);
+      read[width] = seen;
+      for (const part of seen.lifted) failures.push(`${width}:${part}-lifted`);
     } finally {
       await page.close();
     }

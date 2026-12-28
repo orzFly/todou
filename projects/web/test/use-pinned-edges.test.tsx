@@ -1,9 +1,8 @@
-import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
 import { act, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PinnedEdge } from "../src/components/shared/pinned-edge.tsx";
-import { useClearOfEdge, usePinnedEdges } from "../src/lib/use-pinned-edges.ts";
+import { usePinnedEdges } from "../src/lib/use-pinned-edges.ts";
 
 /**
  * How much of each fade is drawn as a list goes by (T-1200): a bar 40 high,
@@ -151,48 +150,5 @@ describe("usePinnedEdges", () => {
     expect(at(GAP + 40)).toEqual(["0", "1", "0"]);
     shown = false;
     expect(at(0)).toEqual(["0", "1", "0"]);
-  });
-});
-
-describe("useClearOfEdge", () => {
-  function Bar() {
-    const bar = useRef<HTMLDivElement>(null);
-    const edge = useRef<HTMLDivElement>(null);
-    useScrollInsets({ top: [useClearOfEdge(bar, edge)] });
-    return (
-      <>
-        <div data-testid="bar" ref={bar}>
-          <input />
-          <PinnedEdge edgeRef={edge} />
-        </div>
-        <button type="button">A row</button>
-      </>
-    );
-  }
-  const room = () => document.documentElement.style.scrollPaddingTop;
-
-  it("keeps the fade clear, but not while its bar is in use", () => {
-    const { getByRole } = render(<Bar />);
-    const box = getByRole("textbox");
-    const row = getByRole("button");
-    // 20 of the fade, and the 8 orz leaves over whatever lands.
-    expect(room()).toBe("28px");
-
-    act(() => box.focus());
-    expect(room()).toBe("8px");
-    act(() => row.focus());
-    expect(room()).toBe("28px");
-
-    const press = (type: string, target: Element) =>
-      act(() => {
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true }));
-      });
-    press("pointerdown", box);
-    act(() => row.blur());
-    expect(room()).toBe("8px");
-    press("pointerup", row);
-    expect(room()).toBe("28px");
-    press("pointerdown", row);
-    expect(room()).toBe("28px");
   });
 });

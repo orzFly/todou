@@ -150,24 +150,6 @@ diffs-container > [slot^="annotation-"] {
 [data-vt="card"] {
   view-transition-name: todou-card;
 }
-/* orz starts a transition too, to fade the page over to another theme, and
-   names no type. A part with a name is lifted out of the page for as long as
-   one is on, over the menu the theme is picked in, which was gone until the
-   page had changed. What a name has a part stand as, it stands as meanwhile. */
-html:active-view-transition:not(
-    :active-view-transition-type(
-        card-open-three,
-        card-open-two,
-        card-close-three,
-        card-close-two,
-        card-slide-in,
-        card-slide-out
-      )
-  )
-  [data-vt] {
-  view-transition-name: none;
-  isolation: isolate;
-}
 /* What fades by itself as the card scrolls, the title mirror, is drawn as it
    stands once the card has landed: a fade of its own on top of the
    transition's played as a second step (T-962). */

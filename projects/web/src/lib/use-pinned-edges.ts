@@ -1,10 +1,4 @@
-import {
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * How far a page goes under what is pinned until the fade there is whole. As
@@ -140,48 +134,3 @@ const top = (at: Element | null | undefined) =>
   box(at)?.top ?? Number.POSITIVE_INFINITY;
 const bottom = (at: Element | null | undefined) =>
   box(at)?.bottom ?? Number.NEGATIVE_INFINITY;
-
-/** What a press under way began on. */
-let pressed: EventTarget | null = null;
-const letGo = () => {
-  pressed = null;
-};
-const press = ({ target }: Event) => {
-  pressed = target;
-};
-// As this is loaded and not as something is drawn: orz measures the insets at
-// the same events, and has to find this set by then.
-const first = { capture: true, passive: true };
-window.addEventListener("pointerdown", press, first);
-window.addEventListener("pointerup", letGo, first);
-window.addEventListener("pointercancel", letGo, first);
-// The window's own alone: a press takes the focus from something as well.
-window.addEventListener("blur", letGo);
-
-/**
- * The fade under `bar` as one more overlay for `useScrollInsets`, so that what
- * is brought into view stops clear of it.
- *
- * But none while the bar itself has the focus or a press began in it: a caret
- * or a drag over the words up there lies within the length that the fade adds,
- * and the browser would scroll the page away under it. orz leaves out the
- * overlay it is in, and cannot tell that the fade belongs to that one. Asked
- * each time it measures: to have it measure again would undo what it does for
- * a focus that is on its way.
- */
-export function useClearOfEdge(
-  bar: RefObject<HTMLElement | null>,
-  edge: RefObject<HTMLElement | null>,
-): RefObject<HTMLElement | null> {
-  return useMemo(
-    () => ({
-      get current() {
-        const inUse = [pressed, document.activeElement].some(
-          (at) => at instanceof Node && bar.current?.contains(at),
-        );
-        return inUse ? null : edge.current;
-      },
-    }),
-    [bar, edge],
-  );
-}

@@ -459,20 +459,35 @@ for (const [name, { path, presses, back, alone }] of Object.entries(RETURNS)) {
 }
 
 /**
- * Tab along the header, the bar under it and the comment box, from the middle
- * of the page (T-1194): each is in sight there, and nothing has to scroll.
+ * Tab and Shift+Tab along the header, the bar under it, the comment box (T-1194)
+ * and the columns at either side of the text (T-1199), from the middle of the
+ * page: each is in sight there, and nothing has to scroll.
  */
+const THE_PADDING_STAYS = {
+  css: "html{scroll-padding:140px 0 100px!important}",
+};
 const BARS = {
   "bars-of-a-spec": {
     path: (at) => `${HOME}/issues/${at.spec}/spec?v=2&file=design.md`,
     ready: "[data-testid=annotated-markdown] p",
+    stands: ["bar"],
+    faults: { "the-padding-stays": THE_PADDING_STAYS },
   },
   "bars-of-a-card": {
     path: (at) => `${HOME}/issues/${at.long}`,
     ready: "[data-testid=floating-title-bar]",
+    stands: ["bar", "left", "right"],
+    faults: {
+      "the-padding-stays": THE_PADDING_STAYS,
+      // As it was for a column before UI-705, with the bars seen to.
+      "it-stays-for-a-column": {
+        css: "html:has(:is([data-vt=sidebar],aside[aria-label=Details]) :focus){scroll-padding:140px 0 100px!important}",
+      },
+    },
   },
 };
-for (const [name, { path, ready }] of Object.entries(BARS)) {
+for (const [name, bars] of Object.entries(BARS)) {
+  const { path, ready, stands, faults } = bars;
   CASES.push({
     name,
     path,
@@ -497,57 +512,72 @@ for (const [name, { path, ready }] of Object.entries(BARS)) {
             el.closest("[inert]") === null &&
             el.checkVisibility({ visibilityProperty: true }),
         );
-        window.__stops = all.flatMap((el, i) =>
-          i > 0 &&
-          el.closest("header.sticky, .todou-spec-toolbar, .todou-issue-dock")
-            ? [[all[i - 1], el]]
-            : [],
-        );
+        const pinned = {
+          bar: "header.sticky, .todou-spec-toolbar, .todou-issue-dock",
+          left: "[data-vt=sidebar]",
+          right: "aside[aria-label=Details]",
+        };
+        window.__stops = all.flatMap((el, i) => {
+          const where = Object.keys(pinned).find((at) =>
+            el.closest(pinned[at]),
+          );
+          if (where === undefined) return [];
+          return [
+            [all[i - 1], 0],
+            [all[i + 1], 8],
+          ].flatMap(([from, modifiers]) =>
+            from ? [{ from, el, where, modifiers }] : [],
+          );
+        });
         return window.__stops.length;
       });
       const middle = await evaluate(page, () =>
         Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6),
       );
       const moved = [];
-      let reached = 0;
+      const reached = {};
       for (let i = 0; i < count; i++) {
-        await evaluate(
+        const modifiers = await evaluate(
           page,
           (i, top) => {
-            window.__stops[i][0].focus({ preventScroll: true });
+            const { from, modifiers } = window.__stops[i];
+            from.focus({ preventScroll: true });
             scrollTo({ top, behavior: "instant" });
+            return modifiers;
           },
           i,
           middle,
         );
         await sleep(80);
-        await press(page, "Tab");
+        await press(page, "Tab", modifiers);
         await sleep(120);
         const at = await evaluate(
           page,
-          (i) => ({
-            there: window.__stops[i][1] === document.activeElement,
-            y: Math.round(scrollY),
-            name: (
-              window.__stops[i][1].ariaLabel ?? window.__stops[i][1].innerText
-            ).slice(0, 30),
-          }),
+          (i) => {
+            const { el, where } = window.__stops[i];
+            return {
+              there: el === document.activeElement,
+              y: Math.round(scrollY),
+              where,
+              name: (el.ariaLabel ?? el.innerText).slice(0, 30),
+            };
+          },
           i,
         );
-        if (at.there) reached++;
-        if (at.y !== middle) moved.push(`${at.name}: ${at.y}`);
+        if (at.there) reached[at.where] = (reached[at.where] ?? 0) + 1;
+        if (at.y !== middle) moved.push(`${at.where} ${at.name}: ${at.y}`);
       }
+      const all = Object.values(reached).reduce((sum, n) => sum + n, 0);
       return {
-        // One of a group of tabs is not a stop of Tab's own.
-        ok: moved.length === 0 && reached > 10 && reached >= count - 1,
+        // One of a group of tabs is not a stop of Tab's own, either way.
+        ok:
+          moved.length === 0 &&
+          all >= count - 2 &&
+          stands.every((where) => reached[where] > 5),
         saw: { middle, count, reached, moved },
       };
     },
-    faults: {
-      "the-padding-stays": {
-        css: "html{scroll-padding:140px 0 100px!important}",
-      },
-    },
+    faults,
   });
 }
 

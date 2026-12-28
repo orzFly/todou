@@ -77,7 +77,7 @@ import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
-import { useClearOfEdge, usePinnedEdges } from "@/lib/use-pinned-edges.ts";
+import { usePinnedEdges } from "@/lib/use-pinned-edges.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
 
@@ -216,8 +216,7 @@ export function SearchResults({
   // What Tab brings up the page was hidden behind the bar (T-1200).
   const edgeRef = useRef<HTMLDivElement>(null);
   const pinned = useMediaQuery(SM_UP);
-  const clear = useClearOfEdge(boxRowRef, edgeRef);
-  useScrollInsets({ top: pinned ? [header, boxRowRef, clear] : [header] });
+  useScrollInsets({ top: pinned ? [header, boxRowRef, edgeRef] : [header] });
   // The shell header, plus the query box's row once it pins (T-454).
   // Measured when it is asked for rather than carried in state: an anchor
   // captured against an inset of 0 restores a whole strip out (T-407).

@@ -126,13 +126,22 @@ describe("usableViewport (T-299)", () => {
 /**
  * happy-dom answers 0 from every `getBoundingClientRect()`, so heights only
  * reach the hook when the element carries one. `data-h` puts each test's
- * numbers in the markup instead of in a lookup table beside it.
+ * numbers in the markup instead of in a lookup table beside it, and `data-foot`
+ * stands it at the window's foot, which is where the hook ends short of it.
  */
 function stubHeights() {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
     function (this: Element) {
-      const height = Number((this as HTMLElement).dataset?.h ?? 0);
-      return { height, width: 0, top: 0, left: 0, bottom: height } as DOMRect;
+      const { h, foot } = (this as HTMLElement).dataset ?? {};
+      const height = Number(h ?? 0);
+      const top = foot === undefined ? 0 : window.innerHeight - height;
+      return {
+        height,
+        width: 0,
+        top,
+        left: 0,
+        bottom: top + height,
+      } as DOMRect;
     },
   );
 }
@@ -158,7 +167,7 @@ function Harness({ composer }: { composer: "mounted" | "absent" }) {
     composer === "mounted"
       ? createElement(
           "div",
-          { ref: composerRef, "data-h": "93" },
+          { ref: composerRef, "data-h": "93", "data-foot": "" },
           createElement("textarea", { "aria-label": "draft" }),
           createElement("div", null, "quoted line"),
         )

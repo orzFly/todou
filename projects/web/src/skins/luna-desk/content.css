@@ -550,7 +550,7 @@
     border-width: 1px 0 0;
     border-radius: 0;
   }
-  .orz-frame-bar + audio + .orz-media-controls {
+  .orz-frame-bar + .orz-media-controls {
     border-width: 0;
   }
   /* Out of sight while there is room for what they stand in for. */

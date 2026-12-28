@@ -180,7 +180,7 @@ import {
   type SpecFileStat,
 } from "@/lib/spec-version-stats.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
-import { useClearOfEdge, usePinnedEdges } from "@/lib/use-pinned-edges.ts";
+import { usePinnedEdges } from "@/lib/use-pinned-edges.ts";
 
 /** What ↑↓ stops on: both kinds of "changed since the baseline" mark (T-158). */
 const CHANGED_SELECTOR = ".spec-changed, .spec-ins-block";
@@ -548,9 +548,8 @@ function SpecViewBody({
   const newerCoverRef = useRef<HTMLDivElement>(null);
   const edgeRef = useRef<HTMLDivElement>(null);
   usePinnedEdges(contentRef);
-  const clearOfEdge = useClearOfEdge(toolbarRef, edgeRef);
   useScrollInsets({
-    top: [header, toolbarRef, clearOfEdge],
+    top: [header, toolbarRef, edgeRef],
     bottom: [composerRef, newerCoverRef],
   });
 

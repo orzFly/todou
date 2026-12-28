@@ -519,12 +519,9 @@ const CASES = [
     on: "desk",
     run: barInUse,
     faults: {
+      // orz has the room end short of a bar in use (UI-704).
       "the-room-stays": {
-        rewrite: {
-          module: "use-pinned-edges.ts",
-          from: "return inUse ? null : edge.current",
-          to: "return edge.current",
-        },
+        css: "html { scroll-padding-top: 140px !important }",
       },
     },
   })),
