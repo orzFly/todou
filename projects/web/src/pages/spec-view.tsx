@@ -136,6 +136,7 @@ import { toastFailure } from "@/lib/failure-toast.ts";
 import { fileDiffOf } from "@/lib/file-diff.ts";
 import { readWindowPlace } from "@/lib/return-view-history.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
+import { smoothly } from "@/lib/smoothly.ts";
 import {
   acceptsShortcut,
   CHANGE_STEPPED,
@@ -521,7 +522,14 @@ function SpecViewBody({
   const composerRef = useRef<HTMLDivElement>(null);
   // The shell's header first: the insets count only what they are given.
   const header = useShellHeader();
-  useScrollInsets({ top: [header, toolbarRef], bottom: [composerRef] });
+  // What the newer version's toast stands over (T-1167): it stays until it is
+  // closed, and what Tab brought to the window's foot lay under it whole.
+  const [newerCover, setNewerCover] = useState(0);
+  const newerCoverRef = useRef<HTMLDivElement>(null);
+  useScrollInsets({
+    top: [header, toolbarRef],
+    bottom: [composerRef, newerCoverRef],
+  });
 
   const issue = useQuery(issueQuery(slug, issueNumber));
   const navigate = useNavigate();
@@ -730,8 +738,9 @@ function SpecViewBody({
     mode: RevealMode = "auto",
     highlight = true,
   ) => {
-    revealBlock(target, { mode, behavior: "smooth", flash: highlight });
-    keepHold(holdRevealed(target, document.body, mode, "smooth"));
+    const behavior = smoothly();
+    revealBlock(target, { mode, behavior, flash: highlight });
+    keepHold(holdRevealed(target, document.body, mode, behavior));
   };
 
   // The stop ↓ reached at the bottom of the page, while the reader stays
@@ -1240,13 +1249,14 @@ function SpecViewBody({
   // Held back while the review dialog or the composer is open: the dialog
   // links the newer version itself, and on a phone the toast would sit on
   // the composer.
+  const newerToastOpen =
+    !isCurrent &&
+    newerInfo !== undefined &&
+    !finishOpen &&
+    staging === null &&
+    newerDismissedAt !== spec.current_version;
   useNewerVersionToast({
-    open:
-      !isCurrent &&
-      newerInfo !== undefined &&
-      !finishOpen &&
-      staging === null &&
-      newerDismissedAt !== spec.current_version,
+    open: newerToastOpen,
     current: spec.current_version,
     contentKey: JSON.stringify(newerSearch),
     content: (close) =>
@@ -1254,6 +1264,7 @@ function SpecViewBody({
         <NewerVersionCard
           version={newerInfo}
           onClose={close}
+          onCover={setNewerCover}
           action={
             <Button size="sm" asChild>
               <SpecLink
@@ -1651,6 +1662,18 @@ function SpecViewBody({
               drafts: stagedDrafts,
             })
           }
+        />
+      )}
+
+      {/* Room for the last lines to come out from under the toast. It stays
+          once the toast is closed, or a reader at the page's end would see
+          the page fall; it only stops being counted. */}
+      {!isCurrent && (
+        <div
+          ref={newerToastOpen ? newerCoverRef : undefined}
+          aria-hidden
+          data-testid="newer-version-room"
+          style={{ height: newerCover }}
         />
       )}
     </div>

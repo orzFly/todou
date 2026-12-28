@@ -81,6 +81,7 @@ import {
   rehypeExpandDetails,
   rehypeFoldUnchanged,
 } from "@/lib/rehype-fold-unchanged.ts";
+import { smoothly } from "@/lib/smoothly.ts";
 import { type LineRange, rangesIntersect } from "@/lib/spec-changes.ts";
 import {
   annotationDecorations,
@@ -912,8 +913,9 @@ function AnnotatedDocument({
           `[${SOURCE_LINE_ATTR}="${blockKey}"]`,
         );
       if (target === null) return;
-      revealBlock(target, { behavior: "smooth" });
-      keepHold(holdRevealed(target, document.body, "auto", "smooth"));
+      const behavior = smoothly();
+      revealBlock(target, { behavior });
+      keepHold(holdRevealed(target, document.body, "auto", behavior));
     },
     [keepHold],
   );

@@ -748,16 +748,20 @@ function StatusRow({
             className="todou-setting-row todou-setting-row--list-status flex items-center"
           >
             <ReorderHandle />
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              aria-label={`edit status ${status.name}`}
-              className={bodyClass}
-              onClick={onToggle}
-            >
-              {body}
-            </button>
-            {count}
+            {/* In a window 320px wide a name and its count have the one place,
+              between a finger's buttons: one over the other (T-1167). */}
+            <div className="contents max-[359px]:flex max-[359px]:min-w-0 max-[359px]:flex-1 max-[359px]:flex-col max-[359px]:items-start max-[359px]:py-1">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-label={`edit status ${status.name}`}
+                className={bodyClass}
+                onClick={onToggle}
+              >
+                {body}
+              </button>
+              {count}
+            </div>
             <ReorderButtons />
             <Button
               variant="ghost"
@@ -789,7 +793,8 @@ function ClearLine({
   onRemove: () => void;
 }) {
   const label = (
-    <span className="todou-statuses-section-clear-line-label flex shrink-0 items-center">
+    // It wraps before it pushes the row's buttons out of a phone (T-1167).
+    <span className="todou-statuses-section-clear-line-label flex items-center">
       Blocks clear below
       <InfoPopover label="About the block clear line">
         A card stops blocking others once it reaches a status below this line.

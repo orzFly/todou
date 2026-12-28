@@ -1,7 +1,13 @@
 import { Timestamp } from "@orz/ui/components/timestamp";
 import type { SpecVersionInfo } from "@todou/shared";
 import { XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { toast } from "sonner";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 
@@ -74,13 +80,34 @@ export function NewerVersionCard({
   version,
   onClose,
   action,
+  onCover,
 }: {
   version: SpecVersionInfo;
   onClose: () => void;
   action: ReactNode;
+  /** Told how much of the window's foot the toast stands over, in px. */
+  onCover?: (height: number) => void;
 }) {
+  const card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const toast = card.current?.closest<HTMLElement>("[data-sonner-toast]");
+    const list = toast?.parentElement;
+    if (!toast || !list || onCover === undefined) return;
+    // Its own height and how far off the foot the list stands, never where it
+    // is drawn: it is still on its way up.
+    const measure = () =>
+      onCover(
+        toast.offsetHeight +
+          (Number.parseFloat(getComputedStyle(list).bottom) || 0),
+      );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(toast);
+    return () => observer.disconnect();
+  }, [onCover]);
   return (
-    <div className="todou-newer-version-card grid w-full">
+    <div ref={card} className="todou-newer-version-card grid w-full">
       <div className="todou-newer-version-head flex min-w-0 items-center">
         <p className="todou-newer-version-title min-w-0 flex-1 truncate">
           <UserChip

@@ -16,6 +16,7 @@ import {
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { SM_UP } from "@/lib/breakpoints.ts";
 import type { Collection } from "@/lib/layout.ts";
+import { smoothly } from "@/lib/smoothly.ts";
 import { BORDER_OVERLAP, useHeaderHeight } from "@/lib/use-header-height.ts";
 
 /**
@@ -149,7 +150,7 @@ export function IssueReturnRow({
           // offers in place of the heading it replaced. The two controls it
           // carries go somewhere else entirely and stop the click here
           // themselves, which is the arrangement the reveal eye already used.
-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={() => window.scrollTo({ top: 0, behavior: smoothly() })}
         >
           {/* Where the heading's own stands, or the arrow jumps sideways as
               the two swap over (T-476). */}

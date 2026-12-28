@@ -425,6 +425,20 @@ describe("IssueReturnRow (T-154)", () => {
     });
   });
 
+  it("is at the top at once for a reader who wants less motion (T-1167)", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { bar } = await renderBar();
+    setIntersecting(false);
+
+    fireEvent.click(bar);
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+  });
+
   it("renders inert where IntersectionObserver is missing", async () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     const { bar } = await renderBar();
