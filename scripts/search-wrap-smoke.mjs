@@ -3,7 +3,8 @@
  * Manual 390px regression for the search jump rows (T-446): the offer panel's
  * rows in the header box, and the jump banner on the search page. And for the
  * hits below them: a file under several folders leaves the words found in it
- * a column to stand in (T-1181).
+ * a column to stand in (T-1181), and a card found by its title says when it
+ * was written and its state on one line of letters (T-1209).
  *
  * Usage: node scripts/search-wrap-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -34,6 +35,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   probeBadgeFold,
+  probeHeadLine,
   probeHitWords,
   probeRefRowWidth,
   probeShortRowParity,
@@ -78,6 +80,11 @@ Then the hits of one word in three spec files, a short name and two paths: at
 stays on their line, and nothing goes past the row. The pre-fix columns put
 back, where the file took all it wanted, are the required red.
 
+Last the cards found by their titles, a short one and one of two lines: at 900
+and at 1280 the time and the state stand on the title's first line, letters
+level, and the row is no higher than the title. The byline centred on the
+title, as it was, is the required red.
+
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 layout/fault assertion, 2 infrastructure/coverage error.
@@ -104,6 +111,12 @@ const LONG_FILES = [
   "a/path/that/takes/room/plan.md",
   `docs/${"a-folder-with-a-long-name/".repeat(4)}proposal.md`,
 ];
+/** Two cards that are found by a word in their titles. */
+const TITLE_WORD = "marrows";
+const TITLES = {
+  short: `The ${TITLE_WORD} were watered`,
+  long: `Ask the neighbours whether the ${TITLE_WORD} by the south wall may be cut back before the frost comes in October`,
+};
 
 async function seed(stack) {
   let cookie = "";
@@ -196,6 +209,7 @@ async function seed(stack) {
       body: `The ${WORD} go in the walled bed, two rows of them, with the netting over them until the first frost has been.`,
     })),
   });
+  for (const title of Object.values(TITLES)) await issue(HOME, title);
   for (let n = 0; n < 2; n++) await issue(MIRROR, `Mirror card ${n + 1}`);
   const qualified = await issue(MIRROR, "The card a qualified ref names");
   const travelling = await issue(MIRROR, "The card that moved house");
@@ -636,6 +650,49 @@ async function main() {
         }
       } finally {
         await hits.close();
+      }
+
+      const found = await openPage(
+        browser,
+        context,
+        fixture,
+        `/projects/${HOME}/search?q=${TITLE_WORD}`,
+      );
+      try {
+        await waitFor(
+          found,
+          (count) =>
+            document.querySelectorAll(
+              ".todou-search-group-line [data-byline=wide]",
+            ).length === count,
+          [Object.keys(TITLES).length],
+          "the cards found by their titles",
+        );
+        for (const width of [900, 1280]) {
+          await found.send("Emulation.setDeviceMetricsOverride", {
+            ...VIEWPORT,
+            width,
+            mobile: false,
+          });
+          await sleep(300);
+          const line = async (fault) => {
+            const saw = await evaluate(found, probeHeadLine, TITLES, fault);
+            return width === 900 && saw.wraps === false
+              ? { coverageErrors: ["the-long-title-does-not-wrap"], ...saw }
+              : saw;
+          };
+          record(`head-${width}-green`, await line({}));
+          record(`head-${width}-centred-red`, await line({ centred: true }), {
+            expectRed: true,
+            requiredRed: [
+              "state-off-the-time:short",
+              ...(width === 900 ? ["state-off-the-time:long"] : []),
+            ],
+          });
+          record(`head-${width}-restored-green`, await line({}));
+        }
+      } finally {
+        await found.close();
       }
 
       // The other direction, once per spelling a short ref comes in.

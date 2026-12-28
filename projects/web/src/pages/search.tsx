@@ -398,10 +398,18 @@ function IssueHits({
       {byline !== null && (
         <span
           data-byline="wide"
-          className="todou-byline ml-auto hidden shrink-0 items-center self-center @3xl/hits:flex"
+          className="todou-byline ml-auto hidden shrink-0 items-baseline @3xl/hits:flex"
         >
-          <BylineAvatar author={byline.author} />
-          <AgentContextBadge context={byline.context} interactive={false} />
+          {/* Taller than the time, both are centred on it and take no more
+              room than it has: the line stays as high as the title's. */}
+          <span className="-my-1 flex self-center">
+            <BylineAvatar author={byline.author} />
+          </span>
+          <AgentContextBadge
+            context={byline.context}
+            interactive={false}
+            className="-my-1 self-center"
+          />
           <BylineTime at={byline.at} />
         </span>
       )}
@@ -798,7 +806,7 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
           <AgentContextBadge
             context={byline.context}
             interactive={false}
-            className="self-center"
+            className="-my-1 self-center"
           />
           <BylineTime at={byline.at} />
         </span>

@@ -714,3 +714,68 @@ export function probeHitWords({ short, long }, { fileFirst = false } = {}) {
   for (const restore of undo) restore();
   return { failures: [...new Set(failures)], measured };
 }
+
+/**
+ * Run inside Chromium: of each card found by its title, whether when it was
+ * written and its state stand on one line of letters, the title's first, and
+ * whether the row is as high as the title alone makes it. `centred` puts back
+ * the byline of before T-1209, in the middle of a title however many lines
+ * that has.
+ */
+export function probeHeadLine(titles, { centred = false } = {}) {
+  const failures = [];
+  const measured = {};
+  const undo = [];
+  const set = (element, property, value) => {
+    const before = element.style.getPropertyValue(property);
+    element.style.setProperty(property, value);
+    undo.push(() => element.style.setProperty(property, before));
+  };
+  // Where the foot of an empty inline box stands is where the letters do.
+  const letters = (element) => {
+    const mark = document.createElement("span");
+    mark.style.cssText = "display:inline-block;width:0;height:0";
+    element.prepend(mark);
+    const { bottom } = mark.getBoundingClientRect();
+    mark.remove();
+    return bottom;
+  };
+  const middle = (element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return (top + bottom) / 2;
+  };
+  const lines = [...document.querySelectorAll(".todou-search-group-line")];
+  for (const [name, title] of Object.entries(titles)) {
+    const line = lines.find((each) => each.textContent.includes(title));
+    const byline = line?.querySelector('[data-byline="wide"]');
+    const time = byline?.querySelector("time");
+    const face = byline?.querySelector(".todou-user-avatar");
+    const state = line?.querySelector(".todou-status-pill > :last-child");
+    const words = line?.querySelector(".todou-search-group-title");
+    if (!time || !face || !state || time.getClientRects().length === 0)
+      return { coverageErrors: [`no-byline:${name}`] };
+    if (centred) {
+      set(byline, "align-items", "center");
+      set(byline, "align-self", "center");
+    }
+    const off = letters(state) - letters(time);
+    const above = middle(time) - middle(face);
+    const lower = letters(time) - letters(words);
+    const taller =
+      line.getBoundingClientRect().height -
+      words.getBoundingClientRect().height;
+    measured[name] = { off, above, lower, taller };
+    if (Math.abs(off) > 0.25) failures.push(`state-off-the-time:${name}`);
+    if (Math.abs(lower) > 0.25) failures.push(`time-off-the-title:${name}`);
+    if (Math.abs(above) > 0.75) failures.push(`face-off-the-time:${name}`);
+    if (taller > 0.25) failures.push(`row-taller-than-title:${name}`);
+  }
+  const { long } = titles;
+  const wraps =
+    lines
+      .find((each) => each.textContent.includes(long))
+      .querySelector(".todou-search-group-title")
+      .getBoundingClientRect().height > 30;
+  for (const restore of undo) restore();
+  return { failures, measured, wraps };
+}
