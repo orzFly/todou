@@ -7,7 +7,8 @@
  * reader reads has one title for each page and a name for the field a title
  * is changed in, a control that takes itself off the page hands the focus on,
  * with a ring for the keyboard alone and without moving the page, and a save
- * that is refused leaves the focus in the field it was refused for. A page read
+ * that is refused leaves the focus in the field it was refused for, with a
+ * card's title saying so over the page rather than pushing it down. A page read
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
  * comment is written in.
@@ -771,7 +772,16 @@ CASES.push({
  * of itself (T-1180). The button that sent it was disabled meanwhile, and a
  * dialog that closes hands the focus back by itself: neither may have it.
  */
+const TOO_LONG = "x".repeat(301);
 const REFUSED = {
+  "card-title": {
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    presses: [/^edit title$/],
+    field: '[aria-label="Title"]',
+    types: TOO_LONG,
+    send: [/^save title$/],
+    says: "<=300 characters",
+  },
   "new-label": {
     path: () => `${HOME}/settings/labels`,
     presses: [/^New label$/],
@@ -874,6 +884,164 @@ for (const [name, how] of Object.entries(REFUSED)) {
     });
   }
 }
+
+/** A title typed that the server refuses, and pressed Save on. */
+async function sendTitle(page, before) {
+  await sleep(900);
+  await pressOn(page, /^edit title$/, "mouse");
+  await until(
+    page,
+    () => document.activeElement.ariaLabel === "Title",
+    "the title's field",
+  );
+  await page.send("Input.insertText", { text: TOO_LONG });
+  await sleep(300);
+  await evaluate(page, before);
+  await pressOn(page, /^save title$/, "mouse");
+}
+/** Runs in the page: what is said of the title, and whether it can be read. */
+function titleSays() {
+  const field = document.querySelector('[aria-label="Title"]');
+  const line = document.getElementById(field.getAttribute("aria-describedby"));
+  const bubble = line?.closest(".todou-issue-title-refused");
+  if (!bubble) return { says: null, seen: false };
+  const box = line.getBoundingClientRect();
+  const seen = [box.left + 4, box.left + box.width / 2, box.right - 4].every(
+    (x) =>
+      bubble.contains(document.elementFromPoint(x, box.top + box.height / 2)),
+  );
+  return {
+    says: line.textContent,
+    seen,
+    opacity: +getComputedStyle(bubble).opacity,
+  };
+}
+for (const [width, viewport] of Object.entries({ desk: DESK, narrow: NARROW }))
+  CASES.push({
+    name: `refused-title-moves-nothing-${width}`,
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    viewport,
+    touch: width === "narrow",
+    ready: '[aria-label="edit title"]',
+    run: async (page) => {
+      await sendTitle(page, () => {
+        const form = document.querySelector(".todou-issue-title-form");
+        window.__stood = [...document.querySelectorAll("main *")]
+          .filter((el) => !form.contains(el) || el.matches("input,button"))
+          .map((el) => [el, JSON.stringify(el.getBoundingClientRect())]);
+      });
+      await sleep(900);
+      const moved = await evaluate(page, () =>
+        window.__stood
+          .filter(
+            ([el, at]) => JSON.stringify(el.getBoundingClientRect()) !== at,
+          )
+          .map(([el]) => `${el.tagName}.${el.classList[0]}`),
+      );
+      const said = await evaluate(page, titleSays);
+      return {
+        ok: moved.length === 0 && said.seen,
+        saw: { moved: moved.length, first: moved[0], ...said },
+      };
+    },
+    faults: {
+      "in-the-flow": {
+        css: ".todou-issue-title-form{flex-wrap:wrap}.todou-issue-title-refused{position:static!important;flex-basis:100%}",
+      },
+      "under-the-page": {
+        css: ".todou-issue-title-refused{z-index:-1!important}",
+      },
+    },
+  });
+CASES.push({
+  name: "refused-title-out-of-sight",
+  path: (at) => `${HOME}/issues/${at.long}`,
+  viewport: DESK,
+  ready: '[aria-label="edit title"]',
+  run: async (page) => {
+    await sendTitle(page, () => {
+      const real = window.fetch;
+      window.fetch = async (input, init) => {
+        if (init?.method === "PATCH")
+          await new Promise((go) => setTimeout(go, 1500));
+        return real(input, init);
+      };
+    });
+    await evaluate(page, () =>
+      window.scrollTo({ top: 1200, behavior: "instant" }),
+    );
+    await sleep(3000);
+    const saw = await evaluate(page, () => ({
+      y: Math.round(scrollY),
+      toast: document.querySelector("[data-sonner-toast]")?.innerText ?? null,
+      marked: document.querySelector('[aria-label="Title"]').ariaInvalid,
+    }));
+    return {
+      ok:
+        saw.y === 1200 &&
+        saw.marked === "true" &&
+        String(saw.toast).startsWith("Couldn't save the title"),
+      saw,
+    };
+  },
+  faults: {
+    // Taken for something in view, it has the focus, and no toast.
+    "nobody-looks": {
+      script: `{
+        let sent = false;
+        addEventListener("submit", () => { sent = true; }, true);
+        const real = Element.prototype.getBoundingClientRect;
+        Element.prototype.getBoundingClientRect = function () {
+          return sent && this.closest(".todou-issue-title-form")
+            ? new DOMRect()
+            : real.call(this);
+        };
+      }`,
+    },
+  },
+});
+CASES.push({
+  name: "refused-title-steps-aside",
+  path: (at) => `${HOME}/issues/${at.linked}`,
+  viewport: NARROW,
+  touch: true,
+  ready: '[aria-label="edit title"]',
+  run: async (page) => {
+    await sendTitle(page, () => {});
+    await sleep(900);
+    const goTo = async (selector) => {
+      const hit = await evaluate(
+        page,
+        async (selector) => {
+          const el = document.querySelector(selector);
+          el.focus({ preventScroll: true });
+          await new Promise((go) => setTimeout(go, 100));
+          const box = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            ),
+          );
+        },
+        selector,
+      );
+      const { opacity } = await evaluate(page, titleSays);
+      return { hit, opacity };
+    };
+    const under = await goTo("[data-testid=issue-title-controls] button");
+    const back = await goTo('[aria-label="Title"]');
+    return {
+      ok: under.hit && under.opacity === 0 && back.opacity === 1,
+      saw: { under, back },
+    };
+  },
+  faults: {
+    "stays-put": {
+      css: ".todou-issue-title-refused{opacity:1!important;pointer-events:auto!important}",
+    },
+  },
+});
 
 async function seed(stack) {
   let cookie = "";

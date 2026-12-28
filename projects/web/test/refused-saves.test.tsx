@@ -9,12 +9,14 @@ import {
 } from "@testing-library/react";
 import {
   type Agent,
+  type Issue,
   type Macro,
   type Me,
   type Member,
   type Project,
   type Settings,
   type Status,
+  type TimelineComment,
   TodouError,
   type TokenListItem,
 } from "@todou/shared";
@@ -43,9 +45,11 @@ import { AccountEditDialog } from "../src/components/admin/account-edit-dialog.t
 import { ProjectLimitSection } from "../src/components/admin/project-limit-section.tsx";
 import { SignInSection } from "../src/components/admin/sign-in-section.tsx";
 import { StatusesSection } from "../src/components/settings/statuses-section.tsx";
+import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import { AdminProjectsPage } from "../src/pages/admin-projects.tsx";
 import { AgentTokensSection } from "../src/pages/agent-settings.tsx";
 import { AgentsSettingsPage } from "../src/pages/agents-settings.tsx";
+import { BodyBlock, TitleBlock } from "../src/pages/issue-detail.tsx";
 import {
   MacrosSection,
   MacrosSettingsPage,
@@ -60,13 +64,14 @@ import {
 } from "../src/pages/project-settings.tsx";
 import { TokensSettingsPage } from "../src/pages/tokens-settings.tsx";
 import { adminAccount } from "./admin-server.tsx";
-import { cmSetValue } from "./cm.ts";
+import { cmCount, cmGetValue, cmSetValue } from "./cm.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
  * T-1180: a save the server refuses is said where it was made for as long as
  * the form is there — under the field it is about, with the focus on it, else
- * over the buttons — and in a toast once the form is closed or gone.
+ * over the buttons — and in a toast once the form is closed or gone. T-1195
+ * brought the card page's forms to it.
  */
 
 const alice = {
@@ -137,6 +142,32 @@ const MACRO: Macro = {
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
 };
+
+const COMMENT: TimelineComment = {
+  type: "comment",
+  id: 1234,
+  author: alice,
+  body: "the first draft",
+  component: null,
+  created_at: "2026-08-11T00:00:00Z",
+  edited_at: null,
+  resolved_at: null,
+  hidden_at: null,
+  agent_context: null,
+};
+const ISSUE = {
+  id: 11,
+  number: 7,
+  title: "Fix the potato",
+  body: "the first draft",
+  status: TODO,
+  author: alice,
+  assignees: [],
+  labels: [],
+  created_at: "2026-09-08T09:00:00Z",
+  updated_at: "2026-09-08T09:00:00Z",
+  body_edited_at: null,
+} as unknown as Issue;
 
 function client() {
   const all = testQueryClient();
@@ -221,6 +252,20 @@ const cancel = () => press("Cancel");
 const dismiss = async () => {
   fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
 };
+
+/** A Markdown editor in the timeline, opened by its pencil. */
+const editing = (pencil: string): Pick<Case, "fill" | "submit" | "close"> => ({
+  fill: async () => {
+    await press(pencil);
+    await waitFor(() => expect(cmCount(document.body)).toBe(1));
+    cmSetValue(document.body, "the second draft");
+  },
+  submit: "Save",
+  close: async () => {
+    await cancel();
+    await press("Discard");
+  },
+});
 
 const CASES: Case[] = [
   {
@@ -455,6 +500,63 @@ const CASES: Case[] = [
     says: "Couldn't save the macro",
     close: dismiss,
   },
+  {
+    what: "a card's title",
+    save: "updateIssue",
+    ui: <TitleBlock slug="todou" issue={ISSUE} />,
+    fill: async () => {
+      await press("edit title");
+      await type("Title", "Fix the potatoes");
+    },
+    submit: "save title",
+    about: { field: "Title", code: "validation_failed", status: 422 },
+    says: "Couldn't save the title",
+    close: () => press("cancel"),
+  },
+  {
+    what: "a card's description",
+    save: "updateIssue",
+    ui: <BodyBlock slug="todou" issue={ISSUE} />,
+    ...editing("edit body"),
+    says: "Couldn't save the body",
+  },
+  {
+    what: "a comment",
+    save: "updateComment",
+    ui: (
+      <CommentItem
+        slug="todou"
+        issueNumber={7}
+        comment={COMMENT}
+        viewer={{ id: alice.id, role: "reporter" }}
+      />
+    ),
+    ...editing("edit comment"),
+    says: "Couldn't save the comment",
+  },
+  {
+    what: "an action",
+    save: "updateComment",
+    ui: (
+      <CommentItem
+        slug="todou"
+        issueNumber={7}
+        comment={{ ...COMMENT, kind: "action", body: "digs" }}
+        viewer={{ id: alice.id, role: "reporter" }}
+      />
+    ),
+    fill: async () => {
+      fireEvent.pointerDown(
+        await screen.findByRole("button", { name: "action actions" }),
+        { button: 0, ctrlKey: false },
+      );
+      fireEvent.click(await screen.findByText("Edit action"));
+      await type("Edit action", "digs deep");
+    },
+    submit: "Save",
+    says: "Couldn't save the action",
+    close: cancel,
+  },
 ];
 
 let refuse: (error: Error) => Promise<void>;
@@ -628,6 +730,97 @@ describe("the mark on a field", () => {
     expect(document.activeElement).toBe(field("Display name"));
     expect(field("Login").getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("alert").textContent).toBe(TAKEN.message);
+  });
+});
+
+describe("an editor in the timeline", () => {
+  const cases = CASES.filter(({ what }) => /description|a comment/.test(what));
+  const text = () =>
+    document.querySelector("[contenteditable=true]") as HTMLElement;
+
+  it.each(cases)(
+    "$what has the server's words under it, and the focus",
+    async (c) => {
+      await send(c);
+      await refuse(
+        new TodouError(422, "validation_failed", "✖ prettified", [
+          { path: ["body"], message: "too long" },
+        ]),
+      );
+      // No description to read them with, so they are said as they appear.
+      expect(screen.getByRole("alert").textContent).toBe("too long");
+      expect(document.activeElement).toBe(text());
+      expect(cmGetValue(document.body)).toBe("the second draft");
+      expect(failed).not.toHaveBeenCalled();
+      cmSetValue(document.body, "short");
+      await waitFor(() => expect(screen.queryByText("too long")).toBeNull());
+    },
+  );
+});
+
+it("takes one failure back when a later save of the same box lands", async () => {
+  const c = CASES.find(({ what }) => what === "a card's title") as Case;
+  await send(c);
+  await refuse(LOST);
+  vi.spyOn(api, "updateIssue").mockImplementation(async () => {
+    // Typed on while it is on its way, so the box stays.
+    await type("Title", "Fix all the potatoes");
+    return ISSUE;
+  });
+  await press("save title");
+  await settled();
+  expect(field("Title").value).toBe("Fix all the potatoes");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("says two saves of one box that fail alike once", async () => {
+  await send(CASES.find(({ what }) => what === "a card's title") as Case);
+  await press("save title");
+  await refuse(LOST);
+  // The second waited its turn.
+  await waitFor(() => expect(api.updateIssue).toHaveBeenCalledTimes(2));
+  await refuse(LOST);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+});
+
+describe("a form that is scrolled out of sight", () => {
+  const TITLE = CASES.find(({ what }) => what === "a card's title") as Case;
+  /** Lays everything out at `top`, in a window 600 high under a header. */
+  function place(at: { top: number }) {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, at.top, 300, 40),
+    );
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(
+      600,
+    );
+    document.elementsFromPoint = (_x, y) => [
+      ...(y < 50 ? [document.createElement("header")] : []),
+      document.documentElement,
+    ];
+  }
+  afterEach(() => {
+    delete (document as Partial<Document>).elementsFromPoint;
+  });
+
+  it.each([
+    ["in view", 100, 0],
+    ["over the window", -200, 1],
+    ["under the header", 5, 1],
+    ["below the window", 700, 1],
+  ])("%s: toasts as it has to", async (_where, top, toasts) => {
+    const at = { top: 100 };
+    place(at);
+    await send(TITLE);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    at.top = top;
+    await refuse(new TodouError(422, "validation_failed", "no"));
+    expect(described(control("Title"))).toContain("no");
+    expect(failed).toHaveBeenCalledTimes(toasts);
+    // The focus would take the page along.
+    expect(focus).toHaveBeenCalledTimes(toasts === 0 ? 1 : 0);
+    if (toasts === 0) {
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    }
   });
 });
 

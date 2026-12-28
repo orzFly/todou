@@ -858,7 +858,8 @@ describe("a project write the hook then left", () => {
 
   it("useMoveIssueMutation resumes onto p", async () => {
     const calls = stubFetch();
-    const hook = renderHook(() => useMoveIssueMutation(), {
+    const refused = { sending: vi.fn(), refuse: vi.fn() };
+    const hook = renderHook(() => useMoveIssueMutation(refused), {
       wrapper: wrapperFor(queryClient()),
     });
 

@@ -503,6 +503,49 @@ describe("QuestionsCard (unanswered)", () => {
     });
   });
 
+  it.each([
+    ["over the buttons", 500, "Couldn't submit the answers.not now"],
+    // What was answered meanwhile takes the form's place, and its words with it.
+    ["in a toast when it is somebody's answer that stands", 409, null],
+  ])("says answers were refused %s (T-1195)", async (_where, status, said) => {
+    const failed = vi.spyOn(toast, "error").mockReturnValue("");
+    vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return Response.json(
+          { error: { code: "refused", message: "not now" } },
+          { status },
+        );
+      }
+      if (!String(input).includes("/questions")) throw new Error("no answer");
+      return Response.json({ items: [item(null, component)], open: 2 });
+    });
+    const view = renderCard();
+    await view.findByText("Awaiting your answer");
+    fireEvent.click(optionButton(view, "Inline"));
+    fireEvent.click(optionButton(view, "dev"));
+    fireEvent.click(submitButton(view));
+    if (said === null) {
+      await waitFor(() =>
+        expect(failed).toHaveBeenCalledWith("Couldn't submit the answers", {
+          description: "not now",
+        }),
+      );
+      expect(view.queryByRole("alert")).toBeNull();
+      return;
+    }
+    const alert = await view.findByRole("alert");
+    expect(alert.textContent).toBe(said);
+    expect(
+      alert.compareDocumentPosition(submitButton(view)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(failed).not.toHaveBeenCalled();
+    // Nothing picked is lost.
+    expect(optionButton(view, "Inline").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
   it("says how many were answered only with another card to go on to (T-1189)", async () => {
     const said = vi.spyOn(toast, "success").mockReturnValue("");
     const answerAll = async (inbox: InboxPage) => {

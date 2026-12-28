@@ -28,6 +28,7 @@ import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { matchProject, type ProjectMatch } from "@/lib/project-match.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 type MoveRow = {
   /** The slug: unique, and what `selectedId` names. */
@@ -67,7 +68,8 @@ export function MoveIssueDialog({
   const preview = useQuery(
     movePreviewQuery(slug, issueNumber, target?.slug ?? null),
   );
-  const move = useMoveIssueMutation();
+  const refused = useRefusedSave({ fields: [], form: open ? "move" : null });
+  const move = useMoveIssueMutation(refused);
 
   const movable = useMemo(
     () =>
@@ -167,7 +169,10 @@ export function MoveIssueDialog({
             onQueryChange={setQuery}
             sections={[{ id: "projects", rows }]}
             selectedId={target?.slug}
-            onSelect={(row) => setTarget(row.project)}
+            onSelect={(row) => {
+              setTarget(row.project);
+              refused.clear();
+            }}
             renderRow={(row) => (
               <ProjectRow
                 project={{
@@ -227,6 +232,7 @@ export function MoveIssueDialog({
           </div>
         )}
 
+        {refused.failures}
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)}>
             Cancel

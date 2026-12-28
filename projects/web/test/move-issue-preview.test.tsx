@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { MoveIssueResult, Project } from "@todou/shared";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, labelsQuery, projectsQuery } from "../src/api/queries.ts";
 import { MoveIssueDialog } from "../src/components/issue/move-issue-dialog.tsx";
@@ -142,6 +143,25 @@ describe("move dialog · one step (T-798)", () => {
       expect((confirm as HTMLButtonElement).disabled).toBe(false),
     );
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+
+  it("says a refused move over the buttons (T-1195)", async () => {
+    const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
+    const move = vi.spyOn(api, "moveIssue").mockResolvedValue(preview());
+    mount();
+    await pick("Destination");
+    await screen.findByText(/Next.*Todo/);
+    move.mockRejectedValueOnce(new Error("no room there"));
+    const confirm = screen.getByRole("button", { name: "Move" });
+    fireEvent.click(confirm);
+    const said = await screen.findByRole("alert");
+    expect(said.textContent).toBe(
+      "Couldn't move the issue to dest.no room there",
+    );
+    expect(
+      said.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it("draws the dropped labels as chips, and an unknown one as its name", async () => {

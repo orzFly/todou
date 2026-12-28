@@ -8,6 +8,10 @@
     .todou-picker-row-note--size-xs {
       @apply text-ui-sm;
     }
+    /* What was picked or typed and then refused, under the rows. */
+    .todou-picker-refused {
+      @apply border-t border-hairline px-3.5 py-2;
+    }
     /* Ahead of a ref to take as it was typed, where others have an icon. */
     .todou-picker-row-mark {
       @apply text-muted-foreground;

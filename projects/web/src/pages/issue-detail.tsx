@@ -112,6 +112,7 @@ import {
 } from "@/components/issue/staged-files.tsx";
 import { StatusMenu } from "@/components/issue/status-menu.tsx";
 import { StatusPill, statusColor } from "@/components/issue/status-pill.tsx";
+import { TitleRefusal } from "@/components/issue/title-refusal.tsx";
 import { usePageTicks } from "@/components/issue/use-page-ticks.ts";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
@@ -166,6 +167,7 @@ import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 export function IssueDetailPage() {
   const { slug, number: numberParam } = useParams({
@@ -725,6 +727,11 @@ export function TitleBlock({
     () => (editing ? title.trim() : null),
     () => setEditing(false),
   );
+  const refused = useRefusedSave({
+    fields: ["title"],
+    about: { validation_failed: "title" },
+    form: editing ? "title" : null,
+  });
   const rename = useMutation({
     // In turn, as the description's saves are.
     scope: { id: `issue-title-${issue.id}` },
@@ -734,6 +741,7 @@ export function TitleBlock({
     // would otherwise run against the new card.
     mutationFn: (target: { slug: string; number: number; title: string }) =>
       api.updateIssue(target.slug, target.number, { title: target.title }),
+    onMutate: refused.sending,
     onSuccess: (_updated, target) => {
       queryClient.invalidateQueries({
         queryKey: ["issue", target.slug, target.number],
@@ -742,9 +750,11 @@ export function TitleBlock({
       queryClient.invalidateQueries({
         queryKey: ["timeline", target.slug, target.number],
       });
+      refused.clear();
       saved(target.title.trim());
     },
-    onError: (error) => toastFailure("Couldn't save the title", error),
+    onError: (error, _target, sent) =>
+      refused.refuse(sent, "Couldn't save the title", error),
   });
 
   // An `Input` reports nothing to the guard on its own, as the editors do: not
@@ -765,25 +775,34 @@ export function TitleBlock({
     );
 
   // The pencil makes room for the field, so the focus goes on into it.
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLInputElement | null>(null);
   useLayoutEffect(() => {
     if (editing) field.current?.focus({ preventScroll: true });
   }, [editing]);
 
   if (editing) {
+    const { ref: refusable, ...marks } = refused.control("title");
+    const words = refused.errorLine("title") ?? refused.failures;
     return (
       <form
-        className="todou-issue-title-form flex items-center"
+        className="todou-issue-title-form relative flex items-center"
         onSubmit={(e) => {
           e.preventDefault();
           rename.mutate({ slug, number: issue.number, title });
         }}
       >
         <Input
-          ref={field}
+          {...marks}
+          ref={(input) => {
+            field.current = input;
+            refusable(input);
+          }}
           aria-label="Title"
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            refused.clear();
+          }}
           className="todou-issue-title-input h-auto"
         />
         <Button
@@ -806,6 +825,7 @@ export function TitleBlock({
         >
           <XIcon />
         </Button>
+        {words !== null && <TitleRefusal>{words}</TitleRefusal>}
       </form>
     );
   }
@@ -868,6 +888,11 @@ export function BodyBlock({
   const refCompletion = useRefCompletion(slug, issue.number);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
+  const refused = useRefusedSave({
+    fields: ["body"],
+    about: { validation_failed: "body" },
+    form: editing ? "body" : null,
+  });
   const queryClient = useQueryClient();
   const save = useMutation({
     // The editor stays open for more typing, so a second save can follow
@@ -881,15 +906,17 @@ export function BodyBlock({
       typed: string;
       onRefused: () => void;
     }) => api.updateIssue(vars.slug, vars.issueNumber, { body: vars.body }),
+    onMutate: refused.sending,
     onSuccess: (_updated, vars) => {
       queryClient.invalidateQueries({
         queryKey: ["issue", vars.slug, vars.issueNumber],
       });
+      refused.clear();
       discard.saved(vars.typed);
     },
-    onError: (error, vars) => {
+    onError: (error, vars, sent) => {
       vars.onRefused();
-      toastFailure("Couldn't save the body", error);
+      refused.refuse(sent, "Couldn't save the body", error);
     },
   });
 
@@ -932,11 +959,12 @@ export function BodyBlock({
     const body = (editor.current?.getValue() ?? issue.body).trimEnd();
     let full = body;
     if (staging.pending(body)) {
+      const sent = refused.sending();
       setUploading(true);
       try {
         full = await staging.resolve(body, target.slug, target.issueNumber);
       } catch (error) {
-        toastFailure("Couldn't upload the files", error);
+        refused.refuse(sent, "Couldn't upload the files", error, {});
         return;
       } finally {
         setUploading(false);
@@ -1045,6 +1073,7 @@ export function BodyBlock({
         <CardContent className={COMMENT_BODY}>
           {editing ? (
             <div
+              ref={refused.box("body")}
               className="todou-issue-description-editor"
               {...focusBack("description")}
             >
@@ -1057,15 +1086,18 @@ export function BodyBlock({
                 className="todou-issue-description-field"
                 placeholder="Describe the issue… (paste or drop files)"
                 extensions={refCompletion}
+                onChange={() => refused.edited("body")}
                 onSubmit={() => void handleSave()}
                 onCancel={discard.requestClose}
                 staging={staging.editor}
               />
+              {refused.errorLine("body")}
               <StagedFileTray
                 staged={staging.staged}
                 onRemove={staging.remove}
                 disabled={uploading}
               />
+              {refused.failures}
               <div className="todou-issue-description-buttons flex justify-end">
                 <StagedFileUploadButton
                   onFiles={staging.stage}

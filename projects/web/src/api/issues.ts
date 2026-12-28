@@ -52,6 +52,7 @@ import {
   type Invalidation,
 } from "@/api/useUserEvents.ts";
 import { type FailureMessage, toastFailure } from "@/lib/failure-toast.ts";
+import type { RefusedSave } from "@/lib/use-refused-save.tsx";
 
 export const ID_CSV = /^\d+(,\d+)*$/;
 
@@ -942,7 +943,6 @@ export function useAddBlockMutation() {
       }
       await api.addIssueBlocks(vars.slug, vars.issueNumber, vars.ref);
     },
-    onError: (error) => toastFailure("Couldn't add the block", error),
     onSettled: (_data, _error, vars) =>
       invalidateAfterBlock(queryClient, vars.slug, vars.issueNumber),
   });
@@ -989,8 +989,13 @@ export function movePreviewQuery(
   });
 }
 
-/** Move an issue to another project (T-231). */
-export function useMoveIssueMutation() {
+/**
+ * Move an issue to another project (T-231). `refused` is the dialog's, where a
+ * move that is refused is said while that dialog is open.
+ */
+export function useMoveIssueMutation(
+  refused: Pick<RefusedSave<never>, "sending" | "refuse">,
+) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: {
@@ -1002,8 +1007,13 @@ export function useMoveIssueMutation() {
         to_project: vars.toProject,
         dry_run: false,
       }),
-    onError: (error, vars) =>
-      toastFailure(`Couldn't move the issue to ${vars.toProject}`, error),
+    onMutate: refused.sending,
+    onError: (error, vars, sent) =>
+      refused.refuse(
+        sent,
+        `Couldn't move the issue to ${vars.toProject}`,
+        error,
+      ),
     onSettled: (result, _error, vars) => {
       // Both ends move: refresh the affected pages and search destinations.
       invalidateAfterTrashMove(queryClient, vars.slug, vars.issueNumber, false);

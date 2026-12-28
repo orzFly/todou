@@ -83,6 +83,13 @@
     .todou-issue-title-input {
       @apply py-1 text-xl font-semibold;
     }
+    /* It floats, so it has the ground and the edge of what does. */
+    .todou-issue-title-refused {
+      @apply rounded-overlay bg-popover px-2.5 py-1.5 text-popover-foreground shadow-overlay [--orz-muted-foreground:var(--orz-muted-foreground-raised)] forced-colors:outline forced-colors:-outline-offset-1;
+    }
+    .todou-issue-title-refused[data-aside] {
+      @apply pointer-events-none opacity-0;
+    }
 
     .todou-issue-description {
       /* An orz card. */

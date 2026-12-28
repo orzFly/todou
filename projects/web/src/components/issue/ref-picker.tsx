@@ -16,6 +16,7 @@ import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import type { ProjectRefOption } from "@/lib/project-spellings.ts";
 import { parsesAsRef } from "@/lib/ref-completion.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 type PickerRow = FilterMenuRow &
   (
@@ -42,7 +43,8 @@ export function RefPicker({
   /** Told of every opening and closing, the picker's own included. */
   onOpenChange?: (open: boolean) => void;
   /**
-   * Resolve = clear and close; reject = keep the picker and original input.
+   * Resolve = clear and close; reject = keep the picker and original input,
+   * with the reason under them.
    *
    * `target` is where the ref points, for a caller that has to draw the pick
    * back before anything has resolved it — the card being created on the
@@ -64,6 +66,7 @@ export function RefPicker({
   // `pending` arrives a render after the pick; a second click in that render
   // would otherwise start a second write.
   const picking = useRef(false);
+  const refused = useRefusedSave({ fields: [], form: open ? "menu" : null });
   const candidates = useRefCandidates(slug, value, open, exclude);
   const projects = useQuery({ ...projectsQuery, enabled: open });
   const typed = candidates.typedTarget;
@@ -129,6 +132,7 @@ export function RefPicker({
   const choose = async (row: PickerRow) => {
     if (pending || picking.current) return;
     picking.current = true;
+    const sending = refused.sending();
     try {
       await onPick(
         row.ref,
@@ -138,8 +142,8 @@ export function RefPicker({
       );
       setValue("");
       setOpen(false);
-    } catch {
-      // The caller reported it; the input stays for another try.
+    } catch (error) {
+      refused.refuse(sending, "Couldn't add the block", error);
     } finally {
       picking.current = false;
     }
@@ -152,7 +156,10 @@ export function RefPicker({
         open={open}
         onOpenChange={setOpen}
         query={value}
-        onQueryChange={setValue}
+        onQueryChange={(next) => {
+          setValue(next);
+          refused.clear();
+        }}
         sections={sections}
         onSelect={(row, event) => {
           // Neither kind closes on the pick: a project only completes the
@@ -215,6 +222,11 @@ export function RefPicker({
         listLabel="Issue references"
         empty={() => "No matching issues"}
         loading={candidates.loading}
+        footer={
+          refused.failures && (
+            <div className="todou-picker-refused">{refused.failures}</div>
+          )
+        }
       >
         {/* Every caller hands an element; the type is ReactNode only to match
           the other pickers. */}

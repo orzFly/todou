@@ -523,6 +523,13 @@ describe("Composer with slash commands", () => {
     await waitFor(() => expect(view.onSendWithCommands).toHaveBeenCalled());
     // Command lines included — the draft is the only copy of the submission.
     expect(cmGetValue(view.container)).toBe("shipping this\n/close");
+    // Said over the buttons until the draft is another one (T-1195).
+    expect((await view.findByRole("alert")).textContent).toBe(
+      "Couldn't run the commands.no",
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    cmSetValue(view.container, "shipping this");
+    await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
   });
 
   it("clears the draft once the submission lands", async () => {

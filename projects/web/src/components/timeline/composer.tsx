@@ -113,6 +113,7 @@ import {
 } from "@/lib/slash-commands.ts";
 import { useSpecReviewDrafts } from "@/lib/spec-drafts.ts";
 import { useKeptDraft } from "@/lib/use-kept-draft.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 export type PendingComment = {
   key: number;
@@ -796,6 +797,12 @@ export function Composer({
   const [splitMenuOpen, setSplitMenuOpen] = useState(false);
   const expanded =
     engaged || opening || splitMenuOpen || !empty || broken.length > 0;
+  // Folded, it is no form to say anything in: a macro sent from there says so
+  // in a toast.
+  const refused = useRefusedSave({
+    fields: [],
+    form: expanded ? "draft" : null,
+  });
   // What the error block and the button say lags the draft by a pause, so a
   // line on its way to being right is not called wrong (T-805).
   const verdict = useCommandVerdict(draft, broken);
@@ -868,6 +875,7 @@ export function Composer({
       macro === null
         ? ("Couldn't run the commands" as const)
         : (`Couldn't run "${macro.name}"` as const);
+    const sent = refused.sending();
     // Said in the toast, for a macro: nothing on screen marks its lines.
     const refuse = (problem: BrokenCommand) =>
       toastFailure(failure, problem.reason);
@@ -927,7 +935,7 @@ export function Composer({
         full = await staging.resolve(full, target.slug, target.issueNumber);
       } catch (error) {
         // Draft and staged images stay put for another attempt.
-        toastFailure("Couldn't upload the files", error);
+        refused.refuse(sent, "Couldn't upload the files", error);
         return;
       } finally {
         setUploading(false);
@@ -966,7 +974,7 @@ export function Composer({
       } catch (error) {
         // The whole submission was refused, comment included — the draft is
         // the only copy of it, so it stays exactly as typed.
-        toastFailure(failure, error);
+        refused.refuse(sent, failure, error);
         // A conflict is the card having moved on — a new spec version, a
         // review already given — so what the commands were judged by is
         // read again.
@@ -1171,7 +1179,10 @@ export function Composer({
                 // not swallow the page, especially on small/mobile viewports.
                 className="todou-composer-input max-h-[40dvh] min-w-0 flex-1"
                 extensions={extensions}
-                onChange={setDraft}
+                onChange={(next) => {
+                  setDraft(next);
+                  refused.clear();
+                }}
                 staging={staging.editor}
                 onSubmit={() => void submit()}
               />
@@ -1213,6 +1224,11 @@ export function Composer({
               >
                 {summary}
               </p>
+            )}
+            {refused.failures && (
+              <div className="todou-composer-refused mt-1.5">
+                {refused.failures}
+              </div>
             )}
             {/* A phone's way into a folded box it cannot see (T-532). A layer of
             its own over the page rather than a state of the box: the box is

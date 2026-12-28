@@ -14,6 +14,7 @@ import {
   type FailureMessage,
   toastFailure,
 } from "@/lib/failure-toast.ts";
+import { inView } from "@/lib/in-view.ts";
 
 /** A save on its way: the form it left, and what had the focus as it did. */
 type Sent = { opening: number; from: Element | null };
@@ -29,7 +30,15 @@ type Refusals<F extends string> = {
   land: { field: F } | null;
   /** Said as it appears, because the focus does not come to it. */
   aloud: F | null;
+  /** The last of them, for a toast where its words cannot be seen. */
+  last: { message: FailureMessage; error: unknown };
 };
+
+/** An editor draws its own text box, inside the element that stands for it. */
+const boxIn = (el: HTMLElement | null | undefined): HTMLElement | null =>
+  el?.querySelector<HTMLElement>("[contenteditable=true], textarea") ??
+  el ??
+  null;
 
 /**
  * What a refusal is about: the fields the server's schema names, else the one
@@ -57,7 +66,9 @@ function refusalOf<F extends string>(
   if (Object.keys(said).length > 0) {
     return { fields: said, rest: rest.length > 0 ? rest.join(" ") : null };
   }
-  const field = issues.length === 0 ? about[error.code] : undefined;
+  // Not the message made of them, which names the fields as the request does.
+  if (rest.length > 0) return { fields: {}, rest: rest.join(" ") };
+  const field = about[error.code];
   if (field === undefined) return { fields: {}, rest: error.message };
   said[field] = error.message;
   return { fields: said, rest: null };
@@ -66,8 +77,9 @@ function refusalOf<F extends string>(
 /**
  * Where a refused save is said (T-1180): under the field it is about, else
  * over the buttons, for as long as the form it left is on the screen; in a
- * toast once that form is closed, or gone with its page. `useAnsweredSave`
- * reads the same for a save that landed.
+ * toast once that form is closed, or gone with its page. Where the form is
+ * scrolled out of sight it is both, and the page stays where it is (T-1195).
+ * `useAnsweredSave` reads the same for a save that landed.
  *
  * `sending` as the save leaves, `refuse` with what it returned once it is
  * refused. Both work from a mutation's options as well as from a promise.
@@ -97,6 +109,14 @@ export function useRefusedSave<F extends string>({
   const [refusals, setRefusals] = useState<Refusals<F>>();
   const shown = refusals?.opening === opening ? refusals : undefined;
   const boxes = useRef<Partial<Record<F, HTMLElement | null>>>({});
+  const words = useRef(new Set<Element>());
+  const wordsRef = useCallback((el: Element | null) => {
+    if (el === null) return;
+    words.current.add(el);
+    return () => {
+      words.current.delete(el);
+    };
+  }, []);
 
   const known = useRef({ fields, about });
   known.current = { fields, about };
@@ -133,24 +153,33 @@ export function useRefusedSave<F extends string>({
       const refusal = refusalOf(error, fields, about);
       const first = fields.find((name) => refusal.fields[name] !== undefined);
       // The focus goes to the field, unless it is in it already or the reader
-      // has gone on to something else since: then the words are said instead.
-      const to = first === undefined ? null : (boxes.current[first] ?? null);
+      // has gone on to something else since, or further down the page: then the
+      // words are said instead.
+      const given = first === undefined ? null : boxes.current[first];
+      const to = boxIn(given);
       const at = document.activeElement;
       const free = at === null || at === document.body || at === sent.from;
-      const lands = first !== undefined && to !== null && free && at !== to;
+      // Safari gives a pressed button no focus, so the body stands for it.
+      const left = sent.from === document.body ? to : sent.from;
+      const here = left === null || inView(left);
+      const lands =
+        first !== undefined && to !== null && free && here && at !== to;
       setRefusals((was) => {
         const now = was?.opening === sent.opening ? was : undefined;
         return {
           opening: sent.opening,
           fields: { ...now?.fields, ...refusal.fields },
           failures: [
-            ...(now?.failures ?? []),
+            // Two of one save on their way at once are one failure to read.
+            ...(now?.failures ?? []).filter((one) => one.message !== message),
             ...(refusal.rest === null
               ? []
               : [{ message, detail: refusal.rest }]),
           ],
           land: lands ? { field: first } : (now?.land ?? null),
-          aloud: lands ? null : (first ?? now?.aloud ?? null),
+          // An editor takes no description to be read with it.
+          aloud: lands && to === given ? null : (first ?? now?.aloud ?? null),
+          last: { message, error },
         };
       });
     },
@@ -161,18 +190,30 @@ export function useRefusedSave<F extends string>({
   // the focus arrives.
   const land = shown?.land;
   useEffect(() => {
-    if (land) boxes.current[land.field]?.focus();
+    const field = land && boxIn(boxes.current[land.field]);
+    // The browser would scroll one that can be seen, to clear what is pinned.
+    if (field) field.focus({ preventScroll: inView(field, { whole: true }) });
   }, [land]);
+  const last = shown?.last;
+  useEffect(() => {
+    if (last === undefined || [...words.current].some((el) => inView(el)))
+      return;
+    toastFailure(last.message, last.error);
+  }, [last]);
 
-  /** For the `ref` of the field's control. */
+  /** For the `ref` of the field's control, or of what an editor stands in. */
   const box = (name: F) => (control: HTMLElement | null) => {
     boxes.current[name] = control;
   };
   /** For the `error` of a `Field`: the server's own words, and only they. */
   const error = (name: F): ReactNode => {
-    const words = shown?.fields[name];
-    if (words === undefined) return undefined;
-    return shown?.aloud === name ? <span role="alert">{words}</span> : words;
+    const said = shown?.fields[name];
+    if (said === undefined) return undefined;
+    return (
+      <span ref={wordsRef} role={shown?.aloud === name ? "alert" : undefined}>
+        {said}
+      </span>
+    );
   };
   /**
    * For a control that stands in no `Field`: its ref, its mark and what
@@ -201,6 +242,8 @@ export function useRefusedSave<F extends string>({
       const { [name]: _answered, ...rest } = was.fields;
       return { ...was, fields: rest as typeof was.fields };
     });
+  /** All of it is answered: a later save landed, or what was sent is gone. */
+  const clear = useCallback(() => setRefusals(undefined), []);
   /** The focus to the first field that is refused, if there is one. */
   const focusRefused = (): boolean => {
     const first = fields.find((name) => shown?.fields[name] !== undefined);
@@ -217,6 +260,7 @@ export function useRefusedSave<F extends string>({
     control,
     errorLine,
     edited,
+    clear,
     focusRefused,
     /** What is about no field, for over the buttons; null when nothing is. */
     failures:
@@ -225,6 +269,7 @@ export function useRefusedSave<F extends string>({
         : shown.failures.map(({ message, detail }) => (
             <ActionFailure
               key={message}
+              ref={wordsRef}
               message={`${message}.`}
               detail={detail}
             />

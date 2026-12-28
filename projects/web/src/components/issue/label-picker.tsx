@@ -11,13 +11,13 @@ import { api, useCan } from "@/api/queries.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { usePickerOrder } from "@/components/issue/picker-row.ts";
 import type { PickerToolbarProps } from "@/components/shared/user-picker.tsx";
-import { toastFailure } from "@/lib/failure-toast.ts";
 import {
   canonicalizeLabelName,
   labelColorFor,
   labelNearKey,
   splitLabelName,
 } from "@/lib/labels.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 export function useCanCreateLabels(slug: string): boolean {
   return useCan(slug, "label.create");
@@ -32,17 +32,12 @@ export function useCreateLabel(slug: string): (name: string) => Promise<Label> {
   const queryClient = useQueryClient();
   return useCallback(
     async (name: string) => {
-      try {
-        const label = await api.createLabel(slug, {
-          name,
-          color: labelColorFor(name),
-        });
-        queryClient.invalidateQueries({ queryKey: ["labels", slug] });
-        return label;
-      } catch (error) {
-        toastFailure(`Couldn't create the label ${name}`, error);
-        throw error;
-      }
+      const label = await api.createLabel(slug, {
+        name,
+        color: labelColorFor(name),
+      });
+      queryClient.invalidateQueries({ queryKey: ["labels", slug] });
+      return label;
     },
     [queryClient, slug],
   );
@@ -92,6 +87,7 @@ export function LabelPicker({
   const open = openProp ?? innerOpen;
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const refused = useRefusedSave({ fields: [], form: open ? "menu" : null });
 
   const canonical = canonicalizeLabelName(query);
   const q = canonical.toLowerCase();
@@ -180,6 +176,7 @@ export function LabelPicker({
 
   async function create(name: string) {
     const sent = query;
+    const sending = refused.sending();
     setCreating(true);
     try {
       const created = await onCreate?.(name);
@@ -187,8 +184,9 @@ export function LabelPicker({
         onToggle(created);
         setQuery((now) => (now === sent ? "" : now));
       }
-    } catch {
-      // useCreateLabel already toasted; keep the query for a retry.
+    } catch (error) {
+      // The query stays, for another try.
+      refused.refuse(sending, `Couldn't create the label ${name}`, error);
     } finally {
       setCreating(false);
     }
@@ -207,7 +205,10 @@ export function LabelPicker({
         onOpenChange?.(next);
       }}
       query={query}
-      onQueryChange={setQuery}
+      onQueryChange={(next) => {
+        setQuery(next);
+        refused.clear();
+      }}
       sections={sections}
       onSelect={(row) => {
         if (creating) return;
@@ -239,6 +240,11 @@ export function LabelPicker({
         allLabels.length === 0 && query === ""
           ? "No labels defined"
           : "No matching labels"
+      }
+      footer={
+        refused.failures && (
+          <div className="todou-picker-refused">{refused.failures}</div>
+        )
       }
       priority={priority}
       toolbarActive={toolbarActive}

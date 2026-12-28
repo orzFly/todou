@@ -36,7 +36,7 @@ import type {
   QuestionSettlement,
   QuestionsComponent,
 } from "@todou/shared";
-import { answerRecordOf } from "@todou/shared";
+import { answerRecordOf, TodouError } from "@todou/shared";
 import { clsx } from "clsx";
 import {
   CheckIcon,
@@ -60,7 +60,6 @@ import {
 import { createPortal } from "react-dom";
 import { api } from "@/api/queries.ts";
 import { questionsQuery } from "@/api/questions.ts";
-import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import { ImageTextContext } from "@/components/shared/external-image.tsx";
 import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
@@ -74,6 +73,7 @@ import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
 import { useKeptDraft } from "@/lib/use-kept-draft.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 type Draft = { selected: Set<number>; other: string; declined: boolean };
 
@@ -566,13 +566,17 @@ function AnswerForm({
   const queryClient = useQueryClient();
   const target: Target = { slug, issueNumber, commentId };
   const sayDone = useSayDone(slug, issueNumber);
+  const refused = useRefusedSave({ fields: [] });
   const submit = useMutation({
     mutationFn: (vars: SubmitVars) =>
       api.submitAnswers(vars.slug, vars.issueNumber, vars.commentId, {
         answers: vars.answers,
       }),
-    onMutate: ({ answers }) => sayDone({ answered: answers.length }),
-    onSuccess: (result, vars, say) => {
+    onMutate: ({ answers }) => ({
+      sent: refused.sending(),
+      say: sayDone({ answered: answers.length }),
+    }),
+    onSuccess: (result, vars, { say }) => {
       const count = vars.answers.length;
       // The card says it by itself, so only with a card to go on to.
       say(`Answered ${count} ${count === 1 ? "question" : "questions"}`, {
@@ -591,9 +595,15 @@ function AnswerForm({
         queryClient.invalidateQueries({ queryKey: key });
       }
     },
-    onError: (error, vars) => {
-      toastFailure("Couldn't submit the answers", error);
-      // A conflict means someone answered or withdrew first; show which.
+    onError: (error, vars, context) => {
+      const failure = "Couldn't submit the answers";
+      // A conflict means someone answered or withdrew first; show which. That
+      // takes the form's place, so nothing can be said in it.
+      if (error instanceof TodouError && error.status === 409) {
+        toastFailure(failure, error);
+      } else {
+        refused.refuse(context?.sent, failure, error);
+      }
       queryClient.invalidateQueries({
         queryKey: ["questions", vars.slug, vars.issueNumber],
       });
@@ -721,13 +731,7 @@ function AnswerForm({
             }}
           />
         ))}
-        {/* The failure toast lands in the page, behind the floating window. */}
-        {pip.window && submit.isError && (
-          <ActionFailure
-            message="Couldn't submit the answers."
-            detail={submit.error}
-          />
-        )}
+        {refused.failures}
       </div>
       <FrameBar side="bottom" aria-label="Answer">
         {!complete && !submit.isPending && (

@@ -56,6 +56,7 @@ import { useCommentImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
+import { type RefusedSave, useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 export type Viewer = {
   id: number;
@@ -123,11 +124,14 @@ export const CommentItem = memo(function CommentItem(props: CommentItemProps) {
  */
 export function useCommentWrites({
   commentId,
+  refused,
   onSaved,
   onDeleted,
   noun,
 }: {
   commentId: number;
+  /** Where a refused save is said: the caller's editor, its text the field. */
+  refused: RefusedSave<"body">;
   onSaved: (typed: string) => void;
   onDeleted: () => void;
   noun: "comment" | "action";
@@ -150,13 +154,15 @@ export function useCommentWrites({
       vars: Target & { body: string; typed: string; onRefused?: () => void },
     ) =>
       api.updateComment(vars.slug, vars.issueNumber, vars.commentId, vars.body),
+    onMutate: refused.sending,
     onSuccess: (_updated, vars) => {
       invalidateComment(vars);
+      refused.clear();
       onSaved(vars.typed);
     },
-    onError: (error, vars) => {
+    onError: (error, vars, sent) => {
       vars.onRefused?.();
-      toastFailure(`Couldn't save the ${noun}`, error);
+      refused.refuse(sent, `Couldn't save the ${noun}`, error);
     },
   });
   const setHidden = useMutation({
@@ -297,8 +303,13 @@ function PlainCommentItem({
     comment,
     mayHide && !pending,
   );
+  const refused = useRefusedSave({
+    fields: ["body"],
+    form: editing ? "body" : null,
+  });
   const { save, setHidden, remove } = useCommentWrites({
     commentId: comment.id,
+    refused,
     onSaved: (typed) => {
       discard.saved(typed);
     },
@@ -343,11 +354,12 @@ function PlainCommentItem({
     // another card, whose comment of the same id this PATCH would overwrite.
     let full = body;
     if (staging.pending(body)) {
+      const sent = refused.sending();
       setUploading(true);
       try {
         full = await staging.resolve(body, target.slug, target.issueNumber);
       } catch (error) {
-        toastFailure("Couldn't upload the files", error);
+        refused.refuse(sent, "Couldn't upload the files", error);
         return;
       } finally {
         setUploading(false);
@@ -574,7 +586,11 @@ function PlainCommentItem({
             />
           )}
           {editing ? (
-            <div className="todou-comment-editor" {...focusBack(editorName)}>
+            <div
+              ref={refused.box("body")}
+              className="todou-comment-editor"
+              {...focusBack(editorName)}
+            >
               <MarkdownEditor
                 ref={editor}
                 autoFocus
@@ -585,14 +601,17 @@ function PlainCommentItem({
                 placeholder="Edit comment… (paste or drop files)"
                 extensions={refCompletion}
                 staging={staging.editor}
+                onChange={() => refused.edited("body")}
                 onSubmit={() => void handleSave()}
                 onCancel={discard.requestClose}
               />
+              {refused.errorLine("body")}
               <StagedFileTray
                 staged={staging.staged}
                 onRemove={staging.remove}
                 disabled={uploading}
               />
+              {refused.failures}
               <div className="todou-comment-editor-actions flex justify-end">
                 <StagedFileUploadButton
                   onFiles={staging.stage}

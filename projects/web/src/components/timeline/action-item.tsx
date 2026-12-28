@@ -42,6 +42,7 @@ import {
   TIMELINE_TIME_NARROW,
 } from "@/lib/timeline-time.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 const TIME = "todou-action-item-time shrink-0 whitespace-nowrap";
 
@@ -67,7 +68,7 @@ export function ActionItem({
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRow = useQuoteRow(comment.body, bodyRef);
   const images = useCommentImages(slug, issueNumber, pending ? null : comment);
-  const editInput = useRef<HTMLTextAreaElement>(null);
+  const editInput = useRef<HTMLTextAreaElement | null>(null);
   /** Set by Edit action, so closing the menu hands the focus to the input. */
   const openingEditor = useRef(false);
   const returnState = useReturnLinkState();
@@ -86,14 +87,23 @@ export function ActionItem({
     closeEditor,
   );
   useDirtySource(() => editing && draft.trim() !== comment.body.trim());
+  const refused = useRefusedSave({
+    fields: ["body"],
+    form: editing ? "body" : null,
+  });
   const { save, setHidden, remove } = useCommentWrites({
     commentId: comment.id,
+    refused,
     onSaved: saved,
     onDeleted: () => setConfirmingDelete(false),
     noun: "action",
   });
   const problem = editing ? actionTextProblem(draft) : null;
   const problemId = useId();
+  const { ref: refusable, ...marks } = refused.control(
+    "body",
+    problem === null ? undefined : problemId,
+  );
 
   const submitEdit = () => {
     if (problem !== null || save.isPending) return;
@@ -183,17 +193,21 @@ export function ActionItem({
             {/* No autoFocus: the menu that opens this still holds a focus
                 trap when it mounts, and takes the focus straight back. */}
             <Textarea
-              ref={editInput}
+              {...marks}
+              ref={(input) => {
+                editInput.current = input;
+                refusable(input);
+              }}
               aria-label="Edit action"
-              aria-invalid={problem !== null}
-              aria-describedby={problem === null ? undefined : problemId}
+              aria-invalid={problem !== null || marks["aria-invalid"]}
               value={draft}
               rows={1}
               // Still one line, only drawn wrapped: a pasted break becomes a
               // space, as it would in an input, and Enter saves.
-              onChange={(e) =>
-                setDraft(e.target.value.replace(/\r\n?|\n/g, " "))
-              }
+              onChange={(e) => {
+                setDraft(e.target.value.replace(/\r\n?|\n/g, " "));
+                refused.edited("body");
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") closeEditor();
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -203,6 +217,8 @@ export function ActionItem({
               }}
               className="todou-action-item-input resize-none"
             />
+            {refused.errorLine("body")}
+            {refused.failures}
             <div className="todou-action-item-editor-foot flex items-start">
               {problem !== null && draft.trim() !== "" && (
                 <p

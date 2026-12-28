@@ -491,6 +491,23 @@ describe("a macro sent from the submit's ▾", () => {
     expect(view.onSend).not.toHaveBeenCalled();
   });
 
+  it("toasts what the server refuses of one sent from the folded box", async () => {
+    const view = mount({
+      onSendWithCommands: vi.fn(async () => Promise.reject(new Error("no"))),
+    });
+    const menu = await openMenu(
+      await within(view.container).findByRole("button", { name: "Macros" }),
+    );
+    await pick(menu, "Approve and move to Next");
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Couldn\'t run "Approve and move to Next"',
+        { description: "no" },
+      ),
+    );
+    expect(view.container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("keeps the draft and reads the card again when the server says it moved on", async () => {
     const conflict = new TodouError(
       409,
@@ -503,12 +520,11 @@ describe("a macro sent from the submit's ▾", () => {
     const invalidate = vi.spyOn(view.client, "invalidateQueries");
     const menu = await typeAndOpen(view, "先看了一遍。");
     await pick(menu, "Approve and move to Next");
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Couldn\'t run "Approve and move to Next"',
-        { description: conflict.message },
-      ),
+    // By the box it left, which keeps the draft (T-1195).
+    expect((await view.findByRole("alert")).textContent).toBe(
+      `Couldn't run "Approve and move to Next".${conflict.message}`,
     );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(cmGetValue(view.container)).toBe("先看了一遍。");
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["spec", "todou", 7],

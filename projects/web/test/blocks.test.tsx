@@ -531,8 +531,11 @@ describe("a block with nothing in it (T-891)", () => {
     fireEvent.change(input, { target: { value: "other#31" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
-    // The picker stays for another try after a failure, so nothing yet.
-    await waitFor(() => expect(view.getByPlaceholderText(PLACEHOLDER)));
+    // The picker stays for another try after a failure, so nothing yet; what
+    // failed is said in it (T-1195).
+    expect((await view.findByRole("alert")).textContent).toBe(
+      "Couldn't add the block.not found",
+    );
     expect(onPickerClose).not.toHaveBeenCalled();
     fireEvent.keyDown(view.getByPlaceholderText(PLACEHOLDER), {
       key: "Escape",

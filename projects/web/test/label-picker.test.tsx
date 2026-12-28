@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { Label } from "@todou/shared";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type Label, TodouError } from "@todou/shared";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LabelPicker } from "../src/components/issue/label-picker.tsx";
 
 const LABELS: Label[] = [
@@ -25,6 +26,8 @@ function open(
     />,
   );
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 const input = () => screen.getByRole("combobox", { name: "Filter labels" });
 const list = () => within(screen.getByRole("listbox"));
@@ -472,5 +475,48 @@ describe("LabelPicker for a selection (T-775)", () => {
       />,
     );
     expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+});
+
+it("says why a label was not made under the rows, and keeps the name (T-1195)", async () => {
+  const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
+  open({
+    onCreate: () =>
+      Promise.reject(
+        new TodouError(422, "validation_failed", "✖ prettified → at name", [
+          { path: ["name"], message: "no commas" },
+        ]),
+      ),
+  });
+  fireEvent.change(input(), { target: { value: "a,b" } });
+  fireEvent.click(createRow("a,b"));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Couldn't create the label a,b.no commas",
+  );
+  expect((input() as HTMLInputElement).value).toBe("a,b");
+  expect(failed).not.toHaveBeenCalled();
+  fireEvent.change(input(), { target: { value: "ab" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("toasts it once the menu is closed", async () => {
+  const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
+  let refuse: (error: Error) => void = () => {};
+  render(
+    <LabelHarness
+      onCreate={() =>
+        new Promise((_land, no) => {
+          refuse = no;
+        })
+      }
+    />,
+  );
+  openLabels();
+  fireEvent.change(input(), { target: { value: "docs" } });
+  fireEvent.click(createRow("docs"));
+  fireEvent.keyDown(input(), { key: "Escape" });
+  await act(async () => refuse(new TypeError("Failed to fetch")));
+  expect(failed).toHaveBeenCalledWith("Couldn't create the label docs", {
+    description: "Failed to fetch",
   });
 });
