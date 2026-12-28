@@ -227,20 +227,20 @@ describe("the row of a list", () => {
   /** Every state a row can be in at once with another. */
   const STATES = [
     "",
-    "[data-unread]",
-    "[data-selected]",
-    "[data-current]",
-    "[data-selected][data-current]",
-  ].flatMap((state) => [state, `${state}:hover`, `${state}:last-child`]);
+    "data-unread",
+    "data-selected",
+    "data-current",
+    "data-selected data-current",
+  ];
 
-  /** The second of three rows in orz's framed list, in `state`. */
-  function drawnRow(state: string): Element {
+  /** The second of three rows in orz's framed list, or of two, in `state`. */
+  function drawnRow(state: string, last = false): Element {
     const row = (attributes = "") =>
       `<li class="orz-list-item todou-issue-row" ${attributes}></li>`;
     const host = document.createElement("div");
     host.innerHTML = `<div class="orz-list" data-framed="">${row()}${row(
       state,
-    )}${row()}</div>`;
+    )}${last ? "" : row()}</div>`;
     return host.querySelectorAll("li")[1];
   }
 
@@ -248,9 +248,14 @@ describe("the row of a list", () => {
     const look = await todouLook({ orz: ["list"] });
     const ours = await todouLook();
     for (const state of STATES) {
-      expect(ours.of(`li.todou-issue-row${state}`), state).not.toHaveProperty(
-        "background-color",
-      );
+      const row = drawnRow(state);
+      for (const drawn of [
+        ours.on(row),
+        ours.on(row, { state: ":hover" }),
+        ours.on(drawnRow(state, true)),
+      ]) {
+        expect(drawn, state).not.toHaveProperty("background-color");
+      }
     }
     const ground = (state: string) =>
       look.on(drawnRow(state))["background-color"];

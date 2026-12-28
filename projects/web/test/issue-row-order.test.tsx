@@ -592,7 +592,7 @@ describe("IssueRow's checkbox (T-732, T-952, T-1085)", () => {
     expect(view.queryByRole("checkbox")).toBeNull();
   });
 
-  it("hangs the box from the row itself, left of both bands", async () => {
+  it("keeps the box a place at the start of the row, before both bands", async () => {
     const { row, view, titleBand, byline } = await renderRow("after", {
       select: select(),
     });
@@ -602,26 +602,31 @@ describe("IssueRow's checkbox (T-732, T-952, T-1085)", () => {
     expect(titleBand.contains(label)).toBe(false);
     expect(byline.contains(label)).toBe(false);
     expect(row.classList).toContain("relative");
-    // From 8px out past the row's left edge, over the groove's, to the end of
-    // its 12px padding, at full height; none on touch.
-    // Over a status menu that reaches back into the padding (T-981).
+    // The words start 39px in, and a status menu that opens the byline reaches
+    // 8px back from there (T-981): the box's hit ends where that begins. On
+    // touch there is neither.
     expect(look.on(label)).toMatchObject(
-      look.words("absolute inset-y-0 -left-2 z-1 w-5.5"),
+      look.words("absolute inset-y-0 start-0 z-1 w-7.75"),
     );
+    expect(look.on(row)).toMatchObject(look.words("ps-9.75"));
     expect(look.on(label, { touch: true })).toMatchObject(look.words("hidden"));
+    expect(look.on(row, { touch: true })).toMatchObject(look.words("px-3"));
   });
 
-  it("shows the box only for the row's hover, the list's selecting, a check or focus", async () => {
+  it("has the box quiet but for the row's hover, the list's selecting, a check, focus or the open card (T-1156)", async () => {
     const { view, row } = await renderRow("after", { select: select() });
     const box = view.getByRole("checkbox", { name: `select ${REF}` });
     const list = row.parentElement as HTMLElement;
     const shown = (how = {}) => look.on(box, how).opacity;
-    expect(shown()).toBe("0%");
+    expect(shown()).toBe("55%");
     expect(shown({ state: ":hover", at: row })).toBe("100%");
     expect(shown({ state: ":focus:focus-visible" })).toBe("100%");
     list.setAttribute("data-selecting", "");
     expect(shown()).toBe("100%");
     list.removeAttribute("data-selecting");
+    row.setAttribute("data-current", "");
+    expect(shown()).toBe("100%");
+    row.removeAttribute("data-current");
     box.setAttribute("data-state", "checked");
     expect(shown()).toBe("100%");
   });

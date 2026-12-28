@@ -163,6 +163,14 @@
     min-height: 38px;
     padding: 6px 8px 5px;
   }
+  /* the bar's own padding has its box over the others already */
+  .todou-issue-list-bar :is(.orz-selection-bar-box, .orz-segmented-control) {
+    inset-inline-start: 0;
+    margin-inline-start: 0;
+  }
+  .todou-issue-list-toolbar[data-loading] > .todou-page-skeleton-box {
+    margin-inline-end: -2px;
+  }
   /* it opens with a word, which has no room of its own round it */
   :is(.todou-inbox, .todou-issue-list--trash) .todou-issue-list-toolbar {
     padding-inline: 12px;
@@ -581,6 +589,7 @@
       margin: 0;
       padding: 0;
       grid-area: 1 / 1;
+      align-items: center;
       align-self: stretch;
     }
     .todou-issue-row-band,

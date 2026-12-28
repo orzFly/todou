@@ -62,9 +62,35 @@
     .todou-issue-list-bar > .orz-selection-bar {
       @apply min-h-12.5 px-0 py-1.5;
     }
+    /* What selects them all stands over the boxes of the groups and the rows,
+       and what follows it starts where the words of the rows do: whole by its
+       frame, folded by its icon, and how many are ticked. The margin is the
+       same for both, or the whole one would be held to fit where it does not.
+       A finger gets no boxes. */
+    @media not (pointer: coarse) {
+      .todou-issue-list-bar .orz-selection-bar-box {
+        @apply relative start-[calc(var(--orz-spacing-lip)+--spacing(1))];
+      }
+      .todou-issue-list-bar .orz-selection-bar-count + .orz-segmented-control {
+        @apply ms-2.5;
+      }
+      .todou-issue-list-bar
+        .orz-selection-bar-count
+        + .orz-segmented-control[data-collapsed] {
+        @apply relative -start-2.5;
+      }
+      .todou-issue-list-bar
+        .orz-selection-bar[data-selecting]
+        .orz-selection-bar-count {
+        @apply ps-2.5;
+      }
+    }
     /* What orz's toolbar has of its own, and a placeholder has not. */
     .todou-issue-list-toolbar[data-loading] {
       @apply gap-2;
+    }
+    .todou-issue-list-toolbar[data-loading] > .todou-page-skeleton-box {
+      @apply ms-[calc(var(--orz-spacing-lip)+--spacing(3))] me-0.75;
     }
 
     /* Pinned, the groove's own top has scrolled away, so the head draws one

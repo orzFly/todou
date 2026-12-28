@@ -25,16 +25,21 @@
     .todou-issue-row {
       @apply px-3 py-2 text-ui;
     }
+    /* A list's boxes are one column: a row's stands under its group's, and the
+       words start where the head has the stake of its status. A finger gets no
+       box, and the words the whole row. */
+    @media not (pointer: coarse) {
+      .todou-issue-row:has(> .todou-issue-row-select-area) {
+        @apply ps-9.75;
+      }
+    }
+    /* Level with the title's first line, and a hit down the whole row, up to
+       the status menu, which reaches 8px back from where the words start. */
     .todou-issue-row-select-area {
-      @apply absolute inset-y-0 -left-2 z-1 flex w-5.5 items-center;
+      @apply absolute inset-y-0 start-0 z-1 flex w-7.75 items-start ps-3 pt-2.75;
     }
     .todou-issue-row-select-area:not([data-loading]) {
       @apply cursor-pointer;
-    }
-    /* The box shows for the pointer alone, so a row that loads has none. A skin
-       that always shows it draws this one too. */
-    .todou-issue-row-select-area[data-loading] {
-      @apply hidden;
     }
 
     /* The band ends the title at two lines but cuts nothing off: what stands
@@ -144,8 +149,9 @@
       @apply size-6;
     }
 
+    /* As quiet as the head's until it is wanted. */
     .todou-issue-row-select {
-      @apply opacity-0 in-data-selecting:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100;
+      @apply opacity-55 in-data-current:opacity-100 in-data-selecting:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100;
     }
     @media (hover: hover) {
       .todou-issue-row:hover .todou-issue-row-select {

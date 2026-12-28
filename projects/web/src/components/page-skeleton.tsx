@@ -389,7 +389,12 @@ function ToolbarSkeleton({ shape = LIST_TOOLBAR }: { shape?: BarShape }) {
         data-loading=""
       >
         {selects && (
-          <Skeleton className="todou-page-skeleton-box ml-2 shrink-0 touch:hidden" />
+          <Skeleton
+            className={clsx(
+              "todou-page-skeleton-box shrink-0 touch:hidden",
+              board && "ml-2",
+            )}
+          />
         )}
         {start.map(bar)}
         <span className="ml-auto" />
@@ -491,8 +496,8 @@ export function IssueListRowSkeleton({
   width?: string;
   dense?: boolean;
   /**
-   * The list can select: a place for the row's box, for a skin that always
-   * shows it. Drawn before the reader's role is known, for the many who may.
+   * The list can select: a place for the row's box. Drawn before the
+   * reader's role is known, for the many who may.
    */
   select?: boolean;
   className?: string;
@@ -504,7 +509,7 @@ export function IssueListRowSkeleton({
           aria-hidden
           data-loading=""
           data-testid="issue-list-row-skeleton"
-          className={clsx("todou-issue-row", className)}
+          className={clsx("todou-issue-row relative", className)}
         >
           {select && (
             <span

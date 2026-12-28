@@ -22,7 +22,7 @@ const HELP = `sweep-select-smoke — drag across checkboxes to select (T-772)
 
 Usage: node scripts/sweep-select-smoke.mjs [--keep] [--shots DIR] [--help]
 
-Drives a real mouse over the issue list, whose boxes hang on the rows' edge, the
+Drives a real mouse over the issue list, whose boxes are one column, the
 board and an issue's attachments: a sweep from an unchecked box adds the rows it
 crosses, one from a checked box removes them, a release back on the first box
 keeps it, a press that never moves is a click, a drag from a title still selects
@@ -104,9 +104,26 @@ async function seed(stack) {
 }
 
 /**
+ * Where the list's boxes start, the bar's, the groups' and the rows', and what
+ * comes after them: the stake of a group's status, and a row's title (T-1156).
+ */
+function columns() {
+  const lefts = (selector) =>
+    [...document.querySelectorAll(`.todou-issue-list ${selector}`)]
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => Math.round(el.getBoundingClientRect().left * 100) / 100);
+  return {
+    bar: lefts('.todou-issue-list-bar [role="checkbox"]'),
+    heads: lefts(".todou-status-heading-box"),
+    boxes: lefts(".todou-issue-row-select"),
+    stakes: lefts(".todou-status-heading-dot"),
+    titles: lefts(".todou-issue-row-title"),
+  };
+}
+
+/**
  * Rows of one surface, top to bottom: key, box centre, title centre, and the
- * centre of the ref when it stands outside the title link; and the box's two
- * sides beside the row's left edge.
+ * centre of the ref when it stands outside the title link.
  */
 function rows(scope) {
   const root = scope ? document.querySelector(scope) : document;
@@ -136,9 +153,6 @@ function rows(scope) {
       title: title ? centre(title) : null,
       ref: ref ? centre(ref) : null,
       lifted: row.hasAttribute("data-dragging"),
-      edge: row.getBoundingClientRect().left,
-      boxLeft: box?.getBoundingClientRect().left ?? null,
-      boxRight: box?.getBoundingClientRect().right ?? null,
     };
   });
 }
@@ -356,14 +370,14 @@ async function main() {
         const keys = r.map((row) => row.key);
         // Not a sweep's doing, so not asked of the fault run.
         if (!fault) {
+          const lefts = await evaluate(page, columns);
           check(
-            "list:boxes-on-the-rows-edge",
-            r.every((row) => row.boxLeft < row.edge && row.boxRight > row.edge),
-            r.map(({ boxLeft, boxRight, edge }) => ({
-              boxLeft,
-              boxRight,
-              edge,
-            })),
+            "list:boxes-in-one-column",
+            Object.values(lefts).every((list) => list.length > 0) &&
+              new Set([...lefts.bar, ...lefts.heads, ...lefts.boxes]).size ===
+                1 &&
+              new Set([...lefts.stakes, ...lefts.titles]).size === 1,
+            lefts,
           );
         }
         await mouse.press(r[0].box);

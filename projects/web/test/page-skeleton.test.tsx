@@ -388,14 +388,22 @@ describe("the shared skeletons (T-762)", () => {
     expect(row.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("draws no box: a real row's waits for the pointer (T-1118)", () => {
+  it("holds the place of a row's box where the list can select (T-1156)", () => {
     const view = render(
       <ul>
         <IssueListRowSkeleton select />
+        <IssueListRowSkeleton />
       </ul>,
     );
-    const box = view.container.querySelector(".todou-issue-row-select-area");
-    expect(look.on(box as Element)).toMatchObject(look.words("hidden"));
+    const [picks, reads] = [...view.container.querySelectorAll("li")];
+    const area = picks?.querySelector(".todou-issue-row-select-area");
+    expect(look.on(area as Element)).toMatchObject(
+      look.words("absolute start-0 ps-3"),
+    );
+    expect(picks?.className).toContain("relative");
+    expect(look.on(picks as Element)).toMatchObject(look.words("ps-9.75"));
+    expect(reads?.querySelector(".todou-issue-row-select-area")).toBeNull();
+    expect(look.on(reads as Element)).toMatchObject(look.words("px-3"));
   });
 
   it("bars a row's byline as the ref, then the status's stake and name (T-981)", () => {
