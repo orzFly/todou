@@ -1,11 +1,13 @@
 import { Button } from "@orz/ui/components/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@orz/ui/components/dialog";
 import { List, ListItem } from "@orz/ui/components/list";
+import { VIEWPORT_CHROME_EVENT } from "@orz/ui/hooks/viewport-chrome";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatAnchorRange,
@@ -13,7 +15,7 @@ import {
   type SpecReviewVerdict,
   TodouError,
 } from "@todou/shared";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "@/api/queries.ts";
 import {
   invalidateSpecState,
@@ -118,6 +120,18 @@ export function ReviewSubmitDialog({
     null,
   );
   const editor = useRef<MarkdownEditorHandle>(null);
+  const field = useRef<HTMLDivElement>(null);
+  // An on-screen keyboard takes its room from the dialog, and so from the part
+  // that scrolls: the box it came up for would be left under that part's edge.
+  useEffect(() => {
+    if (!open) return;
+    const keepInView = () => {
+      if (field.current?.contains(document.activeElement))
+        field.current.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener(VIEWPORT_CHROME_EVENT, keepInView);
+    return () => window.removeEventListener(VIEWPORT_CHROME_EVENT, keepInView);
+  }, [open]);
   const localSubmitting = useRef(false);
   const refCompletion = useRefCompletion(slug, issueNumber);
   const queryClient = useQueryClient();
@@ -257,7 +271,11 @@ export function ReviewSubmitDialog({
       }}
     >
       <DialogContent
-        className="grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        // In the middle of what an on-screen keyboard leaves of the window
+        // (T-1191): both values are zero without one, where this is where orz
+        // puts a dialog and how high it lets it be.
+        data-vv-follow=""
+        className="top-[calc(50%+(var(--orz-vv-top,0px)-var(--orz-vv-bottom,0px))/2)] max-h-[calc(100dvh-2rem-var(--orz-vv-top,0px)-var(--orz-vv-bottom,0px))] sm:max-w-lg"
         onEscapeKeyDown={(event) => {
           if (editor.current?.dismissCompletion() === true) {
             event.preventDefault();
@@ -269,69 +287,77 @@ export function ReviewSubmitDialog({
             Finish review — spec v{currentVersion}
           </DialogTitle>
         </DialogHeader>
-        {staleVersion && (
-          <p role="status">
-            {staleTitle}
-            {newerVersionLink ? <> {newerVersionLink}</> : null}
+        {/* On a phone the buttons stay in view and what is over them scrolls.
+            From `sm` up it is no box, and the dialog scrolls whole. */}
+        <DialogBody className="todou-review-submit-body flex flex-col *:shrink-0 sm:contents">
+          {staleVersion && (
+            <p role="status">
+              {staleTitle}
+              {newerVersionLink ? <> {newerVersionLink}</> : null}
+            </p>
+          )}
+
+          {/* Rows of one framed list, never a box apiece inside the dialog
+              (orz's Surfaces, T-883); the scroller goes inside the frame. */}
+          {drafts.length > 0 && (
+            <List
+              variant="collection"
+              framed
+              className="todou-review-submit-drafts min-w-0"
+            >
+              <ul className="max-h-48 overflow-y-auto [overflow-wrap:anywhere]">
+                {drafts.map((draft) => (
+                  <ListItem asChild key={draft.id}>
+                    <li className="todou-review-submit-draft">
+                      <span className="todou-review-submit-draft-anchor">
+                        {draft.anchor.path}
+                        {draft.anchor.line_start !== null &&
+                          ` ${formatAnchorRange(draft.anchor)}`}{" "}
+                        (v{draft.anchor.version}
+                        {draft.anchor.line_start === null && ", file"})
+                      </span>{" "}
+                      {outdatedDraftIds.has(draft.id) && (
+                        <>
+                          <span className="todou-spec-tag">outdated</span>{" "}
+                        </>
+                      )}
+                      <span className="todou-review-submit-draft-body">
+                        {draft.body.split("\n")[0]}
+                      </span>
+                    </li>
+                  </ListItem>
+                ))}
+              </ul>
+            </List>
+          )}
+          <p className="todou-note todou-note--size-xs">
+            {drafts.length === 0
+              ? "No staged comments — this review carries the summary only."
+              : outdatedCount === 0
+                ? `${drafts.length} staged comment(s) will be posted with this review.`
+                : `${drafts.length} staged comment(s) will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
           </p>
-        )}
 
-        {/* Rows of one framed list, never a box apiece inside the dialog
-            (orz's Surfaces, T-883); the scroller goes inside the frame. */}
-        {drafts.length > 0 && (
-          <List
-            variant="collection"
-            framed
-            className="todou-review-submit-drafts min-w-0"
-          >
-            <ul className="max-h-48 overflow-y-auto [overflow-wrap:anywhere]">
-              {drafts.map((draft) => (
-                <ListItem asChild key={draft.id}>
-                  <li className="todou-review-submit-draft">
-                    <span className="todou-review-submit-draft-anchor">
-                      {draft.anchor.path}
-                      {draft.anchor.line_start !== null &&
-                        ` ${formatAnchorRange(draft.anchor)}`}{" "}
-                      (v{draft.anchor.version}
-                      {draft.anchor.line_start === null && ", file"})
-                    </span>{" "}
-                    {outdatedDraftIds.has(draft.id) && (
-                      <>
-                        <span className="todou-spec-tag">outdated</span>{" "}
-                      </>
-                    )}
-                    <span className="todou-review-submit-draft-body">
-                      {draft.body.split("\n")[0]}
-                    </span>
-                  </li>
-                </ListItem>
-              ))}
-            </ul>
-          </List>
-        )}
-        <p className="todou-note todou-note--size-xs">
-          {drafts.length === 0
-            ? "No staged comments — this review carries the summary only."
-            : outdatedCount === 0
-              ? `${drafts.length} staged comment(s) will be posted with this review.`
-              : `${drafts.length} staged comment(s) will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
-        </p>
+          <div ref={field}>
+            <MarkdownEditor
+              ref={editor}
+              ariaLabel="Review summary"
+              className="todou-review-submit-input max-h-48"
+              initialValue={summary}
+              ownerManagedDirty={controlledSummary !== undefined}
+              onChange={(value) => {
+                setLocalSummary(value);
+                onSummaryChange?.(value);
+              }}
+              placeholder="Summary (markdown, optional)"
+              extensions={refCompletion}
+            />
+          </div>
+        </DialogBody>
 
-        <MarkdownEditor
-          ref={editor}
-          ariaLabel="Review summary"
-          className="todou-review-submit-input max-h-48"
-          initialValue={summary}
-          ownerManagedDirty={controlledSummary !== undefined}
-          onChange={(value) => {
-            setLocalSummary(value);
-            onSummaryChange?.(value);
-          }}
-          placeholder="Summary (markdown, optional)"
-          extensions={refCompletion}
-        />
-
-        <div className="todou-review-submit-actions flex min-w-0 justify-end">
+        {/* On a phone Approve has a line of its own, over the other two
+            (T-1191): each is sent as it is pressed. */}
+        <div className="todou-review-submit-actions grid min-w-0 grid-cols-2 sm:flex sm:justify-end">
           <Button
             variant="ghost"
             size="sm"
@@ -343,7 +369,7 @@ export function ReviewSubmitDialog({
           <Button
             size="sm"
             variant="outline"
-            className="todou-review-submit-verdict touch:h-field-touch"
+            className="todou-review-submit-verdict sm:touch:h-field-touch"
             disabled={commentDisabled}
             title={commentTitle}
             onClick={() => submit("comment")}
@@ -354,7 +380,7 @@ export function ReviewSubmitDialog({
             size="sm"
             variant="outline"
             intent="danger"
-            className="todou-review-submit-verdict touch:h-field-touch"
+            className="todou-review-submit-verdict sm:touch:h-field-touch"
             disabled={verdictDisabled}
             title={verdictTitle}
             onClick={() => submit("request_changes")}
@@ -365,7 +391,7 @@ export function ReviewSubmitDialog({
           </Button>
           <Button
             size="sm"
-            className="todou-review-submit-verdict touch:h-field-touch"
+            className="todou-review-submit-verdict order-first col-span-2 sm:order-none sm:touch:h-field-touch"
             disabled={approveDisabled}
             title={approveTitle}
             onClick={() => submit("approve")}

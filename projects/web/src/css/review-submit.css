@@ -7,13 +7,17 @@
       @apply text-muted-foreground;
     }
     .todou-review-submit-actions {
-      @apply gap-1 sm:gap-2;
+      @apply gap-3 sm:gap-2;
     }
   }
 
   @layer context {
     .todou-review-submit-title {
       @apply text-ui leading-normal font-medium;
+    }
+    /* As far apart as the parts of the dialog it is one of. */
+    .todou-review-submit-body {
+      @apply gap-4;
     }
     /* The comments that go with the review. */
     .todou-review-submit-drafts {
@@ -26,7 +30,7 @@
       @apply min-h-16;
     }
     .todou-review-submit-verdict {
-      @apply h-9 px-2 text-ui-sm sm:h-7 sm:px-2.5 sm:text-[0.8rem];
+      @apply h-9 px-2 text-ui sm:h-7 sm:px-2.5 sm:text-[0.8rem];
     }
   }
 }
