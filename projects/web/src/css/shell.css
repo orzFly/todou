@@ -57,8 +57,14 @@
         background-color: CanvasText;
       }
     }
+    /* What reaches from the page's own edge to its paper's takes this back, by
+       the same name: a skin may keep less, and out past it the whole page
+       slides under a finger (T-1259). */
+    .todou-page-main {
+      --todou-page-side: 1rem;
+    }
     .todou-page-main:not([data-fills-viewport]) {
-      @apply px-4 pt-3 pb-6;
+      @apply px-(--todou-page-side) pt-3 pb-6;
     }
 
     /* A sidebar and its paper, which pad what is on them. */

@@ -246,12 +246,12 @@ export function SearchResults({
       {/* The query stays on screen while the hits scroll past it (T-454). It
           pins from `sm` for the reason the list page's toolbar does: below
           that the header is two rows already, and a third pinned strip costs
-          more of a short viewport than the reminder is worth. `-mx-4`
-          lets the backdrop bleed into the shell's own horizontal padding. */}
+          more of a short viewport than the reminder is worth. Its margins let
+          the backdrop bleed into the shell's own horizontal padding. */}
       <div
         ref={boxRowRef}
         style={{ top: headerHeight }}
-        className="todou-search-bar -mx-4 sm:sticky sm:z-30"
+        className="todou-search-bar -mx-(--todou-page-side) sm:sticky sm:z-30"
       >
         <SearchBox
           slug={slug}

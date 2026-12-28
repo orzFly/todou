@@ -1539,7 +1539,10 @@ function SearchSkeleton({ query }: { query: boolean }) {
     <Waits>
       <div className="space-y-4" data-testid="page-skeleton" data-kind="search">
         <TitleRowSkeleton width="w-20" />
-        <div className="todou-search-bar -mx-4" data-loading="">
+        <div
+          className="todou-search-bar -mx-(--todou-page-side)"
+          data-loading=""
+        >
           <Skeleton className={clsx(CONTROL, "w-full")} />
         </div>
         {query && (

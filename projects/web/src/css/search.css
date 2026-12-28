@@ -3,7 +3,7 @@
     /* What the hits scroll under, once it pins. None pass behind a
        placeholder. */
     .todou-search-bar {
-      @apply px-4 py-1.5;
+      @apply px-(--todou-page-side) py-1.5;
     }
     .todou-search-bar:not([data-loading]) {
       @apply sm:bg-background;

@@ -8,6 +8,7 @@
  *   list, a card of the board and a hit of the search: each looks as at rest.
  * - it reaches the marks of an inbox row (T-1242): the count marks the card
  *   read, the spec's opens the review and the question's opens the question.
+ * - it does not slide the page sideways (T-1259), pushed across a search.
  *
  * Every case runs once as the page is, and once more for its fault, which has
  * to turn it red. Chromium's own touch, not iOS's.
@@ -193,6 +194,28 @@ const MARKS = {
   }),
 };
 
+/** Pushes across the page, and reads how far any of it went sideways. */
+async function holds(page, { slug, web }) {
+  await page.navigate(`${web}/projects/${slug}/search?q=potatoes`);
+  await still(page, ".todou-search-group:not([data-loading])");
+  const at = (x) => ({ x, y: 600 });
+  await touch(page, "touchStart", at(330));
+  let far = 0;
+  for (let x = 330; x >= 60; x -= 18) {
+    await touch(page, "touchMove", at(x));
+    await sleep(16);
+    far = Math.max(far, await evaluate(page, () => visualViewport.pageLeft));
+  }
+  await touch(page, "touchEnd");
+  // Not `innerWidth`, which grows with what does not fit.
+  const over = await evaluate(
+    page,
+    (width) => document.documentElement.scrollWidth - width,
+    PHONE.width,
+  );
+  return { ok: far === 0 && over <= 0, saw: { far, over } };
+}
+
 const list = (slug) => `/projects/${slug}`;
 const board = (slug) => `/projects/${slug}/board`;
 const search = (slug) => `/projects/${slug}/search?q=potatoes`;
@@ -218,6 +241,12 @@ const CASES = LOOKS.flatMap((look) => [
     run: reaches(mark),
     fault: { css: UNDER },
   })),
+  {
+    name: `holds-the-page-${look}`,
+    look,
+    run: holds,
+    fault: { css: ".todou-search-bar{margin-inline:-20px!important}" },
+  },
 ]);
 
 async function seed(stack) {

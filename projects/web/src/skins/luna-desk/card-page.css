@@ -1,7 +1,8 @@
 @layer components {
   /* ---- a card's page ---- */
   .todou-page-main:not([data-fills-viewport]) {
-    padding: 0 12px 24px;
+    --todou-page-side: 12px;
+    padding: 0 var(--todou-page-side) 24px;
   }
   .todou-page-main--reading {
     max-width: 1240px;

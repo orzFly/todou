@@ -180,3 +180,46 @@ describe("a finger reaches what it is put on (T-1242)", () => {
     expect([...lifted].sort()).toEqual(Object.keys(LIFTED).sort());
   });
 });
+
+/** Further out than a page's side, and not past the page's own edge. */
+const FURTHER: Record<string, string> = {
+  "components/shared/return-link.tsx":
+    "beside a title where the page has the room, and nowhere else",
+};
+
+/**
+ * What reaches out over the page's side padding reaches past the page where
+ * the padding is less, and then the whole page slides under a finger: 16px of
+ * it on Luna Desk's 12px (T-1259). `--todou-page-side` is what there is.
+ *
+ * What it cannot see: a margin written in a sheet, or one of a part inside
+ * another that has no padding.
+ */
+describe("nothing reaches past the page's side (T-1259)", () => {
+  const src = join(process.cwd(), "src");
+  /** The least that a look keeps at the side of a page, in pixels. */
+  const least = Math.min(
+    ...sheets.flatMap(([, css]) =>
+      [...css.matchAll(/--todou-page-side:\s*([\d.]+)(px|rem);/g)].map(
+        ([, size, unit]) => Number(size) * (unit === "rem" ? 16 : 1),
+      ),
+    ),
+  );
+
+  it("knows how much there is", () => {
+    expect(least).toBe(12);
+  });
+
+  it("asks for no more, or for it by name", () => {
+    const found = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .filter((file) =>
+        [
+          ...readFileSync(join(src, file), "utf8").matchAll(
+            /(?<=[\s"`:])-m[xlrse]-([\d.]+)(?=[\s"`])/g,
+          ),
+        ].some(([, steps]) => Number(steps) * 4 > least),
+      );
+    expect(found.sort()).toEqual(Object.keys(FURTHER).sort());
+  });
+});
