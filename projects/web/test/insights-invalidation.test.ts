@@ -29,8 +29,8 @@ describe("insights event invalidation", () => {
       { key: ["search-issue-ref"], scope: "refetch" },
       { key: ["search-comment-ref"], scope: "refetch" },
       { key: ["search-comment-location"], scope: "refetch" },
-      { key: ["activity-project", slug], scope: "refetch" },
-      { key: ["activity-user"], scope: "refetch" },
+      { key: ["activity-project", slug], scope: "paced" },
+      { key: ["activity-user"], scope: "paced" },
     ]);
   });
 
@@ -62,8 +62,8 @@ describe("insights event invalidation", () => {
       { key: ["search-issue-ref"], scope: "refetch" },
       { key: ["search-comment-ref"], scope: "refetch" },
       { key: ["search-comment-location"], scope: "refetch" },
-      { key: ["activity-project", slug], scope: "refetch" },
-      { key: ["activity-user"], scope: "refetch" },
+      { key: ["activity-project", slug], scope: "paced" },
+      { key: ["activity-user"], scope: "paced" },
     ]);
   });
 
@@ -88,8 +88,8 @@ describe("insights event invalidation", () => {
         { key: ["search-issue-ref", slug, 4], scope: "refetch" },
         { key: ["search-comment-ref", slug, 4], scope: "refetch" },
         { key: ["search-comment-location"], scope: "refetch" },
-        { key: ["activity-project", slug], scope: "refetch" },
-        { key: ["activity-user"], scope: "refetch" },
+        { key: ["activity-project", slug], scope: "paced" },
+        { key: ["activity-user"], scope: "paced" },
       ]);
     },
   );

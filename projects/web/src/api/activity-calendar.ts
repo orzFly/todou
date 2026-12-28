@@ -1,6 +1,9 @@
 import {
   CancelledError,
   type FetchQueryOptions,
+  focusManager,
+  hashKey,
+  partialMatchKey,
   type Query,
   type QueryClient,
   type QueryKey,
@@ -148,8 +151,8 @@ function calendarQuery(
       const root = client.getQueryCache().find({ queryKey, exact: true });
       const held = root?.state.data as ActivityCalendarResponse | undefined;
       // As many cards as the reader has on the screen (T-1121). The calendar
-      // is read again for every change in any project they can see, and one
-      // page of the day would take the others out from under them each time.
+      // is read again for changes in any project they can see, and one page
+      // of the day would take the others out from under them each time.
       const want =
         after === undefined
           ? Math.max(
@@ -349,4 +352,132 @@ export function loadMoreUserActivityCalendar(
     (after) => userActivityCalendarQuery({ ...input, after }),
     signal,
   );
+}
+
+/** An open page takes one part in this many of the server's time. */
+const SHARE = 20;
+const MIN_WAIT_MS = 10_000;
+const MAX_WAIT_MS = 300_000;
+
+type Pace = {
+  /** What has changed since the last read began, by the hash of its key. */
+  changed: Map<string, QueryKey>;
+  reading: boolean;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** When the next read may begin. */
+  from: number;
+};
+
+const paces = new WeakMap<QueryClient, Pace>();
+
+/**
+ * Reads the calendars under `key` again for a change the feed announced
+ * (T-1173).
+ *
+ * One read has the server go over every event of every project the reader can
+ * see, on the thread that answers everybody, and a few agents at work change
+ * something every second. So the first change after a quiet while is read at
+ * once, and what follows waits for its turn: as long as the last read took,
+ * twenty times over, which holds a page to the same share of the server
+ * however much there comes to be read. The last change is always read.
+ */
+export function calendarChanged(
+  client: QueryClient,
+  key: QueryKey,
+  visible: boolean,
+): void {
+  void client.invalidateQueries({ queryKey: key, refetchType: "none" });
+  if (!visible || openCalendars(client, [key]).length === 0) return;
+  let pace = paces.get(client);
+  if (pace === undefined) {
+    pace = { changed: new Map(), reading: false, timer: undefined, from: 0 };
+    paces.set(client, pace);
+  }
+  pace.changed.set(hashKey(key), key);
+  takeTurn(client, pace);
+}
+
+const openCalendars = (client: QueryClient, keys: readonly QueryKey[]) =>
+  client.getQueryCache().findAll({
+    type: "active",
+    predicate: ({ queryKey }) =>
+      keys.some((key) => partialMatchKey(queryKey, key)),
+  });
+
+function takeTurn(client: QueryClient, pace: Pace): void {
+  if (pace.reading || pace.timer !== undefined || pace.changed.size === 0) {
+    return;
+  }
+  const wait = pace.from - performance.now();
+  if (wait <= 0) {
+    void readChanged(client, pace);
+    return;
+  }
+  pace.timer = setTimeout(() => {
+    pace.timer = undefined;
+    void readChanged(client, pace);
+  }, wait);
+}
+
+async function readChanged(client: QueryClient, pace: Pace): Promise<void> {
+  const keys = [...pace.changed.values()];
+  pace.changed.clear();
+  const open = openCalendars(client, keys);
+  if (open.length === 0) return;
+  // Hidden since: react-query reads what is stale when the reader is back.
+  if (!focusManager.isFocused()) {
+    for (const { queryKey } of open) {
+      void client.invalidateQueries({
+        queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+    }
+    return;
+  }
+  pace.reading = true;
+  // One already under way may have begun before the change.
+  await Promise.allSettled(open.map((query) => query.promise));
+  const began = performance.now();
+  await readOpen(client, open);
+  const ended = performance.now();
+  pace.from =
+    ended +
+    Math.min(MAX_WAIT_MS, Math.max(MIN_WAIT_MS, (ended - began) * SHARE));
+  pace.reading = false;
+  takeTurn(client, pace);
+}
+
+/** The key of the same calendar with no day chosen in it. */
+function dayless(key: QueryKey): QueryKey {
+  const [name, id, request] = key;
+  return [name, id, { ...(request as object), day: undefined }];
+}
+
+/**
+ * With a day chosen the page holds the calendar twice, once with the cards of
+ * that day, and the one with them answers for both.
+ */
+async function readOpen(client: QueryClient, open: Query[]): Promise<void> {
+  const byHash = new Map(open.map((query) => [query.queryHash, query]));
+  const answered = new Map<Query, Query>();
+  for (const query of open) {
+    const plain = byHash.get(hashKey(dayless(query.queryKey)));
+    if (plain !== undefined && plain !== query) answered.set(plain, query);
+  }
+  await client.refetchQueries({
+    type: "active",
+    predicate: (query) => open.includes(query) && !answered.has(query),
+  });
+  for (const [plain, query] of answered) {
+    const { data, status } = query.state as {
+      data?: ActivityCalendarResponse;
+      status: string;
+    };
+    if (status !== "success" || data === undefined) continue;
+    client.setQueryData<ActivityCalendarResponse>(plain.queryKey, {
+      ...data,
+      selection: null,
+    });
+  }
 }

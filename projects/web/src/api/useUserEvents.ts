@@ -19,7 +19,7 @@ import {
   SSE_PING_EVENT,
 } from "@todou/shared";
 import { useEffect } from "react";
-import { activityKeys } from "@/api/activity-calendar.ts";
+import { activityKeys, calendarChanged } from "@/api/activity-calendar.ts";
 import { holdRead } from "@/api/drawn-changes.ts";
 import { heldUntil } from "@/api/held-lists.ts";
 import { inboxRowsDrawn } from "@/api/inbox.ts";
@@ -114,6 +114,8 @@ export type SnoozedCard = { project: string; number: number };
 
 export type InvalidationScope =
   | "refetch"
+  /** As "refetch", in a turn of its own: see `calendarChanged` (T-1173). */
+  | "paced"
   | { inboxRows: InboxRowVerdict[] }
   | { issueRows: IssueListVerdict[] }
   | { userRows: UserRowVerdict[] }
@@ -183,12 +185,18 @@ export function invalidationsFor(
     case "issue":
     case "comment":
     case "timeline":
+      // These pointers have no actor. Personal activity spans every readable
+      // project, including ones unrelated to the profile or currently open tab.
+      invalidations.push(
+        { key: activityKeys.project(slug), scope: "paced" },
+        { key: activityKeys.user(), scope: "paced" },
+      );
+      break;
     case "status":
     case "project":
     case "member":
-      // These pointers have no actor. Personal activity spans every readable
-      // project, including ones unrelated to the profile or currently open tab.
-      // Membership events also carry the user's own access grant/revocation.
+      // Few, and not to be kept waiting: a membership event may be the
+      // reader's own access going away.
       invalidations.push(
         refetch(activityKeys.project(slug)),
         refetch(activityKeys.user()),
@@ -892,6 +900,10 @@ export function applyInvalidation(
     queryClient.invalidateQueries({ queryKey: key, ...gate });
     return;
   }
+  if (scope === "paced") {
+    calendarChanged(queryClient, key, maxRefetch !== "none");
+    return;
+  }
   if ("inboxRows" in scope) {
     const verdicts = scope.inboxRows;
     const attention = (data: unknown) =>
@@ -1034,7 +1046,7 @@ export function coalesceBatch(batch: Invalidation[]): Invalidation[] {
     seen.add(id);
 
     const scope = inv.scope;
-    if (scope === "refetch") {
+    if (typeof scope === "string") {
       out.push(inv);
       continue;
     }

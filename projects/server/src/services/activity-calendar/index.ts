@@ -40,6 +40,7 @@ import {
   activityLiveCandidatePredicate,
   activityMembershipPredicate,
 } from "./membership.ts";
+import { OneAtATime } from "./one-at-a-time.ts";
 
 type Scope = { type: "project" | "user"; id: number };
 type Candidate = ActivityCard & { project_id: number };
@@ -570,26 +571,39 @@ async function calendar(
   throw changed();
 }
 
+const runs = new WeakMap<AppContext, OneAtATime<ActivityCalendarResponse>>();
+
+/** The calendar as of when its run starts, which may be after another's. */
+function nextCalendar(
+  ctx: AppContext,
+  viewer: UserRow,
+  scope: Scope,
+  query: ActivityCalendarQuery,
+): Promise<ActivityCalendarResponse> {
+  let shared = runs.get(ctx);
+  if (shared === undefined) {
+    shared = new OneAtATime();
+    runs.set(ctx, shared);
+  }
+  // The whole account, since what it may read is decided from this very row.
+  return shared.run(JSON.stringify([viewer, scope, query]), () =>
+    calendar(ctx, viewer, scope, query, new Date().toISOString()),
+  );
+}
+
 export async function getProjectActivityCalendar(
   ctx: AppContext,
   viewer: UserRow,
   ref: string,
   query: ActivityCalendarQuery,
 ): Promise<ActivityCalendarResponse> {
-  const cutoff = new Date().toISOString();
   const { project } = await requireCapability(
     ctx,
     viewer,
     ref,
     "insights.read",
   );
-  return calendar(
-    ctx,
-    viewer,
-    { type: "project", id: project.id },
-    query,
-    cutoff,
-  );
+  return nextCalendar(ctx, viewer, { type: "project", id: project.id }, query);
 }
 
 export async function getUserActivityCalendar(
@@ -598,7 +612,6 @@ export async function getUserActivityCalendar(
   ref: string,
   query: ActivityCalendarQuery,
 ): Promise<ActivityCalendarResponse> {
-  const cutoff = new Date().toISOString();
   const subject = await resolveVisibleUser(ctx, viewer, ref);
-  return calendar(ctx, viewer, { type: "user", id: subject.id }, query, cutoff);
+  return nextCalendar(ctx, viewer, { type: "user", id: subject.id }, query);
 }

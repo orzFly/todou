@@ -150,8 +150,8 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       { key: ["search-issue-ref", "todou", 42], scope: "refetch" },
       { key: ["search-comment-ref", "todou", 42], scope: "refetch" },
       { key: ["search-comment-location"], scope: "refetch" },
-      { key: ["activity-project", "todou"], scope: "refetch" },
-      { key: ["activity-user"], scope: "refetch" },
+      { key: ["activity-project", "todou"], scope: "paced" },
+      { key: ["activity-user"], scope: "paced" },
     ]);
   });
 
@@ -265,8 +265,8 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
             entry.key[0] === "activity-user",
         ),
       ).toEqual([
-        { key: ["activity-project", "todou"], scope: "refetch" },
-        { key: ["activity-user"], scope: "refetch" },
+        { key: ["activity-project", "todou"], scope: "paced" },
+        { key: ["activity-user"], scope: "paced" },
       ]);
     },
   );
@@ -297,8 +297,8 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       { key: ["insights-burn", "todou"], scope: "refetch" },
       { key: ["search-comment-ref"], scope: "refetch" },
       { key: ["search-comment-location"], scope: "refetch" },
-      { key: ["activity-project", "todou"], scope: "refetch" },
-      { key: ["activity-user"], scope: "refetch" },
+      { key: ["activity-project", "todou"], scope: "paced" },
+      { key: ["activity-user"], scope: "paced" },
     ]);
   });
 
@@ -738,9 +738,10 @@ describe("coalesceBatch (T-275)", () => {
           entry.key[0] === "activity-user",
       ),
     ).toEqual([
-      { key: ["activity-project", "todou"], scope: "refetch" },
-      { key: ["activity-user"], scope: "refetch" },
+      { key: ["activity-project", "todou"], scope: "paced" },
+      // The membership event's own, which may not wait, stands for both.
       { key: ["activity-project", "other"], scope: "refetch" },
+      { key: ["activity-user"], scope: "refetch" },
     ]);
   });
 
@@ -2016,7 +2017,8 @@ describe("useUserEvents visibility gate (T-276)", () => {
         expect(queryClient.getQueryData(options.queryKey)).toEqual(after),
       );
       expect(queryFn).toHaveBeenCalledTimes(2);
-      expect(passes(spy, ["activity-user"])).toEqual(["default"]);
+      // Marked stale here; the read itself is the pace's (T-1173).
+      expect(passes(spy, ["activity-user"])).toEqual(["none"]);
       expect(queryClient.getQueryState(options.queryKey)?.isInvalidated).toBe(
         false,
       );

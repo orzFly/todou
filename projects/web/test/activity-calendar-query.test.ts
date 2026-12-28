@@ -1,4 +1,8 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 import {
   type ActivityCalendarResponse,
   type ActivityCard,
@@ -6,6 +10,8 @@ import {
 } from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  activityKeys,
+  calendarChanged,
   loadMoreProjectActivityCalendar,
   loadMoreUserActivityCalendar,
   type ProjectActivityCalendarRequest,
@@ -589,4 +595,167 @@ describe("one complete activity snapshot", () => {
       expect(cache.getQueryData(options.queryKey)).toBe(old);
     },
   );
+});
+
+describe("reading again for the change feed (T-1173)", () => {
+  const plain = { ...personal, day: undefined };
+  const READ_MS = 1_000;
+  /** Twenty times what a read takes. */
+  const WAIT_MS = 20 * READ_MS;
+  let changes = 0;
+  let open: Array<() => void> = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    focusManager.setFocused(true);
+    changes = 0;
+  });
+  afterEach(() => {
+    for (const close of open) close();
+    open = [];
+    focusManager.setFocused(undefined);
+    vi.useRealTimers();
+  });
+
+  /** A server that answers with what had changed when it was asked. */
+  function server(took = READ_MS) {
+    return vi
+      .spyOn(api, "getUserActivityCalendar")
+      .mockImplementation(async (_subject, query) => {
+        const seen = changes;
+        await new Promise((resolve) => setTimeout(resolve, took));
+        const answer = response([card(1)], null, seen);
+        return query.day === undefined
+          ? { ...answer, selection: null }
+          : answer;
+      });
+  }
+
+  async function show(
+    c: QueryClient,
+    ...requests: Array<typeof plain | typeof personal>
+  ) {
+    for (const request of requests) {
+      const observer = new QueryObserver(c, userActivityCalendarQuery(request));
+      open.push(observer.subscribe(() => {}));
+      await vi.advanceTimersByTimeAsync(READ_MS);
+    }
+  }
+
+  const change = (c: QueryClient, visible = true) => {
+    changes++;
+    calendarChanged(c, activityKeys.user(), visible);
+  };
+  const shown = (c: QueryClient, request: typeof plain | typeof personal) =>
+    c
+      .getQueryData<ActivityCalendarResponse>(
+        userActivityCalendarQuery(request).queryKey,
+      )
+      ?.days.find((day) => day.date === "2026-03-02")?.count;
+
+  it("reads at once, then no more often than its share, and the last change always", async () => {
+    const asked = server();
+    const c = client();
+    await show(c, plain);
+    asked.mockClear();
+
+    change(c);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveBeenCalledTimes(1);
+    for (let second = 0; second < 60; second++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      change(c);
+    }
+    // At 0, 21 and 42 seconds.
+    expect(asked).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(WAIT_MS + READ_MS);
+    expect(asked).toHaveBeenCalledTimes(4);
+    expect(shown(c, plain)).toBe(changes);
+    // Nothing has changed since, so nothing is read.
+    await vi.advanceTimersByTimeAsync(10 * WAIT_MS);
+    expect(asked).toHaveBeenCalledTimes(4);
+
+    change(c);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveBeenCalledTimes(5);
+  });
+
+  it("waits longer for a calendar that takes longer, within limits", async () => {
+    const c = client();
+    const asked = server(100);
+    await show(c, plain);
+    change(c);
+    await vi.advanceTimersByTimeAsync(100);
+    asked.mockClear();
+    change(c);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(asked).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    const slow = server(100_000);
+    change(c);
+    await vi.advanceTimersByTimeAsync(100_000);
+    slow.mockClear();
+    change(c);
+    await vi.advanceTimersByTimeAsync(299_999);
+    expect(slow).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(slow).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100_000);
+  });
+
+  it("asks for the calendar once where a day is chosen in it", async () => {
+    const asked = server();
+    const c = client();
+    await show(c, plain, personal);
+    asked.mockClear();
+
+    change(c);
+    await vi.advanceTimersByTimeAsync(READ_MS);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0]?.[1].day).toBe(personal.day);
+    expect(shown(c, personal)).toBe(1);
+    expect(shown(c, plain)).toBe(1);
+    const key = userActivityCalendarQuery(plain).queryKey;
+    expect(c.getQueryData<ActivityCalendarResponse>(key)?.selection).toBeNull();
+    expect(c.getQueryState(key)?.isInvalidated).toBe(false);
+  });
+
+  it("lets a read that began before the change end, and reads after it", async () => {
+    const asked = server();
+    const c = client();
+    const observer = new QueryObserver(c, userActivityCalendarQuery(plain));
+    open.push(observer.subscribe(() => {}));
+    await vi.advanceTimersByTimeAsync(READ_MS / 2);
+
+    change(c);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(READ_MS / 2);
+    expect(shown(c, plain)).toBe(0);
+    expect(asked).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(READ_MS);
+    expect(shown(c, plain)).toBe(1);
+  });
+
+  it("leaves a page nobody looks at to the read on the way back", async () => {
+    const asked = server();
+    const c = client();
+    await show(c, plain);
+    const stale = () =>
+      c.getQueryState(userActivityCalendarQuery(plain).queryKey)?.isInvalidated;
+
+    change(c);
+    await vi.advanceTimersByTimeAsync(READ_MS);
+    asked.mockClear();
+    change(c);
+    focusManager.setFocused(false);
+    await vi.advanceTimersByTimeAsync(10 * WAIT_MS);
+    change(c, false);
+    await vi.advanceTimersByTimeAsync(10 * WAIT_MS);
+    expect(asked).not.toHaveBeenCalled();
+    expect(stale()).toBe(true);
+  });
 });
