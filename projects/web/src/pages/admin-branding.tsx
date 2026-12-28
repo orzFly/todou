@@ -237,8 +237,9 @@ function LunaWay({
         <LogoPicture
           logo={there ? brandLogoOnLuna({ ...brand, luna }) : null}
         />
-        {/* As much of a long one as Luna Desk shows. */}
-        <span className="max-w-44 min-w-0 truncate">{name}</span>
+        <span className="todou-branding-block-name min-w-0 truncate">
+          {name}
+        </span>
       </Label>
       <div className="flex items-center gap-2">
         <RadioGroupItem id={id} value={luna} disabled={!there} />

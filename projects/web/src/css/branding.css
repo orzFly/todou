@@ -49,6 +49,10 @@
       );
       border-radius: 0 12px 12px 0 / 0 20px 20px 0;
     }
+    /* As much of a long one as Luna Desk shows. */
+    .todou-branding-block-name {
+      @apply max-w-44;
+    }
     .todou-branding-block--missing {
       @apply opacity-40;
     }
