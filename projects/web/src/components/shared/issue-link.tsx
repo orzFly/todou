@@ -115,11 +115,10 @@ export function IssueLink({
   fallbackAnchorProps?: ComponentProps<"a">;
   initialCommentUpdatedAt?: number;
   /**
-   * Render as a chip: the markdown renderer's form, where the reader's
-   * preferences may cap the title. Off everywhere else, so a timeline event
-   * row keeps the inline anchor T-359 measured — the default is what makes
-   * that the quiet outcome of forgetting rather than a regression nobody
-   * asked for.
+   * Render as a chip: the markdown renderer's form, whose title may be capped
+   * by the reader's preference, breaks with the prose and stays out of a copy.
+   * Off everywhere else, where a reference looks the same (T-1217) but is the
+   * inline anchor whose glyph and line T-359 measured a row by.
    */
   inBody?: boolean;
   /** This document has already named the card; the title may be dropped. */
@@ -225,12 +224,19 @@ export function IssueLink({
   /** The non-body tail: in a body the ref is one of the `pieces` below. */
   const trailing = isComment || refLeads || inBody ? "" : spelled;
   // A body glyph is sized and placed in `em` by the link it stands in, so that
-  // it follows a heading's font (T-495); an event row has one font size and
-  // T-359 measured its geometry against `rem`, so that one stays in it. An
+  // it follows a heading's font (T-495). In a row it is 14px, as the glyphs of
+  // the rows around it are, with its middle at that of the number's capitals:
+  // `align-middle` is the middle of small letters, 1.3px under it (T-1217). An
   // issue chip's glyph is LinkChip's.
   const iconClass = clsx(
     "todou-issue-link-icon inline",
-    !inBody && "mr-0.5 align-middle",
+    !inBody && "mr-0.5 align-[-0.185em]",
+  );
+  // Whole, `T-` never ends a line without its number; another project's breaks
+  // like any word, since with the slug it can be wider than a phone's column.
+  const refClass = clsx(
+    "todou-issue-link-ref",
+    !crossProject && "whitespace-nowrap",
   );
   // In a body an issue reference is orz's wrapping chip (UI-277): its title
   // breaks with the prose, and copying a sentence that holds one pastes
@@ -241,15 +247,13 @@ export function IssueLink({
   // selectable slot, and a separator is somewhere a long title can wrap.
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
-    // The one part a drag copies. Whole, `T-` never ends a line without its
-    // number; another project's breaks like any word, since with the slug it
-    // can be wider than a phone's column.
+    // The one part a drag copies.
     const refToken = (
       <span
         data-ref-token
         className={clsx(
-          "todou-issue-link-ref todou-issue-link-ref--place-body select-all",
-          !crossProject && "whitespace-nowrap",
+          refClass,
+          "todou-issue-link-ref--place-body select-all",
         )}
       >
         {spelled}
@@ -315,7 +319,7 @@ export function IssueLink({
       className={clsx(
         "todou-issue-link",
         inBody && isComment && "todou-comment-reference-link",
-        inBody && RICH_CHIP_SKIN,
+        RICH_CHIP_SKIN,
       )}
       title={
         item
@@ -361,7 +365,7 @@ export function IssueLink({
               title's width rather than a monospace one. */}
           {!inBody && refLeads && !isComment && (
             <>
-              <span className="todou-issue-link-ref">{spelled}</span>{" "}
+              <span className={refClass}>{spelled}</span>{" "}
             </>
           )}
           {isComment || hideTitle || inBody ? null : <IssueTitle item={item} />}
@@ -370,7 +374,7 @@ export function IssueLink({
       {trailing !== "" && (
         <>
           {item ? " " : ""}
-          <span className="todou-issue-link-ref">{trailing}</span>
+          <span className={refClass}>{trailing}</span>
         </>
       )}
     </CardLink>

@@ -1,12 +1,7 @@
 @layer components {
   @layer default {
     .todou-issue-link {
-      @apply font-medium;
-    }
-    /* A reference in a text answers a pointer with a ground instead, which
-       `rich-chip.css` draws. */
-    .todou-issue-link:not([data-ref-chip]) {
-      @apply hover:underline;
+      /* Drawn by `rich-chip.css`, in a text and in a row alike. */
     }
     .todou-issue-status-icon {
       color: var(--todou-status);
@@ -19,7 +14,7 @@
       @apply text-muted-foreground;
     }
     .todou-issue-link-ref {
-      @apply font-mono font-normal text-muted-foreground;
+      @apply font-mono;
     }
     /* The code face's ascent and descent are not the UI face's: at the
        prose's leading the box stood 1px past the line's and grew it (T-922).

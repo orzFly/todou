@@ -152,8 +152,11 @@ const identityOf = (icon: Element | null | undefined) =>
 
 const geometryOf = (icon: Element) => {
   // A reference's glyph is drawn in its status's colour.
-  const { color: _, ...geometry } = look.on(icon);
-  return geometry;
+  return Object.fromEntries(
+    Object.entries(look.on(icon)).filter(
+      ([name]) => name !== "color" && !name.startsWith("--rich-chip-"),
+    ),
+  );
 };
 
 const refItem = (number: number, title: string): IssueListItem => ({
@@ -1195,7 +1198,7 @@ describe("EventGroup", () => {
         "http://www.w3.org/2000/svg",
         "svg",
       );
-      plain.setAttribute("class", "mr-0.5 inline size-3.5 align-middle");
+      plain.setAttribute("class", "mr-0.5 inline size-3.5 align-[-0.185em]");
       // Alone it would be the root, which has rules of its own.
       document.createElement("a").append(plain);
       expect(geometryOf(icons[0] as Element)).toEqual(geometryOf(plain));
@@ -1824,10 +1827,12 @@ describe("block groups (T-598)", () => {
     expect(inFold.textContent).toBe("T-5 Five · #comment-77 by Alice");
     // The fold takes the block row's own link's place, not a second one.
     expect(inFold.closest("li")?.querySelectorAll("a")).toHaveLength(1);
-    // A comment's title carries the row's colour, as a bare card's does.
+    // A comment's title is in the link's own ink, as a bare card's is.
     const title = inFold.querySelector("[data-comment-title]") as Element;
-    expect(look.on(title)).toMatchObject(look.words("font-medium"));
-    expect(look.on(title)).not.toHaveProperty("color");
+    expect(look.on(title)).toMatchObject({
+      color: "inherit",
+      "font-weight": "inherit",
+    });
     const faceInFold = inFold.outerHTML;
     folded.unmount();
 

@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { clsx } from "clsx";
 import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueStatusIcon } from "@/components/shared/issue-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
+import { RICH_CHIP_SKIN } from "@/components/shared/rich-chip.ts";
 
 /**
  * A blocker in the trash, laid out like the IssueLink beside it. The normal
@@ -36,7 +38,7 @@ export function TrashedBlocker({
       state={returnState}
       data-issue-link={number}
       data-issue-project={slug === pageSlug ? undefined : slug}
-      className="todou-trashed-blocker"
+      className={clsx("todou-trashed-blocker", RICH_CHIP_SKIN)}
       title={
         refLeads
           ? `${spelled} ${title} (${status.name})`
@@ -45,7 +47,7 @@ export function TrashedBlocker({
     >
       <IssueStatusIcon
         status={status}
-        className="todou-trashed-blocker-icon mr-0.5 inline align-middle"
+        className="todou-trashed-blocker-icon mr-0.5 inline align-[-0.185em]"
       />
       {/* Spaces outside the ref, as in IssueLink. */}
       {refLeads && (

@@ -37,8 +37,10 @@
       @apply italic;
     }
 
+    /* The list clips at its sides, and what comes up under a link in it stands
+       out past the words: this much, which its tag's margins take back. */
     .todou-hover-card-list {
-      @apply space-y-1 text-ui;
+      @apply px-1 space-y-1 text-ui;
     }
     /* Hangs a wrapped title past the status glyph, as the sidebar does. */
     .todou-hover-card-item {

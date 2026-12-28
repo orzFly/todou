@@ -703,7 +703,7 @@ function DeletedAttachmentsGroup({
             <span className="todou-note">
               <Icon
                 aria-hidden
-                className="todou-event-icon mr-0.5 inline align-middle"
+                className="todou-event-icon mr-0.5 inline align-[-0.185em]"
               />
               {filename}
             </span>

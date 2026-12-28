@@ -260,7 +260,7 @@ export function AttachmentEventLink({
       <span className="todou-attachment-link" data-deleted="">
         <Icon
           aria-hidden
-          className="todou-attachment-link-icon mr-0.5 inline align-middle"
+          className="todou-attachment-link-icon mr-0.5 inline align-[-0.185em]"
         />
         {filename}
       </span>
@@ -277,14 +277,13 @@ export function AttachmentEventLink({
         }
       }}
     >
-      {/* Written out rather than shared with the `IssueLink` beside it:
-          `rich-chip.ts` is fenced off from timeline rows (T-359), and a
+      {/* Written out rather than shared with the `IssueLink` beside it: a
           constant read from both ends would turn "the two row kinds line
           up" into an assertion that cannot fail. The test holds the look
           of the one to that of the other instead. */}
       <Icon
         aria-hidden
-        className="todou-attachment-link-icon mr-0.5 inline align-middle"
+        className="todou-attachment-link-icon mr-0.5 inline align-[-0.185em]"
       />
       {filename}
     </a>

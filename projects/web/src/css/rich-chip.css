@@ -1,9 +1,9 @@
 @layer components {
   @layer context {
-    /* A reference in a text, a card's or a comment's: words of the sentence in
-       the link's ink, with no ground, edge or underline of their own (T-1207).
-       It is orz's `LinkChip`, or a link of ours beside it, so all that one
-       draws for itself is answered here. */
+    /* A reference to a card or a comment, in a text (T-1207) and in a row of
+       todou's own (T-1217): words in the link's ink, with no ground, edge or
+       underline of their own. In a text it may be orz's `LinkChip`, so all
+       that one draws for itself is answered here. */
     .todou-rich-chip {
       /* The blue that every theme has. `chart-1` is an accent, which is orange
          in one theme and in another the ink of the words around. */
@@ -25,7 +25,7 @@
       );
       --rich-chip-held: color-mix(
         in oklab,
-        var(--orz-foreground) 17%,
+        var(--orz-foreground) 14%,
         transparent
       );
       @apply mx-[-0.3em] rounded-chip bg-transparent px-[0.3em] no-underline;
@@ -67,6 +67,31 @@
         transparent
       );
     }
+    /* A preview and a dialog are lighter still. */
+    .dark
+      :is(.orz-hover-card-content, .orz-popover-content, .orz-dialog-content)
+      .todou-rich-chip {
+      --rich-chip-ref: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 32%,
+        var(--orz-foreground)
+      );
+      --rich-chip-words: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 24%,
+        var(--orz-foreground)
+      );
+      --rich-chip-ground: color-mix(
+        in oklab,
+        var(--orz-foreground) 6%,
+        transparent
+      );
+      --rich-chip-held: color-mix(
+        in oklab,
+        var(--orz-foreground) 8%,
+        transparent
+      );
+    }
     /* It comes up over the words beside it too, which are read through it: the
        margin takes back what the padding adds, so nothing moves. */
     .todou-rich-chip:focus-visible {
@@ -93,7 +118,11 @@
     /* Its number is in the code face, as it is everywhere (T-757), and as tall
        and as heavy as the words it stands among. */
     .todou-rich-chip
-      :is(.todou-issue-link-ref, .todou-comment-reference-identity) {
+      :is(
+        .todou-issue-link-ref,
+        .todou-trashed-blocker-ref,
+        .todou-comment-reference-identity
+      ) {
       color: var(--rich-chip-ref);
       font-size: inherit;
       font-weight: inherit;
@@ -110,8 +139,10 @@
       font-weight: inherit;
     }
 
-    /* In `em`, so that it follows a heading's type (T-495). */
-    .todou-rich-chip .todou-issue-link-icon {
+    /* In a text in `em`, so that it follows a heading's type (T-495). In a row
+       it is where and as large as the glyphs of the rows around it are. */
+    .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link)
+      .todou-issue-link-icon {
       @apply size-[0.92em] opacity-100;
       margin-inline: 0 0.22em;
       vertical-align: -0.11em;
@@ -128,6 +159,12 @@
     }
     .dark .todou-rich-chip .todou-issue-status-icon {
       color: oklab(from var(--rich-chip-status) max(l, 0.81) a b);
+    }
+    .dark
+      :is(.orz-hover-card-content, .orz-popover-content, .orz-dialog-content)
+      .todou-rich-chip
+      .todou-issue-status-icon {
+      color: oklab(from var(--rich-chip-status) max(l, 0.84) a b);
     }
     /* Open or closed is told by what is in the ring, which at this size takes
        a bolder hand than lucide's. */

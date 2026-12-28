@@ -47,7 +47,7 @@ export function BlockedHoverCard({
           </p>
           {/* Mount links only on open: their existing batcher/cache supplies
               titles without a request behind every badge on the page. */}
-          <ul className="todou-hover-card-list max-h-64 overflow-y-auto overscroll-contain wrap-anywhere">
+          <ul className="todou-hover-card-list -mx-1 max-h-64 overflow-y-auto overscroll-contain wrap-anywhere">
             {refs.map((ref) => {
               // `blocker_deleted` is about the blocker, which on `blocks` is
               // this card: its own trash state is not news about the far end.

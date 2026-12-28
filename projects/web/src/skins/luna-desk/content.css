@@ -81,18 +81,15 @@
   .orz-link-chip:not([data-boxed]):hover {
     text-decoration: underline;
   }
-  /* a reference in a text: words in the skin's own blue, and its ground too */
-  .todou-issue-link.todou-rich-chip {
+  /* a reference: words in the skin's own blue, and its ground too */
+  .todou-rich-chip {
+    --rich-chip-words: var(--b-deep);
     --rich-chip-ref: currentColor;
     --rich-chip-ground: color-mix(in oklab, var(--b) 12%, transparent);
     --rich-chip-held: color-mix(in oklab, var(--b) 18%, transparent);
-    font-weight: inherit;
   }
   .orz-link-chip.todou-rich-chip:hover {
     text-decoration: none;
-  }
-  .todou-rich-chip .todou-issue-link-ref {
-    font-size: inherit;
   }
   .orz-link-chip .orz-link-chip-icon {
     display: inline;

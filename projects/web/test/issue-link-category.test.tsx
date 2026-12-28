@@ -122,7 +122,11 @@ describe("IssueLink status category", () => {
       expect(drawn.style.getPropertyValue("--todou-status")).toBe(
         item.status.color,
       );
-      expect(look.on(drawn).color).toBe("var(--todou-status)");
+      // Its hue, at a lightness that is seen (T-1207).
+      expect(look.on(drawn).color).toContain("var(--rich-chip-status)");
+      expect(look.on(drawn)["--rich-chip-status"]).toContain(
+        "var(--todou-status)",
+      );
     },
   );
 

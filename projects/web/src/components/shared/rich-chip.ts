@@ -1,10 +1,10 @@
 /**
- * What a reference to a card or to a comment wears inside a markdown body: its
- * words in the link's ink, and under them, once pointed at, a ground that
- * comes up without moving a letter (T-1207).
+ * What a reference to a card or to a comment wears, in a text and in a row of
+ * todou's own: its words in the link's ink, and under them, once pointed at, a
+ * ground that comes up without moving a letter (T-1207, T-1217).
  *
- * Nothing here reaches a timeline event row. T-359 measured that row's
- * geometry to 0.00px and these classes must not be able to reopen it.
+ * It says nothing of a row's geometry, which T-359 measured to 0.00px: the
+ * glyph's size and place there are the row's.
  */
 export const RICH_CHIP_SKIN = "todou-rich-chip";
 

@@ -227,10 +227,10 @@ describe("the chip stops at the body (T-371)", () => {
     created_at: "2026-08-12T00:00:00Z",
   };
 
-  // What a reference wears in a body, whichever preference put it there; an
+  // What only a reference in a body has, whichever preference put it there: the
+  // cap, and what it breaks and is copied by. The look is shared (T-1217). An
   // issue's is orz's LinkChip as well (T-800), looked for by its part below.
   const CHIP_CLASSES = [
-    RICH_CHIP_SKIN,
     "todou-comment-reference-link",
     "todou-comment-reference--place-body",
     "todou-issue-link-title",
