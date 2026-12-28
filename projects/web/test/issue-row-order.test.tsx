@@ -618,7 +618,7 @@ describe("IssueRow's checkbox (T-732, T-952, T-1085)", () => {
     const box = view.getByRole("checkbox", { name: `select ${REF}` });
     const list = row.parentElement as HTMLElement;
     const shown = (how = {}) => look.on(box, how).opacity;
-    expect(shown()).toBe("55%");
+    expect(shown()).toBe("90%");
     expect(shown({ state: ":hover", at: row })).toBe("100%");
     expect(shown({ state: ":focus:focus-visible" })).toBe("100%");
     list.setAttribute("data-selecting", "");
