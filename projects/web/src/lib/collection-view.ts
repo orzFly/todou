@@ -8,12 +8,21 @@ import {
   useMemo,
   useState,
 } from "react";
-import { type IssueSearch, issueSearchSchema } from "@/api/issues.ts";
+import {
+  boardSearchSchema,
+  type IssueSearch,
+  issueSearchSchema,
+} from "@/api/issues.ts";
 import {
   useInheritedOrigin,
   useReturnViewer,
 } from "@/components/shared/return-context.tsx";
-import { type Collection, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
+import {
+  BOARD_ROUTE,
+  type Collection,
+  HOME_ROUTE,
+  LIST_ROUTE,
+} from "@/lib/layout.ts";
 import {
   INBOX_TABS,
   type InboxTab,
@@ -62,6 +71,11 @@ const listSearch = (search: unknown): IssueSearch => {
   return parsed.success ? parsed.data : {};
 };
 
+const boardSearch = (search: unknown): IssueSearch => {
+  const parsed = boardSearchSchema.safeParse(search ?? {});
+  return parsed.success ? parsed.data : {};
+};
+
 /** The collection's search as its own address has it, if it is on screen. */
 function useOwnSearch(collection: Collection): string | null {
   const slug = collection.kind === "inbox" ? undefined : collection.slug;
@@ -81,8 +95,9 @@ function useOwnSearch(collection: Collection): string | null {
             ? JSON.stringify(listSearch(search))
             : null;
         case "board":
-          // No filters: the address is the whole view.
-          return "{}";
+          return deepest.routeId === BOARD_ROUTE && params.slug === slug
+            ? JSON.stringify(boardSearch(search))
+            : null;
       }
     },
   });
@@ -105,7 +120,9 @@ function fromOrigin(
       ? JSON.stringify(listSearch(target.search))
       : null;
   }
-  return "{}";
+  return target.kind === "board" && target.slug === collection.slug
+    ? JSON.stringify(boardSearch(target.search))
+    : null;
 }
 
 /**
@@ -143,6 +160,10 @@ export function useInboxTab(): InboxTab {
 
 export function useListSearch(slug: string): IssueSearch {
   return useCollectionSearch({ kind: "list", slug }) as IssueSearch;
+}
+
+export function useBoardSearch(slug: string): IssueSearch {
+  return useCollectionSearch({ kind: "board", slug }) as IssueSearch;
 }
 
 /**

@@ -27,11 +27,9 @@ import type {
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueSearchSchema } from "../src/api/issues.ts";
+import { narrowByTitle } from "../src/components/issue/use-keyword.ts";
 import { AppShell } from "../src/components/shell.tsx";
-import {
-  narrowByTitle,
-  ProjectIssueListPage,
-} from "../src/pages/issue-list.tsx";
+import { ProjectIssueListPage } from "../src/pages/issue-list.tsx";
 import { pageOnItsOwn, testQueryClient } from "./render.tsx";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
 

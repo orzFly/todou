@@ -309,14 +309,16 @@ const LIST_TOOLBAR: BarShape = {
   ],
 };
 
-/** The board's: the project's own actions and the columns' width. */
+/** The board's: the filters it has of the list's (T-1190), and the ⋯. */
 const BOARD_TOOLBAR: BarShape = {
   selects: true,
   start: [],
   end: [
-    { id: "read", width: "w-29" },
-    { id: "mute", width: "w-28" },
-    { id: "width", width: "w-7.5" },
+    { id: "keyword", width: "w-22" },
+    { id: "labels", width: "w-23", wide: true },
+    { id: "assignee", width: "w-27", wide: true },
+    { id: "read", width: "w-29", wide: true },
+    { id: "more", width: "w-7.5" },
   ],
 };
 

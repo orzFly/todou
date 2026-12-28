@@ -500,7 +500,7 @@ describe("selecting cards on the board (T-708)", () => {
     await screen.findByText("card 61");
     const projectActions = () => [
       screen.queryByLabelText("Mark all read in this project"),
-      screen.queryByLabelText("Mute project alpha"),
+      screen.queryByRole("button", { name: "Keyword" }),
     ];
     expect(projectActions().every(Boolean)).toBe(true);
 

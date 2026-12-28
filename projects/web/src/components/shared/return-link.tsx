@@ -23,6 +23,7 @@ import {
 import type { Collection } from "@/lib/layout.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import {
+  boardTarget,
   type ReturnTarget,
   type ReturnView,
   returnAccessibleName,
@@ -205,6 +206,7 @@ function CollectionLink({ view, ...back }: BackProps & { view: ReturnView }) {
           <Link
             to="/projects/$slug/board"
             params={{ slug: view.target.slug }}
+            search={view.target.search ?? {}}
             state={state}
             activeOptions={NOT_CURRENT}
             aria-label={name}
@@ -433,7 +435,7 @@ function targetOf(
         search: search as IssueSearch,
       };
     case "board":
-      return { kind: "board", slug: collection.slug };
+      return boardTarget(collection.slug, search as IssueSearch);
   }
 }
 
@@ -523,6 +525,7 @@ function CollectionAnchor({
         <Link
           to="/projects/$slug/board"
           params={{ slug: collection.slug }}
+          search={search as IssueSearch}
           {...common}
         >
           {children}

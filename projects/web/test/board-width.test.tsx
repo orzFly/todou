@@ -365,10 +365,17 @@ describe("Column width in the ⋯ (T-941)", () => {
     expect((await openMore()).textContent).toBe("Column widthMedium");
   });
 
-  it("keeps no ⋯ of its own below md, where a column is a swipe page", async () => {
+  it("is not in the ⋯ below md, where a column is a swipe page", async () => {
     mountBoard({ md: false });
     await screen.findByText("card 10");
-    expect(moreButton()).toBeNull();
+    fireEvent.pointerDown(moreButton() as HTMLElement, {
+      button: 0,
+      pointerType: "mouse",
+    });
+    // The project's own command is, beside the filters (T-1190).
+    expect(
+      await screen.findByRole("menuitem", { name: "Mute project" }),
+    ).toBeTruthy();
     expect(widthItem()).toBeNull();
   });
 });

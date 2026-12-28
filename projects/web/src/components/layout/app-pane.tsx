@@ -30,6 +30,7 @@ import {
 } from "@/components/page-skeleton.tsx";
 import { reportSettled } from "@/lib/card-transition.ts";
 import {
+  useBoardSearch,
   useInboxTab,
   useListSearch,
   useWaitingListSearch,
@@ -178,7 +179,7 @@ function CollectionColumn({
           {collection.kind === "list" ? (
             <ListCollection slug={collection.slug} pane={pane} lead={lead} />
           ) : (
-            <BoardPage slug={collection.slug} pane={pane} />
+            <BoardCollection slug={collection.slug} pane={pane} />
           )}
         </Suspense>
       </ProjectCollection>
@@ -523,6 +524,10 @@ function ListCollection({
   ) : (
     <ProjectIssueListPage slug={slug} search={search} pane={pane} lead={lead} />
   );
+}
+
+function BoardCollection({ slug, pane }: { slug: string; pane: PaneHost }) {
+  return <BoardPage slug={slug} search={useBoardSearch(slug)} pane={pane} />;
 }
 
 function CollectionSkeleton({ collection }: { collection: Collection }) {

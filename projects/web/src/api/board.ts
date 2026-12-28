@@ -7,6 +7,8 @@ import {
   shareIssuePages,
 } from "@/api/issue-pages.ts";
 import {
+  csvToIds,
+  groupFilter,
   type IssueSearch,
   issueCountsQuery,
   rowMoves,
@@ -28,19 +30,42 @@ export const COLUMN_PAGING: Paging = {
 /** Every page a column has read (T-813). */
 export type BoardColumnPage = IssuePages;
 
-/**
- * The counts the board's column headers read: the whole project, the same
- * entry the list page uses while it has no filters.
- */
-const BOARD_COUNTS: IssueSearch = {};
-export const boardCountsQuery = (slug: string) =>
-  issueCountsQuery(slug, BOARD_COUNTS);
+/** What a board is narrowed by (T-1190). Its columns are the statuses. */
+export type BoardFilter = Pick<IssueSearch, "q" | "label" | "assignee">;
 
-export const boardColumnQuery = (slug: string, statusId: number) =>
+export const NO_FILTER: BoardFilter = {};
+
+/** Those of its address that narrow the board. */
+export const boardFilter = ({
+  q,
+  label,
+  assignee,
+}: IssueSearch): BoardFilter =>
+  q === undefined && label === undefined && assignee === undefined
+    ? NO_FILTER
+    : { q, label, assignee };
+
+/**
+ * The counts the board's column headers read: of the whole project, the same
+ * entry the list page uses while it has no filters, or of what a filter
+ * leaves of it.
+ */
+export const boardCountsQuery = (
+  slug: string,
+  filter: BoardFilter = NO_FILTER,
+) => issueCountsQuery(slug, filter);
+
+export const boardColumnQuery = (
+  slug: string,
+  statusId: number,
+  filter: BoardFilter = NO_FILTER,
+) =>
   queryOptions({
     ...issuesEntry(
-      ["issues", slug, { board: statusId }],
-      { kind: "page", filter: { status: [statusId] } },
+      filter === NO_FILTER
+        ? ["issues", slug, { board: statusId }]
+        : ["issues", slug, { board: statusId }, filter],
+      { kind: "page", filter: groupFilter(filter, statusId) },
       COLUMN_PAGING,
     ),
     structuralSharing: shareIssuePages,
@@ -48,6 +73,9 @@ export const boardColumnQuery = (slug: string, statusId: number) =>
       readIssuePages(context, COLUMN_PAGING, (cursor, limit) =>
         api.listIssues(slug, {
           status: [statusId],
+          q: filter.q,
+          label: csvToIds(filter.label),
+          assignee: filter.assignee,
           limit,
           sort: "updated",
           order: "desc",

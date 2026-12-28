@@ -86,6 +86,13 @@ export const issueSearchSchema = z.object({
 export type IssueSearch = z.infer<typeof issueSearchSchema>;
 
 /**
+ * The board's address (T-1190) is the list's, less the trash: what narrows a
+ * board (`boardFilter`), and what only the list draws, its status, category,
+ * order and grouping, which the board takes along for the way back to it.
+ */
+export const boardSearchSchema = issueSearchSchema.omit({ deleted: true });
+
+/**
  * What a new issue is being opened to quote — the address only. The text
  * itself can be long, and putting a body someone else wrote in the address
  * bar would carry it into history, referrers and shared links; the page

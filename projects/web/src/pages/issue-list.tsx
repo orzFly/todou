@@ -35,7 +35,7 @@ import type {
   Status,
   Watcher,
 } from "@todou/shared";
-import { canOver, displayTitle } from "@todou/shared";
+import { canOver } from "@todou/shared";
 import { ArrowLeftIcon, ListTodoIcon, Trash2Icon } from "lucide-react";
 import {
   createContext,
@@ -107,7 +107,7 @@ import {
 } from "@/components/issue/label-picker.tsx";
 import { RowsAsOf } from "@/components/issue/mark-read-button.tsx";
 import { StatusHeading } from "@/components/issue/status-pill.tsx";
-import { useKeyword } from "@/components/issue/use-keyword.ts";
+import { narrowByTitle, useKeyword } from "@/components/issue/use-keyword.ts";
 import {
   type MoreIssues,
   returnLane,
@@ -815,32 +815,6 @@ export function groupStatuses(
     .filter((s) => selected === undefined || selected.includes(s.id))
     .filter((s) => (counts.by_status[String(s.id)] ?? 0) > 0)
     .sort((a, b) => b.position - a.position);
-}
-
-/**
- * The first stage of the search (T-381): the loaded rows whose title carries
- * what has been typed, computed without a request so the screen answers
- * within the frame.
- *
- * It only ever removes rows, and every row it keeps is one the server would
- * keep too — a title match satisfies the server's title-or-body match — which
- * is what lets it stand in as a preview of an answer that has not arrived.
- * The trimmed value is the one the URL gets, so a trailing space cannot empty
- * the list. Case folding is `toLowerCase` against Postgres's `ILIKE`, two
- * implementations that can disagree on some Unicode; the second stage
- * corrects the row either way, one round trip later.
- *
- * Exported for tests.
- */
-export function narrowByTitle(
-  items: IssueListItem[],
-  typed: string,
-): IssueListItem[] {
-  const needle = typed.trim().toLowerCase();
-  if (needle === "") return items;
-  return items.filter((item) =>
-    displayTitle(item).text.toLowerCase().includes(needle),
-  );
 }
 
 /**

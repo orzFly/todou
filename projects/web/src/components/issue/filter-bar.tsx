@@ -122,12 +122,6 @@ export function FilterBarParts({
 }: FilterBarProps) {
   const category = effectiveCategory(search);
   const selectedStatuses = csvToIds(search.status) ?? [];
-  const selectedLabels = csvToIds(search.label) ?? [];
-  const selectedAssignee = members.find((m) => m.user.id === search.assignee);
-  const assigneeName =
-    selectedAssignee === undefined
-      ? undefined
-      : displayNameOf(selectedAssignee.user);
   // Open lists only open statuses: a closed one picked under Open could only
   // ever empty the list (T-797).
   const offered =
@@ -137,10 +131,6 @@ export function FilterBarParts({
   const { sort, order } = effectiveSort(search);
   const sortKey = `${sort}-${order}`;
   const grouped = effectiveGroup(search) === "status";
-  const labelsValue = pickedValue(
-    selectedLabels,
-    (id) => labels.find((l) => l.id === id)?.name,
-  );
 
   return (
     <>
@@ -197,64 +187,11 @@ export function FilterBarParts({
         ))}
       </ToolbarMenu>
 
-      {/* Not check items like Status: a project's labels grow with its cards,
-          and orz gives a set that grows a FilterMenu with a box to filter it
-          (Overlays, "Ticks and picks"). The same picker as Edit labels (T-744). */}
-      <LabelPicker
-        allLabels={labels}
-        selected={labels.filter((l) => selectedLabels.includes(l.id))}
-        onToggle={(l) =>
-          onChange({
-            ...search,
-            label: idsToCsv(toggleId(selectedLabels, l.id)),
-          })
-        }
-        priority={3}
-        toolbarActive={selectedLabels.length > 0}
-        toolbarLabel={
-          <span className="todou-filter-bar-overflow-name flex items-center">
-            <TagIcon />
-            Labels
-          </span>
-        }
-        toolbarValue={labelsValue}
-        trigger={
-          <ToolbarMenuButton
-            icon={<TagIcon />}
-            label="Labels"
-            value={labelsValue}
-          />
-        }
-      />
-
-      <UserPicker
-        users={members.map((m) => m.user)}
-        selectedIds={search.assignee === undefined ? [] : [search.assignee]}
-        onPick={(user) =>
-          onChange({ ...search, assignee: user === null ? undefined : user.id })
-        }
-        anyone="Any assignee"
-        priority={3}
-        toolbarActive={selectedAssignee !== undefined}
-        toolbarLabel={
-          // Its row in the ⋯ leads with its icon, as the menus beside it do.
-          <span className="todou-filter-bar-overflow-name flex items-center">
-            <UserIcon />
-            Assignee
-          </span>
-        }
-        toolbarValue={assigneeName ?? "Any assignee"}
-        trigger={
-          <ToolbarMenuButton
-            icon={<UserIcon />}
-            label="Assignee"
-            value={
-              assigneeName === undefined ? undefined : (
-                <span className="block max-w-32 truncate">{assigneeName}</span>
-              )
-            }
-          />
-        }
+      <LabelAndAssigneeFilters
+        search={search}
+        labels={labels}
+        members={members}
+        onChange={onChange}
       />
 
       <ToolbarMenu
@@ -316,6 +253,88 @@ export function FilterBarParts({
               </Link>
             </DropdownMenuItem>
           ) : undefined
+        }
+      />
+    </>
+  );
+}
+
+/** The two filters the list's bar and the board's (T-1190) both have, as they stand on either. */
+export function LabelAndAssigneeFilters({
+  search,
+  labels,
+  members,
+  onChange,
+}: Pick<FilterBarProps, "search" | "labels" | "members" | "onChange">) {
+  const selectedLabels = csvToIds(search.label) ?? [];
+  const selectedAssignee = members.find((m) => m.user.id === search.assignee);
+  const assigneeName =
+    selectedAssignee === undefined
+      ? undefined
+      : displayNameOf(selectedAssignee.user);
+  const labelsValue = pickedValue(
+    selectedLabels,
+    (id) => labels.find((l) => l.id === id)?.name,
+  );
+  return (
+    <>
+      {/* Not check items like Status: a project's labels grow with its cards,
+          and orz gives a set that grows a FilterMenu with a box to filter it
+          (Overlays, "Ticks and picks"). The same picker as Edit labels (T-744). */}
+      <LabelPicker
+        allLabels={labels}
+        selected={labels.filter((l) => selectedLabels.includes(l.id))}
+        onToggle={(l) =>
+          onChange({
+            ...search,
+            label: idsToCsv(toggleId(selectedLabels, l.id)),
+          })
+        }
+        priority={3}
+        toolbarActive={selectedLabels.length > 0}
+        toolbarLabel={
+          <span className="todou-filter-bar-overflow-name flex items-center">
+            <TagIcon />
+            Labels
+          </span>
+        }
+        toolbarValue={labelsValue}
+        trigger={
+          <ToolbarMenuButton
+            icon={<TagIcon />}
+            label="Labels"
+            value={labelsValue}
+          />
+        }
+      />
+
+      <UserPicker
+        users={members.map((m) => m.user)}
+        selectedIds={search.assignee === undefined ? [] : [search.assignee]}
+        onPick={(user) =>
+          onChange({ ...search, assignee: user === null ? undefined : user.id })
+        }
+        anyone="Any assignee"
+        priority={3}
+        toolbarActive={selectedAssignee !== undefined}
+        toolbarLabel={
+          // Its row in the ⋯ leads with its icon, as the menus beside it do.
+          <span className="todou-filter-bar-overflow-name flex items-center">
+            <UserIcon />
+            Assignee
+          </span>
+        }
+        toolbarValue={assigneeName ?? "Any assignee"}
+        trigger={
+          <ToolbarMenuButton
+            icon={<UserIcon />}
+            label="Assignee"
+            value={
+              assigneeName === undefined ? undefined : (
+                <span className="block max-w-32 truncate">{assigneeName}</span>
+              )
+            }
+          />
         }
       />
     </>

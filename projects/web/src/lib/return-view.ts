@@ -1,6 +1,10 @@
 import { UserIssueRole, UserIssueState } from "@todou/shared";
 import { z } from "zod";
-import { issueSearchSchema } from "@/api/issues.ts";
+import {
+  boardSearchSchema,
+  type IssueSearch,
+  issueSearchSchema,
+} from "@/api/issues.ts";
 import { searchPageSchema } from "@/api/search.ts";
 import { parseActivityDateSearch } from "@/lib/activity-calendar-search.ts";
 
@@ -60,7 +64,13 @@ export const returnTargetSchema = z.discriminatedUnion("kind", [
     slug: z.string().regex(SLUG),
     search: issueSearchSchema,
   }),
-  z.object({ kind: z.literal("board"), slug: z.string().regex(SLUG) }),
+  // Its filters only where it has any: the entries written before a board had
+  // them (T-1190) name the same place as a board without.
+  z.object({
+    kind: z.literal("board"),
+    slug: z.string().regex(SLUG),
+    search: boardSearchSchema.optional(),
+  }),
   z.object({
     kind: z.literal("search"),
     slug: z.string().regex(SLUG),
@@ -80,6 +90,18 @@ export const returnTargetSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type ReturnTarget = z.infer<typeof returnTargetSchema>;
+
+/** A board and what its address says of it, as one spelling. */
+export const boardTarget = (
+  slug: string,
+  search: IssueSearch,
+): ReturnTarget => ({
+  kind: "board",
+  slug,
+  ...(Object.values(search).some((value) => value !== undefined) && {
+    search,
+  }),
+});
 
 /** The scrolling region a page's own window scroll is remembered under. */
 export const WINDOW_REGION = "window";

@@ -5,11 +5,13 @@ import {
   SplitButtonMenu,
 } from "@orz/ui/components/split-button";
 import { TabNav, TabNavLink } from "@orz/ui/components/tab-nav";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { type CapabilityId, can, type MemberRole } from "@todou/shared";
 import { PlusIcon } from "lucide-react";
+import type { IssueSearch } from "@/api/issues.ts";
 import { usePrefetchMacros } from "@/api/macros.ts";
 import { MacroMenuItems } from "@/components/macros/macro-menu-items.tsx";
+import { BOARD_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
 import { useNavCurrent } from "@/lib/nav-current.ts";
 
 /**
@@ -52,6 +54,35 @@ const shows = (tab: ProjectTab, role: MemberRole | null | undefined) =>
   !("cap" in tab) || role === undefined || can(role, tab.cap);
 
 /**
+ * What the tab of a project's list, or of its board, takes along from the
+ * other of the two (T-1190): one set of filters is on both. Its own page's
+ * tab takes nothing, which is the way out of them, and neither does the trash,
+ * which is another set of cards.
+ */
+function useFiltersFor(slug: string): (tab: ProjectTab) => IssueSearch {
+  const here = useRouterState({
+    select: ({ matches }) => {
+      const page = matches.at(-1);
+      const { slug: at } = (page?.params ?? {}) as { slug?: string };
+      return page === undefined || at !== slug
+        ? null
+        : { route: page.routeId, search: page.search as IssueSearch };
+    },
+    structuralSharing: true,
+  });
+  return (tab) => {
+    if (here === null || here.search.deleted) return {};
+    const from =
+      tab.label === "List"
+        ? BOARD_ROUTE
+        : tab.label === "Board"
+          ? LIST_ROUTE
+          : null;
+    return here.route === from ? here.search : {};
+  };
+}
+
+/**
  * Project-level navigation (T-62), in the header: on the one row from `sm`,
  * on the project row below it. What does not fit goes into the `⋯` from the
  * end, the current module last.
@@ -66,6 +97,7 @@ export function ProjectNav({
   viewerRole?: MemberRole | null;
 }) {
   const current = useNavCurrent();
+  const filtersFor = useFiltersFor(slug);
   return (
     <TabNav aria-label="Project" className={className}>
       {projectTabs
@@ -79,6 +111,7 @@ export function ProjectNav({
             <Link
               to={tab.to}
               params={{ slug }}
+              search={filtersFor(tab)}
               activeOptions={{ exact: true, includeSearch: false }}
             >
               {tab.label}

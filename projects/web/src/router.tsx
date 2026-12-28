@@ -27,7 +27,11 @@ import {
 } from "@tanstack/react-router";
 import { ServerOffIcon } from "lucide-react";
 import { useState } from "react";
-import { issueSearchSchema, newIssueSearchSchema } from "@/api/issues.ts";
+import {
+  boardSearchSchema,
+  issueSearchSchema,
+  newIssueSearchSchema,
+} from "@/api/issues.ts";
 import { meQuery, queryClient } from "@/api/queries.ts";
 import { searchPageSchema } from "@/api/search.ts";
 import { userSearchParams, userSearchSchema } from "@/api/users.ts";
@@ -397,6 +401,7 @@ const projectBoardRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "board",
   component: BoardRoute,
+  validateSearch: (search) => boardSearchSchema.parse(search),
   staticData: {
     fillsViewport: true,
     pageSkeleton: "board",

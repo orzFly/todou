@@ -1,19 +1,24 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
+import { displayTitle, type IssueListItem } from "@todou/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IssueSearch } from "@/api/issues.ts";
 
 /**
  * What a list's Keyword box holds (T-797), and its way into the address: the
- * project list's and the trash's alike. The page keeps it rather than the
- * box, because the rows have to narrow themselves by it while the server's
- * answer is still out (T-381).
+ * project list's, its trash's and the board's (T-1190) alike. The page keeps
+ * it rather than the box, because the rows have to narrow themselves by it
+ * while the server's answer is still out (T-381).
  */
-export function useKeyword(slug: string, search: IssueSearch) {
+export function useKeyword(
+  slug: string,
+  search: IssueSearch,
+  to: "/projects/$slug" | "/projects/$slug/board" = "/projects/$slug",
+) {
   const navigate = useNavigate();
   const router = useRouter();
   const write = (next: IssueSearch) =>
     navigate({
-      to: "/projects/$slug",
+      to,
       params: { slug },
       search: next,
       replace: true,
@@ -83,4 +88,28 @@ export function useKeyword(slug: string, search: IssueSearch) {
   const { q: _urlQ, ...rest } = search;
   const shown: IssueSearch = { q: word, ...rest };
   return { typed, setTyped, shown };
+}
+
+/**
+ * The first stage of the search (T-381): the loaded rows whose title carries
+ * what has been typed, computed without a request so the screen answers
+ * within the frame.
+ *
+ * It only ever removes rows, and every row it keeps is one the server would
+ * keep too — a title match satisfies the server's title-or-body match — which
+ * is what lets it stand in as a preview of an answer that has not arrived.
+ * The trimmed value is the one the URL gets, so a trailing space cannot empty
+ * the list. Case folding is `toLowerCase` against Postgres's `ILIKE`, two
+ * implementations that can disagree on some Unicode; the second stage
+ * corrects the row either way, one round trip later.
+ */
+export function narrowByTitle(
+  items: IssueListItem[],
+  typed: string,
+): IssueListItem[] {
+  const needle = typed.trim().toLowerCase();
+  if (needle === "") return items;
+  return items.filter((item) =>
+    displayTitle(item).text.toLowerCase().includes(needle),
+  );
 }

@@ -24,14 +24,13 @@ import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import {
   Toolbar,
   ToolbarMenu,
-  ToolbarOverflow,
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
 import { type SelectionState, useSelection } from "@orz/ui/hooks/use-selection";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
   defaultRangeExtractor,
   measureElement,
@@ -70,9 +69,12 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  type BoardFilter,
   boardColumnQuery,
   boardCountsQuery,
+  boardFilter,
   COLUMN_PAGING,
+  NO_FILTER,
   useBoardMove,
 } from "@/api/board.ts";
 import { projectLists } from "@/api/held-lists.ts";
@@ -100,6 +102,10 @@ import {
 } from "@/components/issue/attention-badge.tsx";
 import { BulkActions } from "@/components/issue/bulk-actions.tsx";
 import { useUndoableBulkStatus } from "@/components/issue/bulk-status-menu.tsx";
+import {
+  LabelAndAssigneeFilters,
+  TextFilter,
+} from "@/components/issue/filter-bar.tsx";
 import { StatusUnreadButton } from "@/components/issue/group-unread-button.tsx";
 import {
   AssigneesAndWatchers,
@@ -119,6 +125,7 @@ import {
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
+import { narrowByTitle, useKeyword } from "@/components/issue/use-keyword.ts";
 import { useMoreIssues } from "@/components/issue/use-more-issues.ts";
 import { PageSkeleton } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
@@ -147,6 +154,7 @@ import { pendingReminder } from "@/lib/remind-once.ts";
 import {
   BOARD_CANVAS_REGION,
   boardColumnRegion,
+  boardTarget,
   WINDOW_REGION,
 } from "@/lib/return-view.ts";
 import { groupState } from "@/lib/selection-group.ts";
@@ -222,15 +230,39 @@ const everyColumnAnswered = (
  */
 const boardRows = (
   results: readonly { data?: IssueListPage | undefined }[],
+  typed: string,
 ): string =>
   results
-    .map(
-      (result) =>
-        result.data?.items
-          .map((issue) => `${issue.number}:${issue.status.id}`)
-          .join(" ") ?? "",
+    .map(({ data }) =>
+      narrowByTitle(data?.items ?? [], typed)
+        .map((issue) => `${issue.number}:${issue.status.id}`)
+        .join(" "),
     )
     .join("|");
+
+/**
+ * The filter the board is drawn under: the one asked for once every column
+ * and the counts have answered it, and until then the one before (T-1190).
+ * All of them change in one render, so no board is half of one and half of
+ * the other. Another project's board is never held on to.
+ */
+function useDrawnFilter(
+  slug: string,
+  asked: BoardFilter,
+  statuses: readonly Status[],
+): BoardFilter {
+  const answered = useQueries({
+    queries: statuses.map((status) => boardColumnQuery(slug, status.id, asked)),
+    combine: everyColumnAnswered,
+  });
+  const counted = !useQuery(boardCountsQuery(slug, asked)).isPending;
+  const [drawn, setDrawn] = useState({ slug, filter: asked });
+  if (drawn.slug !== slug || (drawn.filter !== asked && answered && counted)) {
+    setDrawn({ slug, filter: asked });
+    return asked;
+  }
+  return drawn.filter;
+}
 
 /**
  * The board's cards, column by column, each in one column only, as `Board`
@@ -282,8 +314,9 @@ const BOARD_LABELS = {
  */
 export function BoardRoute() {
   const { slug } = useParams({ from: "/authed/projects/$slug" });
+  const search = useSearch({ from: "/authed/projects/$slug/board" });
   const inPane = useLayoutContext().collection?.kind === "board";
-  return inPane ? null : <BoardPage slug={slug} />;
+  return inPane ? null : <BoardPage slug={slug} search={search} />;
 }
 
 /**
@@ -294,9 +327,12 @@ const OpenNumberContext = createContext<number | null>(null);
 
 export function BoardPage({
   slug,
+  search = NO_FILTER,
   pane,
 }: {
   slug: string;
+  /** Its address: what narrows it, and what it takes along for the list. */
+  search?: IssueSearch;
   /** In the shell's pane: the board's column scrolls in place of the window. */
   pane?: PaneHost;
 }) {
@@ -357,26 +393,46 @@ export function BoardPage({
   });
   const open = pane?.current;
   const openNumber = open?.slug === slug ? open.number : null;
+  const { typed, setTyped, shown } = useKeyword(
+    slug,
+    search,
+    "/projects/$slug/board",
+  );
+  const { q, label, assignee } = search;
+  const asked = useMemo(
+    () => boardFilter({ q, label, assignee }),
+    [q, label, assignee],
+  );
+  const filter = useDrawnFilter(slug, asked, statuses.data);
+  // What the box holds and the board is not under yet looks through the
+  // titles of the cards that are here, as in the list (T-381).
+  const needle = shown.q === filter.q ? "" : typed;
+  const catchingUp = filter !== asked || shown.q !== filter.q;
+  const columnQueries = statuses.data.map((status) =>
+    boardColumnQuery(slug, status.id, filter),
+  );
   const columnsAnswered = useQueries({
-    queries: statuses.data.map((status) => boardColumnQuery(slug, status.id)),
+    queries: columnQueries,
     combine: everyColumnAnswered,
   });
-  // No filters, so the address is the whole target. The columns register the
-  // rest themselves: a scrolling region and a pagination lane apiece, beside
-  // the canvas and window regions above.
+  // The columns register the rest themselves: a scrolling region and a
+  // pagination lane apiece, beside the canvas and window regions above.
   useReturnView({
-    target: { kind: "board", slug },
-    ready: columnsAnswered && !roleUnknown,
+    target: boardTarget(slug, shown),
+    ready: columnsAnswered && filter === asked && !roleUnknown,
   });
   const rowsKey = useQueries({
-    queries: statuses.data.map((status) => boardColumnQuery(slug, status.id)),
-    combine: boardRows,
+    queries: columnQueries,
+    combine: useCallback(
+      (results: Parameters<typeof boardRows>[0]) => boardRows(results, needle),
+      [needle],
+    ),
   });
   const rows = useMemo(
     () => placeCards(rowsKey, statuses.data),
     [rowsKey, statuses.data],
   );
-  const byStatus = useQuery(boardCountsQuery(slug)).data?.by_status;
+  const byStatus = useQuery(boardCountsQuery(slug, filter)).data?.by_status;
   const columns = useMemo<BoardColumnPlaces[]>(
     () =>
       statuses.data.map((status, i) => ({
@@ -436,7 +492,7 @@ export function BoardPage({
   const fixedColumns = useMediaQuery(MD_UP);
   const widthMenu = fixedColumns ? (
     <BoardWidthMenu width={width} onWidthChange={setWidth} />
-  ) : null;
+  ) : undefined;
   // Only ids of columns on the board, so one left by a deleted status neither
   // folds anything nor survives the next write.
   const foldedIds = useMemo(
@@ -463,6 +519,27 @@ export function BoardPage({
     if (kept.length < picked.length) setPicked(kept);
   }, [foldedIds, rows.statusOf, picked]);
   const moves = useRef<BoardMoves | null>(null);
+  const navigate = useNavigate();
+  const idle = (
+    <>
+      <ToolbarSpacer />
+      <TextFilter typed={typed} onTyped={setTyped} />
+      <LabelAndAssigneeFilters
+        search={search}
+        labels={edit.allLabels}
+        members={edit.members}
+        onChange={(next) =>
+          navigate({
+            to: "/projects/$slug/board",
+            params: { slug },
+            search: next,
+            replace: true,
+          })
+        }
+      />
+      <ProjectCommands slug={slug} crowded more={widthMenu} />
+    </>
+  );
 
   function onMove({ ids, to }: BoardMove) {
     const held = moves.current;
@@ -516,13 +593,7 @@ export function BoardPage({
               total={rows.numbers.length}
               onSelectAll={selection.toggleAll}
               onClear={selection.clear}
-              idle={
-                <>
-                  <ToolbarSpacer />
-                  <ProjectCommands slug={slug} />
-                  {widthMenu}
-                </>
-              }
+              idle={idle}
             >
               <BulkActions
                 slug={slug}
@@ -533,9 +604,7 @@ export function BoardPage({
             </SelectionBar>
           ) : (
             <Toolbar aria-label="Board" className="todou-board-toolbar">
-              <ToolbarSpacer />
-              <ProjectCommands slug={slug} />
-              {widthMenu}
+              {idle}
             </Toolbar>
           )}
         </div>
@@ -564,6 +633,9 @@ export function BoardPage({
               edit={edit}
               bulk={bulk}
               select={columnSelect}
+              filter={filter}
+              needle={needle}
+              catchingUp={catchingUp}
               folded={folded.has(status.id)}
               widthClass={BOARD_WIDTH_CLASS[width]}
             />
@@ -626,25 +698,23 @@ function BoardWidthMenu({
   onWidthChange: (width: BoardWidth) => void;
 }) {
   return (
-    <ToolbarOverflow>
-      <ToolbarMenu
-        icon={<MoveHorizontalIcon />}
-        label="Column width"
-        value={BOARD_WIDTH_NAME[width]}
-        active={width !== DEFAULT_BOARD_WIDTH}
+    <ToolbarMenu
+      icon={<MoveHorizontalIcon />}
+      label="Column width"
+      value={BOARD_WIDTH_NAME[width]}
+      active={width !== DEFAULT_BOARD_WIDTH}
+    >
+      <DropdownMenuRadioGroup
+        value={width}
+        onValueChange={(next) => onWidthChange(parseBoardWidth(next))}
       >
-        <DropdownMenuRadioGroup
-          value={width}
-          onValueChange={(next) => onWidthChange(parseBoardWidth(next))}
-        >
-          {BOARD_WIDTHS.map((w) => (
-            <DropdownMenuRadioItem key={w} value={w}>
-              {BOARD_WIDTH_NAME[w]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </ToolbarMenu>
-    </ToolbarOverflow>
+        {BOARD_WIDTHS.map((w) => (
+          <DropdownMenuRadioItem key={w} value={w}>
+            {BOARD_WIDTH_NAME[w]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </ToolbarMenu>
   );
 }
 
@@ -666,6 +736,9 @@ const StatusColumn = memo(function StatusColumn({
   edit,
   bulk,
   select,
+  filter,
+  needle,
+  catchingUp,
   folded,
   widthClass,
 }: {
@@ -674,6 +747,12 @@ const StatusColumn = memo(function StatusColumn({
   edit: CardEdit;
   bulk: boolean;
   select: ColumnSelect | null;
+  /** What the cards here are narrowed by. */
+  filter: BoardFilter;
+  /** What their titles are to have besides, until the server has answered. */
+  needle: string;
+  /** The board is not under what the bar says yet. */
+  catchingUp: boolean;
   /**
    * Drawn as orz's strip, with no cards and no select-all. The column's query
    * stays: a drop onto the strip and the return to the board both read it.
@@ -682,15 +761,20 @@ const StatusColumn = memo(function StatusColumn({
   /** The reader's column width, from `BOARD_WIDTH_CLASS`. */
   widthClass: string;
 }) {
-  const query = boardColumnQuery(slug, status.id);
+  const query = boardColumnQuery(slug, status.id, filter);
   const column = useQuery(query);
   const statusKey = String(status.id);
+  const ofStatus = useCallback(
+    (counts: IssueCounts) => counts.by_status[statusKey] ?? 0,
+    [statusKey],
+  );
   const total = useQuery({
+    ...boardCountsQuery(slug, filter),
+    select: ofStatus,
+  }).data;
+  const everyCard = useQuery({
     ...boardCountsQuery(slug),
-    select: useCallback(
-      (counts: IssueCounts) => counts.by_status[statusKey] ?? 0,
-      [statusKey],
-    ),
+    select: ofStatus,
   }).data;
   // What the column has read is a page at a time (T-813), so it is the total
   // only once the column has read to the end.
@@ -721,11 +805,14 @@ const StatusColumn = memo(function StatusColumn({
     exhausted: (column.data?.next_cursor ?? null) === null,
     loadMore: more.loadNextPage,
   });
-  const items = column.data?.items ?? NO_ISSUES;
-  const numbers = useMemo(
-    () => column.data?.items.map((issue) => issue.number) ?? NO_NUMBERS,
-    [column.data],
+  const items = useMemo(
+    () =>
+      column.data === undefined
+        ? NO_ISSUES
+        : narrowByTitle(column.data.items, needle),
+    [column.data, needle],
   );
+  const numbers = useMemo(() => items.map((issue) => issue.number), [items]);
   const columnState = select?.stateOf(numbers) ?? "none";
   // The select-all box shows while a mouse is on the header row.
   const [headHover, setHeadHover] = useState(false);
@@ -750,19 +837,22 @@ const StatusColumn = memo(function StatusColumn({
     ) : null;
   // A Load more that failed answers at the foot, where it was asked; the
   // same error is the query's too.
-  const footer = showMore ? (
-    <BoardCardsFooter className="todou-board-more flex shrink-0 items-center justify-center">
-      <LoadMoreFooter
-        pending={more.pending}
-        error={more.error}
-        onLoadMore={more.onLoadMore}
-        focusRequested={more.focusRequested}
-      />
-      {more.error === null && total !== undefined && (
-        <span className="todou-board-more-count">{remaining} more</span>
-      )}
-    </BoardCardsFooter>
-  ) : null;
+  // Not while the board catches up, nor is the button of the head: either
+  // would act on the filter before.
+  const footer =
+    showMore && !catchingUp ? (
+      <BoardCardsFooter className="todou-board-more flex shrink-0 items-center justify-center">
+        <LoadMoreFooter
+          pending={more.pending}
+          error={more.error}
+          onLoadMore={more.onLoadMore}
+          focusRequested={more.focusRequested}
+        />
+        {more.error === null && total !== undefined && (
+          <span className="todou-board-more-count">{remaining} more</span>
+        )}
+      </BoardCardsFooter>
+    ) : null;
 
   return (
     <BoardColumn
@@ -802,21 +892,28 @@ const StatusColumn = memo(function StatusColumn({
               : undefined
           }
         />
-        {count !== undefined && <GroupCount count={count} />}
+        {count !== undefined && (
+          <GroupCount
+            count={count}
+            of={filter === NO_FILTER ? undefined : everyCard}
+          />
+        )}
         {/* After the button that folds the column, which is not drawn until
             the pointer is on the head: over the cards' own markers. */}
-        <StatusUnreadButton
-          slug={slug}
-          status={status}
-          search={BOARD_SEARCH}
-          page={column.data}
-          long={(total ?? 0) > heldAt(1, COLUMN_PAGING)}
-          folded={folded}
-          // On a strip the column's name runs down it, and the number does not.
-          className={
-            folded ? "[writing-mode:horizontal-tb]" : "order-1 mr-2.75"
-          }
-        />
+        {!catchingUp && (
+          <StatusUnreadButton
+            slug={slug}
+            status={status}
+            search={filter}
+            page={column.data}
+            long={(total ?? 0) > heldAt(1, COLUMN_PAGING)}
+            folded={folded}
+            // On a strip the column's name runs down it, and the number does not.
+            className={
+              folded ? "[writing-mode:horizontal-tb]" : "order-1 mr-2.75"
+            }
+          />
+        )}
       </BoardColumnHeader>
       {/* The overlay scrollbars are absolutely positioned against this box, so
           it has to be `relative` and it has to hug the scroll container: given
@@ -843,9 +940,6 @@ const StatusColumn = memo(function StatusColumn({
     </BoardColumn>
   );
 });
-
-/** The board has no filters. */
-const BOARD_SEARCH: IssueSearch = {};
 
 /** The cards a column stands while it loads. */
 const COLUMN_SKELETON = ["a", "b", "c"];
