@@ -25,6 +25,7 @@ import {
 } from "@testing-library/react";
 import type {
   Attachment,
+  DeletedAttachment,
   Project,
   ReferenceConfig,
   ReferenceDirectory,
@@ -150,7 +151,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount(markdown: string, { onCard = true } = {}) {
+function mount(
+  markdown: string,
+  { onCard = true, deleted = [] as DeletedAttachment[] } = {},
+) {
   const client = testQueryClient();
   client.setQueryData(referenceDirectoryQuery.queryKey, DIRECTORY);
   client.setQueryData(projectsQuery.queryKey, [
@@ -164,7 +168,7 @@ function mount(markdown: string, { onCard = true } = {}) {
   ]);
   client.setQueryData(referenceConfigQuery("a").queryKey, config);
   client.setQueryData(attachmentsQuery("a", 7).queryKey, FILES);
-  client.setQueryData(deletedAttachmentsQuery("a", 7).queryKey, []);
+  client.setQueryData(deletedAttachmentsQuery("a", 7).queryKey, deleted);
   client.setQueryData(versionQuery.queryKey, { version: "test" });
 
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -330,6 +334,66 @@ describe("this card's files (T-937)", () => {
     expect(
       href(within(dialog).getByRole("link", { name: "Open in new tab" })),
     ).toBe(at(4, "view", "clip.mp4"));
+  });
+});
+
+describe("the download at the end of a file's link (T-1214)", () => {
+  const saveOf = (name: string) =>
+    screen.findByRole("link", { name: `Download ${name}` });
+
+  it.each([
+    [1, "a.png", "view"],
+    [5, "x.zip", "download"],
+    [7, "n.txt", "view"],
+  ])("%i, %s: the name goes to /%3$s, the icon saves it", async (...file) => {
+    const [id, name, opens] = file;
+    mount(`See [the file](${at(id, "view", name)}), and more.`);
+    const save = await saveOf(name);
+    expect(href(save)).toBe(at(id, "download", name));
+    expect(save.getAttribute("download")).toBe(name);
+    expect(href(await linkNamed(document, "the file"))).toBe(
+      at(id, opens, name),
+    );
+  });
+
+  it("opens nothing, where the name opens the viewer", async () => {
+    mount(`[n.txt](${at(7, "download", "n.txt")})`);
+    const save = await saveOf("n.txt");
+    save.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(save);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(await linkNamed(document, "n.txt"));
+    await screen.findByRole("dialog");
+  });
+
+  it("is there for an embed that is drawn as a link", async () => {
+    mount(`![x.zip](${at(5, "download", "x.zip")})`);
+    expect(href(await saveOf("x.zip"))).toBe(at(5, "download", "x.zip"));
+  });
+
+  it("is not there for a file that was deleted", async () => {
+    mount(`[old.txt](${at(8, "download", "old.txt")})`, {
+      deleted: [
+        {
+          id: 8,
+          filename: "old.txt",
+          deleted_by: uploader,
+          deleted_at: "2026-09-02T00:00:00Z",
+        },
+      ],
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-attachment-deleted]")).toBeTruthy(),
+    );
+    expect(document.querySelector("a[download]")).toBeNull();
+  });
+
+  it("adds no words to the text", async () => {
+    mount(`See [n.txt](${at(7, "download", "n.txt")}), and more.`);
+    await saveOf("n.txt");
+    expect(document.querySelector(".orz-markdown")?.textContent).toBe(
+      "See n.txt, and more.",
+    );
   });
 });
 

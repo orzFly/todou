@@ -12,7 +12,7 @@ const LONG = {
 };
 
 /** What the three previews share, and a part of a mail in a tab of its own. */
-export const sheets = ["hover-card", "mail-page", "mail-part"];
+export const sheets = ["file-link", "hover-card", "mail-page", "mail-part"];
 
 const IMAGE = (name, words = "") => `![${words}](https://example.com/${name})`;
 const IMAGES = [

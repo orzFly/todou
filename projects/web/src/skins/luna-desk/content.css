@@ -47,29 +47,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .orz-link-chip:not([data-wrap]) {
-    display: inline-block;
-    max-width: 100%;
-    margin-block: -2px;
-    overflow-x: clip;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 1.2;
-    vertical-align: baseline;
-  }
-  .orz-link-chip[data-wrap] {
-    display: inline;
-    white-space: nowrap;
-  }
-  .orz-link-chip[data-wrap] .orz-link-chip-label {
-    white-space: normal;
-  }
+  /* orz draws a link in a line of words, and a file's download at its end; a
+     chip with an edge is the desk's own */
   .orz-link-chip[data-boxed] {
     padding: 1px 4px;
     border: 1px solid var(--rule);
     border-radius: 3px;
     background: var(--pane);
-    text-decoration: none;
+    box-shadow: none;
   }
   .orz-link-chip[data-wrap][data-boxed] {
     padding-block: 0;
@@ -78,23 +63,23 @@
     border-color: var(--hot-deep);
     box-shadow: inset 0 0 0 1px var(--hot);
   }
-  .orz-link-chip:not([data-boxed]):hover {
-    text-decoration: underline;
-  }
-  /* a reference: its ground is the skin's own blue, and in a text its words */
-  .todou-rich-chip {
+  /* a reference and a file: the ground is the skin's own blue, and in a text
+     the words */
+  :is(.todou-rich-chip, .orz-link-chip-group, .orz-attachment-link) {
     --rich-chip-ground: color-mix(in oklab, var(--b) 12%, transparent);
     --rich-chip-held: color-mix(in oklab, var(--b) 18%, transparent);
   }
-  .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+  :is(
+    .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link),
+    .orz-link-chip-group,
+    .orz-attachment-link
+  ) {
     --rich-chip-words: var(--b-deep);
     --rich-chip-ref: currentColor;
   }
-  .orz-link-chip.todou-rich-chip:hover {
-    text-decoration: none;
-  }
-  .orz-link-chip .orz-link-chip-icon {
+  .orz-link-chip:not(.orz-attachment-link) .orz-link-chip-icon {
     display: inline;
+    opacity: 1;
     width: 1em;
     height: 1em;
     margin-right: 0.24em;

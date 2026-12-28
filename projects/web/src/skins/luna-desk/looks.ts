@@ -1,6 +1,7 @@
 /**
- * The default looks Luna Desk draws in its own way: all of `@orz/ui`'s, and of
- * its siblings' everything that frames something. What a viewer shows inside,
+ * The default looks Luna Desk draws in its own way: all of `@orz/ui`'s but the
+ * link in a line of words, whose download slides out at its end (T-1214), and
+ * of its siblings' everything that frames something. What a viewer shows inside,
  * code, a diff, a picture or a letter, needs no manner and stays as it is.
  */
 export const LUNA_LOOKS = [
@@ -32,7 +33,6 @@ export const LUNA_LOOKS = [
   "kbd",
   "label",
   "link-card",
-  "link-chip",
   "list",
   "load-failure",
   "load-more",

@@ -1,5 +1,9 @@
 import { isTextEmbed } from "@orz/ui-content";
 import {
+  AttachmentLinkDownload,
+  type FileSource,
+} from "@orz/ui-content/attachment";
+import {
   attachmentLinks,
   type ElementProps,
   externalLinks,
@@ -264,6 +268,9 @@ function plainAttachments(resolver: FileResolver | null): MarkdownPlugin {
   };
 }
 
+/** At a file's link: its name opens it, and this saves it (T-1214). */
+const downloadOf = (file: FileSource) => <AttachmentLinkDownload file={file} />;
+
 const EXTERNAL_LINKS = externalLinks();
 
 /**
@@ -308,8 +315,8 @@ export const MarkdownView = memo(function MarkdownView({
         ? [OFF_CARD_IMAGES]
         : [
             imagePairs(resolver),
-            markdownEmbeds(resolver),
-            attachmentLinks({ ...resolver, boxed: true }),
+            markdownEmbeds({ ...resolver, action: downloadOf }),
+            attachmentLinks({ ...resolver, action: downloadOf }),
           ],
     [resolver],
   );

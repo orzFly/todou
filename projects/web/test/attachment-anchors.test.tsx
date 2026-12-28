@@ -174,6 +174,8 @@ describe("markdown rich link", () => {
     await waitFor(() => {
       expect(hrefs(view.container)).toEqual([
         "/api/projects/demo/attachments/1/view/demo.html",
+        // The download at its end (T-1214).
+        "/api/projects/demo/attachments/1/download/demo.html",
       ]);
     });
   });
@@ -186,6 +188,7 @@ describe("markdown rich link", () => {
     );
     await waitFor(() => {
       expect(hrefs(view.container)).toEqual([
+        "/api/projects/demo/attachments/1/download/demo.html",
         "/api/projects/demo/attachments/1/download/demo.html",
       ]);
     });

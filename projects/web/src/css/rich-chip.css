@@ -3,8 +3,9 @@
     /* A reference to a card or a comment, in a text (T-1207) and in a row of
        todou's own (T-1217), with no ground, edge or underline of its own. In a
        text it may be orz's `LinkChip`, so all that one draws for itself is
-       answered here. */
-    .todou-rich-chip {
+       answered here. A file named in a text takes the same inks and ground
+       (T-1214); how it is drawn with them is in `file-link.css`. */
+    :is(.todou-rich-chip, .orz-link-chip-group, .orz-attachment-link) {
       /* A row is a list of links, and blue there is only loud: its words are
          in the page's own ink (T-1223). */
       --rich-chip-ref: var(--orz-foreground);
@@ -19,6 +20,8 @@
         var(--orz-foreground) 14%,
         transparent
       );
+    }
+    .todou-rich-chip {
       @apply mx-[-0.3em] rounded-chip bg-transparent px-[0.3em] no-underline;
       color: var(--rich-chip-words);
       font-weight: inherit;
@@ -36,7 +39,7 @@
     }
     /* Light words on a light ground are told apart less, so on a dark page the
        ground is thinner. */
-    .dark .todou-rich-chip {
+    .dark :is(.todou-rich-chip, .orz-link-chip-group, .orz-attachment-link) {
       --rich-chip-ground: color-mix(
         in oklab,
         var(--orz-foreground) 8%,
@@ -51,7 +54,7 @@
     /* A preview and a dialog are lighter still. */
     .dark
       :is(.orz-hover-card-content, .orz-popover-content, .orz-dialog-content)
-      .todou-rich-chip {
+      :is(.todou-rich-chip, .orz-link-chip-group, .orz-attachment-link) {
       --rich-chip-ground: color-mix(
         in oklab,
         var(--orz-foreground) 6%,
@@ -65,7 +68,11 @@
     }
 
     /* Among the words of a text the colour is what says it is a link. */
-    .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+    :is(
+        .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link),
+        .orz-link-chip-group,
+        .orz-attachment-link
+      ) {
       /* The blue that every theme has. `chart-1` is an accent, which is orange
          in one theme and in another the ink of the words around. */
       --rich-chip-blue: var(--orz-tag-blue);
@@ -81,7 +88,12 @@
       );
     }
     /* On a dark page nearer to the sentence's own, as the ground is thinner. */
-    .dark .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+    .dark
+      :is(
+        .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link),
+        .orz-link-chip-group,
+        .orz-attachment-link
+      ) {
       --rich-chip-ref: color-mix(
         in oklab,
         var(--rich-chip-blue) 50%,
@@ -95,7 +107,11 @@
     }
     .dark
       :is(.orz-hover-card-content, .orz-popover-content, .orz-dialog-content)
-      .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+      :is(
+        .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link),
+        .orz-link-chip-group,
+        .orz-attachment-link
+      ) {
       --rich-chip-ref: color-mix(
         in oklab,
         var(--rich-chip-blue) 32%,
@@ -125,9 +141,13 @@
       box-shadow: 0 0 0 4px
         color-mix(in oklab, var(--rich-chip-held) 30%, transparent);
     }
-    /* Where colours are the reader's own no ground is drawn. */
-    .todou-rich-chip:is(:hover, :active):not(:focus-visible) {
-      @apply forced-colors:outline;
+    /* Where colours are the reader's own no ground is drawn. The line is written
+       out, as `outline` takes the style that is set, and orz's chip has set
+       none. */
+    @media (forced-colors: active) {
+      .todou-rich-chip:is(:hover, :active):not(:focus-visible) {
+        outline: 1px solid;
+      }
     }
 
     /* Its number is in the code face, as it is everywhere (T-757), and as tall

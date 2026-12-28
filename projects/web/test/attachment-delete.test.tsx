@@ -178,7 +178,7 @@ describe("a file deleted from this card (T-567)", () => {
     });
     expect(name.textContent).toBe("shot.png");
     expect(look.on(name)).toMatchObject(
-      look.words("font-medium text-muted-foreground line-through"),
+      look.words("text-muted-foreground line-through"),
     );
     expect(view.container.querySelector("a")).toBeNull();
   });

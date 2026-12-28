@@ -10,6 +10,7 @@ import {
 } from "@orz/ui-content/attachment";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Attachment } from "@todou/shared";
+import { clsx } from "clsx";
 import { useMemo } from "react";
 import { attachmentsQuery, useAttachmentDeleted } from "@/api/attachments.ts";
 import {
@@ -19,6 +20,7 @@ import {
 import { AttachmentDeleteButton } from "@/components/issue/attachment-delete.tsx";
 import { attachmentItem } from "@/components/issue/attachment-markdown.tsx";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
+import { RICH_CHIP_SKIN } from "@/components/shared/rich-chip.ts";
 import { attachmentAnchorHref, attachmentHref } from "@/lib/attachment-refs.ts";
 
 /**
@@ -215,11 +217,12 @@ function SidebarRow({ attachment }: { attachment: Attachment }) {
  * carries only id/filename, so content type and canonical URL come from the
  * issue's attachments query (already cached by AttachmentList).
  *
- * Plain on purpose (T-371): no chip border and no `title`, the latter
- * because `ListGroup` hangs the row's exact timestamp off the `<li>` and a
- * `title` here would cover it over the filename. The type icon is the one
- * thing it borrows from the rich link (T-401), so the row reads like the
- * `referenced` rows beside it.
+ * Plain on purpose (T-371). It is drawn as the references of the rows beside
+ * it are, without the download that a file named in a text has at its end
+ * (T-1214). Nor has it a `title`: `ListGroup` hangs the row's exact timestamp
+ * off the `<li>`, and a `title` here would cover it over the filename. The
+ * type icon is what it borrows from the rich link (T-401), so the row reads
+ * like the `referenced` rows beside it.
  */
 export function AttachmentEventLink({
   slug,
@@ -269,7 +272,7 @@ export function AttachmentEventLink({
   return (
     <a
       href={url}
-      className="todou-attachment-link"
+      className={clsx("todou-attachment-link", RICH_CHIP_SKIN)}
       onClick={(e) => {
         if (viewer !== null && viewable && isPlainClick(e)) {
           e.preventDefault();

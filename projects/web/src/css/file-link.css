@@ -1,0 +1,57 @@
+@layer components {
+  @layer context {
+    /* A file named in a text, and the download at its end (T-1214): orz's
+       `AttachmentLink`, in the inks and on the ground of the reference to a
+       card that may stand beside it (`rich-chip.css`). Its three tones are
+       what orz grounds it with, under the pointer, held, and for the half
+       that is pressed. */
+    .orz-link-chip-group {
+      --orz-color-tone-2: var(--rich-chip-ground);
+      --orz-color-tone-3: var(--rich-chip-held);
+      --orz-color-tone-1: color-mix(
+        in oklab,
+        var(--rich-chip-held) 30%,
+        transparent
+      );
+      --orz-link-chip-ink: var(--rich-chip-words);
+    }
+    /* What of the ground is past the words lies on the halo, which is there
+       too: the two together are the ground's own depth. */
+    .orz-link-chip-group:has(> .orz-attachment-link:active) {
+      --orz-link-chip-past: color-mix(
+        in oklab,
+        var(--rich-chip-held) 73%,
+        transparent
+      );
+    }
+    /* As high as the line and no higher, as a reference's is. */
+    .orz-link-chip-group
+      :is(.orz-link-chip-ground, .orz-link-chip-end, .orz-attachment-link) {
+      --orz-link-chip-reach: max(0px, (1lh - 1.2em - 4px) / 2);
+    }
+    /* The page's colour over the words the icon comes out over ends where that
+       ground does. */
+    .orz-link-chip-group:not([data-tucked]) .orz-link-chip-end::before {
+      width: calc(
+        (1.6em + 1px + var(--orz-link-chip-reach)) *
+        var(--orz-link-chip-shown)
+      );
+    }
+    .orz-attachment-link {
+      color: var(--rich-chip-words);
+      font-weight: inherit;
+      /* orz cuts it at the whole of the line, though its margins take 0.44em
+         of it back: in a table's cell, no wider than its words, every name lost
+         its last letters (UI-740). */
+      max-width: calc(100% + 0.44em);
+      @media (hover: none) {
+        max-width: calc(100% - 24px + 0.34em);
+      }
+    }
+    .orz-attachment-link .orz-link-chip-icon {
+      @apply size-[0.92em] opacity-100;
+      margin-top: 0.14em;
+      margin-inline-end: 0.22em;
+    }
+  }
+}

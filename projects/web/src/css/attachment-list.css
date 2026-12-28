@@ -2,10 +2,7 @@
   @layer default {
     /* A file named in a sentence of the timeline. */
     .todou-attachment-link {
-      @apply font-medium;
-    }
-    .todou-attachment-link:not([data-deleted]) {
-      @apply text-foreground/80 hover:underline;
+      /* Drawn by `rich-chip.css` while there is a file to go to. */
     }
     .todou-attachment-link[data-deleted] {
       @apply text-muted-foreground line-through;
