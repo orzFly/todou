@@ -76,11 +76,13 @@ export function SpecComposer({
   return (
     // z-20 like the compare stack's sticky file headers: the page renders
     // the composer after the stack, so it paints over a header scrolling by.
+    // Over the page's own bars while it suggests something, as a card's
+    // comment box is (T-1252).
     <div
       ref={hostRef}
       data-testid="spec-composer"
       {...focusBack("spec-comment")}
-      className="todou-spec-composer sticky bottom-0 z-20"
+      className="todou-spec-composer sticky bottom-0 z-20 has-[.cm-tooltip-autocomplete]:z-45"
     >
       <Card className="todou-spec-composer-card">
         <CardHeader className="todou-spec-composer-anchor flex-nowrap">

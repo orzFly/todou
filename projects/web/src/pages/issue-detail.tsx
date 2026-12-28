@@ -476,7 +476,10 @@ function IssueDetail() {
                       // `data-vv-follow` (UI-521).
                       data-vv-follow=""
                       style={{ bottom: "var(--orz-vv-bottom, 0px)" }}
-                      className="todou-issue-dock sticky z-10 max-sm:has-[[data-collapsed]]:static"
+                      // What the box suggests is drawn in the box's own layer,
+                      // and reaches up to the window's top where that is near:
+                      // over the header and the title then, not under (T-1252).
+                      className="todou-issue-dock sticky z-10 max-sm:has-[[data-collapsed]]:static has-[.cm-tooltip-autocomplete]:z-45"
                     >
                       <Composer
                         // `/issues/7 → /issues/8` is one route with a changed param,

@@ -12,7 +12,7 @@
  * comment back in its box, there after a reload as well. A page read
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
- * comment is written in.
+ * comment is written in, nor anything on what that box suggests.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -766,6 +766,116 @@ for (const [name, viewport] of [
 }
 
 /**
+ * What the box suggests for a `#` is over all of the page: on a short card over
+ * the page's foot, whose Reload would be pressed in its place, and on a phone
+ * held sideways, where it goes up from the box to the window's top, over the
+ * header and the title (T-1252).
+ */
+for (const [name, card, viewport, under, lines] of [
+  ["footer", "bare", PHONE, ".todou-footer-reload", ""],
+  [
+    "header",
+    "long",
+    { ...PHONE, width: 844, height: 390 },
+    "header.sticky",
+    "One\nTwo\nThree\n",
+  ],
+]) {
+  CASES.push({
+    name: `suggestions-over-the-${name}`,
+    path: (at) => `${HOME}/issues/${at[card]}`,
+    viewport,
+    touch: true,
+    ready: "[aria-label='Write a comment']",
+    // There is a newer version, which is when the foot has a Reload.
+    script: `{
+      const real = window.fetch;
+      window.fetch = async (...given) => {
+        const answer = await real(...given);
+        const text = await answer.clone().text();
+        if (!text.includes('"version":"')) return answer;
+        return new Response(
+          text.replaceAll(/"version":"[^"]*"/g, '"version":"v9.9.9"'),
+          { status: answer.status, headers: answer.headers },
+        );
+      };
+    }`,
+    run: async (page) => {
+      await until(
+        page,
+        () => document.querySelector(".todou-footer-reload") !== null,
+        "the newer version",
+      );
+      await evaluate(page, () =>
+        document.querySelector("[data-composer-opener]").click(),
+      );
+      await until(
+        page,
+        () => {
+          const box = document.querySelector(
+            ".todou-issue-dock [contenteditable=true]",
+          );
+          box?.focus();
+          return box !== null && box === document.activeElement;
+        },
+        "the box to write in",
+      );
+      // Far enough down the box for the list to go up from it.
+      await page.send("Input.insertText", { text: `${lines}See ` });
+      await page.send("Input.insertText", { text: "#" });
+      await until(
+        page,
+        () =>
+          document.querySelectorAll(".cm-tooltip-autocomplete li").length > 3,
+        "what it suggests",
+      );
+      await sleep(400);
+      const saw = await evaluate(
+        page,
+        (under) => {
+          const list = document.querySelector(".cm-tooltip-autocomplete");
+          const [a, b] = [list, document.querySelector(under)].map((el) =>
+            el.getBoundingClientRect(),
+          );
+          const meet =
+            Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+            Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+          const over = new Set();
+          // Inside its corners, which are round.
+          for (
+            let y = a.top + 9;
+            y < Math.min(a.bottom, innerHeight) - 9;
+            y += 5
+          )
+            for (let x = a.left + 9; x < a.right - 9; x += 5) {
+              const hit = document.elementFromPoint(x, y);
+              if (!list.contains(hit)) over.add(hit?.className);
+            }
+          return {
+            list: [a.top, a.bottom].map(Math.round),
+            under: [b.top, b.bottom].map(Math.round),
+            meet,
+            over: [...over].slice(0, 4),
+          };
+        },
+        under,
+      );
+      return { ok: saw.meet && saw.over.length === 0, saw };
+    },
+    faults: {
+      "a-page-in-a-layer-of-its-own": {
+        css: "main{view-transition-name:todou-card!important}",
+      },
+      ...(name === "header" && {
+        "no-higher-than-the-box": {
+          css: ".todou-issue-dock{z-index:10!important}",
+        },
+      }),
+    },
+  });
+}
+
+/**
  * The newer version's toast has room under the last lines of an old one, and
  * stays in it: it would keep off that as off any bar, and lie on the lines.
  */
@@ -1345,6 +1455,8 @@ async function seed(stack) {
     const number = await issue(`Trashed ${i}`);
     await call("DELETE", `/projects/${SLUG}/issues/${number}`);
   }
+  const bare = await issue("A card with nothing on it");
+  for (let i = 1; i <= 8; i++) await issue(`A card to name, ${i}`);
   await call("POST", `/projects/${SLUG}/labels`, { name: "taken" });
   await call("POST", "/agents", { login: "bot-one", display_name: "Bot One" });
   await call("POST", "/projects", { slug: "once-here", name: "Moved on" });
@@ -1353,7 +1465,7 @@ async function seed(stack) {
   await call("PATCH", `/projects/${SLUG}`, {
     block_clear_status_id: statuses.at(-2).id,
   });
-  return { cookie, at: { long, spec, linked, noted } };
+  return { cookie, at: { long, spec, linked, noted, bare } };
 }
 
 /** `picture`: where to leave what the case ended on. */
@@ -1367,13 +1479,12 @@ async function once(browser, stack, fixture, test, fault, picture) {
         value: fixture.cookie.slice(fixture.cookie.indexOf("=") + 1),
         url: stack.webUrl,
       },
-      scripts: fault?.script
-        ? [fault.script]
-        : fault?.css
-          ? [
-              `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
-            ]
-          : [],
+      scripts: [
+        test.script,
+        fault?.script,
+        fault?.css &&
+          `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
+      ].filter(Boolean),
     });
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (test.touch)

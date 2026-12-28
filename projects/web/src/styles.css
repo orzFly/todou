@@ -147,7 +147,10 @@ diffs-container > [slot^="annotation-"] {
 [data-vt="collection"] {
   view-transition-name: todou-collection;
 }
-[data-vt="card"] {
+/* Named for the move alone: a name makes a layer of its element, and in one of
+   its own the page is under all that comes after it, whose footer was then
+   drawn over the suggestions of the comment box (T-1252). */
+:active-view-transition [data-vt="card"] {
   view-transition-name: todou-card;
 }
 /* What fades by itself as the card scrolls, the title mirror, is drawn as it
