@@ -2,6 +2,7 @@ import { GroupHeading } from "@orz/ui/components/group-heading";
 import { Label } from "@orz/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@orz/ui/components/radio-group";
 import type { Branding, BrandOpening } from "@todou/shared";
+import { LOGO_ON_LIGHT } from "@todou/shared/logo";
 import { useId } from "react";
 import potatoRunner from "@/assets/potato-runner.svg";
 import { LogoPicture } from "@/components/shared/site-logo.tsx";
@@ -65,7 +66,10 @@ export function OpeningScreenField({
                   />
                 )}
                 {opening === "logo" && logo !== null && (
-                  <LogoPicture logo={{ src: logo, as: "plain" }} />
+                  <LogoPicture
+                    logo={{ src: logo, as: "plain" }}
+                    inks={LOGO_ON_LIGHT}
+                  />
                 )}
               </Label>
               <div className="flex items-center gap-2">
