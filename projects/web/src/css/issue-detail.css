@@ -32,7 +32,7 @@
       @apply items-start;
     }
     .todou-issue-title {
-      @apply text-xl leading-6.5 font-semibold text-balance;
+      @apply text-xl leading-6.5 font-semibold;
     }
     .todou-issue-title-ref {
       @apply mr-1 font-mono text-[0.875rem] font-normal text-muted-foreground;
