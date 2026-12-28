@@ -42,10 +42,9 @@ const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const touch = (page, type, ...touchPoints) =>
   page.send("Input.dispatchTouchEvent", { type, touchPoints });
 
-async function tap(page, { x, y }) {
-  await touch(page, "touchStart", { x, y });
-  await touch(page, "touchEnd");
-}
+/** Both at once: waited for in between, a slow page makes a long press of it. */
+const tap = (page, { x, y }) =>
+  Promise.all([touch(page, "touchStart", { x, y }), touch(page, "touchEnd")]);
 
 /** The part once it has stood still for a while, its middle and its box. */
 async function still(page, selector) {
@@ -146,36 +145,70 @@ const letsGo =
     return { ok: rest.length > 3 && lit.length === 0, saw: lit.slice(0, 2) };
   };
 
+/**
+ * Puts a finger on the middle of `mark` in the inbox, and says whether it was
+ * the mark that felt it. One that something else lies over is not tried again;
+ * one that moved away before the finger was down is.
+ */
+async function tapMark(page, web, mark) {
+  for (let tries = 1; ; tries++) {
+    await page.navigate(web);
+    await still(page, mark);
+    // There are more rows than the first screen has.
+    await evaluate(
+      page,
+      (mark) =>
+        document
+          .querySelector(mark)
+          ?.scrollIntoView({ block: "center", behavior: "instant" }),
+      mark,
+    );
+    const at = await still(page, mark);
+    const free = await evaluate(
+      page,
+      ({ x, y }, mark) => {
+        window.felt = null;
+        addEventListener(
+          "touchstart",
+          (e) => {
+            window.felt = e.target.closest(mark) !== null;
+          },
+          { capture: true, once: true },
+        );
+        return document.elementFromPoint(x, y)?.closest(mark) != null;
+      },
+      at,
+      mark,
+    );
+    await tap(page, at);
+    if (!free) return false;
+    if (await evaluate(page, () => window.felt)) return true;
+    if (tries === 5) throw new Error(`${mark} keeps moving away`);
+  }
+}
+
 /** Taps a mark in the inbox row of the card, and says what came of it. */
 const reaches = (mark) => async (page, cards) => {
-  await page.navigate(cards.web);
   const { number, find, came } = MARKS[mark](cards);
   const row = `.todou-issue-row:has(a.todou-issue-row-title[href*="/${cards.slug}/issues/${number}"])`;
-  const at = await still(page, `${row} ${find}`);
-  // A card asked something opens on its question by its title as well.
-  const mine = await evaluate(
-    page,
-    ({ x, y }, mark) => document.elementFromPoint(x, y)?.closest(mark) !== null,
-    at,
-    find,
-  );
-  await tap(page, at);
-  const saw = await evaluate(
-    page,
-    async (row) => {
-      for (const end = performance.now() + 4000; performance.now() < end; ) {
-        const now = `${location.pathname}${location.hash}`;
-        const unread = document.querySelector(
-          `${row} .todou-mark-read-button:not([aria-hidden])`,
-        );
-        if (now !== "/" || unread === null) return { now, unread: false };
-        await new Promise((done) => setTimeout(done, 50));
-      }
-      return { now: location.pathname, unread: true };
-    },
-    row,
-  );
-  return { ok: mine && came(saw), saw: { ...saw, mine } };
+  const felt = await tapMark(page, cards.web, `${row} ${find}`);
+  let saw;
+  // Until it has come to something, whatever that is.
+  for (const end = Date.now() + 20_000; Date.now() < end; await sleep(60)) {
+    saw = await evaluate(
+      page,
+      (row) => ({
+        now: `${location.pathname}${location.hash}`,
+        unread:
+          document.querySelector(
+            `${row} .todou-mark-read-button:not([aria-hidden])`,
+          ) !== null,
+      }),
+      row,
+    );
+    if (saw.now !== "/" || !saw.unread) break;
+  }
+  return { ok: felt && came(saw), saw: { ...saw, felt } };
 };
 
 const MARKS = {
@@ -326,6 +359,7 @@ const CASES = LOOKS.flatMap((look) => [
   ...Object.keys(MARKS).map((mark) => ({
     name: `reaches-the-${mark}-${look}`,
     look,
+    inbox: true,
     run: reaches(mark),
     fault: { css: UNDER },
   })),
@@ -450,8 +484,7 @@ async function seed(stack) {
 }
 
 /** `picture`: where to leave what the case ended on. */
-async function once(browser, stack, account, test, fault, slug, picture) {
-  const cards = await account.project(slug, test.long);
+async function once(browser, stack, account, test, fault, cards, picture) {
   const cookie = account.cookie();
   const context = await browser.newContext();
   try {
@@ -525,29 +558,46 @@ async function main() {
       { test, name: test.name, wanted: true },
       { test, fault: test.fault, name: `${test.name} / fault`, wanted: false },
     ]);
-    // Each has a project of its own and a window of its own.
-    const left = [...runs.entries()];
-    const work = async () => {
-      for (let next = left.shift(); next; next = left.shift()) {
-        const [i, run] = next;
-        const { ok, saw } = await once(
-          browser,
-          stack,
-          account,
-          run.test,
-          run.fault,
-          `run-${i}`,
-          args.keep
-            ? resolve(stack.dir, `${run.name.replaceAll(/[^\w-]+/g, "_")}.png`)
-            : undefined,
-        );
-        if (ok !== run.wanted) exitCode = 1;
-        console.log(
-          `${ok === run.wanted ? "ok  " : "FAIL"} ${run.name}: ${ok ? "holds" : "red"} ${JSON.stringify(saw).slice(0, 300)}`,
-        );
-      }
+    // Each has a project of its own and a window of its own, four at a time.
+    const all = async (runs, cardsOf) => {
+      const left = [...runs];
+      const work = async () => {
+        for (let run = left.shift(); run; run = left.shift()) {
+          const { ok, saw } = await once(
+            browser,
+            stack,
+            account,
+            run.test,
+            run.fault,
+            await cardsOf(run),
+            args.keep
+              ? resolve(
+                  stack.dir,
+                  `${run.name.replaceAll(/[^\w-]+/g, "_")}.png`,
+                )
+              : undefined,
+          );
+          if (ok !== run.wanted) exitCode = 1;
+          console.log(
+            `${ok === run.wanted ? "ok  " : "FAIL"} ${run.name}: ${ok ? "holds" : "red"} ${JSON.stringify(saw).slice(0, 300)}`,
+          );
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, work));
     };
-    await Promise.all(Array.from({ length: 4 }, work));
+    // They have one inbox between them, where a project made meanwhile puts its
+    // rows in and moves the one a finger is on its way to. So those that look
+    // at it go first, once every project they need is there.
+    const inInbox = runs.filter(({ test }) => test.inbox);
+    const seeded = new Map();
+    for (const run of inInbox)
+      seeded.set(run, await account.project(`inbox-${seeded.size}`));
+    await all(inInbox, (run) => seeded.get(run));
+    let made = 0;
+    await all(
+      runs.filter(({ test }) => !test.inbox),
+      ({ test }) => account.project(`run-${made++}`, test.long),
+    );
   } catch (error) {
     exitCode = 2;
     console.error(`finger-smoke: ${error.stack ?? error}`);
