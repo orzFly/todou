@@ -403,22 +403,16 @@ describe("refCompletionSource", () => {
     const icons = rows.map((row) => icon.render(row) as HTMLElement);
     const pills = rows.map((row) => status.render(row) as HTMLElement);
     await act(async () => {});
-    // As the browser reads the colour back, whichever way it was written.
-    const colour = (hex: string) => {
-      const probe = document.createElement("span");
-      probe.style.color = hex;
-      return probe.style.color;
-    };
     const drawn = icons.map((host) => {
       const svg = host.querySelector("svg");
       return {
         icon: svg?.getAttribute("class")?.match(/lucide-circle-\w+/)?.[0],
-        colour: svg?.style.color,
+        colour: svg?.style.getPropertyValue("--todou-status"),
       };
     });
     expect(drawn.slice(0, 2)).toEqual([
-      { icon: "lucide-circle-dot", colour: colour("#000000") },
-      { icon: "lucide-circle-slash", colour: colour("#22c55e") },
+      { icon: "lucide-circle-dot", colour: "#000000" },
+      { icon: "lucide-circle-slash", colour: "#22c55e" },
     ]);
     expect(pills.map((host) => host.textContent)).toEqual([
       "Todo",

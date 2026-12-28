@@ -75,12 +75,11 @@ export const MePrefs = lazySchema(() =>
      * How rich references render inside markdown bodies (T-371). Display-only,
      * same as the placements above.
      *
-     * All three are scoped to markdown: timeline event rows read none of them,
+     * Both are scoped to markdown: timeline event rows read none of them,
      * so a reference in an "referenced by …" line looks the same whatever these
      * say. The boundary is the point — #359 measured that row's geometry, and
      * these keys must not be able to reopen it.
      */
-    boxed_ref_links: z.boolean().default(true),
     truncate_ref_title: z.boolean().default(true),
     show_repeated_ref_title: z.boolean().default(false),
     /*
@@ -106,15 +105,19 @@ export const MePrefs = lazySchema(() =>
 export type MePrefs = z.infer<typeof MePrefs>;
 
 /**
- * `board_column_tint` is no longer a preference (T-1168), and a tab opened
- * before the upgrade still offers it. Its choice is dropped here instead of
- * refused as an unknown key, which would fail the whole patch.
+ * No longer preferences: a board's column colour (T-1168), and the border of a
+ * reference in a text (T-1207). A tab opened before the upgrade still offers
+ * them. Its choice is dropped here instead of refused as an unknown key, which
+ * would fail the whole patch.
  */
-function withoutColumnTint(body: unknown): unknown {
+const RETIRED = ["board_column_tint", "boxed_ref_links"];
+
+function withoutRetired(body: unknown): unknown {
   if (typeof body !== "object" || body === null) return body;
-  if (!("board_column_tint" in body)) return body;
-  const { board_column_tint: _, ...patch } = body;
-  return patch;
+  if (!RETIRED.some((key) => key in body)) return body;
+  return Object.fromEntries(
+    Object.entries(body).filter(([key]) => !RETIRED.includes(key)),
+  );
 }
 
 /**
@@ -124,14 +127,13 @@ function withoutColumnTint(body: unknown): unknown {
  */
 export const MePrefsPatch = lazySchema(() =>
   z.preprocess(
-    withoutColumnTint,
+    withoutRetired,
     z.strictObject({
       show_weak_unread: z.boolean().optional(),
       ref_placement_list: RefPlacement.optional(),
       ref_placement_board: BoardRefPlacement.optional(),
       ref_placement_detail: RefPlacement.optional(),
       ref_placement_reference: RefPlacement.optional(),
-      boxed_ref_links: z.boolean().optional(),
       truncate_ref_title: z.boolean().optional(),
       show_repeated_ref_title: z.boolean().optional(),
       open_external_links_in_new_tab: z.boolean().optional(),

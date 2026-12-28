@@ -100,7 +100,6 @@ function setup(placement: MePrefs["ref_placement_board"] = "own_line") {
     ref_placement_board: placement,
     ref_placement_detail: "before",
     ref_placement_reference: "before",
-    boxed_ref_links: true,
     truncate_ref_title: true,
     show_repeated_ref_title: false,
     open_external_links_in_new_tab: false,

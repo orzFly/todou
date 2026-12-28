@@ -23,13 +23,13 @@ import {
   type ResolvedCommentRef,
 } from "@/api/issue-refs.ts";
 import {
-  useBoxedRefLinks,
   useRefPlacement,
   useShowRepeatedRefTitle,
   useTruncateRefTitle,
 } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import { referenceConfigQuery } from "@/api/references.ts";
+import { statusColor } from "@/components/issue/status-pill.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { CommentHoverCard } from "@/components/shared/comment-hover-card.tsx";
 import { CommentReference } from "@/components/shared/comment-reference.tsx";
@@ -116,10 +116,10 @@ export function IssueLink({
   initialCommentUpdatedAt?: number;
   /**
    * Render as a chip: the markdown renderer's form, where the reader's
-   * preferences may add a border and a title cap. Off everywhere else, so a
-   * timeline event row keeps the inline anchor T-359 measured — the default
-   * is what makes that the quiet outcome of forgetting rather than a
-   * regression nobody asked for.
+   * preferences may cap the title. Off everywhere else, so a timeline event
+   * row keeps the inline anchor T-359 measured — the default is what makes
+   * that the quiet outcome of forgetting rather than a regression nobody
+   * asked for.
    */
   inBody?: boolean;
   /** This document has already named the card; the title may be dropped. */
@@ -149,7 +149,6 @@ export function IssueLink({
           isError: false,
         };
   const refLeads = useRefPlacement("reference") === "before";
-  const boxed = useBoxedRefLinks() && inBody;
   const capTitle = useTruncateRefTitle() && inBody;
   const showRepeatedTitle = useShowRepeatedRefTitle();
   const dropTitle = !showRepeatedTitle && repeat;
@@ -242,12 +241,16 @@ export function IssueLink({
   // selectable slot, and a separator is somewhere a long title can wrap.
   const pieces: Array<{ key: string; node: ReactNode }> = [];
   if (inBody && !isComment) {
-    // The one part a drag copies. It breaks like any word: a long
-    // cross-project spelling is wider than a phone's column.
+    // The one part a drag copies. Whole, `T-` never ends a line without its
+    // number; another project's breaks like any word, since with the slug it
+    // can be wider than a phone's column.
     const refToken = (
       <span
         data-ref-token
-        className="todou-issue-link-ref todou-issue-link-ref--place-body select-all"
+        className={clsx(
+          "todou-issue-link-ref todou-issue-link-ref--place-body select-all",
+          !crossProject && "whitespace-nowrap",
+        )}
       >
         {spelled}
       </span>
@@ -312,7 +315,7 @@ export function IssueLink({
       className={clsx(
         "todou-issue-link",
         inBody && isComment && "todou-comment-reference-link",
-        inBody && isComment && boxed && RICH_CHIP_SKIN,
+        inBody && RICH_CHIP_SKIN,
       )}
       title={
         item
@@ -373,7 +376,7 @@ export function IssueLink({
     </CardLink>
   );
   const shown = chip ? (
-    <LinkChip asChild wrap boxed={boxed} icon={statusGlyph(item.status)}>
+    <LinkChip asChild wrap icon={statusGlyph(item.status)}>
       {link}
     </LinkChip>
   ) : (
@@ -415,14 +418,22 @@ function statusGlyph(status: Pick<Status, "category" | "color">) {
   let glyph = glyphs.get(status);
   if (glyph === undefined) {
     glyph = ({ className }) => (
-      <IssueStatusIcon status={status} className={className ?? ""} />
+      <IssueStatusIcon
+        status={status}
+        className={clsx("todou-issue-link-icon", className)}
+      />
     );
     glyphs.set(status, glyph);
   }
   return glyph;
 }
 
-/** The glyph a resolved reference leads with, coloured by its status. */
+/**
+ * The glyph a resolved reference leads with, coloured by its status. The
+ * colour goes through a property, so that a reference in a text can draw it
+ * as deep as it has to be to be seen there: the project picks it, and may pick
+ * a very light one.
+ */
 export function IssueStatusIcon({
   status,
   className,
@@ -430,22 +441,15 @@ export function IssueStatusIcon({
   status: Pick<Status, "category" | "color">;
   className: string;
 }) {
+  const drawn = {
+    "aria-hidden": true,
+    className: clsx("todou-issue-status-icon", className),
+    style: statusColor(status),
+  } as const;
   return enumLookup(
     {
-      open: (
-        <CircleDotIcon
-          aria-hidden
-          className={className}
-          style={{ color: status.color }}
-        />
-      ),
-      closed: (
-        <CircleSlashIcon
-          aria-hidden
-          className={className}
-          style={{ color: status.color }}
-        />
-      ),
+      open: <CircleDotIcon {...drawn} />,
+      closed: <CircleSlashIcon {...drawn} />,
     },
     status.category,
     () => (

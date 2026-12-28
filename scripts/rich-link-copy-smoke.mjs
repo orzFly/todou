@@ -35,7 +35,6 @@ import { fileURLToPath } from "node:url";
 import {
   checkParagraphOverflow,
   probeRichLinkWidth,
-  probeSummaryFlexWidth,
 } from "./browser/rich-link-width.mjs";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import {
@@ -601,12 +600,18 @@ function probeSource(fault) {
   /**
    * Paragraphs, not the page: the description's card clips horizontally, so
    * a chip too wide is cut at the card's edge and never scrolls the page
-   * sideways. Its own paragraph is where that still shows (T-924).
+   * sideways. Its own paragraph is where that still shows (T-924). What a
+   * reference is drawn on stands 0.3em out past its last letter, and past the
+   * paragraph where that letter ends a line (T-1207): that much is not over.
    */
   api.overflow = () => {
     const over = bodyParagraphs()
-      .map((p, index) => ({ index, by: p.scrollWidth - p.clientWidth }))
-      .filter(entry => entry.by > 0);
+      .map((p, index) => ({
+        index,
+        by: p.scrollWidth - p.clientWidth,
+        ground: Math.ceil(0.3 * parseFloat(getComputedStyle(p).fontSize)),
+      }))
+      .filter(({ by, ground }) => by > ground);
     return { paragraphsOver: over };
   };
 
@@ -1199,15 +1204,6 @@ async function runPass({ browser, stack, fixture, fault }) {
               checkParagraphOverflow(width.injectedOverflow).length === 0
             )
               failures.push(failure("paragraph-overflow-fault-unnoticed", ""));
-            notes.summaryFlex = [];
-            for (const wideFirst of [true, false]) {
-              const flex = await probeSummaryFlexWidth(page, wideFirst);
-              notes.summaryFlex.push(flex);
-              for (const name of flex.coverageErrors ?? [])
-                failures.push(failure("fixture-missing-shapes", name));
-              for (const name of flex.failures ?? [])
-                failures.push(failure(name, JSON.stringify(flex.readings)));
-            }
           }
         } finally {
           await page.close().catch(() => {});

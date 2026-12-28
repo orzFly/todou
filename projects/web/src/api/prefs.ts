@@ -47,11 +47,6 @@ function useBooleanPref(key: BooleanPref): boolean {
   return (prefs ?? PREF_DEFAULTS)[key];
 }
 
-/** Whether a markdown body draws its rich references as bordered chips. */
-export function useBoxedRefLinks(): boolean {
-  return useBooleanPref("boxed_ref_links");
-}
-
 /** Whether an over-long reference title is cut to the chip's width cap. */
 export function useTruncateRefTitle(): boolean {
   return useBooleanPref("truncate_ref_title");

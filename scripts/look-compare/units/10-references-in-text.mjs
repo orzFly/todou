@@ -211,26 +211,22 @@ export function pages({ 0: { cards }, 10: own }) {
 
   return [
     all("refs", card(own.refs)),
-    all("refs-plain", card(own.refs), {
+    all("refs-whole-after", card(own.refs), {
       routes: [
         prefers({
-          boxed_ref_links: false,
           truncate_ref_title: false,
           show_repeated_ref_title: true,
           ref_placement_reference: "after",
         }),
       ],
     }),
-    all("refs-boxed-after", card(own.refs), {
+    all("refs-after", card(own.refs), {
       routes: [
         prefers({
           show_repeated_ref_title: true,
           ref_placement_reference: "after",
         }),
       ],
-    }),
-    all("refs-plain-before", card(own.refs), {
-      routes: [prefers({ boxed_ref_links: false })],
     }),
     all("refs-odd", card(own.refs), { routes: [odd] }),
     all("refs-unread", card(own.refs), {

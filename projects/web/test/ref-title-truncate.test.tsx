@@ -88,7 +88,6 @@ const PREFS: MePrefs = {
   ref_placement_board: "own_line",
   ref_placement_detail: "before",
   ref_placement_reference: "before",
-  boxed_ref_links: true,
   truncate_ref_title: true,
   show_repeated_ref_title: false,
   open_external_links_in_new_tab: false,
@@ -150,12 +149,12 @@ describe("reference title cap (T-371)", () => {
     expect(link.getAttribute("title")).toBe(`T-7 ${LONG} (Todo)`);
   });
 
-  it("caps independently of the border", async () => {
-    const link = await linkIn(inBody({ boxed_ref_links: false }).container);
+  it("draws no box round it (T-1207)", async () => {
+    const link = await linkIn(inBody().container);
 
-    expect(titleSpan(link)?.hasAttribute("data-ref-title-cap")).toBe(true);
     partOf(link, "link-chip");
     expect(link.hasAttribute("data-boxed")).toBe(false);
+    expect(link.classList.contains(RICH_CHIP_SKIN)).toBe(true);
   });
 
   it.each([false, true])(
@@ -228,8 +227,8 @@ describe("the chip stops at the body (T-371)", () => {
     created_at: "2026-08-12T00:00:00Z",
   };
 
-  // What a reference of ours wears in a body, whichever preference put it
-  // there; an issue's is orz's LinkChip (T-800), looked for by its part below.
+  // What a reference wears in a body, whichever preference put it there; an
+  // issue's is orz's LinkChip as well (T-800), looked for by its part below.
   const CHIP_CLASSES = [
     RICH_CHIP_SKIN,
     "todou-comment-reference-link",
@@ -240,9 +239,7 @@ describe("the chip stops at the body (T-371)", () => {
 
   for (const prefs of [
     {},
-    { boxed_ref_links: false },
     { truncate_ref_title: false },
-    { boxed_ref_links: false, truncate_ref_title: false },
     { show_repeated_ref_title: true },
   ]) {
     it(`leaves an event row's reference plain under ${JSON.stringify(prefs)}`, async () => {

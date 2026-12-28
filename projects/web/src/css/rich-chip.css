@@ -1,13 +1,142 @@
 @layer components {
   @layer context {
-    /* The box round a comment's reference in a text: a small block, as orz's
-       boxed `LinkChip` is. orz's Markdown underlines every link, and a block
-       that says "clickable" on top of an underline says it twice. */
+    /* A reference in a text, a card's or a comment's: words of the sentence in
+       the link's ink, with no ground, edge or underline of their own (T-1207).
+       It is orz's `LinkChip`, or a link of ours beside it, so all that one
+       draws for itself is answered here. */
     .todou-rich-chip {
-      @apply rounded-chip bg-card px-[0.36em] py-px no-underline shadow-raised transition-shadow duration-(--orz-duration-state) hover:shadow-raised-hover focus-visible:focus-ring focus-visible:outline-offset-0 active:bg-raised-held active:shadow-raised-held forced-colors:not-focus-visible:outline forced-colors:not-focus-visible:-outline-offset-1;
+      /* The blue that every theme has. `chart-1` is an accent, which is orange
+         in one theme and in another the ink of the words around. */
+      --rich-chip-blue: var(--orz-tag-blue);
+      --rich-chip-ref: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 80%,
+        var(--orz-foreground)
+      );
+      --rich-chip-words: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 52%,
+        var(--orz-foreground)
+      );
+      --rich-chip-ground: color-mix(
+        in oklab,
+        var(--orz-foreground) 11%,
+        transparent
+      );
+      --rich-chip-held: color-mix(
+        in oklab,
+        var(--orz-foreground) 17%,
+        transparent
+      );
+      @apply mx-[-0.3em] rounded-chip bg-transparent px-[0.3em] no-underline;
+      color: var(--rich-chip-words);
+      font-weight: inherit;
+      /* As high as the line and no higher: the ground is see-through, and
+         where two lines of one reference overlapped it would be darker. What
+         the padding is taken from is the face's own height. */
+      padding-block: max(0px, (1lh - 1.36em) / 2);
+      /* One ground that the line breaks cut, not a box on each line. */
+      -webkit-box-decoration-break: slice;
+      box-decoration-break: slice;
+      transition:
+        background-color 0.25s ease,
+        box-shadow 0.25s ease;
+      @apply motion-reduce:transition-none;
     }
+    /* Light words on a light ground are told apart less, so on a dark page the
+       ground is thinner and the words nearer to the sentence's own. */
     .dark .todou-rich-chip {
-      @apply bg-card-hover;
+      --rich-chip-ref: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 50%,
+        var(--orz-foreground)
+      );
+      --rich-chip-words: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 36%,
+        var(--orz-foreground)
+      );
+      --rich-chip-ground: color-mix(
+        in oklab,
+        var(--orz-foreground) 8%,
+        transparent
+      );
+      --rich-chip-held: color-mix(
+        in oklab,
+        var(--orz-foreground) 11%,
+        transparent
+      );
+    }
+    /* It comes up over the words beside it too, which are read through it: the
+       margin takes back what the padding adds, so nothing moves. */
+    .todou-rich-chip:focus-visible {
+      @apply focus-ring outline-offset-0;
+      background-color: var(--rich-chip-ground);
+    }
+    @media (hover: hover) {
+      .todou-rich-chip:hover {
+        background-color: var(--rich-chip-ground);
+        box-shadow: none;
+        text-decoration-line: none;
+      }
+    }
+    .todou-rich-chip:active {
+      background-color: var(--rich-chip-held);
+      box-shadow: 0 0 0 4px
+        color-mix(in oklab, var(--rich-chip-held) 30%, transparent);
+    }
+    /* Where colours are the reader's own no ground is drawn. */
+    .todou-rich-chip:is(:hover, :active):not(:focus-visible) {
+      @apply forced-colors:outline;
+    }
+
+    /* Its number is in the code face, as it is everywhere (T-757), and as tall
+       and as heavy as the words it stands among. */
+    .todou-rich-chip
+      :is(.todou-issue-link-ref, .todou-comment-reference-identity) {
+      color: var(--rich-chip-ref);
+      font-size: inherit;
+      font-weight: inherit;
+    }
+    .todou-rich-chip
+      :is(
+        .todou-issue-link-title,
+        .todou-issue-link-note,
+        .todou-comment-reference-title,
+        .todou-comment-reference-ref,
+        .todou-comment-reference-author
+      ) {
+      color: inherit;
+      font-weight: inherit;
+    }
+
+    /* In `em`, so that it follows a heading's type (T-495). */
+    .todou-rich-chip .todou-issue-link-icon {
+      @apply size-[0.92em] opacity-100;
+      margin-inline: 0 0.22em;
+      vertical-align: -0.11em;
+    }
+    /* The project picks a status's colour, and may pick one that a white card
+       swallows: its hue is what is taken, at a lightness that is seen. */
+    .todou-rich-chip .todou-issue-status-icon {
+      --rich-chip-status: color-mix(
+        in oklab,
+        var(--todou-status) 69%,
+        var(--orz-foreground)
+      );
+      color: oklab(from var(--rich-chip-status) min(l, 0.53) a b);
+    }
+    .dark .todou-rich-chip .todou-issue-status-icon {
+      color: oklab(from var(--rich-chip-status) max(l, 0.81) a b);
+    }
+    /* Open or closed is told by what is in the ring, which at this size takes
+       a bolder hand than lucide's. */
+    .todou-rich-chip .todou-issue-status-icon circle[r="1"] {
+      r: 1.65px;
+      fill: currentColor;
+    }
+    .todou-rich-chip .todou-issue-status-icon line {
+      stroke-width: 2.5;
     }
   }
 }

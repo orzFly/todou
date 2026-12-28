@@ -165,7 +165,6 @@ async function seedFixture(serverPort) {
   // The bordered chip is the shape the report was filed against, and the
   // border is also what the flow guard keys off.
   await call("PATCH", "/me/prefs", {
-    boxed_ref_links: true,
     truncate_ref_title: true,
     ref_placement_reference: "before",
   });

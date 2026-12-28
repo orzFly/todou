@@ -877,7 +877,6 @@ describe("referenced EventRow comment identity", () => {
         prefsQuery.queryKey,
         MePrefs.parse({
           ref_placement_reference: placement,
-          boxed_ref_links: true,
           truncate_ref_title: true,
         }),
       );

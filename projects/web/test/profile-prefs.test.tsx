@@ -79,7 +79,6 @@ const DEFAULT_PREFS: MePrefs = {
   ref_placement_board: "own_line",
   ref_placement_detail: "before",
   ref_placement_reference: "before",
-  boxed_ref_links: true,
   truncate_ref_title: true,
   show_repeated_ref_title: false,
   open_external_links_in_new_tab: false,
@@ -445,7 +444,6 @@ describe("board column width on Appearance (T-941)", () => {
 
 describe("references-in-text preferences (T-371)", () => {
   const SWITCHES = [
-    ["Bordered references", "boxed_ref_links", false],
     ["Shorten long titles", "truncate_ref_title", false],
     ["Title on every mention", "show_repeated_ref_title", true],
     [
@@ -457,14 +455,12 @@ describe("references-in-text preferences (T-371)", () => {
 
   it("shows each key's stored value", async () => {
     const view = renderSettings({
-      boxed_ref_links: false,
       show_repeated_ref_title: true,
       open_external_links_in_new_tab: true,
     });
     const state = async (name: string) =>
       (await view.findByRole("switch", { name })).dataset.state;
 
-    expect(await state("Bordered references")).toBe("unchecked");
     expect(await state("Shorten long titles")).toBe("checked");
     expect(await state("Title on every mention")).toBe("checked");
     expect(await state("Open external links in a new tab")).toBe("checked");
@@ -829,23 +825,6 @@ describe("previews under issue number placement and references (T-710)", () => {
       ).toHaveLength(count);
     },
   );
-
-  it("draws body references with the border it is set to", async () => {
-    const boxedIn = async (boxed: boolean) => {
-      const view = renderSettings({ boxed_ref_links: boxed });
-      const preview = await bodyPreview(view);
-      await waitFor(() =>
-        expect(preview.querySelector("[data-issue-link]")).not.toBeNull(),
-      );
-      const link = preview.querySelector("[data-issue-link]");
-      partOf(link, "link-chip");
-      const drawn = link?.hasAttribute("data-boxed");
-      cleanup();
-      return drawn;
-    };
-    expect(await boxedIn(true)).toBe(true);
-    expect(await boxedIn(false)).toBe(false);
-  });
 
   it("asks the server nothing about the made-up cards", async () => {
     const request = vi.spyOn(globalThis, "fetch");

@@ -16,10 +16,11 @@ describe("board preferences (T-915)", () => {
     expect(MePrefsPatch.parse({})).toEqual({});
   });
 
-  it("drops the retired column tint from a patch, and keeps the rest (T-1168)", () => {
+  it("drops the retired keys from a patch, and keeps the rest (T-1168, T-1207)", () => {
     expect(
       MePrefsPatch.parse({
         board_column_tint: "header",
+        boxed_ref_links: false,
         ref_placement_board: "before",
       }),
     ).toEqual({ ref_placement_board: "before" });

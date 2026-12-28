@@ -150,7 +150,11 @@ const file = (filename: string) =>
 const identityOf = (icon: Element | null | undefined) =>
   [...(icon?.classList ?? [])].find((c) => c.startsWith("lucide-")) ?? null;
 
-const geometryOf = (icon: Element) => look.on(icon);
+const geometryOf = (icon: Element) => {
+  // A reference's glyph is drawn in its status's colour.
+  const { color: _, ...geometry } = look.on(icon);
+  return geometry;
+};
 
 const refItem = (number: number, title: string): IssueListItem => ({
   id: number,
@@ -301,7 +305,6 @@ function crossClient(
     prefsQuery.queryKey,
     MePrefs.parse({
       ref_placement_reference: "before",
-      boxed_ref_links: true,
       truncate_ref_title: true,
     }),
   );

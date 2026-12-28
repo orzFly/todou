@@ -17,7 +17,7 @@
  * - title-left-its-line: the title starts a line below its ref although its
  *   first word fitted after it.
  * - chip-overflows-line: a fragment of the chip past the paragraph's content
- *   edge (plus the gutter the flow guard reserved for its closing edge).
+ *   edge, by more than the 0.3em its ground stands out past the words (T-1207).
  * - title-off-baseline: the title's text and the ref's text on one line do
  *   not share a baseline.
  *
@@ -131,7 +131,6 @@ async function seedFixture(serverPort) {
   await call("POST", "/projects", { slug, name: "Ref title wrap" });
   await call("PUT", `/projects/${slug}/references/format`, { prefix: "UI" });
   await call("PATCH", "/me/prefs", {
-    boxed_ref_links: true,
     ref_placement_reference: "before",
     show_repeated_ref_title: true,
   });
@@ -243,11 +242,6 @@ async function readChips(titles) {
     }
     const style = getComputedStyle(p);
     const box = p.getBoundingClientRect();
-    const gutter = px(p.style.getPropertyValue("--ref-chip-gutter"));
-    // orz's wrapping chip (T-800, UI-277) pays for its cloned edge out of
-    // the block's own padding: its pieces may reach into that padding, not
-    // past it, so its bound is the padding edge.
-    const paddingRight = box.right - px(style.borderRightWidth);
     const contentRight =
       box.right - px(style.borderRightWidth) - px(style.paddingRight);
     const contentLeft =
@@ -344,8 +338,6 @@ async function readChips(titles) {
         .map((r) => ({ left: r.left, right: r.right })),
       contentLeft,
       contentRight,
-      paddingRight,
-      gutter,
       tokenEnd: tokenEnd && {
         right: tokenEnd.right,
         top: tokenEnd.top,
@@ -447,14 +439,12 @@ function checkChips(measured, { truncate, rows }) {
       }
     }
     if (chip.titleLines >= 2) wrappedMidTitle++;
-    // 3. No fragment past the content edge, beyond what the guard reserved.
+    // 3. No fragment past the content edge, beyond what its ground may.
+    const ground = 0.3 * chip.fontSize;
     for (const fragment of chip.fragments) {
-      const bound =
-        chip.kind === "issue"
-          ? chip.paddingRight
-          : chip.contentRight + chip.gutter;
+      const bound = chip.contentRight + ground;
       const over = fragment.right - bound;
-      const under = chip.contentLeft - fragment.left;
+      const under = chip.contentLeft - ground - fragment.left;
       if (over > EDGE_TOLERANCE || under > EDGE_TOLERANCE)
         failures.push(
           failure(

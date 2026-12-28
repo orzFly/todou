@@ -18,7 +18,7 @@ import {
   useMemo,
 } from "react";
 import type { PluggableList } from "unified";
-import { useBoxedRefLinks, useOpenExternalLinksInNewTab } from "@/api/prefs.ts";
+import { useOpenExternalLinksInNewTab } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import {
   refConfigFor,
@@ -44,7 +44,6 @@ import {
   REF_REPEAT_ATTR,
   remarkRefOccurrences,
 } from "@/lib/remark-ref-occurrences.ts";
-import { useRefChipFlow } from "@/lib/use-ref-chip-flow.ts";
 
 /**
  * A fence rendered as a diff of two versions (T-343). It keeps `.spec-changed`
@@ -289,9 +288,7 @@ export const MarkdownView = memo(function MarkdownView({
 }: MarkdownViewProps) {
   const refRemark = useRefRemarkPlugins(slug, { preview });
   const resolver = useAttachmentResolver(slug, issueNumber, children);
-  const boxed = useBoxedRefLinks();
   const newTab = useOpenExternalLinksInNewTab();
-  const rootRef = useRefChipFlow();
 
   const refs = useMemo<MarkdownPlugin | null>(
     () =>
@@ -312,9 +309,9 @@ export const MarkdownView = memo(function MarkdownView({
         : [
             imagePairs(resolver),
             markdownEmbeds(resolver),
-            attachmentLinks({ ...resolver, boxed }),
+            attachmentLinks({ ...resolver, boxed: true }),
           ],
-    [resolver, boxed],
+    [resolver],
   );
   const plain = useMemo(() => plainAttachments(resolver), [resolver]);
   const plugins = useMemo(
@@ -343,7 +340,6 @@ export const MarkdownView = memo(function MarkdownView({
       <ImageTextProvider text={source}>
         <InlineTextContext.Provider value={inline}>
           <Markdown
-            ref={rootRef}
             plugins={plugins}
             breaks={!document}
             collapseLongFences={collapseLongFences}

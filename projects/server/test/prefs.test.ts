@@ -16,7 +16,6 @@ const DEFAULTS = {
   ref_placement_board: "after",
   ref_placement_detail: "before",
   ref_placement_reference: "before",
-  boxed_ref_links: true,
   truncate_ref_title: true,
   show_repeated_ref_title: false,
   open_external_links_in_new_tab: false,
@@ -173,7 +172,6 @@ describe("user preferences", () => {
     await storeBlob({ show_weak_unread: false });
 
     const prefs = await json(await getPrefs());
-    expect(prefs.boxed_ref_links).toBe(true);
     expect(prefs.truncate_ref_title).toBe(true);
     expect(prefs.show_repeated_ref_title).toBe(false);
     expect(prefs).toEqual({ ...DEFAULTS, show_weak_unread: false });
@@ -229,9 +227,10 @@ describe("user preferences", () => {
     expect(await json(await getPrefs())).toEqual(DEFAULTS);
   });
 
-  it("reads past a column tint stored before T-1168, and keeps the rest", async () => {
+  it("reads past what was stored of a retired key, and keeps the rest", async () => {
     await storeBlob({
       board_column_tint: "header",
+      boxed_ref_links: false,
       ref_placement_detail: "after",
     });
 
@@ -243,7 +242,7 @@ describe("user preferences", () => {
     });
   });
 
-  it("takes a column tint from a tab older than T-1168, and stores none of it", async () => {
+  it("takes a retired key from an older tab, and stores none of it", async () => {
     await storeBlob({ ref_placement_detail: "after" });
 
     const alone = await patchPrefs({ board_column_tint: "header" });
@@ -255,6 +254,7 @@ describe("user preferences", () => {
 
     const beside = await patchPrefs({
       board_column_tint: "column",
+      boxed_ref_links: true,
       show_weak_unread: false,
     });
     expect(beside.status).toBe(200);

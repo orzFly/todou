@@ -18,14 +18,13 @@
        prose and is copied as its ref alone. `-link` is the link around one. */
     .todou-comment-reference-link {
       display: inline;
-      box-decoration-break: clone;
-      -webkit-box-decoration-break: clone;
       /* The body's own leading, so that the boxes inside — a clipped segment —
          are laid out at the strut's, the value T-460 measured not to move the
          line. An inline chip cannot grow the line it shares with the strut, so
          matching it costs nothing. */
       line-height: inherit;
-      white-space: normal;
+      /* The status glyph stays with the first of the words, which break. */
+      white-space: nowrap;
       overflow-wrap: anywhere;
     }
 
@@ -104,12 +103,7 @@
   }
 
   @layer context {
-    /* The status glyph, sized in `em` so that it follows a heading's type
-       (T-495). */
     .todou-comment-reference-link .todou-issue-link-icon {
-      @apply size-[1em];
-      margin-right: 0.24em;
-      vertical-align: -0.15em;
       user-select: none;
       -webkit-user-select: none;
     }

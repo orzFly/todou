@@ -3,10 +3,13 @@
     .todou-issue-link {
       @apply font-medium;
     }
-    /* An issue's reference in a text is orz's chip, which has a line of its
-       own to draw, and none where it has a box. */
+    /* A reference in a text answers a pointer with a ground instead, which
+       `rich-chip.css` draws. */
     .todou-issue-link:not([data-ref-chip]) {
       @apply hover:underline;
+    }
+    .todou-issue-status-icon {
+      color: var(--todou-status);
     }
     .todou-issue-link-icon {
       @apply size-3.5;

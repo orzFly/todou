@@ -29,7 +29,6 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
   prefsQuery,
-  useBoxedRefLinks,
   useOpenExternalLinksInNewTab,
   usePatchPrefs,
   useProjectIconFallback,
@@ -384,7 +383,6 @@ function BodyReferencesSection() {
   const prefs = useQuery(prefsQuery);
   const patch = usePatchPrefs();
   const pending = prefs.isPending;
-  const boxed = useBoxedRefLinks();
   const truncate = useTruncateRefTitle();
   const repeated = useShowRepeatedRefTitle();
   const newTab = useOpenExternalLinksInNewTab();
@@ -392,7 +390,7 @@ function BodyReferencesSection() {
   return (
     <SettingsGroup id="references-in-text" title="References in text">
       <div className={PREVIEW_GRID}>
-        {/* One sample answers all four switches, so it stays beside them
+        {/* One sample answers all three switches, so it stays beside them
             while they scroll; first in the DOM so that, stacked, it leads. */}
         <div className="@2xl:sticky @2xl:top-6 @2xl:col-start-2 @2xl:row-start-1">
           <PreviewFrame>
@@ -400,13 +398,6 @@ function BodyReferencesSection() {
           </PreviewFrame>
         </div>
         <div className="space-y-4 @2xl:col-start-1 @2xl:row-start-1">
-          <ToggleRow
-            id="boxed-ref-links"
-            label="Bordered references"
-            checked={boxed}
-            disabled={pending}
-            onChange={(checked) => patch.mutate({ boxed_ref_links: checked })}
-          />
           <ToggleRow
             id="truncate-ref-title"
             label="Shorten long titles"

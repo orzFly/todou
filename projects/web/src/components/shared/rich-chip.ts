@@ -1,13 +1,11 @@
 /**
- * What a rich reference wears inside a markdown body, where orz's `LinkChip`
- * does not draw it: an issue's reference (T-800) and an attachment (T-794) are
- * that chip, a comment's reference and a mention are ours.
+ * What a reference to a card or to a comment wears inside a markdown body: its
+ * words in the link's ink, and under them, once pointed at, a ground that
+ * comes up without moving a letter (T-1207).
  *
  * Nothing here reaches a timeline event row. T-359 measured that row's
  * geometry to 0.00px and these classes must not be able to reopen it.
  */
-
-/** The box round a comment's reference, for a reader who wants one. */
 export const RICH_CHIP_SKIN = "todou-rich-chip";
 
 /**

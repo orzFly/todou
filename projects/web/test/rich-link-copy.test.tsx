@@ -13,6 +13,7 @@ import { issueRefQuery } from "../src/api/issue-refs.ts";
 import { prefsQuery } from "../src/api/prefs.ts";
 import { membersQuery, projectsQuery } from "../src/api/queries.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
+import { IssueLink } from "../src/components/shared/issue-link.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { RICH_CHIP_SKIN } from "../src/components/shared/rich-chip.ts";
 import { EventRow } from "../src/components/timeline/event-row.tsx";
@@ -117,7 +118,6 @@ const PREFS: MePrefs = {
   ref_placement_board: "own_line",
   ref_placement_detail: "before",
   ref_placement_reference: "before",
-  boxed_ref_links: true,
   truncate_ref_title: true,
   show_repeated_ref_title: false,
   open_external_links_in_new_tab: false,
@@ -395,9 +395,26 @@ describe("an issue chip says which parts are selectable (T-800)", () => {
     const link = await chip("before");
     const token = link.querySelector("[data-ref-token]");
     expect(classes(token)).toContain("select-all");
-    // Not `whitespace-nowrap`: a long cross-project ref has to break to fit
-    // a phone's column, and rich-link-copy-smoke drags across it there.
-    expect(classes(token)).not.toContain("whitespace-nowrap");
+  });
+
+  it("keeps this project's number on one line, and lets another's break", async () => {
+    const view = renderWithProviders(
+      <>
+        <IssueLink slug="todou" number={7} pageSlug="todou" inBody />
+        <IssueLink slug="todou" number={7} pageSlug="elsewhere" inBody />
+      </>,
+      seeded(),
+    );
+    const tokens = await waitFor(() => {
+      const found = view.container.querySelectorAll("[data-ref-token]");
+      expect(found).toHaveLength(2);
+      return [...found];
+    });
+    // With its slug it can be wider than a phone's column, and
+    // rich-link-copy-smoke drags across it there.
+    expect(
+      tokens.map((token) => classes(token).includes("whitespace-nowrap")),
+    ).toEqual([true, false]);
   });
 
   it("keeps the decorations and the title out of a selection on their own", async () => {

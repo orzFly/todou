@@ -70,10 +70,6 @@ const COLOR_EXCEPTIONS: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: "a chart legend's swatch, whatever the series is",
   },
-  "components/shared/issue-link.tsx": {
-    count: 2,
-    reason: "the open/closed glyph of a reference draws the issue, tinted",
-  },
   "pages/project-settings.tsx": {
     count: 4,
     reason: "the label editor's draft edits a colour",

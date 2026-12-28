@@ -414,7 +414,6 @@ export function reviewApiFixture(): ReviewApiFixture {
             ref_placement_board: "own_line",
             ref_placement_detail: "before",
             ref_placement_reference: "before",
-            boxed_ref_links: true,
             truncate_ref_title: true,
             show_repeated_ref_title: false,
             load_external_images: false,

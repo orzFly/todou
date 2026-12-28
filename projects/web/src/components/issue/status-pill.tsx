@@ -7,8 +7,8 @@ import type { CSSProperties } from "react";
  * on a card: no styling props, and `label-status-rendering.test.ts` fails on
  * any drawing that goes around it. The sanctioned exceptions are below:
  * StatusHeading, the colour of a board column (`statusColumnColor`, T-915),
- * and that of a groove or a block in a status's colour (`statusColor`,
- * T-1085).
+ * and that of a groove, a block or a reference's glyph in a status's colour
+ * (`statusColor`, T-1085, T-1207).
  *
  * No box: a stake in its colour and the name, so it reads apart from a label
  * chip at a glance (T-798). `shrink-0` because on a shared line the labels are what
