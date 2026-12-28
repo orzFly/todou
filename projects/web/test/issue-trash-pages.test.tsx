@@ -286,8 +286,8 @@ describe("a trash longer than a page", () => {
     await act(async () => {
       await view.client.invalidateQueries({ queryKey: ["issues", "p"] });
     });
+    await screen.findByRole("button", { name: "Retry" });
     expect(view.rows()).toEqual(range(1, 30));
-    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
   it("still reads on when the number left could not be read", async () => {
