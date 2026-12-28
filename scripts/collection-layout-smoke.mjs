@@ -174,7 +174,8 @@ window less the scrollbar's gutter):
                 200px in its column: its toolbar pins at the column's top
                 edge and its group's header at the toolbar's foot, and from
                 the column's top edge down to the header's foot every point
-                is one of the two.
+                is one of the two, but for the header's last 2px, which it
+                leaves to the edge of an open row.
   still         A card beside the inbox scrolled from its top, by a pixel,
                 past its title mirror and to its end: the pane, its first
                 place and its collection never move. And back over the pixels
@@ -4562,7 +4563,8 @@ function listPinned() {
   const groupBox = group.getBoundingClientRect();
   const x = box.left + column.clientLeft + column.clientWidth / 2;
   const misses = [];
-  for (let y = edge + 1; y <= groupBox.bottom - 1; y += 2) {
+  // The header leaves its last 2px to the edge of an open row (T-1160).
+  for (let y = edge + 1; y <= groupBox.bottom - 3; y += 2) {
     const hit = document.elementFromPoint(x, y);
     if (!bar.contains(hit) && !group.contains(hit)) {
       misses.push({ y: Math.round(y), hit: hit?.tagName ?? null });
