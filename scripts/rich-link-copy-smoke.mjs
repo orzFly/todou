@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import {
   checkParagraphOverflow,
   probeRichLinkWidth,
+  probeShortenedRef,
 } from "./browser/rich-link-width.mjs";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import {
@@ -1204,6 +1205,12 @@ async function runPass({ browser, stack, fixture, fault }) {
               checkParagraphOverflow(width.injectedOverflow).length === 0
             )
               failures.push(failure("paragraph-overflow-fault-unnoticed", ""));
+            const shortened = await probeShortenedRef(page);
+            notes.shortened = shortened.readings;
+            for (const name of shortened.coverageErrors)
+              failures.push(failure("fixture-missing-shapes", name));
+            for (const name of shortened.failures)
+              failures.push(failure(name, JSON.stringify(shortened.readings)));
           }
         } finally {
           await page.close().catch(() => {});

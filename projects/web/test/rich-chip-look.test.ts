@@ -26,3 +26,22 @@ describe("a reference in a text (T-1207)", () => {
     expect(chip()).toMatchObject(look.words("mx-[-0.3em] px-[0.3em]"));
   });
 });
+
+// `hidden` cuts all round, and the box is as high as its letters are large:
+// the tails of g, j and p went with it, and its foot took the baseline's place,
+// so that in a line that wrapped the name hung under the rest of itself. The
+// same smoke measures both.
+describe("a name cut short in a reference to a comment (T-1218)", () => {
+  const head = look.of(
+    ".todou-comment-reference--place-body [data-comment-clipped] .todou-comment-reference-head",
+  );
+
+  it("is cut along its line alone, and stays on it", () => {
+    expect(head).toMatchObject({
+      "overflow-x": "clip",
+      "text-overflow": "ellipsis",
+      "vertical-align": "baseline",
+    });
+    expect(head["overflow-y"] ?? "visible").toBe("visible");
+  });
+});

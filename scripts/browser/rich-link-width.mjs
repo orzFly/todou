@@ -169,3 +169,99 @@ export async function probeRichLinkWidth(page) {
   });
   return { readings, failures, coverageErrors, injectedOverflow };
 }
+
+/**
+ * A reference to a comment elsewhere, in a paragraph that gets narrower: the
+ * names in it are cut short to their last letters, and below some width it
+ * wraps as well. Of what is left of a name before the ellipsis:
+ *
+ * - `cut`: how much of the letters' tails its box takes off (T-1218);
+ * - `sunk`: how far it stands from the line of the letters after the ellipsis.
+ */
+async function measureShortened(fault) {
+  const link = [
+    ...document.querySelectorAll("a.todou-comment-reference-link"),
+  ].find(
+    (one) =>
+      one.querySelector('[data-comment-segment="slug"]') &&
+      one.getClientRects().length > 0,
+  );
+  const paragraph = link?.closest("p");
+  if (!paragraph) return null;
+  const sheet = document.createElement("style");
+  sheet.textContent = fault ?? "";
+  document.head.append(sheet);
+  const g = document.createElement("canvas").getContext("2d");
+  const drawn = () =>
+    new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+  const letters = (element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects()[0];
+  };
+  const seen = { cut: 0, sunk: 0, oneLine: 0, wrapped: 0 };
+  const before = paragraph.style.width;
+  try {
+    for (let width = 340; width >= 100; width -= 20) {
+      paragraph.style.width = `${width}px`;
+      await drawn();
+      const clipped = link.querySelectorAll("[data-comment-clipped]");
+      if (clipped.length === 0) continue;
+      seen[link.querySelector("[data-comment-wrap]") ? "wrapped" : "oneLine"]++;
+      for (const segment of clipped) {
+        const [head, tail] = segment.children;
+        const at = letters(head);
+        const style = getComputedStyle(head);
+        const font = (px) => {
+          g.font = `${style.fontWeight} ${px}px ${style.fontFamily}`;
+          return g.measureText("gjpqy");
+        };
+        const size = Number.parseFloat(style.fontSize);
+        // The browser rounds a font's ascent to a pixel, and not its letters.
+        const foot =
+          at.top +
+          Math.round(font(size).fontBoundingBoxAscent) +
+          font(size * 20).actualBoundingBoxDescent / 20;
+        if (style.overflowY !== "visible")
+          seen.cut = Math.max(
+            seen.cut,
+            foot - head.getBoundingClientRect().bottom,
+          );
+        seen.sunk = Math.max(seen.sunk, Math.abs(at.top - letters(tail).top));
+      }
+    }
+  } finally {
+    paragraph.style.width = before;
+    sheet.remove();
+    await drawn();
+  }
+  return seen;
+}
+
+/** One rule for each reading, which it has to go up by. */
+const SHORTENED_FAULTS = {
+  cut: ".todou-comment-reference-head { overflow: hidden !important }",
+  sunk: ".todou-comment-reference-head { vertical-align: bottom !important }",
+};
+
+export async function probeShortenedRef(page) {
+  const clean = await evaluate(page, measureShortened, null);
+  if (clean === null)
+    return { failures: [], coverageErrors: ["shortened-ref-missing"] };
+  const failures = [];
+  for (const [reading, rule] of Object.entries(SHORTENED_FAULTS)) {
+    if (clean[reading] > TOLERANCE) failures.push(`shortened-${reading}`);
+    const faulted = await evaluate(page, measureShortened, rule);
+    if (faulted[reading] <= TOLERANCE)
+      failures.push(`shortened-${reading}-fault-not-detected`);
+  }
+  return {
+    readings: clean,
+    failures,
+    coverageErrors: ["oneLine", "wrapped"]
+      .filter((state) => clean[state] === 0)
+      .map((state) => `shortened-ref-never-${state}`),
+  };
+}
