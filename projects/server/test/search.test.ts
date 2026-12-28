@@ -1,6 +1,12 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSnippet } from "../src/services/search.ts";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  countStatements,
+  makeTestApp,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -1305,6 +1311,115 @@ describe("who wrote each hit (T-815)", () => {
       ["2:spec"],
       (ctx) => ctx?.session_id === "sess-c",
     );
+  });
+});
+
+describe("a project with many specs (T-1174)", () => {
+  let t: TestApp;
+  let cookie: string;
+  const CARDS = 100;
+
+  beforeAll(async () => {
+    t = await makeTestApp();
+    cookie = await t.login();
+    const headers = { "content-type": "application/json", cookie };
+    const created = await t.app.request("/api/projects", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ slug: "many", name: "Many" }),
+    });
+    expect(created.status).toBe(201);
+    const project = (await json(created)).id;
+    // Card g is at its second version, pushed g minutes in. The first said
+    // "superseded"; the second says which card it is of, and in how many
+    // files every one of them says "everywhere".
+    const db = t.ctx.router.system();
+    await db.execute(sql`
+      insert into issues (project_id, number, title, body, status_id, author_id, spec_version)
+      select ${project}, g, 'card ' || g, '',
+        (select id from statuses where project_id = ${project} order by id limit 1), 1, 2
+      from generate_series(1, ${CARDS}) as g`);
+    await db.execute(sql`
+      insert into spec_versions (project_id, issue_id, number, author_id, created_at)
+      select ${project}, i.id, v, 1, timestamptz '2026-01-01' + i.number * interval '1 minute'
+      from issues i, generate_series(1, 2) as v where i.project_id = ${project}`);
+    await db.execute(sql`
+      insert into spec_version_files (project_id, version_id, path, body, size)
+      select ${project}, v.id, 'part-' || f || '.md',
+        case when v.number = 1 then 'superseded text'
+          when i.number % 50 = 1 then 'Rare Ui ΣΟΦΙΑ, everywhere'
+          else 'everywhere' end, 1
+      from spec_versions v join issues i on i.id = v.issue_id, generate_series(1, 4) as f
+      where v.project_id = ${project}`);
+  });
+  afterAll(() => t.cleanup());
+
+  const search = async (
+    q: string,
+    more = "",
+  ): Promise<{ items: Hit[]; has_more: boolean }> => {
+    const res = await t.app.request(
+      `/api/projects/many/search?in=specs&q=${encodeURIComponent(q)}${more}`,
+      { headers: { cookie } },
+    );
+    expect(res.status).toBe(200);
+    return json(res);
+  };
+  const cards = (items: Hit[]) => [
+    ...new Set(items.map((item) => item.issue.number)),
+  ];
+
+  it("finds the few that match among the newest and the oldest alike", async () => {
+    const { items } = await search("rare");
+    expect(cards(items)).toEqual([51, 1]);
+    expect(items).toHaveLength(8);
+    const { text, ranges } = (items[0] as Hit).snippet;
+    expect(ranges.map(([from, to]) => text.slice(from, to))).toEqual(["Rare"]);
+  });
+
+  it("ranks the newest version first, page after page", async () => {
+    const seen: number[] = [];
+    for (let offset = 0; offset < 200; offset += 50) {
+      const { items, has_more } = await search(
+        "everywhere",
+        `&limit=50&offset=${offset}`,
+      );
+      expect(has_more).toBe(offset < 150);
+      seen.push(...items.map((item) => item.issue.number));
+    }
+    expect(seen).toEqual(
+      Array.from({ length: 200 }, (_, i) => CARDS - Math.floor(i / 4)),
+    );
+  });
+
+  it("is blind to case in a short term, and in one that is not ASCII", async () => {
+    for (const q of ["uI", "σοφία".normalize("NFD").replace(/\u0301/g, "")]) {
+      expect(cards((await search(q)).items)).toEqual([51, 1]);
+    }
+  });
+
+  it("reads no file of a superseded version, and stops once it has enough", async () => {
+    const reads = async (q: string) => {
+      const log = await countStatements(t, () => search(q));
+      return log.statements.filter(({ sql: text }) =>
+        text.includes('from "spec_version_files"'),
+      );
+    };
+    const { items } = await search("superseded");
+    expect(items).toEqual([]);
+
+    const all = await reads("superseded");
+    const asked = all.flatMap(({ params }) =>
+      params.filter((param) => typeof param === "number"),
+    );
+    expect(asked).toHaveLength(CARDS);
+    expect(all.every(({ sql: text }) => text.includes('"version_id" in'))).toBe(
+      true,
+    );
+    // Two hundred candidates are in the newest fifty cards; and one more read,
+    // for the bodies of the page.
+    expect(await reads("everywhere")).toHaveLength(3);
+    expect(all).toHaveLength(3);
   });
 });
 

@@ -1,3 +1,4 @@
+import { setImmediate as turn } from "node:timers/promises";
 import {
   canonicalValue,
   parseQuery,
@@ -38,6 +39,7 @@ import {
   eq,
   ilike,
   inArray,
+  like,
   not,
   or,
   type SQL,
@@ -80,6 +82,13 @@ import { getProjectUserRefs } from "./users.ts";
  */
 const CANDIDATES_PER_DOMAIN = 200;
 
+/**
+ * How many spec versions are read for their text at a time, newest first
+ * (T-1174). A text has to be unpacked to be looked at, some twenty
+ * milliseconds for this many, and other requests are answered in between.
+ */
+const VERSIONS_AT_ONCE = 40;
+
 /** Code points of context kept on each side of the first hit. */
 const SNIPPET_CONTEXT = 60;
 
@@ -92,6 +101,28 @@ function escapeRegExp(term: string): string {
   return term.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Letters or digits in a row, enough for the trigram index to answer by. */
+const TRIGRAM = /[\p{L}\p{N}]{3}/u;
+const ASCII = /^[\u0020-\u007e]*$/;
+
+/**
+ * One term looked for in one text, blind to case.
+ *
+ * ILIKE lowers the whole text by Unicode's rules before it looks, which takes
+ * longer than unpacking the text and reading it together (T-1174). Chinese has
+ * no case to be blind to, and a term of ASCII is found as well by lowering
+ * ASCII alone. A collation of its own keeps the statement off the index,
+ * though, so where there is one and it can answer, it gets the plain form.
+ */
+function termMatches(column: AnyPgColumn, term: string, indexed: boolean): SQL {
+  const pattern = likePattern(term);
+  if (term.toLowerCase() === term.toUpperCase()) return like(column, pattern);
+  if (ASCII.test(term) && !(indexed && TRIGRAM.test(term))) {
+    return sql`${column} collate "C" ilike ${pattern}`;
+  }
+  return ilike(column, pattern);
+}
+
 /**
  * Every term must appear somewhere in the unit, but each may land in any of
  * the columns given — an issue whose title carries one word and whose body
@@ -99,11 +130,14 @@ function escapeRegExp(term: string): string {
  * all: a query of qualifiers alone constrains rows without reading text.
  */
 function allTermsMatch(
-  patterns: string[],
+  terms: string[],
   columns: AnyPgColumn[],
+  indexed = true,
 ): SQL | undefined {
-  const perTerm = patterns.map((pattern) => {
-    const anyColumn = or(...columns.map((column) => ilike(column, pattern)));
+  const perTerm = terms.map((term) => {
+    const anyColumn = or(
+      ...columns.map((column) => termMatches(column, term, indexed)),
+    );
     if (!anyColumn) throw new Error("search needs at least one column");
     return anyColumn;
   });
@@ -192,12 +226,14 @@ const WEIGHT: Record<SearchKind | "issue-title", number> = {
 };
 
 /**
- * A hit before ranking. Who wrote it travels unresolved beside it: logins
- * and a card's `opened` event are read for the page alone, after the cut,
- * rather than for every candidate ranked.
+ * A hit before ranking. Who wrote it and what it says travel unresolved
+ * beside it: logins, a card's `opened` event and the snippet are worked out
+ * for the page alone, after the cut, rather than for every candidate ranked.
  */
-type Candidate = Omit<SearchItem, "author" | "agent_context"> & {
+type Candidate = Omit<SearchItem, "author" | "agent_context" | "snippet"> & {
   weight: number;
+  /** What the snippet is cut from, or the spec file to read it from. */
+  text: string | { fileId: number };
   authorId: number;
   writer:
     | { from: "row"; agentContext: AgentContext | null }
@@ -679,8 +715,9 @@ async function planQualifiers(
 }
 
 /**
- * The page's hits with their writers resolved: at most one read of `opened`
- * events and one batch of user refs, whatever the page size.
+ * The page's hits with their snippets cut and their writers resolved: at most
+ * one read of spec files, one of `opened` events and one batch of user refs,
+ * whatever the page size.
  *
  * A card's agent context is its first `opened` event's, by id. `harness:`
  * tests the same events with `exists`, so the row shows whoever the filter
@@ -692,8 +729,22 @@ async function attributeHits(
   db: Db,
   projectId: number,
   page: Candidate[],
+  terms: string[],
 ): Promise<SearchItem[]> {
   if (page.length === 0) return [];
+
+  const files = page.flatMap((hit) =>
+    typeof hit.text === "string" ? [] : [hit.text.fileId],
+  );
+  const bodies = new Map<number, string>();
+  if (files.length > 0) {
+    for (const file of await db
+      .select({ id: specVersionFiles.id, body: specVersionFiles.body })
+      .from(specVersionFiles)
+      .where(inArray(specVersionFiles.id, files))) {
+      bodies.set(file.id, file.body);
+    }
+  }
 
   const cards = [
     ...new Set(
@@ -728,8 +779,12 @@ async function attributeHits(
     ctx.router.system(),
     page.map((hit) => ({ projectId, userId: hit.authorId })),
   );
-  return page.map(({ weight: _weight, authorId, writer, ...item }) => ({
+  return page.map(({ weight: _weight, authorId, writer, text, ...item }) => ({
     ...item,
+    snippet: buildSnippet(
+      typeof text === "string" ? text : (bodies.get(text.fileId) ?? ""),
+      terms,
+    ),
     author: refs(projectId, authorId),
     agent_context:
       writer.from === "row"
@@ -773,8 +828,6 @@ export async function searchProject(
       `q carries ${filters.length} qualifiers (at most ${SEARCH_MAX_FILTERS})`,
     );
   }
-  const patterns = terms.map(likePattern);
-
   const statusRows = await db
     .select()
     .from(statuses)
@@ -835,7 +888,7 @@ export async function searchProject(
         and(
           ...base,
           ...plan.bodies,
-          allTermsMatch(patterns, [issues.title, issues.body]),
+          allTermsMatch(terms, [issues.title, issues.body]),
         ),
       )
       .orderBy(desc(issues.updatedAt), desc(issues.id))
@@ -861,7 +914,7 @@ export async function searchProject(
         comment_id: null,
         spec_path: null,
         field,
-        snippet: buildSnippet(inTitle ? row.title : row.body, terms),
+        text: inTitle ? row.title : row.body,
         hidden: false,
         created_at: row.createdAt.toISOString(),
         spec_version: null,
@@ -896,7 +949,10 @@ export async function searchProject(
         and(
           ...base,
           ...plan.comments,
-          allTermsMatch(patterns, [comments.body]),
+          // Says no more than the join does, but it is what keeps the words
+          // from being looked for in every other project's comments.
+          eq(comments.projectId, project.id),
+          allTermsMatch(terms, [comments.body]),
         ),
       )
       .orderBy(desc(comments.createdAt), desc(comments.id))
@@ -913,7 +969,7 @@ export async function searchProject(
         comment_id: row.id,
         spec_path: null,
         field: "body",
-        snippet: buildSnippet(row.body, terms),
+        text: row.body,
         // Reported, not filtered: search is the one read that reaches across
         // hidden comments, and the row says so rather than dropping the hit.
         hidden: row.hiddenAt !== null,
@@ -930,12 +986,15 @@ export async function searchProject(
   }
 
   if (domains.has("specs")) {
-    const rows = await db
+    // Only the version the issue currently points at. Older versions are
+    // history: a hit in one would send the reader to text the spec page no
+    // longer shows by default. And they are most of the text there is, so
+    // they are left out before any of it is read (T-1174): in one statement
+    // with the words, the planner reads every version of every project first.
+    const versions = await db
       .select({
-        path: specVersionFiles.path,
-        body: specVersionFiles.body,
         createdAt: specVersions.createdAt,
-        versionId: specVersions.id,
+        id: specVersions.id,
         versionNumber: specVersions.number,
         authorId: specVersions.authorId,
         agentContext: specVersions.agentContext,
@@ -944,26 +1003,58 @@ export async function searchProject(
         previewSource: previewSourceColumn(),
         statusId: issues.statusId,
       })
-      .from(specVersionFiles)
-      .innerJoin(specVersions, eq(specVersionFiles.versionId, specVersions.id))
-      .innerJoin(issues, eq(specVersions.issueId, issues.id))
-      .where(
+      .from(specVersions)
+      .innerJoin(
+        issues,
         and(
-          ...base,
-          ...plan.specs,
-          // Only the version the issue currently points at. Older versions
-          // are history: a hit in one would send the reader to text the spec
-          // page no longer shows by default.
+          eq(specVersions.issueId, issues.id),
           eq(specVersions.number, issues.specVersion),
-          allTermsMatch(patterns, [
-            specVersionFiles.path,
-            specVersionFiles.body,
-          ]),
         ),
       )
-      .orderBy(desc(specVersions.createdAt), desc(specVersionFiles.id))
-      .limit(CANDIDATES_PER_DOMAIN);
-    for (const row of rows) {
+      .where(
+        and(...base, ...plan.specs, eq(specVersions.projectId, project.id)),
+      )
+      .orderBy(desc(specVersions.createdAt), desc(specVersions.id));
+    const versionOf = new Map(versions.map((v) => [v.id, v]));
+    const rows: Array<
+      (typeof versions)[number] & { path: string; fileId: number }
+    > = [];
+    for (
+      let at = 0;
+      at < versions.length && rows.length < CANDIDATES_PER_DOMAIN;
+      at += VERSIONS_AT_ONCE
+    ) {
+      if (at > 0) await turn();
+      const ids = versions.slice(at, at + VERSIONS_AT_ONCE).map((v) => v.id);
+      const files = await db
+        .select({
+          path: specVersionFiles.path,
+          fileId: specVersionFiles.id,
+          versionId: specVersionFiles.versionId,
+        })
+        .from(specVersionFiles)
+        .where(
+          and(
+            inArray(specVersionFiles.versionId, ids),
+            allTermsMatch(
+              terms,
+              [specVersionFiles.path, specVersionFiles.body],
+              false,
+            ),
+          ),
+        );
+      const place = new Map(ids.map((id, nth) => [id, nth]));
+      files.sort(
+        (a, b) =>
+          (place.get(a.versionId) as number) -
+            (place.get(b.versionId) as number) || b.fileId - a.fileId,
+      );
+      for (const { versionId, ...file } of files) {
+        const version = versionOf.get(versionId) as (typeof versions)[number];
+        rows.push({ ...version, ...file });
+      }
+    }
+    for (const row of rows.slice(0, CANDIDATES_PER_DOMAIN)) {
       const inPath = matchRanges(row.path, terms).length > 0;
       candidates.push({
         kind: "spec",
@@ -976,7 +1067,7 @@ export async function searchProject(
         comment_id: null,
         spec_path: row.path,
         field: inPath ? "path" : "body",
-        snippet: buildSnippet(inPath ? row.path : row.body, terms),
+        text: inPath ? row.path : { fileId: row.fileId },
         hidden: false,
         created_at: row.createdAt.toISOString(),
         spec_version: row.versionNumber,
@@ -1000,7 +1091,7 @@ export async function searchProject(
 
   const page = candidates.slice(query.offset, query.offset + query.limit);
   return {
-    items: await attributeHits(ctx, db, project.id, page),
+    items: await attributeHits(ctx, db, project.id, page, terms),
     // True only within the candidate window; past it the answer is "there
     // were more than we ranked", which reads the same to a paginator.
     has_more: candidates.length > query.offset + query.limit,
