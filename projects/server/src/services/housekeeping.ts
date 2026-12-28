@@ -1,6 +1,7 @@
 import { and, isNotNull, lte, or } from "drizzle-orm";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { refreshStatistics } from "../db/statistics.ts";
 import { sessions, tokens } from "../db/system-schema.ts";
 import { S3Storage } from "../storage/s3.ts";
 import { repairBlocks } from "./blocks.ts";
@@ -21,6 +22,28 @@ const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 /** A draft is uploaded the moment before its text is sent; a day without
  * that text means the text is not coming. */
 const DRAFT_GC_MIN_AGE_HOURS = 24;
+
+/** The tables grow by a few hundredths in a day. */
+export const STATISTICS_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** When the statistics were last refreshed; opening the database is one. */
+const countedAt = new WeakMap<AppContext, number>();
+
+export async function refreshOldStatistics(
+  ctx: AppContext,
+  now: number = Date.now(),
+): Promise<boolean> {
+  const last = countedAt.get(ctx);
+  if (last === undefined) countedAt.set(ctx, now);
+  if (last === undefined || now - last < STATISTICS_INTERVAL_MS) return false;
+  countedAt.set(ctx, now);
+  try {
+    await refreshStatistics(ctx.router.systemHandle());
+  } catch (err) {
+    console.error("housekeeping: refreshing the statistics failed", err);
+  }
+  return true;
+}
 
 export type SweepResult = { sessions: number; tokens: number };
 
@@ -212,6 +235,7 @@ export async function runHousekeepingTick(ctx: AppContext): Promise<void> {
   await reapExpiredUploads(ctx);
   await reapDrafts(ctx);
   await reapBlobList(ctx);
+  await refreshOldStatistics(ctx);
   try {
     const swept = await sweepAuthRows(ctx.router.system());
     if (swept.sessions > 0 || swept.tokens > 0) {

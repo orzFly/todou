@@ -9,6 +9,7 @@ import {
   openDb,
 } from "./driver.ts";
 import { ProjectDatabases } from "./project-databases.ts";
+import { refreshStatistics } from "./statistics.ts";
 
 /**
  * Opening a PGlite takes about half a second of one core, or, without workers,
@@ -32,12 +33,17 @@ function queryLogger(url: string, hooks?: DbTestHooks): Logger | undefined {
  * Handles are cached by RESOLVED URL, so any number of projects whose
  * template resolves to the same target share one connection.
  */
+/** One that starts empty with every process, as the tests open them. */
+const isMemory = (url: string) => url.startsWith("pglite://memory");
+
 export class DbRouter {
   #config: Config;
   #system: DbHandle;
   #projects: ProjectDatabases;
   /** urls whose project-tier migrations already ran in this process */
   #migrated = new Set<string>();
+  /** Databases whose statistics this process has refreshed. */
+  #counted = new Set<string>();
   // Kept on the instance rather than resolved into loggers once in open():
   // project handles are opened lazily, so at open() time they do not exist.
   #hooks: DbTestHooks | undefined;
@@ -74,6 +80,7 @@ export class DbRouter {
       tiers,
     });
     for (const tier of tiers) await system.migrate(tier);
+    if (!isMemory(url)) await refreshStatistics(system);
     return new DbRouter(config, system, hooks);
   }
 
@@ -146,6 +153,12 @@ export class DbRouter {
         throw err;
       }
       this.#migrated.add(url);
+    }
+    // Once a process and not at every open: a handle comes and goes with the
+    // number of them that may be open.
+    if (!this.#counted.has(url) && !isMemory(url)) {
+      this.#counted.add(url);
+      await refreshStatistics(handle);
     }
     return handle;
   }
