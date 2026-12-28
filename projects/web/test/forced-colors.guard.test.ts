@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss from "postcss";
 import { beforeAll, describe, expect, it } from "vitest";
+import { LUNA_LOOKS } from "../src/skins/luna-desk/looks.ts";
 import { sheetFiles } from "./look-css.ts";
 import { type TodouLook, todouLook } from "./todou-look.ts";
 
@@ -332,5 +333,117 @@ describe("what is painted is in the system's two colours for it (T-1211)", () =>
     );
     expect(kinds.length).toBeGreaterThan(1);
     expect(kinds.filter((kind) => !(kind in PAINTED))).toEqual([]);
+  });
+});
+
+/**
+ * What orz draws a line or a ground of the system's own for in high contrast,
+ * where it is on, open, chosen or under the arrow keys: the class and the
+ * state, and what a page has of it.
+ */
+const STATES: Record<string, string> = {
+  "orz-attachment-list-row": `<div class="orz-attachment-list-row" data-selected=""></div>`,
+  "orz-button": `<button class="orz-button orz-button--variant-ghost orz-toolbar-button" data-state="on"></button>`,
+  "orz-button--variant-ghost": `<button class="orz-button orz-button--variant-ghost" aria-pressed="true"></button>`,
+  "orz-button--variant-outline": `<button class="orz-button orz-button--variant-outline" aria-pressed="true"></button>`,
+  "orz-button--variant-secondary": `<button class="orz-button orz-button--variant-secondary" aria-pressed="true"></button>`,
+  "orz-dropdown-menu-checkbox-item": `<div class="orz-dropdown-menu-checkbox-item" data-highlighted=""></div>`,
+  "orz-dropdown-menu-item": `<div class="orz-dropdown-menu-item" data-highlighted=""></div>`,
+  "orz-dropdown-menu-radio-item": `<div class="orz-dropdown-menu-radio-item" data-highlighted=""></div>`,
+  "orz-dropdown-menu-sub-trigger": `<div class="orz-dropdown-menu-sub-trigger" data-state="open"></div>`,
+  "orz-filter-menu-row": `<div class="orz-filter-menu-row" data-highlighted=""></div>`,
+  "orz-link-card": `<a class="orz-link-card" aria-current="true"></a>`,
+  "orz-list-item": `<div class="orz-list-item orz-list-item--variant-listbox todou-issue-row" data-current=""></div>`,
+  "orz-list-item, ticked": `<div class="orz-list-item orz-list-item--variant-listbox todou-issue-row" data-selected=""></div>`,
+  "orz-list-item, lit": `<div class="orz-list-item orz-list-item--variant-listbox" data-highlighted=""></div>`,
+  "orz-nav-list-link": `<a class="orz-nav-list-link" data-current=""></a>`,
+  "orz-query-box-option": `<div class="orz-query-box-option" aria-selected="true"></div>`,
+  "orz-segmented-control-item": `<button class="orz-segmented-control-item" aria-pressed="true"></button>`,
+  "orz-staged-token": `<span class="orz-staged-token" data-selected=""></span>`,
+  "orz-staged-token-space": `<span class="orz-staged-token-space" data-selected=""></span>`,
+  "orz-tab-nav-link": `<a class="orz-tab-nav-link" data-current=""></a>`,
+  "orz-tab-nav-overflow-trigger": `<button class="orz-tab-nav-overflow-trigger" data-current=""></button>`,
+  "orz-table-row": `<tr class="orz-table-row" aria-current="true"></tr>`,
+  "orz-table-row, ticked": `<tr class="orz-table-row" data-state="selected"></tr>`,
+  "orz-tabs-overflow-trigger": `<button class="orz-tabs-overflow-trigger" data-current=""></button>`,
+  "orz-tabs-trigger": `<button class="orz-tabs-trigger" data-current=""></button>`,
+  "orz-theme-editor-mode-option": `<button class="orz-theme-editor-mode-option" aria-checked="true"></button>`,
+  "orz-toggle": `<button class="orz-toggle" aria-pressed="true"></button>`,
+  "orz-tree-row": `<div class="orz-tree-row" data-current=""></div>`,
+};
+/** An attribute that says so, as orz's selectors have it. */
+const ORZ_STATE =
+  /\[(?:data-current|data-selected|data-highlighted|aria-(?:current|pressed|selected|checked)|data-state="(?:on|selected)")/;
+
+/** The sheets of orz's looks by part, over all of its packages. */
+const ORZ = join(process.cwd(), "node_modules/@orz");
+const orzSheets = readdirSync(ORZ).flatMap((kit) => {
+  const from = join(ORZ, kit, "dist/css");
+  return existsSync(from)
+    ? readdirSync(from).map((file) => ({ kit, file, path: join(from, file) }))
+    : [];
+});
+
+/**
+ * orz's own looks say all that in high contrast, and those that Luna Desk draws
+ * itself are not on the page: which file was open, where the arrow keys were
+ * and what was pressed had no mark at all, each of them being a ground
+ * (T-1212).
+ *
+ * What it cannot see: a state of todou's own parts, how well a line is seen
+ * beside the others, and whether what it takes for drawn is.
+ */
+describe("what has a state shows it without a ground (T-1212)", () => {
+  /** Whether a line or a ground of the system's own is drawn for the state. */
+  const drawn = (look: TodouLook, element: Element) => {
+    const media = { forcedColors: true, container: 1280 };
+    const part = look.on(element, media);
+    const before = look.on(element, media, "::before");
+    return (
+      !/^(?:none|dotted)$/.test(part["outline-style"] ?? "none") ||
+      [part, before].some((of) =>
+        /^highlight$/i.test(of["background-color"] ?? ""),
+      )
+    );
+  };
+
+  it("in Luna Desk, which draws these parts itself", async () => {
+    const parts = orzSheets
+      .filter(({ file }) => LUNA_LOOKS.some((of) => file === `${of}.base.css`))
+      .map(({ kit, file }) => `@orz/${kit}/css/${file}`);
+    const look = await todouLook({
+      orz: parts,
+      extra: skinSheet("luna-desk"),
+    });
+    const bare = Object.entries(STATES).filter(([, html]) => {
+      const page = document.createElement("div");
+      page.innerHTML = html.startsWith("<tr")
+        ? `<table><tbody>${html}</tbody></table>`
+        : html;
+      return !drawn(look, [...page.querySelectorAll("*")].at(-1) as Element);
+    });
+    expect(bare.map(([name]) => name)).toEqual([]);
+  });
+
+  it("asks about every state that orz draws something for there", () => {
+    const states = new Set<string>();
+    for (const { file, path } of orzSheets) {
+      if (!LUNA_LOOKS.some((of) => file === `${of}.css`)) continue;
+      postcss.parse(readFileSync(path, "utf8")).walkAtRules("media", (at) => {
+        if (!/forced-colors:\s*active/.test(at.params)) return;
+        at.walkRules((rule) => {
+          for (const [, classes, attributes] of rule.selector.matchAll(
+            /((?:\.orz-[\w-]+)|:is\([^()]*\))((?:\[[^\]]*\])+)/g,
+          )) {
+            if (!ORZ_STATE.test(attributes)) continue;
+            for (const [, name] of classes.matchAll(/\.(orz-[\w-]+)/g)) {
+              states.add(name);
+            }
+          }
+        });
+      });
+    }
+    expect(states.size).toBeGreaterThan(15);
+    expect([...states].filter((of) => !(of in STATES)).sort()).toEqual([]);
   });
 });

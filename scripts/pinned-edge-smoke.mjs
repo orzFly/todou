@@ -21,6 +21,11 @@
  *   covers        Where the system draws in its own colours and takes gradients
  *                 away, not a pixel of the header and the bar changes as the
  *                 page goes by under them (T-1208).
+ *   marks         There too, in Luna Desk: what is pressed, open and chosen has
+ *                 a mark at its edge, and the words of what is pressed can be
+ *                 read (T-1212).
+ *   names         And on a phone each card of a list that is grouped by status
+ *                 says its own, not in a colour alone (T-1212).
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -60,6 +65,12 @@ const PLACES = {
   phone: { width: 390, height: 760, mobile: true },
   black: { width: 1440, height: 800, theme: { mode: "dark", amoled: true } },
   luna: { width: 1440, height: 800, theme: { theme: "luna-desk" } },
+  "luna-phone": {
+    width: 390,
+    height: 760,
+    mobile: true,
+    theme: { theme: "luna-desk" },
+  },
 };
 const PAGES = {
   list: `/projects/${SLUG}`,
@@ -479,6 +490,131 @@ async function covers(page) {
   return { ok: changed === 0, saw: { changed, ...at } };
 }
 
+/**
+ * A photograph in the system's colours, read back in the page: of each box
+ * its most common colour, and the contrast that the furthest from it has.
+ */
+async function read(page, boxes) {
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  return evaluate(
+    page,
+    async (src, places) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${src}`;
+      await image.decode();
+      const g = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      g.drawImage(image, 0, 0);
+      const light = (rgb) =>
+        rgb
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      return places.map((box) => {
+        const seen = new Map();
+        const { data: at } = g.getImageData(
+          ...box.map((v) => Math.round(v * devicePixelRatio)),
+        );
+        for (let i = 0; i < at.length; i += 4) {
+          const colour = at.slice(i, i + 3).join();
+          seen.set(colour, (seen.get(colour) ?? 0) + 1);
+        }
+        const all = [...seen]
+          .sort((a, b) => b[1] - a[1])
+          .map(([colour]) => colour);
+        const lights = all.map((colour) =>
+          light(colour.split(",").map(Number)),
+        );
+        const far = lights.map((l) => {
+          const [more, less] = [l, lights[0]].sort((a, b) => b - a);
+          return (more + 0.05) / (less + 0.05);
+        });
+        return {
+          ground: all[0],
+          contrast: Math.round(Math.max(...far) * 100) / 100,
+        };
+      });
+    },
+    data,
+    boxes,
+  );
+}
+
+const inSystemColours = async (page) => {
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  await sleep(300);
+};
+
+async function marks(page) {
+  await inSystemColours(page);
+  const at = await evaluate(page, () => {
+    // Within the border that each has whatever its state is, and short of
+    // what is in it.
+    const edge = (selector) => {
+      const box = document.querySelector(selector).getBoundingClientRect();
+      return [box.x + 2, box.y + box.height / 2 - 1, 4, 2];
+    };
+    const pressed = document.querySelector('.orz-button[aria-pressed="true"]');
+    const words = document.createRange();
+    words.selectNodeContents(pressed.querySelector("span") ?? pressed);
+    const { x, y, width, height } = words.getBoundingClientRect();
+    const page = document.body.getBoundingClientRect();
+    return {
+      canvas: [page.x + 1, innerHeight - 4, 2, 2],
+      pressed: edge('.orz-button[aria-pressed="true"]'),
+      chosen: edge('.orz-segmented-control-item[aria-pressed="true"]'),
+      other: edge('.orz-segmented-control-item[aria-pressed="false"]'),
+      open: edge(".orz-tree-row[data-current]"),
+      shut: edge(".orz-tree-row:not([data-current])"),
+      words: [x, y, width, height],
+    };
+  });
+  const names = Object.keys(at);
+  const saw = Object.fromEntries(
+    (await read(page, Object.values(at))).map((one, i) => [names[i], one]),
+  );
+  const marked = ({ ground, contrast }) =>
+    ground !== saw.canvas.ground || contrast >= 3;
+  return {
+    ok:
+      ["pressed", "chosen", "open"].every((name) => marked(saw[name])) &&
+      !marked(saw.other) &&
+      !marked(saw.shut) &&
+      saw.words.contrast >= 4.5,
+    saw,
+  };
+}
+
+async function names(page) {
+  await inSystemColours(page);
+  const rows = await evaluate(page, () =>
+    [...document.querySelectorAll(".todou-issue-row .todou-status-pill")]
+      .map((pill) => pill.lastElementChild)
+      .map((name) => ({ name, at: name.getBoundingClientRect() }))
+      .filter(({ at }) => at.top > 200 && at.bottom < innerHeight)
+      .map(({ name, at }) => ({
+        text: name.textContent,
+        box: [at.x, at.y, Math.max(1, at.width), Math.max(1, at.height)],
+      })),
+  );
+  const seen = await read(
+    page,
+    rows.map(({ box }) => box),
+  );
+  const saw = rows.map(({ text, box }, i) => ({
+    text,
+    width: Math.round(box[2]),
+    contrast: seen[i].contrast,
+  }));
+  return {
+    ok:
+      saw.length >= 3 &&
+      saw.every(({ width, contrast }) => width > 10 && contrast >= 4.5),
+    saw,
+  };
+}
+
 const FADES = {
   "whole-from-the-first": {
     css: ".todou-pinned-edge { opacity: 1 !important }",
@@ -584,6 +720,34 @@ const CASES = [
       },
     },
   })),
+  {
+    name: "marks-files-luna",
+    of: "files",
+    on: "luna",
+    run: marks,
+    faults: {
+      "by-their-grounds-alone": {
+        css: "@media (forced-colors: active) { .orz-button, .orz-segmented-control-item, .orz-tree-row { outline: 0 !important } .orz-button { background: Canvas !important; color: CanvasText !important } .orz-tree-row::before { display: none !important } }",
+      },
+      "no-line-round-the-chosen": {
+        css: ".orz-segmented-control-item { outline: 0 !important }",
+      },
+      "a-ground-behind-the-words": {
+        css: ".orz-button { forced-color-adjust: auto !important }",
+      },
+    },
+  },
+  {
+    name: "names-list-luna-phone",
+    of: "list",
+    on: "luna-phone",
+    run: names,
+    faults: {
+      "the-colour-alone": {
+        css: ".todou-status-pill { gap: 0 !important; font-size: 0 !important }",
+      },
+    },
+  },
   ...["spec", "search"].map((of) => ({
     name: `bar-in-use-${of}`,
     of,

@@ -1,9 +1,11 @@
-/* Where a system draws in its own few colours it takes every gradient away,
-   and with it the whole ground of a bar whose ground is one: what scrolls
-   under the bar showed through between its words. Each selector in here is that
-   of the rule it stands in for, so that it weighs the same, and this sheet
-   comes last. `forced-colors.guard.test.ts` asks for a ground under all that is
-   pinned. */
+/* Where a system draws in its own few colours it takes every gradient away, and
+   with it the whole ground of a bar whose ground is one: what scrolls under the
+   bar showed through between its words. It takes the other grounds and every
+   shadow too, by which most of what is on, open or lit is told here. orz's own
+   look has a line for each of those, and a skin draws in its place. Each
+   selector in here is that of the rule it stands in for, so that it weighs the
+   same, and this sheet comes last. `forced-colors.guard.test.ts` asks for a
+   ground under all that is pinned, and for a line round all that has a state. */
 @layer components {
   @media (forced-colors: active) {
     .orz-masthead,
@@ -53,8 +55,36 @@
       color: MarkText;
       background-color: Mark;
     }
-    /* An icon that has a colour of its own keeps it: white, where the blue or
-       the red under it is gone. */
+    /* What is drawn in a picture keeps its colours, and an icon the ground
+       that it has of its own: green, under words of any colour. */
+    .todou-chart-axis {
+      color: CanvasText;
+    }
+    .todou-return-link--with-ref .todou-return-link-arrow {
+      border-color: currentColor;
+      background: none;
+      box-shadow: none;
+    }
+
+    /* What stays down when it is pressed. As it is of the system's own colours,
+       the system is to leave it alone: it lays a black or white ground behind
+       words that it does not. */
+    :is(
+        .orz-button--variant-secondary,
+        .orz-button--variant-outline,
+        .orz-button--variant-ghost,
+        .orz-toggle
+      )[aria-pressed="true"]:not(:disabled),
+    .orz-toolbar-button.orz-button[data-state="on"]:not(:disabled) {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      box-shadow: none;
+      text-shadow: none;
+      color: HighlightText;
+    }
+
+    /* Where the arrow keys are, in a menu or in what a field offers. */
     :is(
         .orz-dropdown-menu-item,
         .orz-dropdown-menu-checkbox-item,
@@ -62,14 +92,80 @@
         .orz-dropdown-menu-sub-trigger,
         .orz-select-item,
         .orz-filter-menu-row
-      )[data-highlighted] svg:not(.orz-checkbox-mark svg),
-    .orz-tree-row[data-current] :is(.orz-tree-chevron, .orz-tree-count, svg),
+      )[data-highlighted],
+    .orz-dropdown-menu-sub-trigger[data-state="open"],
+    .orz-query-box-option:is([data-highlighted], [aria-selected="true"]),
+    .orz-list-item:is([data-highlighted], [aria-current="page"]) {
+      outline: 2px solid;
+      outline-offset: -2px;
+    }
+
+    /* The page, the project and the part of it that one is in. */
     :is(
-        .orz-dialog-close,
-        .orz-dialog-title-bar [aria-label="Close"]
-      ).orz-button
-      svg,
-    .orz-window-title-bar .orz-button--variant-ghost svg {
+        .orz-nav-list-link,
+        .orz-tab-nav-link,
+        .orz-tab-nav-overflow-trigger,
+        .orz-tabs-trigger,
+        .orz-tabs-overflow-trigger
+      )[data-current]:not(:focus-visible),
+    :is(.orz-segmented-control-item, .orz-theme-editor-mode-option):is(
+        [aria-pressed="true"],
+        [aria-checked="true"],
+        [data-state="on"]
+      ):not(:focus-visible) {
+      outline: 1px solid;
+      outline-offset: -4px;
+    }
+
+    /* The one of a list that is open beside it, and what is ticked. */
+    :is(.orz-tree-row, .orz-list-item)[data-current]::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 5px;
+      background: Highlight;
+      pointer-events: none;
+    }
+    .todou-issue-row[data-selected]:not([data-current]),
+    .orz-list-item[data-selected]:not(.todou-issue-row),
+    .orz-board-card:is([data-selected], [data-current]),
+    .orz-link-card[aria-current="true"],
+    .orz-table-row:is([data-current], [aria-current="true"]),
+    .orz-table-row[data-state="selected"],
+    .orz-staged-token[data-selected],
+    .orz-staged-token-space[data-selected],
+    .orz-attachment-list-row[data-selected] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    /* A list whose groups are statuses leaves it at the colour in each row,
+       which was an empty box here. The name is back on a row of two lines. One
+       of one line has no room for it, under the head that has said it: there it
+       is a ring, which tells what the box is for. */
+    .todou-issue-list-head:has(.todou-status-heading) + ul .todou-status-pill {
+      gap: 6px;
+      font-size: 13px;
+    }
+    @container (min-width: 700px) {
+      .todou-issue-list-head:has(.todou-status-heading)
+        + ul
+        .todou-issue-row-status
+        .todou-status-pill-dot {
+        border: 2px solid;
+      }
+    }
+  }
+}
+
+/* An icon that has a colour of its own keeps it: white, where the blue or the
+   red under it is gone, and on black the blue is 3.3:1 or less. So each is in
+   the colour of the words it is with. In the layer over the skin's, or it would
+   have to name every rule that gives one a colour. */
+@layer utilities {
+  @media (forced-colors: active) {
+    svg {
       color: inherit;
     }
   }
