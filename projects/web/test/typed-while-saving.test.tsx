@@ -406,7 +406,7 @@ it("keeps what was typed since in an action being edited", async () => {
 });
 
 describe("the comment box, while its commands run", () => {
-  function mount() {
+  function mount({ issueId }: { issueId?: number } = {}) {
     const client = projectClient();
     client.setQueryData(statusesQuery("todou").queryKey, [
       STATUS,
@@ -426,6 +426,7 @@ describe("the comment box, while its commands run", () => {
         slug="todou"
         viewerRole="writer"
         issueNumber={7}
+        issueId={issueId}
         onSend={vi.fn()}
         onSendWithCommands={run}
         failed={[]}
@@ -463,6 +464,18 @@ describe("the comment box, while its commands run", () => {
         userEvent: "input.type",
       });
     });
+
+  it("asks before leaving until they have landed", async () => {
+    // By its id, so that its text is kept and is not what asks (T-1176).
+    const { root, run, land } = mount({ issueId: 7 });
+    await waitFor(() => expect(cmCount(root)).toBe(1));
+    cmSetValue(root, SENT);
+    expect(hasUnsavedWork()).toBe(false);
+    await send(root, run);
+    expect(hasUnsavedWork()).toBe(true);
+    await land();
+    expect(hasUnsavedWork()).toBe(false);
+  });
 
   it("empties the box of what was sent", async () => {
     const { root, run, land } = mount();

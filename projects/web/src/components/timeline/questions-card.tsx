@@ -53,6 +53,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -67,15 +68,11 @@ import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { useOpenQuestions } from "@/components/timeline/open-questions.tsx";
 import { useTimelineSettlement } from "@/components/timeline/timeline-answers.tsx";
-import {
-  dropDraft,
-  questionsDraftKey,
-  readDraft,
-  writeDraft,
-} from "@/lib/drafts.ts";
+import { dropDraft, questionsDraftKey, readDraft } from "@/lib/drafts.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
+import { useKeptDraft } from "@/lib/use-kept-draft.ts";
 
 type Draft = { selected: Set<number>; other: string; declined: boolean };
 
@@ -125,8 +122,21 @@ function restoredDrafts(
   );
 }
 
-/** How long a pick waits before it is written down. */
-const DRAFT_DEBOUNCE_MS = 500;
+/** The answers begun, as they are stored; null where none is. */
+function begun(
+  drafts: Record<string, Draft>,
+): Record<string, StoredDraft> | null {
+  const entries = Object.entries(drafts).filter(
+    ([, d]) => d.selected.size > 0 || d.declined || d.other !== "",
+  );
+  if (entries.length === 0) return null;
+  return Object.fromEntries(
+    entries.map(([key, d]) => [
+      key,
+      { selected: [...d.selected], declined: d.declined, other: d.other },
+    ]),
+  );
+}
 
 /**
  * The submission's payload, assembled at the `mutate()` call rather than
@@ -531,41 +541,13 @@ function AnswerForm({
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     restoredDrafts(commentId, component),
   );
-  // Kept across a reload a moment after each change, dropped once nothing
-  // is picked or written (T-800).
-  useEffect(() => {
-    const key = questionsDraftKey(commentId);
-    const entries = Object.entries(drafts).filter(
-      ([, d]) => d.selected.size > 0 || d.declined || d.other !== "",
-    );
-    if (entries.length === 0) {
-      dropDraft(key);
-      return;
-    }
-    const timer = setTimeout(
-      () =>
-        writeDraft(
-          key,
-          Object.fromEntries(
-            entries.map(([k, d]) => [
-              k,
-              {
-                selected: [...d.selected],
-                declined: d.declined,
-                other: d.other,
-              } satisfies StoredDraft,
-            ]),
-          ),
-        ),
-      DRAFT_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [drafts, commentId]);
-  // Options and "decline" are not text and have no editor of their own, so
-  // nothing else on this card would notice them going up in smoke. The Other
-  // box is a MarkdownEditor and registers itself.
-  useDirtySource(() =>
-    Object.values(drafts).some((d) => d.selected.size > 0 || d.declined),
+  // Kept across a reload, dropped once nothing is picked or written (T-800).
+  // It answers for the Other boxes too, which are editors: a second word from
+  // them would be that their text is lost.
+  const answers = useMemo(() => begun(drafts), [drafts]);
+  const latest = useRef(drafts);
+  const kept = useKeptDraft(questionsDraftKey(commentId), answers, () =>
+    begun(latest.current),
   );
   const queryClient = useQueryClient();
   const target: Target = { slug, issueNumber, commentId };
@@ -575,7 +557,8 @@ function AnswerForm({
         answers: vars.answers,
       }),
     onSuccess: (result, vars) => {
-      dropDraft(questionsDraftKey(vars.commentId));
+      if (vars.commentId === commentId) kept.drop();
+      else dropDraft(questionsDraftKey(vars.commentId));
       const record = answerRecordOf(result);
       if (record !== null) onAnswered(record);
       for (const key of [
@@ -596,11 +579,16 @@ function AnswerForm({
     },
   });
 
-  const patch = (key: string, update: (d: Draft) => Draft) =>
-    setDrafts((prev) => ({
-      ...prev,
-      [key]: update(prev[key] ?? emptyDraft()),
-    }));
+  // On their way they are kept too, but whether they arrive is not known yet.
+  useDirtySource(() => submit.isPending);
+
+  const patch = (key: string, update: (d: Draft) => Draft) => {
+    latest.current = {
+      ...latest.current,
+      [key]: update(latest.current[key] ?? emptyDraft()),
+    };
+    setDrafts(latest.current);
+  };
 
   const complete = component.questions.every((q) =>
     resolved(drafts[q.key] ?? emptyDraft()),
@@ -1007,6 +995,7 @@ function QuestionForm({
       {change !== undefined && (
         <MarkdownEditor
           initialValue={draft.other}
+          ownerManagedDirty
           readOnly={disabled}
           ariaLabel="Other / additional thoughts"
           onChange={(text) => {

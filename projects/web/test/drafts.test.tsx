@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import type { QuestionsComponent, TimelineComment } from "@todou/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,8 @@ import {
   readDraft,
   writeDraft,
 } from "../src/lib/drafts.ts";
-import { cmGetValue, cmSetValue } from "./cm.ts";
+import { draftOnPage } from "../src/lib/use-kept-draft.ts";
+import { cmCount, cmGetValue, cmSetValue } from "./cm.ts";
 import {
   FakeIntersectionObserver,
   happyDom,
@@ -244,6 +246,161 @@ describe("the comment box's draft, on the issue page", () => {
     await waitFor(() =>
       expect(stored.has(commentDraftKey(ISSUE_ID))).toBe(false),
     );
+  });
+});
+
+/**
+ * What is kept is on the card when the reader comes back, so leaving asks
+ * nothing (T-1176). Asked inside the pause that a write waits for, each time:
+ * the answer has to be true of the last thing typed.
+ */
+describe("leaving what is half written", () => {
+  /** A box to write in, what is written, and what is then kept under `key`. */
+  type Box = { key: string; kept: unknown; write: () => void };
+
+  const boxes = {
+    "a picked option": async (): Promise<Box> => {
+      const card = await openCard();
+      return {
+        key: questionsDraftKey(42),
+        kept: { scope: { selected: [1], declined: false, other: "" } },
+        write: () => fireEvent.click(checkbox(card, "prod")),
+      };
+    },
+    "a decline": async (): Promise<Box> => {
+      const card = await openCard();
+      return {
+        key: questionsDraftKey(42),
+        kept: { scope: { selected: [], declined: true, other: "" } },
+        write: () => fireEvent.click(checkbox(card, "Decline to answer")),
+      };
+    },
+    "the words of an answer": async (): Promise<Box> => {
+      const card = await openCard();
+      await waitFor(() => expect(cmCount(card.container)).toBe(1));
+      return {
+        key: questionsDraftKey(42),
+        kept: { scope: { selected: [], declined: false, other: "my take" } },
+        write: () => cmSetValue(card.container, "my take"),
+      };
+    },
+    "a comment": async (): Promise<Box> => {
+      const { composer } = await openBox();
+      return {
+        key: commentDraftKey(ISSUE_ID),
+        kept: "something to say",
+        write: () => cmSetValue(composer, "something to say"),
+      };
+    },
+  };
+
+  async function openCard() {
+    stubQuestions(null);
+    const card = renderCard();
+    await card.findByText("Awaiting your answer");
+    return card;
+  }
+
+  async function openBox() {
+    const view = renderIssuePage(1280);
+    const box = await view.findByLabelText("Write a comment");
+    return { view, composer: box.closest("form")?.parentElement as Element };
+  }
+
+  /** The browser's storage as a full one: it reads, and writes nothing. */
+  const fill = () => {
+    stored.set = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  };
+
+  it.each(Object.entries(boxes))(
+    "asks nothing about %s, which is kept as it is asked",
+    async (_, open) => {
+      const { key, kept, write } = await open();
+      expect(hasUnsavedWork()).toBe(false);
+      expect(draftOnPage()).toBe(false);
+      write();
+      expect(stored.has(key)).toBe(false);
+      expect(hasUnsavedWork()).toBe(false);
+      expect(readDraft(key)).toEqual(kept);
+      // A page that goes of itself asks all the same.
+      expect(draftOnPage()).toBe(true);
+    },
+  );
+
+  it.each(Object.entries(boxes))(
+    "asks about %s where the storage is full",
+    async (_, open) => {
+      const { write } = await open();
+      fill();
+      write();
+      expect(hasUnsavedWork()).toBe(true);
+    },
+  );
+
+  it("asks once another tab has done away with what was kept", async () => {
+    const { key, write } = await boxes["a comment"]();
+    write();
+    await waitFor(() => expect(stored.has(key)).toBe(true));
+    expect(hasUnsavedWork()).toBe(false);
+    stored.delete(key);
+    expect(hasUnsavedWork()).toBe(true);
+  });
+
+  it("asks nothing about a draft that came back and was left as it was", async () => {
+    put(commentDraftKey(ISSUE_ID), "half a thought");
+    const { composer } = await openBox();
+    await waitFor(() => expect(cmGetValue(composer)).toBe("half a thought"));
+    stored.clear();
+    expect(hasUnsavedWork()).toBe(false);
+    expect(draftOnPage()).toBe(false);
+  });
+
+  it("keeps a pick made just before the card goes away", async () => {
+    const card = await openCard();
+    fireEvent.click(checkbox(card, "prod"));
+    card.unmount();
+    expect(readDraft(questionsDraftKey(42))).toEqual({
+      scope: { selected: [1], declined: false, other: "" },
+    });
+  });
+
+  it("asks about answers on their way, and keeps none once they arrive", async () => {
+    let arrive = () => {};
+    const arrived = new Promise<void>((done) => {
+      arrive = done;
+    });
+    const card = await openCard();
+    vi.stubGlobal("fetch", async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/comments/42/answers")) {
+        await arrived;
+        return Response.json(
+          {
+            type: "event",
+            id: ANSWER.event_id,
+            event_type: "question_answered",
+            actor: ANSWER.actor,
+            created_at: ANSWER.created_at,
+            payload: { comment_id: 42, answers: ANSWER.answers },
+          },
+          { status: 201 },
+        );
+      }
+      if (url.includes("/questions")) {
+        return Response.json({ items: [questionsItem(ANSWER)], open: 0 });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+    fireEvent.click(checkbox(card, "prod"));
+    fireEvent.click(card.getByRole("button", { name: "Submit answers" }));
+    await waitFor(() => expect(hasUnsavedWork()).toBe(true));
+    arrive();
+    await card.findByText("Answered by");
+    card.unmount();
+    expect(stored.has(questionsDraftKey(42))).toBe(false);
+    expect(hasUnsavedWork()).toBe(false);
   });
 });
 

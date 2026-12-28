@@ -55,6 +55,7 @@ import { readLayoutWidth } from "@/lib/layout-width.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { readSkinShell } from "@/lib/skin-shell.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
+import { draftOnPage } from "@/lib/use-kept-draft.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
 import { AdminLayout } from "@/pages/admin-layout.tsx";
 import { AdminProjectsPage } from "@/pages/admin-projects.tsx";
@@ -162,7 +163,10 @@ function AuthedLayout() {
   } | null>(null);
   const errored401 = me.isError && statusOf(me.error) === 401;
   if (errored401 && sessionLoss === null) {
-    setSessionLoss({ hadUnsavedWork: hasUnsavedWork(), announced: false });
+    setSessionLoss({
+      hadUnsavedWork: hasUnsavedWork() || draftOnPage(),
+      announced: false,
+    });
   } else if (!errored401 && me.isSuccess && sessionLoss !== null) {
     // The session came back (re-login in another tab): back to a clean
     // slate, so a later loss can be announced again.

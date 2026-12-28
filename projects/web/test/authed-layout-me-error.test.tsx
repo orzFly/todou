@@ -5,6 +5,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -20,6 +21,7 @@ import {
   projectsQuery,
   statusesQuery,
 } from "../src/api/queries.ts";
+import { useKeptDraft } from "../src/lib/use-kept-draft.ts";
 import { router } from "../src/router.tsx";
 import {
   restoreAppRouterPage,
@@ -235,6 +237,27 @@ describe("/api/me failing while a draft is on screen", () => {
     expectDraftIntact("half a thought");
     expect(router.state.location.pathname).not.toBe("/login");
     expect(await screen.findByText("Your session has ended")).toBeTruthy();
+  });
+
+  // The leave guard says nothing of it: the comment is there on the way back
+  // (T-1176). This page would go without being asked to.
+  it("keeps the page on 401 over a comment that this browser keeps", async () => {
+    const view = await mountDraftPage();
+    await screen.findByLabelText("Title");
+    const box = renderHook(
+      ({ text }: { text: string | null }) =>
+        useKeptDraft("todou:draft:v1:comment:1", text),
+      { initialProps: { text: null as string | null } },
+    );
+    box.rerender({ text: "half a thought" });
+    expect(beforeUnload()).toBe(false);
+
+    failingSpy("me", 401);
+    await refetchFail(view.client, meQuery.queryKey);
+
+    expect(await screen.findByText("Your session has ended")).toBeTruthy();
+    expect(router.state.location.pathname).not.toBe("/login");
+    localStorage.removeItem("todou:draft:v1:comment:1");
   });
 
   it("does not re-open the dialog on a second 401 after staying", async () => {

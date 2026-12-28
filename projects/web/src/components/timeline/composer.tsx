@@ -84,12 +84,7 @@ import {
   openerLabel,
 } from "@/components/timeline/composer-watchers.tsx";
 import { useQuoteSink } from "@/components/timeline/quote-reply.tsx";
-import {
-  commentDraftKey,
-  dropDraft,
-  readDraft,
-  writeDraft,
-} from "@/lib/drafts.ts";
+import { commentDraftKey, readDraft } from "@/lib/drafts.ts";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
   editorCompletion,
@@ -116,6 +111,7 @@ import {
   unknownCommandLines,
 } from "@/lib/slash-commands.ts";
 import { useSpecReviewDrafts } from "@/lib/spec-drafts.ts";
+import { useKeptDraft } from "@/lib/use-kept-draft.ts";
 
 export type PendingComment = {
   key: number;
@@ -491,9 +487,6 @@ const WATCHERS = "[data-composer-watchers]";
 
 const NO_WATCHERS: readonly Watcher[] = [];
 
-/** How long typing pauses before the draft is written down. */
-const DRAFT_DEBOUNCE_MS = 500;
-
 /**
  * A saved draft without its staged files' placeholders: the files were in
  * this tab's memory, which a reload does not keep, and a placeholder naming
@@ -512,54 +505,27 @@ function withoutStagedTokens(text: string): string {
   return out;
 }
 
+/** A draft with words in it. */
+const written = (text: string) => (text.trim() === "" ? null : text);
+
 /**
  * The comment box's draft for one card, kept across a reload (T-800): read
- * once as the box mounts, written a moment after typing stops and when the
- * box goes away, dropped once the box is empty — which sending makes it.
+ * once as the box mounts, dropped once the box is empty, which sending makes
+ * it.
  */
-function useCommentDraft(issueId: number | undefined) {
+function useCommentDraft(
+  issueId: number | undefined,
+  editor: RefObject<MarkdownEditorHandle | null>,
+) {
   const key = issueId === undefined ? null : commentDraftKey(issueId);
   const [initial] = useState(() =>
     key === null ? "" : withoutStagedTokens(readDraft<string>(key) ?? ""),
   );
   const [draft, setDraft] = useState(initial);
-  const unsaved = useRef<string | null>(null);
-  useEffect(() => {
-    if (key === null) return;
-    if (draft.trim() === "") {
-      unsaved.current = null;
-      dropDraft(key);
-      return;
-    }
-    unsaved.current = draft;
-    const timer = setTimeout(() => {
-      unsaved.current = null;
-      writeDraft(key, draft);
-    }, DRAFT_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [draft, key]);
-  // Leaving the card, or the page, inside the debounce keeps the last words.
-  useEffect(() => {
-    if (key === null) return;
-    const flush = () => {
-      if (unsaved.current !== null) writeDraft(key, unsaved.current);
-      unsaved.current = null;
-    };
-    window.addEventListener("pagehide", flush);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      flush();
-    };
-  }, [key]);
-  return {
-    initial,
-    draft,
-    setDraft,
-    drop: () => {
-      unsaved.current = null;
-      if (key !== null) dropDraft(key);
-    },
-  };
+  const { drop } = useKeptDraft(key, written(draft), () =>
+    written(editor.current?.getValue() ?? draft),
+  );
+  return { initial, draft, setDraft, drop };
 }
 
 /**
@@ -708,7 +674,7 @@ export function Composer({
   const view = useRef<EditorView | null>(null);
   const [uploading, setUploading] = useState(false);
   const [running, setRunning] = useState(false);
-  const saved = useCommentDraft(issueId);
+  const saved = useCommentDraft(issueId, editor);
   const { draft } = saved;
   // Set by a press of the submit button on an empty box; any typing clears it.
   const [emptyPressed, setEmptyPressed] = useState(false);
@@ -721,6 +687,9 @@ export function Composer({
   const root = useRef<HTMLDivElement>(null);
   const engaged = useEngaged(root);
   const staging = useStagedFiles();
+  // Commands on their way: the box holds their only copy until they land. The
+  // text of a box at rest is kept, and files not sent yet ask for themselves.
+  useDirtySource(() => uploading || running);
   const queryClient = useQueryClient();
   const registry = useCommandRegistry(slug, "comment", viewerRole, issueNumber);
   const spelling = useRefSpelling(slug);
@@ -1184,6 +1153,7 @@ export function Composer({
                   view.current = next;
                 }}
                 initialValue={saved.initial}
+                ownerManagedDirty
                 ariaLabel="Write a comment"
                 placeholder={
                   expanded &&

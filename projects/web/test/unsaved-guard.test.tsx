@@ -22,12 +22,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type {
-  Issue,
-  IssueBulkResult,
-  Me,
-  QuestionsComponent,
-} from "@todou/shared";
+import type { Issue, IssueBulkResult, Me } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
   api,
@@ -41,7 +36,6 @@ import {
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { AppShell } from "../src/components/shell.tsx";
 import { useCommentComposer } from "../src/components/timeline/composer.tsx";
-import { QuestionsCard } from "../src/components/timeline/questions-card.tsx";
 import { Sidebar, TitleBlock } from "../src/pages/issue-detail.tsx";
 import { NewIssuePage } from "../src/pages/new-issue.tsx";
 import {
@@ -365,8 +359,9 @@ function renderSidebar() {
 describe("the surfaces a form loses along with its text", () => {
   /**
    * Each of these is a predicate the guard has to be told about separately —
-   * a title, a picked option, a staged attachment, an unsent comment — none
-   * of which is a markdown document, so nothing else would report them.
+   * a title, a staged attachment, an unsent comment — none of which is a
+   * markdown document, so nothing else would report them. What the comment box
+   * and a question card hold is kept, and in drafts.test.tsx.
    */
   it("counts a title with an empty description box", async () => {
     mountNewIssue();
@@ -375,26 +370,6 @@ describe("the surfaces a form loses along with its text", () => {
     fireEvent.change(await screen.findByLabelText("Title"), {
       target: { value: "Dig up the potatoes" },
     });
-
-    await waitFor(() => expect(hasUnsavedWork()).toBe(true));
-  });
-
-  it("counts a picked option, with no Other text typed", async () => {
-    mountQuestionsCard();
-    await screen.findByText("Awaiting your answer");
-    expect(hasUnsavedWork()).toBe(false);
-
-    fireEvent.click(optionButton("New entity"));
-
-    await waitFor(() => expect(hasUnsavedWork()).toBe(true));
-  });
-
-  it("counts a decline on its own", async () => {
-    mountQuestionsCard();
-    await screen.findByText("Awaiting your answer");
-    expect(hasUnsavedWork()).toBe(false);
-
-    fireEvent.click(optionButton("Decline to answer"));
 
     await waitFor(() => expect(hasUnsavedWork()).toBe(true));
   });
@@ -581,44 +556,6 @@ function mountNewIssueInShell() {
     </QueryClientProvider>,
   );
 }
-
-function mountQuestionsCard() {
-  const client = testQueryClient();
-  // Answer state resolves to "nothing answered yet", which is what puts the
-  // form rather than the answered summary on screen.
-  client.setQueryData(["questions", "p", 19], { items: [] });
-  return render(
-    <QueryClientProvider client={client}>
-      <QuestionsCard
-        slug="p"
-        issueNumber={19}
-        commentId={42}
-        component={questionComponent}
-        canAnswer
-      />
-    </QueryClientProvider>,
-  );
-}
-
-const questionComponent: QuestionsComponent = {
-  type: "questions",
-  questions: [
-    {
-      key: "schema",
-      header: "Data model",
-      question: "Where does the payload live?",
-      multiple: false,
-      options: [{ label: "New entity" }, { label: "Inline" }],
-    },
-  ],
-};
-
-/** An option's control: a radio or a checkbox in its row (T-800). */
-const optionButton = (label: string) =>
-  screen
-    .getByText(label)
-    .closest("[data-option-row]")
-    ?.querySelector('[role="radio"], [role="checkbox"]') as HTMLButtonElement;
 
 afterEach(() => {
   // Testing-library's own cleanup has run by now (globals-registered first),
