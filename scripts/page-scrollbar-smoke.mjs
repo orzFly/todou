@@ -27,6 +27,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { decode } from "./look-compare/lib/picture.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const HELP = `page-scrollbar-smoke — the shell stays put beside a classic scrollbar
@@ -58,12 +59,14 @@ told that it has one, and there the bars are orz's (T-1112): the window's, the
 list's and the sidebar's. At 1800x420, on the long issue beside the list, no
 page may have a gutter; at rest there must be no bar; with the pointer over
 the card, the list and the sidebar in turn, exactly that one must show, the
-window's level with the list's; dragging the window's by 60px must scroll the
-page by as much of its height as the bar's way is of the page's; and with the
-account menu open on the scrolled page nothing may have moved. Four more fault
-runs bring back the browser's bar, keep every bar out, start the window's at
-the top of the window, and put on the root the overflow that makes a menu's
-lock carry the header away.
+window's level with the list's; at 1280x420 on the list's own page the whole of
+its bar must be drawn, over the toolbar and the group heads pinned there
+(T-1179); dragging the window's by 60px must scroll the page by as much of its
+height as the bar's way is of the page's; and with the account menu open on the
+scrolled page nothing may have moved. Five more fault runs bring back the
+browser's bar, keep every bar out, start the window's at the top of the window,
+put the list's back under what is pinned, and put on the root the overflow that
+makes a menu's lock carry the header away.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 Exit codes: 0 pass, 1 assertion, 2 coverage or infrastructure error.
@@ -204,6 +207,10 @@ const MOUSE_FAULTS = {
     css: '[data-slot="page-scrollbar"] { top: 0 !important; }',
     red: ["window-level-with-list"],
   },
+  "mouse-bar-under-heads": {
+    css: ".os-scrollbar { z-index: auto !important; }",
+    red: ["list-bar-whole"],
+  },
   // What a library that draws a bar for the body leaves on the root (UI-633):
   // the lock's overflow on the body then stays the body's, and everything
   // sticky sticks to that.
@@ -302,6 +309,7 @@ async function seed(stack) {
         ready: "Short enough to fit the window.",
       },
       board: { url: `${project}/board`, ready: "Long issue" },
+      list: { url: project, ready: "Long issue" },
       "issue-long-beside": {
         url: `${project}/issues/${longIssue.number}?from=list`,
         ready: "Paragraph 1 of a long body.",
@@ -854,6 +862,57 @@ function bars() {
   };
 }
 
+/**
+ * Run inside Chromium: the list's thumb in a colour nothing else has, opaque,
+ * so that a pixel of it is told from whatever lies over it. And what is pinned
+ * beside it, which is what could.
+ */
+function dyeListBar(colour) {
+  const bar = document
+    .querySelector("[data-pane-collection]")
+    .parentElement.querySelector(":scope > .os-scrollbar-vertical");
+  const handle = bar.querySelector(".os-scrollbar-handle");
+  handle.style.setProperty("background", colour, "important");
+  handle.style.setProperty("transition", "none", "important");
+  const { left, top, width, height } = handle.getBoundingClientRect();
+  return {
+    thumb: { left, top, width, height },
+    pinned: [".todou-issue-list-bar", ".todou-issue-list-head"].map((of) => {
+      const box = document.querySelector(of).getBoundingClientRect();
+      return { of, top: box.top, bottom: box.bottom };
+    }),
+  };
+}
+
+/** Of the thumb's rows of pixels, less its round ends, those drawn whole. */
+async function listBarDrawn(page) {
+  const { thumb, pinned } = await evaluate(page, dyeListBar, "rgb(255 0 255)");
+  await sleep(100);
+  const end = thumb.width / 2;
+  const { data } = await page.send("Page.captureScreenshot", {
+    format: "png",
+    clip: {
+      x: thumb.left + 1,
+      y: thumb.top + end,
+      width: thumb.width - 2,
+      height: Math.floor(thumb.height - 2 * end),
+      scale: 1,
+    },
+  });
+  const { width, height, depth, pixels } = decode(Buffer.from(data, "base64"));
+  let whole = 0;
+  for (let y = 0; y < height; y++) {
+    let dyed = 0;
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * depth;
+      if (pixels[at] > 240 && pixels[at + 1] < 15 && pixels[at + 2] > 240)
+        dyed++;
+    }
+    if (dyed === width) whole++;
+  }
+  return { thumb, pinned, rows: height, whole };
+}
+
 const pointer = (page, type, x, y, more = {}) =>
   page.send("Input.dispatchMouseEvent", {
     type,
@@ -895,6 +954,24 @@ async function mouseSweep(browser, fixture, fault) {
       const page = await visit(VIEWPORT, name);
       const { gutter } = await evaluate(page, bars);
       add(`no-gutter:${name}`, gutter === 0, { gutter });
+      await page.close();
+    }
+    // By itself, and no wider than its rows go: beside a card, or centred in
+    // more room, what is pinned ends short of the bar.
+    if (!fault || fault === "mouse-bar-under-heads") {
+      const page = await visit({ ...LOW, width: 1280 }, "list");
+      await pointer(page, "mouseMoved", 900, 300);
+      await sleep(LINGER);
+      const drawn = await listBarDrawn(page);
+      const { thumb, pinned } = drawn;
+      add("list-bar-whole", drawn.whole === drawn.rows, drawn);
+      if (
+        !pinned.every(
+          ({ top, bottom }) =>
+            top < thumb.top + thumb.height && bottom > thumb.top,
+        )
+      )
+        failures.push({ name: "nothing-pinned-beside-the-bar", drawn });
       await page.close();
     }
     const page = await visit(LOW, "issue-long-beside");

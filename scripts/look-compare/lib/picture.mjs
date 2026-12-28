@@ -10,7 +10,7 @@ import { inflateSync } from "node:zlib";
 const FAINT = 40;
 
 /** The pixels of a PNG as Chromium writes one: 8 bits, RGB or RGBA. */
-function decode(png) {
+export function decode(png) {
   let width = 0;
   let height = 0;
   let depth = 0;

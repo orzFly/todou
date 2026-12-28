@@ -21,6 +21,11 @@
     --os-padding-perpendicular: 5px;
     --os-padding-axis: 8px;
 }
+/* Above what a list pins, its toolbar and the heads of its groups: their paper
+   reaches out past the open row's point, and over the bar (T-1179). */
+.os-scrollbar:is(.os-theme-column, .os-theme-window-edge) {
+    z-index: 31;
+}
 
 /* While a menu or dialog locks scrolling (Radix, through
    react-remove-scroll-bar, marks the body), the scrollbar gutter that
