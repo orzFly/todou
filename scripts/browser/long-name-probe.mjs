@@ -3,10 +3,12 @@
  * Serialized into a real Chromium page by scripts/lib/browser-cdp.mjs's
  * evaluate(), so it has no imports and can only reach the DOM.
  *
- * Two surfaces, one page: the shell header's account button (T-500) and an
- * event row's inline author (T-501). Both are `UserChip` under a name that
- * does not fit, and each was measured running past a 390px viewport — 572 and
- * 475 — while the issue header's own chip, fixed in T-486, stayed inside.
+ * The shell header's account button (T-500) and an event row's inline author
+ * (T-501). Both are `UserChip` under a name that does not fit, and each was
+ * measured running past a 390px viewport — 572 and 475 — while the issue
+ * header's own chip, fixed in T-486, stayed inside. And the project's name in
+ * that header, which on a phone the account's name used to take the room of
+ * (T-1178): it is graded by whether it is cut.
  *
  * What counts as "off screen" is the painted box, not the layout box. A chip
  * that ellipsises still has a full-width name span inside it; that span's
@@ -29,7 +31,7 @@ export async function probeLongNameOverflow(options = {}) {
     // event row, and a surface the page never had is not a missing one.
     surfaces: graded = ["account-button", "event-author"],
   } = options;
-  const known = ["accountUnshrinkable", "chipUncapped"];
+  const known = ["accountUnshrinkable", "chipUncapped", "accountNamed"];
   if (Object.keys(faults).some((key) => !known.includes(key))) {
     throw new Error("unknown long-name fault");
   }
@@ -65,7 +67,7 @@ export async function probeLongNameOverflow(options = {}) {
       )
     : null;
   const eventAuthor = document.querySelector(
-    '[id^="event-"] a[href^="/users/"]',
+    '.todou-timeline-run-strip a[href^="/users/"]',
   );
 
   if (faults.accountUnshrinkable && account) {
@@ -76,13 +78,18 @@ export async function probeLongNameOverflow(options = {}) {
     account.style.flexShrink = "0";
     account.style.minWidth = "auto";
   }
+  if (faults.accountNamed && account) {
+    // As wide as it was with a name of a dozen letters in it, before T-1178.
+    account.style.width = "124px";
+  }
   if (faults.chipUncapped) {
     // The chip's percentage cap taken off, which is what let an inline-block
-    // author in a sentence grow without bound before T-501.
+    // author in a sentence grow without bound before T-501; and its giving way
+    // in a row, which is where the author stands now (T-1161).
     const style = document.createElement("style");
     style.dataset.longNameFault = "chipUncapped";
     style.textContent =
-      'a[href^="/users/"], span[class*="inline-block"]{max-width:none !important}';
+      'a[href^="/users/"], span[class*="inline-block"]{max-width:none !important;flex-shrink:0 !important}';
     document.head.append(style);
   }
   await new Promise((resolve) =>
@@ -125,6 +132,19 @@ export async function probeLongNameOverflow(options = {}) {
   };
   if (graded.includes("account-button")) measure("account-button", account);
   if (graded.includes("event-author")) measure("event-author", eventAuthor);
+  if (graded.includes("project-name")) {
+    const name = row?.querySelector('a[href^="/projects/"] > span:last-child');
+    if (!name) coverageErrors.push("project-name-not-rendered");
+    else {
+      surfaces["project-name"] = {
+        text: name.textContent,
+        drawn: name.clientWidth,
+        needs: name.scrollWidth,
+      };
+      if (name.scrollWidth > name.clientWidth + 0.5)
+        failures.push("project-name-cut");
+    }
+  }
 
   // Anything else painting past the right edge, named rather than summarised:
   // the page-wide number is only meaningful if a reader can see what moved it.

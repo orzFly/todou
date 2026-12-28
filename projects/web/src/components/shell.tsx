@@ -281,7 +281,8 @@ export function AppShell({
                 >
                   {/* How the row gives way as it narrows: the search box down to
                   its least, then the tabs into their `⋯`, then the project name,
-                  then the account name. The tabs take what their links need
+                  then the account name, which below `sm` is not drawn at all
+                  (T-1178). The tabs take what their links need
                   before anything that grows beside them, and give it up before
                   anything that shrinks (TabNav sizes itself); the search box
                   grows only into what is left, and its auto margin takes the
@@ -353,6 +354,7 @@ export function AppShell({
                       <AccountMenu
                         me={me}
                         accountUnavailable={accountUnavailable}
+                        compact={!oneRow}
                       />
                     </div>
                   </div>
@@ -577,9 +579,16 @@ function ProjectLink({ slug, project }: { slug: string; project?: Project }) {
 function AccountMenu({
   me,
   accountUnavailable,
+  compact,
 }: {
   me?: Me;
   accountUnavailable: boolean;
+  /**
+   * The avatar without the name. The reader knows who they are, and on a phone
+   * the name took the room of the project's (T-1178); the menu still opens on
+   * it.
+   */
+  compact: boolean;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -607,12 +616,17 @@ function AccountMenu({
         Account unavailable
       </span>
     ) : (
-      /* The account button's own footprint (`size="sm"` is h-7 px-2.5), so
-      the row does not reshuffle when /api/me lands. No menu hangs off it:
-      there is no account to act on yet. */
-      <DelayedSkeleton className="todou-account-button-loading flex items-center">
+      /* The account button's own footprint, so the row does not reshuffle when
+      /api/me lands. No menu hangs off it: there is no account to act on yet. */
+      <DelayedSkeleton
+        className={clsx(
+          "todou-account-button-loading flex items-center",
+          compact &&
+            "todou-account-button-loading--compact justify-center touch:mx-hit-field touch:size-field-touch",
+        )}
+      >
         <Skeleton className="todou-account-button-loading-avatar" />
-        <Skeleton className="h-4 w-16" />
+        {!compact && <Skeleton className="h-4 w-16" />}
       </DelayedSkeleton>
     );
   }
@@ -623,10 +637,14 @@ function AccountMenu({
         label spells out the whole name the ellipsis cut. */}
         <Button
           variant="ghost"
-          size="sm"
-          className="todou-account-button min-w-0 shrink touch:min-w-touch"
+          size={compact ? "icon-sm" : "sm"}
+          className={clsx(
+            "todou-account-button",
+            !compact && "min-w-0 shrink touch:min-w-touch",
+          )}
+          aria-label={compact ? displayNameOf(me) : undefined}
         >
-          <UserChip user={me} link={false} />
+          <UserChip user={me} link={false} compact={compact} />
         </Button>
       </DropdownMenuTrigger>
       {/* A short name leaves the chip narrower than the rows: at the

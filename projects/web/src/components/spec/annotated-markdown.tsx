@@ -11,11 +11,13 @@ import {
   SelectionActionProvider,
   useSelectionRegion,
 } from "@orz/ui/components/selection-action";
+import { SheetClose, SheetTrigger } from "@orz/ui/components/sheet";
 import {
   holdRevealed,
   revealBlock,
   useOwnHold,
 } from "@orz/ui/hooks/scroll-insets";
+import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { DEFAULT_COMPARE_LABELS } from "@orz/ui-content/compare";
 import type { MarkdownPlugin } from "@orz/ui-markdown";
 import { MARKDOWN_SYNTAX_PLUGINS } from "@orz/ui-markdown/lib/markdown-processor";
@@ -58,6 +60,11 @@ import {
 } from "@/components/shared/markdown-view.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import {
+  type CommentsFoot,
+  CommentsSheet,
+  useCommentsFoot,
+} from "@/components/spec/comments-sheet.tsx";
+import {
   OfferedPassage,
   PassageButton,
   PassageGate,
@@ -71,6 +78,7 @@ import {
   SPEC_ELEMENTS,
 } from "@/components/spec/spec-elements.tsx";
 import { useDocumentChanges } from "@/components/spec/use-document-changes.ts";
+import { MD_UP } from "@/lib/breakpoints.ts";
 import type { ImageText } from "@/lib/external-content.ts";
 import {
   hasDecorations,
@@ -881,6 +889,14 @@ function AnnotatedDocument({
     return () => container.removeEventListener("toggle", layout, true);
   }, [layout]);
 
+  const { room, foot } = useCommentsFoot();
+  const blockOf = useCallback(
+    (blockKey: string) =>
+      containerRef.current?.querySelector<HTMLElement>(
+        `[${SOURCE_LINE_ATTR}="${blockKey}"]`,
+      ) ?? null,
+    [],
+  );
   const keepHold = useOwnHold();
   /** Jump to what a popover entry points at — its own mark, or its block. */
   const flashAnnotation = useCallback(
@@ -890,16 +906,13 @@ function AnnotatedDocument({
       const target =
         container.querySelector<HTMLElement>(
           `[${MARK_KEY_ATTR}="${annotation.key}"]`,
-        ) ??
-        container.querySelector<HTMLElement>(
-          `[${SOURCE_LINE_ATTR}="${blockKey}"]`,
-        );
+        ) ?? blockOf(blockKey);
       if (target === null) return;
       const behavior = smoothly();
       revealBlock(target, { behavior });
       keepHold(holdRevealed(target, document.body, "auto", behavior));
     },
-    [keepHold],
+    [keepHold, blockOf],
   );
 
   /** The fold placeholders are markdown-side nodes, so React never sees them. */
@@ -949,6 +962,8 @@ function AnnotatedDocument({
           slug={slug}
           issueNumber={issueNumber}
           chip={chip}
+          blockOf={blockOf}
+          foot={foot}
           onFlash={flashAnnotation}
           onEditDraft={onEditDraft}
           onRemoveDraft={onRemoveDraft}
@@ -956,6 +971,7 @@ function AnnotatedDocument({
           resolving={resolving}
         />
       ))}
+      {room}
 
       {onStage !== undefined && (
         <SelectionAction<null>>
@@ -992,6 +1008,8 @@ const AnnotationChip = memo(function AnnotationChip({
   slug,
   issueNumber,
   chip,
+  blockOf,
+  foot,
   onFlash,
   onEditDraft,
   onRemoveDraft,
@@ -1007,6 +1025,8 @@ const AnnotationChip = memo(function AnnotationChip({
   slug: string;
   issueNumber: number;
   chip: Chip;
+  blockOf: (blockKey: string) => HTMLElement | null;
+  foot: CommentsFoot;
   onFlash: (annotation: DisplayedAnnotation, blockKey: string) => void;
   onEditDraft: (draft: SpecReviewDraft) => void;
   onRemoveDraft: (id: string) => void;
@@ -1032,132 +1052,157 @@ const AnnotationChip = memo(function AnnotationChip({
       {labelOf(item)}
     </button>
   );
-  return (
-    <Popover>
-      <Badge
-        asChild
-        {...(draftCount > 0
-          ? { variant: "marker" as const }
-          : settled
-            ? { variant: "outline" as const }
-            : { intent: "warning" as const })}
+  // On a phone a popover beside its block is a popover over it (T-1178).
+  const beside = useMediaQuery(MD_UP);
+  const [open, setOpen] = useState(false);
+  const Trigger = beside ? PopoverTrigger : SheetTrigger;
+  const Close = beside ? PopoverClose : SheetClose;
+  const trigger = (
+    <Badge
+      asChild
+      {...(draftCount > 0
+        ? { variant: "marker" as const }
+        : settled
+          ? { variant: "outline" as const }
+          : { intent: "warning" as const })}
+    >
+      <Trigger
+        data-annotation-ui=""
+        // Out over the document's own padding, or it touches a line that
+        // fills the column (T-1104).
+        className="todou-block-comment-trigger absolute -right-2"
+        style={{ top: chip.top }}
+        aria-label={named}
       >
-        <PopoverTrigger
-          data-annotation-ui=""
-          // Out over the document's own padding, or it touches a line that
-          // fills the column (T-1104).
-          className="todou-block-comment-trigger absolute -right-2"
-          style={{ top: chip.top }}
-          aria-label={named}
+        <MessageSquareTextIcon />
+        {chip.items.length}
+      </Trigger>
+    </Badge>
+  );
+  const comments = chip.items.map((item) =>
+    item.kind === "draft" ? (
+      <div key={item.key} className={POPOVER_ROW} data-draft="">
+        <div className="todou-spec-thread-head mb-1 flex items-center">
+          <span className="todou-spec-thread-draft-mark">draft</span>
+          {locate(item)}
+          <span className="ml-auto" />
+          {/* Editing reopens the composer, which these would cover — close
+              them on the way out. */}
+          <Close asChild>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="todou-spec-thread-button touch:h-field-touch"
+              onClick={() => onEditDraft(item.draft)}
+            >
+              Edit
+            </Button>
+          </Close>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="todou-spec-thread-button touch:h-field-touch"
+            onClick={() => onRemoveDraft(item.draft.id)}
+          >
+            Discard
+          </Button>
+        </div>
+        <p className="todou-spec-thread-body whitespace-pre-wrap">
+          {item.draft.body}
+        </p>
+      </div>
+    ) : (
+      <div
+        key={item.key}
+        className={clsx(POPOVER_ROW, COMMENT_SURFACE)}
+        data-resolved={item.item.resolved !== null ? "" : undefined}
+      >
+        <div
+          className={clsx(
+            "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
+            COMMENT_HEADER_ROW,
+          )}
         >
-          <MessageSquareTextIcon />
-          {chip.items.length}
-        </PopoverTrigger>
-      </Badge>
+          <CommentHeaderLine>
+            <CommentHeaderIdentity>
+              <UserChip user={item.item.author} />
+              <span className={COMMENT_HEADER_ANCHOR}>
+                {locate(item)} · v{item.item.anchor.version}
+              </span>
+            </CommentHeaderIdentity>
+            {/* Stays, against every instinct to sweep it up: it is what
+                pushes the meta right on the desktop row, and replacing it
+                with an `ml-auto` on the meta itself would cost the row one
+                `gap-2` and shift the desktop 8px (T-445). The grid below the
+                breakpoint places its children itself, where an unplaced box
+                of its own would take a cell. */}
+            <span className="ml-auto max-sm:hidden" />
+            <CommentHeaderMeta
+              slug={slug}
+              issueNumber={issueNumber}
+              commentId={item.item.comment_id}
+              createdAt={item.item.created_at}
+            />
+            {/* The mark sits on the header's baseline and the button does
+                not, which is the whole of why the ternary is split across
+                the line's edge (T-487). */}
+            {item.item.resolved !== null && (
+              <span
+                className="todou-spec-thread-resolved-mark"
+                title={`resolved by ${displayNameOf(item.item.resolved.by)}`}
+              >
+                resolved
+              </span>
+            )}
+          </CommentHeaderLine>
+          {item.item.resolved === null && onResolve && (
+            <Button
+              size="sm"
+              variant="outline"
+              className={clsx(
+                "todou-spec-thread-button self-center touch:h-field-touch",
+                COMMENT_HEADER_ACTION,
+              )}
+              disabled={resolving}
+              onClick={() => onResolve(item.item.comment_id)}
+            >
+              <CheckIcon className="todou-spec-thread-button-icon" />
+              Resolve
+            </Button>
+          )}
+        </div>
+        <p className="todou-spec-thread-body whitespace-pre-wrap">
+          {item.item.body}
+        </p>
+      </div>
+    ),
+  );
+  if (!beside) {
+    return (
+      <CommentsSheet
+        open={open}
+        onOpenChange={setOpen}
+        trigger={trigger}
+        block={() => {
+          const block = blockOf(chip.blockKey);
+          return block === null ? null : visibleAnchor(block);
+        }}
+        foot={foot}
+      >
+        {comments}
+      </CommentsSheet>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      {trigger}
       <PopoverContent
         aria-label={named}
         side="left"
         align="start"
         className="todou-spec-thread-list todou-block-comment-list max-h-96 w-102 overflow-y-auto"
       >
-        {chip.items.map((item) =>
-          item.kind === "draft" ? (
-            <div key={item.key} className={POPOVER_ROW} data-draft="">
-              <div className="todou-spec-thread-head mb-1 flex items-center">
-                <span className="todou-spec-thread-draft-mark">draft</span>
-                {locate(item)}
-                <span className="ml-auto" />
-                {/* Editing reopens the composer, which the popover would
-                    cover — close it on the way out. */}
-                <PopoverClose asChild>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="todou-spec-thread-button touch:h-field-touch"
-                    onClick={() => onEditDraft(item.draft)}
-                  >
-                    Edit
-                  </Button>
-                </PopoverClose>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="todou-spec-thread-button touch:h-field-touch"
-                  onClick={() => onRemoveDraft(item.draft.id)}
-                >
-                  Discard
-                </Button>
-              </div>
-              <p className="todou-spec-thread-body whitespace-pre-wrap">
-                {item.draft.body}
-              </p>
-            </div>
-          ) : (
-            <div
-              key={item.key}
-              className={clsx(POPOVER_ROW, COMMENT_SURFACE)}
-              data-resolved={item.item.resolved !== null ? "" : undefined}
-            >
-              <div
-                className={clsx(
-                  "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
-                  COMMENT_HEADER_ROW,
-                )}
-              >
-                <CommentHeaderLine>
-                  <CommentHeaderIdentity>
-                    <UserChip user={item.item.author} />
-                    <span className={COMMENT_HEADER_ANCHOR}>
-                      {locate(item)} · v{item.item.anchor.version}
-                    </span>
-                  </CommentHeaderIdentity>
-                  {/* Stays, against every instinct to sweep it up: it is what
-                      pushes the meta right on the desktop row, and replacing
-                      it with an `ml-auto` on the meta itself would cost the
-                      row one `gap-2` and shift the desktop 8px (T-445). The
-                      grid below the breakpoint places its children itself,
-                      where an unplaced box of its own would take a cell. */}
-                  <span className="ml-auto max-sm:hidden" />
-                  <CommentHeaderMeta
-                    slug={slug}
-                    issueNumber={issueNumber}
-                    commentId={item.item.comment_id}
-                    createdAt={item.item.created_at}
-                  />
-                  {/* The mark sits on the header's baseline and the button
-                      does not, which is the whole of why the ternary is split
-                      across the line's edge (T-487). */}
-                  {item.item.resolved !== null && (
-                    <span
-                      className="todou-spec-thread-resolved-mark"
-                      title={`resolved by ${displayNameOf(item.item.resolved.by)}`}
-                    >
-                      resolved
-                    </span>
-                  )}
-                </CommentHeaderLine>
-                {item.item.resolved === null && onResolve && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className={clsx(
-                      "todou-spec-thread-button self-center touch:h-field-touch",
-                      COMMENT_HEADER_ACTION,
-                    )}
-                    disabled={resolving}
-                    onClick={() => onResolve(item.item.comment_id)}
-                  >
-                    <CheckIcon className="todou-spec-thread-button-icon" />
-                    Resolve
-                  </Button>
-                )}
-              </div>
-              <p className="todou-spec-thread-body whitespace-pre-wrap">
-                {item.item.body}
-              </p>
-            </div>
-          ),
-        )}
+        {comments}
       </PopoverContent>
     </Popover>
   );

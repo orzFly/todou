@@ -135,6 +135,9 @@
     .todou-account-button-loading {
       @apply h-control gap-1 px-2.5;
     }
+    .todou-account-button-loading--compact {
+      @apply w-control-sm px-0;
+    }
     /* On the shell, which in the dark is all but the colour of the groove a
        placeholder is drawn as. */
     .todou-account-button-loading .orz-skeleton {

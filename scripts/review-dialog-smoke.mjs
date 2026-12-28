@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 /**
- * What only a real browser can say about ending a review of a spec (T-1191):
- * on a phone Approve has a line of its own over the other two, and with an
- * on-screen keyboard up the dialog stands in what is left of the window, its
- * buttons in sight and the summary being written with them. From `sm` up the
- * four stand in one row, as they did.
+ * What only a real browser can say about reviewing a spec on a phone.
+ *
+ * Ending the review (T-1191): Approve has a line of its own over the other two,
+ * and with an on-screen keyboard up the dialog stands in what is left of the
+ * window, its buttons in sight and the summary being written with them. From
+ * `sm` up the four stand in one row, as they did.
+ *
+ * Reading the comments on a block (T-1178): they come up from the window's
+ * foot, and the block stands over them, wherever it was, the last of the page
+ * too; closed, they leave the page no longer than it was.
  *
  * The keyboard is the visual viewport saying what one would have it say: no
  * headless browser raises one. How high it is was measured on an iPhone
@@ -45,6 +50,9 @@ const phone = (width) => ({
 const DESKTOP = { width: 1280, height: 800, deviceScaleFactor: 1 };
 /** What the keyboard leaves of the 714px. */
 const LEFT = 377;
+/** In the long spec, by paragraph; `staged` puts a comment on each. */
+const PARAGRAPHS = 40;
+const COMMENTED = [20, PARAGRAPHS];
 
 /** Until `fn` holds in the page, or an error saying what never came. */
 async function until(page, fn, what) {
@@ -83,6 +91,11 @@ async function write(page, { from = 0 } = {}) {
       .focus({ preventScroll: true }),
   );
   await page.send("Input.insertText", { text: "The order is right." });
+  await keyboard(page, from);
+}
+
+/** Brings the keyboard up, with the window panned by `from`. */
+async function keyboard(page, from = 0) {
   await evaluate(
     page,
     (top, height) => {
@@ -165,6 +178,79 @@ const clear = ({ dialog, buttons, line }, from = 0) =>
   buttons.every(({ seen }) => seen) &&
   line.seen;
 
+/** The counts of comments, once all of them are placed. */
+const counted = (page) =>
+  until(
+    page,
+    () => document.querySelectorAll("[data-annotation-ui]").length === 2,
+    "the blocks' comment counts",
+  );
+
+/**
+ * Taps the count beside paragraph `n` of the long spec, brought to `at` px from
+ * the window's top, or as near as the page's end lets it.
+ */
+async function comments(page, n, at) {
+  const spot = await evaluate(
+    page,
+    async (nth, top) => {
+      const count = document.querySelectorAll("[data-annotation-ui]")[nth];
+      const box = () => count.getBoundingClientRect();
+      if (top !== undefined)
+        window.scrollBy({ top: box().top - top, behavior: "instant" });
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r)),
+      );
+      const { left, top: y, width, height } = box();
+      return { x: left + width / 2, y: y + height / 2 };
+    },
+    COMMENTED.indexOf(n),
+    at,
+  );
+  await page.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [spot],
+  });
+  await page.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await sleep(500);
+}
+
+/** The sheet, the block it is about, what is pinned over that, and the page. */
+const sheet = (page) =>
+  evaluate(page, () => {
+    const at = (el) => {
+      const box = el?.getBoundingClientRect();
+      return box && [Math.round(box.top), Math.round(box.bottom)];
+    };
+    const open = document.querySelector('[role="dialog"][data-state="open"]');
+    const line = /L(\d+)/.exec(open?.innerText ?? "")?.[1];
+    const block =
+      line === undefined
+        ? null
+        : document.querySelector(`[data-loc="${line}-${line}"]`);
+    const pinned = [...document.querySelectorAll("header, .sticky")]
+      .filter((el) => el.getBoundingClientRect().top < 100)
+      .map((el) => el.getBoundingClientRect().bottom);
+    const root = document.documentElement;
+    return {
+      sheet: at(open),
+      block: at(block),
+      paragraph: line === undefined ? null : (Number(line) - 1) / 2,
+      pinned: Math.round(Math.max(0, ...pinned)),
+      page: [Math.round(scrollY), root.scrollHeight - innerHeight],
+    };
+  });
+
+const over = ({ sheet: up, block, pinned }) =>
+  up !== undefined &&
+  up[1] === 714 &&
+  block !== undefined &&
+  block[0] >= pinned &&
+  block[1] < up[0];
+
 const UNFOLLOWED = {
   css: '[role="dialog"]{top:50%!important;max-height:calc(100dvh - 2rem)!important}',
 };
@@ -226,6 +312,73 @@ const CASES = [
       "all-of-it-scrolls": {
         css: ".todou-review-submit-body{overflow:visible!important;flex-shrink:0!important}",
       },
+    },
+  },
+  ...[
+    ["low-in-the-window", 20, 600],
+    ["at-the-page's-end", PARAGRAPHS, undefined],
+  ].map(([where, n, at]) => ({
+    name: `a-block-stands-over-its-comments-${where}`,
+    viewport: phone(390),
+    begin: counted,
+    spec: "long",
+    run: async (page) => {
+      if (at === undefined)
+        await evaluate(page, () =>
+          window.scrollTo({ top: 1e6, behavior: "instant" }),
+        );
+      const before = await sheet(page);
+      await comments(page, n, at);
+      const saw = await sheet(page);
+      await evaluate(page, () =>
+        document.querySelector('[role="dialog"] [aria-label="Close"]').click(),
+      );
+      await sleep(400);
+      const after = await sheet(page);
+      return {
+        ok:
+          over(saw) &&
+          saw.paragraph === n &&
+          after.sheet === undefined &&
+          after.page[1] === before.page[1] &&
+          after.page[0] <= after.page[1],
+        saw: { ...saw, after: after.page },
+      };
+    },
+    faults: {
+      "left-where-it-was": {
+        script: "Element.prototype.scrollIntoView = () => {}",
+      },
+      ...(at === undefined && {
+        "no-room-under-it": {
+          css: "body > div[aria-hidden]{display:none!important}",
+        },
+      }),
+    },
+  })),
+  {
+    name: "a-block's-comments-clear-of-the-keyboard",
+    viewport: phone(390),
+    begin: counted,
+    spec: "long",
+    run: async (page) => {
+      await keyboard(page);
+      await comments(page, 20, 300);
+      const saw = await sheet(page);
+      const { sheet: up, block, pinned } = saw;
+      // With both up there is less than a paragraph between them and the
+      // header: the block shows where it begins.
+      return {
+        ok:
+          up !== undefined &&
+          Math.abs(up[1] - LEFT) <= 1 &&
+          block[0] >= pinned &&
+          block[0] < up[0],
+        saw,
+      };
+    },
+    faults: {
+      "at-the-window's-foot": { css: '[role="dialog"]{bottom:0!important}' },
     },
   },
   {
@@ -291,6 +444,10 @@ async function seed(stack) {
     title: "A card with a spec",
     body: "",
   });
+  const { number: long } = await call("POST", `/projects/${SLUG}/issues`, {
+    title: "A card with a long spec",
+    body: "",
+  });
   // By an agent: nobody gives a verdict on a version they pushed themselves.
   const login = "claude-agent";
   const agent = await call("POST", "/agents", { login, display_name: login });
@@ -298,23 +455,35 @@ async function seed(stack) {
   ({ token } = await call("POST", `/agents/${agent.id}/tokens`, {
     name: "seed",
   }));
-  await call("POST", `/projects/${SLUG}/issues/${number}/spec/push`, {
-    files: [{ path: "design.md", body: "# Design\n\nWhat it says.\n" }],
-  });
-  return { cookie, number, path: `/projects/${SLUG}/issues/${number}/spec` };
+  for (const [card, body] of [
+    [number, "# Design\n\nWhat it says.\n"],
+    [
+      long,
+      `# Long\n\n${Array.from({ length: PARAGRAPHS }, (_, i) => `Paragraph ${i + 1} says something that takes two or three lines on a phone, and there are enough of them to scroll.\n`).join("\n")}`,
+    ],
+  ])
+    await call("POST", `/projects/${SLUG}/issues/${card}/spec/push`, {
+      files: [{ path: "design.md", body }],
+    });
+  return { cookie, cards: { short: number, long } };
 }
 
-const staged = (count) =>
-  Array.from({ length: count }, (_, i) => ({
-    id: `d${i}`,
-    anchor: { path: "design.md", version: 1, line_start: 3, line_end: 3 },
-    quote: "What it says.",
-    body: `Say it another way (${i + 1})`,
-  }));
+const draft = (line, i) => ({
+  id: `d${i}`,
+  anchor: { path: "design.md", version: 1, line_start: line, line_end: line },
+  quote: "What it says.",
+  body: `Say it another way (${i + 1})`,
+});
+/** What the case has written before: on the one paragraph, or as `COMMENTED`. */
+const staged = ({ spec, drafts = 0 }) =>
+  spec === "long"
+    ? COMMENTED.map((n, i) => draft(2 * n + 1, i))
+    : Array.from({ length: drafts }, (_, i) => draft(3, i));
 
 /** `picture`: where to leave what the case ended on. */
 async function once(browser, stack, fixture, test, fault, picture) {
   const context = await browser.newContext();
+  const card = fixture.cards[test.spec ?? "short"];
   try {
     const page = await context.newPage({
       viewport: test.viewport,
@@ -324,7 +493,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
         url: stack.webUrl,
       },
       scripts: [
-        `localStorage.setItem("todou-spec-review:${SLUG}:${fixture.number}", ${JSON.stringify(JSON.stringify(staged(test.drafts ?? 0)))})`,
+        `localStorage.setItem("todou-spec-review:${SLUG}:${card}", ${JSON.stringify(JSON.stringify(staged(test)))})`,
         ...(fault?.script ? [fault.script] : []),
         ...(fault?.css
           ? [
@@ -340,8 +509,10 @@ async function once(browser, stack, fixture, test, fault, picture) {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     });
     try {
-      await page.navigate(`${stack.webUrl}${fixture.path}`);
-      await open(page);
+      await page.navigate(
+        `${stack.webUrl}/projects/${SLUG}/issues/${card}/spec`,
+      );
+      await (test.begin ?? open)(page);
       return await test.run(page);
     } finally {
       if (picture !== undefined) {

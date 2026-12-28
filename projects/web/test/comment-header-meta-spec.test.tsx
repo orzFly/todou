@@ -598,3 +598,79 @@ describe("the popover's locate control holds where it lands (T-527)", () => {
     expect(reveals).toHaveLength(2);
   });
 });
+
+/** One staged on this browser, as `useSpecReviewDrafts` keeps it. */
+const staged = (id: string, version: number, line: number | null) => ({
+  id,
+  anchor: {
+    path: "design.md",
+    version,
+    line_start: line,
+    line_end: line,
+    col_start: null,
+    col_end: null,
+  },
+  quote: line === null ? "" : (BODIES[version]?.["design.md"] ?? ""),
+  body: `say it another way ${id}`,
+});
+const stage = (...drafts: ReturnType<typeof staged>[]) => {
+  const key = `todou-spec-review:${SLUG}:${NUMBER}`;
+  localStorage.setItem(key, JSON.stringify(drafts));
+  // As from another tab: the pages before this one have read the bucket.
+  window.dispatchEvent(new StorageEvent("storage", { key }));
+};
+const kept = () =>
+  JSON.parse(
+    localStorage.getItem(`todou-spec-review:${SLUG}:${NUMBER}`) ?? "[]",
+  ).map((draft: { id: string }) => draft.id);
+
+describe("a comment staged on the source stands under its line (T-1178)", () => {
+  const under = async (view: { container: HTMLElement }, testid: string) =>
+    waitFor(() => {
+      const rows = [
+        ...view.container.querySelectorAll<HTMLElement>(
+          `[data-testid='${testid}-annotation']`,
+        ),
+      ].filter((row) => row.querySelector("[data-draft]") !== null);
+      expect(rows.length).toBeGreaterThan(0);
+      return rows;
+    });
+  afterEach(() => stage());
+  const press = (row: HTMLElement | undefined, name: string) =>
+    fireEvent.click(within(row as HTMLElement).getByRole("button", { name }));
+
+  it("in one version's source, with Edit and Discard", async () => {
+    mockSpec([]);
+    stage(staged("a", 1, 3), staged("b", 1, 5));
+    const view = await page("?v=1&file=design.md");
+    fireEvent.click(
+      within(await view.findByRole("group", { name: "View" })).getByRole(
+        "button",
+        { name: "Source" },
+      ),
+    );
+    const rows = await under(view, "file-view");
+    expect(rows.map((row) => row.dataset.line)).toEqual(["3", "5"]);
+    expect(rows[0]?.textContent).toContain("draftL3 · v1");
+    expect(rows[0]?.textContent).toContain("say it another way a");
+
+    press(rows[0], "Discard");
+    await waitFor(() => expect(kept()).toEqual(["b"]));
+    press((await under(view, "file-view"))[0], "Edit");
+    expect(await view.findByText("Update draft")).toBeTruthy();
+  });
+
+  it("in the source diff, each on the side it was written on", async () => {
+    mockSpec([ON_DESIGN]);
+    stage(staged("old", 1, 3), staged("new", 2, 3), staged("file", 2, null));
+    const view = await page("?v=2&compare=1&view=source");
+    const rows = await under(view, "diff-view");
+    expect(
+      rows.map((row) => [row.dataset.line, row.textContent?.match(/v\d/)?.[0]]),
+    ).toEqual([
+      ["3", "v1"],
+      ["3", "v2"],
+      ["0", "v2"],
+    ]);
+  });
+});

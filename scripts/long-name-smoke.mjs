@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Manual 390px regression for the surfaces a long name pushes off screen: the
- * shell header's account button (T-500), an event row's inline author (T-501),
- * and two form fields holding a picked name, Issue for on the New token form
- * and Project in the move dialog (T-919).
+ * Manual regression for the surfaces a long name pushes off screen: the shell
+ * header's account button (T-500), at 700px, where it still has a name; and at
+ * 390px an event row's inline author (T-501), the project's name in the header,
+ * which the account's no longer takes the room of (T-1178), and two form fields
+ * holding a picked name, Issue for on the New token form and Project in the
+ * move dialog (T-919).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -22,22 +24,24 @@ import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const HELP = `long-name-smoke — long names at 390px: header, event row, two fields
+const HELP = `long-name-smoke — long names: header, event row, two fields
 
 Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
 
 Seeds a project, an issue and an assignment event through the API, renames the
-author to the schema's longest legal display name, and measures at 390px that
-no chip paints past the viewport and the document does not scroll sideways.
-Both the issue page and the project's issue list, because the header is one
-component but only the list was measured when T-500 was reported.
+author to the schema's longest legal display name, and measures that no chip
+paints past the viewport and the document does not scroll sideways: the event
+row at 390px, the account button at 700px, the narrowest header that writes its
+name out. At 390px the project's name has to stand whole beside the account's
+avatar, on the issue page and on the project's issue list.
 Rectangles are intersected with their clipping ancestors first: an ellipsised
 chip still holds a full-width name span, and grading the layout box would
 report an overflow nobody can see.
 
 Each fix carries its own required red — the account cluster's pre-T-500
-flex-none, and the chip's pre-T-501 percentage cap — and each must leave the
-other surface green, so a pass names which of the two it is evidence for.
+flex-none, the chip's pre-T-501 percentage cap, and the account button as wide
+as it was with a name before T-1178 — and each must leave the other surface
+green, so a pass names which of them it is evidence for.
 
 Two fields that show a picked name (T-919): Issue for on /settings/tokens,
 which shows the renamed author by default once an agent exists, and Project in
@@ -65,6 +69,8 @@ const VIEWPORT = {
   deviceScaleFactor: 1,
   mobile: true,
 };
+/** The header has its one row, and the account's name with it, from 640 up. */
+const NAMED = { ...VIEWPORT, width: 700 };
 
 async function seed(stack) {
   let cookie = "";
@@ -120,14 +126,21 @@ async function seed(stack) {
   };
 }
 
-const EVENT_AUTHOR = '[id^="event-"] a[href^="/users/"]';
+// Over what they did in a row, which no longer names them on each (T-1161).
+const EVENT_AUTHOR = '.todou-timeline-run-strip a[href^="/users/"]';
 const ISSUE_FOR = 'button[aria-labelledby$="-for-value"]';
 
 /** `needs`: what the case reads beyond the shell header's account chip. */
-async function openPage(context, fixture, url, needs = []) {
+async function openPage(
+  context,
+  fixture,
+  url,
+  needs = [],
+  viewport = VIEWPORT,
+) {
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
-    viewport: VIEWPORT,
+    viewport,
     cookie: {
       name: fixture.cookie.slice(0, equals),
       value: fixture.cookie.slice(equals + 1),
@@ -298,12 +311,16 @@ async function main() {
   const cases = [];
   // A red case says which surface it is a red *for*. A fault that reddens the
   // other one has injected something broader than the rule it names.
-  const record = (name, result, { requiredRed = null, quiet = [] } = {}) => {
+  const record = (
+    name,
+    result,
+    { requiredRed = null, quiet = [], viewport = VIEWPORT } = {},
+  ) => {
     const coverageErrors = result.coverageErrors.filter(
       (entry) => !quiet.includes(entry),
     );
-    if (result.viewport !== VIEWPORT.width)
-      coverageErrors.push("expected-390px-viewport");
+    if (result.viewport !== viewport.width)
+      coverageErrors.push(`expected-${viewport.width}px-viewport`);
     const pass =
       coverageErrors.length === 0 &&
       (requiredRed === null
@@ -336,22 +353,22 @@ async function main() {
     stack.addCleanup(() => browser.close());
     const context = await browser.newContext();
     try {
-      for (const [name, url] of [
-        ["green-issue", fixture.issueUrl],
-        ["green-list", fixture.listUrl],
+      for (const [name, url, viewport, surfaces] of [
+        [
+          "green-issue",
+          fixture.issueUrl,
+          VIEWPORT,
+          ["project-name", "event-author"],
+        ],
+        ["green-list", fixture.listUrl, VIEWPORT, ["project-name"]],
+        ["green-account", fixture.listUrl, NAMED, ["account-button"]],
       ]) {
-        const page = await openPage(context, fixture, url);
+        const page = await openPage(context, fixture, url, [], viewport);
         try {
           record(
             name,
-            await evaluate(page, probeLongNameOverflow, {
-              // Only the issue page draws an event row; on the list the absence
-              // is the page, not a chip that stopped rendering.
-              surfaces:
-                url === fixture.issueUrl
-                  ? ["account-button", "event-author"]
-                  : ["account-button"],
-            }),
+            await evaluate(page, probeLongNameOverflow, { surfaces }),
+            { viewport },
           );
         } finally {
           await page.close();
@@ -359,29 +376,55 @@ async function main() {
       }
       // A fresh page per fault: these mutate the live document, and a clean
       // read on a mutated page is not a restore.
-      for (const [name, faults, requiredRed, stillGreen] of [
+      for (const [
+        name,
+        faults,
+        viewport,
+        surfaces,
+        requiredRed,
+        stillGreen,
+      ] of [
         [
           "account-unshrinkable-red",
           { accountUnshrinkable: true },
+          NAMED,
+          ["account-button", "event-author"],
           ["account-button-past-viewport", "document-scroll-overflow"],
           "event-author-past-viewport",
         ],
         [
           "chip-uncapped-red",
           { chipUncapped: true },
+          VIEWPORT,
+          ["project-name", "event-author"],
           ["event-author-past-viewport", "document-scroll-overflow"],
-          "account-button-past-viewport",
+          "project-name-cut",
+        ],
+        [
+          "account-named-red",
+          { accountNamed: true },
+          VIEWPORT,
+          ["project-name", "event-author"],
+          ["project-name-cut"],
+          "event-author-past-viewport",
         ],
       ]) {
-        const page = await openPage(context, fixture, fixture.issueUrl);
+        const page = await openPage(
+          context,
+          fixture,
+          fixture.issueUrl,
+          [],
+          viewport,
+        );
         try {
           const result = await evaluate(page, probeLongNameOverflow, {
             faults,
+            surfaces,
             // The fault holds one surface wide open, so its name is not asked
             // to ellipsise and "no pressure" is the fault working.
             expectPressure: false,
           });
-          record(name, result, { requiredRed });
+          record(name, result, { requiredRed, viewport });
           if (result.failures.includes(stillGreen)) {
             console.log(
               `NOTE ${name} also reddened ${stillGreen}, which it does not name`,
@@ -396,7 +439,9 @@ async function main() {
       try {
         record(
           "restored-green",
-          await evaluate(restored, probeLongNameOverflow, {}),
+          await evaluate(restored, probeLongNameOverflow, {
+            surfaces: ["project-name", "event-author"],
+          }),
         );
       } finally {
         await restored.close();

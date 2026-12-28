@@ -1203,6 +1203,11 @@ function SpecViewBody({
     return { displayed, unplaced, fileLevel };
   }, [comments.data, stagedDrafts, placements, selectedPath, version]);
 
+  const sourceComments = useMemo(
+    () => [...comments.data.items, ...stagedDrafts],
+    [comments.data, stagedDrafts],
+  );
+
   const draftsPlacedAs = (kind: DraftPlacement["kind"]) =>
     stagedDrafts.filter(
       (d) =>
@@ -1462,7 +1467,7 @@ function SpecViewBody({
               fromVersion={baseline}
               toFiles={files.data.files}
               toVersion={version}
-              comments={comments.data.items}
+              comments={sourceComments}
               onStage={stage}
               focusPath={search.file}
               wrap={wrap}
@@ -1489,38 +1494,13 @@ function SpecViewBody({
                       />
                     ))}
                     {fileLevelDrafts.map((draft) => (
-                      <div
+                      <DraftThread
                         key={draft.id}
-                        className="todou-spec-thread"
-                        data-draft=""
-                      >
-                        <div className="todou-spec-thread-head mb-1 flex items-center">
-                          <span className="todou-spec-thread-draft-mark">
-                            draft
-                          </span>
-                          file comment
-                          <span className="ml-auto" />
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="todou-spec-thread-button touch:h-field-touch"
-                            onClick={() => editDraft(draft)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="todou-spec-thread-button touch:h-field-touch"
-                            onClick={() => drafts.remove(draft.id)}
-                          >
-                            Discard
-                          </Button>
-                        </div>
-                        <p className="todou-spec-thread-body whitespace-pre-wrap">
-                          {draft.body}
-                        </p>
-                      </div>
+                        slug={slug}
+                        issueNumber={issueNumber}
+                        draft={draft}
+                        place="file comment"
+                      />
                     ))}
                   </CardContent>
                 </Card>
@@ -1623,11 +1603,18 @@ function SpecViewBody({
                       />
                     ))}
                     {unplacedDrafts.map((draft) => (
-                      <UnplacedDraft
+                      <DraftThread
                         key={draft.id}
+                        slug={slug}
+                        issueNumber={issueNumber}
                         draft={draft}
-                        onEdit={() => editDraft(draft)}
-                        onDiscard={() => drafts.remove(draft.id)}
+                        place={
+                          <>
+                            <span>{placeOf(draft)}</span>
+                            <span className="todou-spec-tag">outdated</span>
+                          </>
+                        }
+                        quoted
                       />
                     ))}
                   </CardContent>
@@ -1764,30 +1751,41 @@ function RemovedFileNotice({
   );
 }
 
-/** A staged comment whose lines no longer read the same here. */
-function UnplacedDraft({
+const placeOf = ({ anchor }: SpecCommentItem | SpecReviewDraft) =>
+  `${formatAnchorRange(anchor)} · v${anchor.version}`;
+
+/** A comment the reader has staged, wherever the page draws one. */
+function DraftThread({
+  slug,
+  issueNumber,
   draft,
-  onEdit,
-  onDiscard,
+  place,
+  quoted = false,
+  className,
 }: {
+  /** The card the spec belongs to. */
+  slug: string;
+  issueNumber: number;
   draft: SpecReviewDraft;
-  onEdit: () => void;
-  onDiscard: () => void;
+  /** Where it is, in the head beside the word "draft". */
+  place: ReactNode;
+  /** With the words it is about, which are not beside it. */
+  quoted?: boolean;
+  className?: string;
 }) {
+  const { session } = useSpecReviewSessionHandle(slug, issueNumber);
+  const { remove } = useSpecReviewDrafts(slug, issueNumber);
   return (
-    <div className="todou-spec-thread" data-draft="">
+    <div className={clsx("todou-spec-thread", className)} data-draft="">
       <div className="todou-spec-thread-head mb-1 flex flex-wrap items-center">
         <span className="todou-spec-thread-draft-mark">draft</span>
-        <span>
-          {formatAnchorRange(draft.anchor)} · v{draft.anchor.version}
-        </span>
-        <span className="todou-spec-tag">outdated</span>
+        {place}
         <span className="ml-auto" />
         <Button
           size="sm"
           variant="ghost"
           className="todou-spec-thread-button touch:h-field-touch"
-          onClick={onEdit}
+          onClick={() => session.editDraft(draft)}
         >
           Edit
         </Button>
@@ -1795,12 +1793,12 @@ function UnplacedDraft({
           size="sm"
           variant="ghost"
           className="todou-spec-thread-button touch:h-field-touch"
-          onClick={onDiscard}
+          onClick={() => remove(draft.id)}
         >
           Discard
         </Button>
       </div>
-      {draft.quote !== "" && (
+      {quoted && draft.quote !== "" && (
         <blockquote className="todou-spec-thread-quote mb-1 whitespace-pre-wrap">
           {draft.quote}
         </blockquote>
@@ -1843,9 +1841,7 @@ function UnplacedComment({
         <CommentHeaderLine>
           <CommentHeaderIdentity>
             <UserChip user={item.author} />
-            <span className={COMMENT_HEADER_ANCHOR}>
-              {formatAnchorRange(item.anchor)} · v{item.anchor.version}
-            </span>
+            <span className={COMMENT_HEADER_ANCHOR}>{placeOf(item)}</span>
           </CommentHeaderIdentity>
           {item.outdated && (
             <span className="todou-spec-tag self-center">outdated</span>
@@ -1895,6 +1891,11 @@ function UnplacedComment({
   );
 }
 
+/** What the source draws under a line: a comment, or a draft of one. */
+type SourceComment = SpecCommentItem | SpecReviewDraft;
+/** In a box: pierre takes a union apart into one type of annotation each. */
+type SourceAnnotation = { comment: SourceComment };
+
 /** Every file of two versions, one stack entry each — diff, note, or block. */
 function SpecDiff({
   slug,
@@ -1913,7 +1914,7 @@ function SpecDiff({
   fromVersion: number;
   toFiles: SpecFile[];
   toVersion: number;
-  comments: SpecCommentItem[];
+  comments: SourceComment[];
   onStage?: StageAnchor;
   /** Scroll this file's diff into view — the version card's per-file link (T-59). */
   focusPath?: string;
@@ -2033,7 +2034,7 @@ function SpecStackEntry({
   stat: SpecFileStat | undefined;
   fromVersion: number;
   toVersion: number;
-  comments: SpecCommentItem[];
+  comments: SourceComment[];
   onStage?: StageAnchor;
   /** The rail or a link pointed here: open a collapsed file on arrival. */
   focused: boolean;
@@ -2164,7 +2165,7 @@ function SpecUnfoldableFile({
   note: string;
   fromVersion: number;
   toVersion: number;
-  comments: SpecCommentItem[];
+  comments: SourceComment[];
   onStage?: StageAnchor;
   openOnMount: boolean;
   wrap: boolean;
@@ -2186,7 +2187,10 @@ function SpecUnfoldableFile({
             (c.anchor.path === (oldPath ?? path) &&
               c.anchor.version === fromVersion),
         )
-        .map((c) => ({ lineNumber: c.anchor.line_start ?? 0, metadata: c })),
+        .map((c) => ({
+          lineNumber: c.anchor.line_start ?? 0,
+          metadata: { comment: c },
+        })),
     [comments, path, oldPath, fromVersion, toVersion],
   );
 
@@ -2257,7 +2261,7 @@ function AnnotatedFileDiff({
   stat: SpecFileStat | undefined;
   fromVersion: number;
   toVersion: number;
-  comments: SpecCommentItem[];
+  comments: SourceComment[];
   onStage?: StageAnchor;
   wrap: boolean;
   stickyTop: number;
@@ -2363,7 +2367,7 @@ function AnnotatedFileDiff({
           // pierre's contract: lineNumber 0 renders a side-level annotation
           // above the first hunk — exactly where file-level comments belong.
           lineNumber: c.anchor.line_start ?? 0,
-          metadata: c,
+          metadata: { comment: c },
         })),
     [comments, oldPath, newPath, fromVersion, toVersion],
   );
@@ -2387,7 +2391,7 @@ function AnnotatedFileDiff({
           twice. */}
       <div ref={rootRef} className="contents">
         {syntaxTheme !== null && (
-          <FileDiff<SpecCommentItem>
+          <FileDiff<SourceAnnotation>
             fileDiff={fileDiff}
             options={options}
             lineAnnotations={lineAnnotations}
@@ -2395,7 +2399,7 @@ function AnnotatedFileDiff({
               <DiffAnnotation
                 slug={slug}
                 issueNumber={issueNumber}
-                item={annotation.metadata}
+                item={annotation.metadata.comment}
               />
             )}
           />
@@ -2433,7 +2437,7 @@ function SpecFileSource({
   body: string;
   /** What a line selection here anchors to. */
   version: number;
-  lineAnnotations: Array<{ lineNumber: number; metadata: SpecCommentItem }>;
+  lineAnnotations: Array<{ lineNumber: number; metadata: SourceAnnotation }>;
   onStage?: StageAnchor;
   wrap: boolean;
 }) {
@@ -2513,7 +2517,7 @@ function SpecFileSource({
   return (
     <div ref={rootRef} className="contents">
       {syntaxTheme !== null && (
-        <PierreFile<SpecCommentItem>
+        <PierreFile<SourceAnnotation>
           file={file}
           options={options}
           lineAnnotations={lineAnnotations}
@@ -2521,7 +2525,7 @@ function SpecFileSource({
             <DiffAnnotation
               slug={slug}
               issueNumber={issueNumber}
-              item={annotation.metadata}
+              item={annotation.metadata.comment}
             />
           )}
         />
@@ -2555,13 +2559,14 @@ function SpecSourceFile({
   /** Height of the shell header plus the page toolbar (T-178). */
   stickyTop: number;
 }) {
-  // Drafts stay out, as they do in the source diff; file-level comments have
-  // their own strip above and never reach `annotations`.
+  // File-level comments have their own strip above and never reach
+  // `annotations`.
   const lineAnnotations = useMemo(
     () =>
-      annotations
-        .filter((a) => a.kind === "comment")
-        .map((a) => ({ lineNumber: a.start, metadata: a.item })),
+      annotations.map((a) => ({
+        lineNumber: a.start,
+        metadata: { comment: a.kind === "comment" ? a.item : a.draft },
+      })),
     [annotations],
   );
 
@@ -2597,8 +2602,19 @@ function DiffAnnotation({
   /** The annotation's own issue, threaded down as `UnplacedComment` explains. */
   slug: string;
   issueNumber: number;
-  item: SpecCommentItem;
+  item: SourceComment;
 }) {
+  if (!("comment_id" in item)) {
+    return (
+      <DraftThread
+        slug={slug}
+        issueNumber={issueNumber}
+        draft={item}
+        place={placeOf(item)}
+        className="todou-spec-thread--place-source"
+      />
+    );
+  }
   return (
     <div
       className={clsx(
@@ -2616,9 +2632,7 @@ function DiffAnnotation({
         <CommentHeaderLine>
           <CommentHeaderIdentity>
             <UserChip user={item.author} />
-            <span className={COMMENT_HEADER_ANCHOR}>
-              {formatAnchorRange(item.anchor)} · v{item.anchor.version}
-            </span>
+            <span className={COMMENT_HEADER_ANCHOR}>{placeOf(item)}</span>
           </CommentHeaderIdentity>
           {item.resolved !== null && (
             <span className="todou-spec-thread-resolved-mark">resolved</span>

@@ -188,6 +188,28 @@ async function openAccountMenu(mode = "single") {
   return within(await screen.findByRole("menu"));
 }
 
+describe("the account button", () => {
+  const button = (view: { container: HTMLElement }) =>
+    within(header(view)).getByRole("button", { name: /Some User$/ });
+
+  it("is the avatar alone where the header has two rows, and still says whose", async () => {
+    const view = await renderShellAt("/projects/p", { width: 639 });
+    expect(button(view).getAttribute("aria-label")).toBe("Some User");
+    expect(within(button(view)).queryByText("Some User")).toBeNull();
+    fireEvent.pointerDown(button(view), { button: 0, pointerType: "mouse" });
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByText("@user").parentElement?.textContent).toBe(
+      "Some User@user",
+    );
+  });
+
+  it("writes the name out from there up", async () => {
+    const view = await renderShellAt("/projects/p", { width: 640 });
+    expect(within(button(view)).getByText("Some User")).toBeTruthy();
+    expect(button(view).hasAttribute("aria-label")).toBe(false);
+  });
+});
+
 describe("the account menu", () => {
   it("names the account by display name and login", async () => {
     const menu = await openAccountMenu();
