@@ -192,8 +192,8 @@ describe("the account button", () => {
   const button = (view: { container: HTMLElement }) =>
     within(header(view)).getByRole("button", { name: /Some User$/ });
 
-  it("is the avatar alone where the header has two rows, and still says whose", async () => {
-    const view = await renderShellAt("/projects/p", { width: 639 });
+  it("is the avatar alone in a narrow window, and still says whose", async () => {
+    const view = await renderShellAt("/projects/p", { width: 799 });
     expect(button(view).getAttribute("aria-label")).toBe("Some User");
     expect(within(button(view)).queryByText("Some User")).toBeNull();
     fireEvent.pointerDown(button(view), { button: 0, pointerType: "mouse" });
@@ -204,7 +204,7 @@ describe("the account button", () => {
   });
 
   it("writes the name out from there up", async () => {
-    const view = await renderShellAt("/projects/p", { width: 640 });
+    const view = await renderShellAt("/projects/p", { width: 800 });
     expect(within(button(view)).getByText("Some User")).toBeTruthy();
     expect(button(view).hasAttribute("aria-label")).toBe(false);
   });

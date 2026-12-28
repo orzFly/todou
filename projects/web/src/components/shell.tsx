@@ -71,7 +71,12 @@ import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
 import { SITE_NAME, useSiteName } from "@/lib/branding.ts";
-import { MD_UP, SITE_NAME_UP, SM_UP } from "@/lib/breakpoints.ts";
+import {
+  ACCOUNT_NAME_UP,
+  MD_UP,
+  SITE_NAME_UP,
+  SM_UP,
+} from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { useKeptFocus } from "@/lib/focus-keeper.ts";
@@ -184,6 +189,7 @@ export function AppShell({
   // other, never both: the tabs measure themselves to fold, and a copy hidden
   // by CSS has nothing to measure and a second `aria-current` to announce.
   const oneRow = useMediaQuery(SM_UP);
+  const accountNamed = useMediaQuery(ACCOUNT_NAME_UP);
   const projectRow = slug != null && !oneRow;
   // With the room for it, the site's name stands beside the project's as well,
   // and where there is a sidebar under the header, the one is over it and the
@@ -294,15 +300,18 @@ export function AppShell({
                   }}
                 >
                   {/* How the row gives way as it narrows: the search box down to
-                  its least, then the tabs into their `⋯`, then the project name,
-                  then the account name, which below `sm` is not drawn at all
-                  (T-1178). The tabs take what their links need
+                  its least, then the tabs into their `⋯`, then the account's
+                  name, which below `ACCOUNT_NAME_UP` is not drawn at all, then
+                  the project's: the reader knows who they are (T-1178,
+                  T-1249). The tabs take what their links need
                   before anything that grows beside them, and give it up before
                   anything that shrinks (TabNav sizes itself); the search box
                   grows only into what is left, and its auto margin takes the
-                  rest, so it docks against the account cluster. Between the two
-                  names, shrink weights decide (T-500). The site's own name gives
-                  nothing up: it is there from `SITE_NAME_UP` or not at all.
+                  rest, so it docks against the account cluster. Each of the two
+                  names has a most it asks for, so that neither folds the tabs or
+                  empties the other by its length alone. The logo, the switcher and the icons never give
+                  way, and the site's own name neither: it is there from
+                  `SITE_NAME_UP` or not at all.
                   `relative` is the anchor the collapsed search expands
                   against. */}
                   <div
@@ -312,7 +321,7 @@ export function AppShell({
                       named && "todou-masthead-row--named",
                     )}
                   >
-                    <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center overflow-x-clip">
+                    <div className="todou-masthead-breadcrumb flex items-center overflow-x-clip">
                       {/* No box of its own but over the sidebar, where it takes
                       the sidebar's width; what is empty of it goes before any
                       of the project's name does. */}
@@ -339,7 +348,8 @@ export function AppShell({
                           aria-label={siteName}
                           title={siteName === SITE_NAME ? undefined : siteName}
                           className={clsx(
-                            "todou-masthead-brand relative flex items-center touch:hit-area",
+                            "todou-masthead-brand relative items-center touch:hit-area",
+                            MARK_AND_NAME,
                             // An instance's own name can be a long one, and
                             // outside every project it is all there is here.
                             slug == null ? "min-w-0" : "shrink-0",
@@ -381,13 +391,14 @@ export function AppShell({
                         focusWidth="w-80"
                       />
                     )}
-                    {/* Shrinkable only because one thing in here has a smaller
-                    form: the account button's name ellipsises (T-486). The rest
-                    are icons with nothing to give, and every `Button` is
-                    `shrink-0`. */}
+                    {/* From the least it can be, the account's name cut away
+                    (T-486), up to all of it, ahead of the tabs and everything
+                    else that grows. Shrinking to the same width instead, the
+                    project's name beside it gave way too, by less than a pixel,
+                    which is enough to cut three letters off it. */}
                     <div
                       className={clsx(
-                        "todou-masthead-actions flex min-w-0 items-center",
+                        "todou-masthead-actions flex max-w-max flex-[1000000_0_min-content] items-center",
                         !searchBox && "ml-auto",
                       )}
                     >
@@ -406,7 +417,7 @@ export function AppShell({
                       <AccountMenu
                         me={me}
                         accountUnavailable={accountUnavailable}
-                        compact={!oneRow}
+                        compact={!accountNamed}
                       />
                     </div>
                   </div>
@@ -582,6 +593,16 @@ export function AppShell({
   );
 }
 
+/**
+ * A mark and the name after it, whose name can be cut to nothing and whose
+ * mark is never part of what gives way. A flex box's own least width counts a
+ * name that does not wrap in full, so a row of them had to be let narrow past
+ * the marks as well, and a long account name pushed out the logo and the
+ * switcher (T-1249). A grid's is what its columns say.
+ */
+const MARK_AND_NAME =
+  "grid grid-flow-col grid-cols-[auto] auto-cols-[minmax(0,auto)]";
+
 /** No pane at all: the page is the window's, as on a narrow one. */
 const NO_PANE: Layout = {
   sidebar: false,
@@ -611,7 +632,10 @@ function ProjectLink({ slug, project }: { slug: string; project?: Project }) {
   return (
     <a
       {...link}
-      className="todou-project-switcher relative flex min-w-5 items-center touch:hit-area"
+      className={clsx(
+        "todou-project-switcher relative max-w-[max(16rem,25vw)] items-center touch:hit-area",
+        MARK_AND_NAME,
+      )}
     >
       <ProjectIcon
         aria-hidden="true"
@@ -636,9 +660,9 @@ function AccountMenu({
   me?: Me;
   accountUnavailable: boolean;
   /**
-   * The avatar without the name. The reader knows who they are, and on a phone
-   * the name took the room of the project's (T-1178); the menu still opens on
-   * it.
+   * The avatar without the name. The reader knows who they are, and in a
+   * narrow window the name took the room of the project's (T-1178, T-1249);
+   * the menu still opens on it.
    */
   compact: boolean;
 }) {
@@ -692,7 +716,8 @@ function AccountMenu({
           size={compact ? "icon-sm" : "sm"}
           className={clsx(
             "todou-account-button",
-            !compact && "min-w-0 shrink touch:min-w-touch",
+            !compact &&
+              "grid max-w-[max(10rem,16vw)] shrink grid-cols-[minmax(1.25rem,auto)] touch:min-w-touch",
           )}
           aria-label={compact ? displayNameOf(me) : undefined}
         >

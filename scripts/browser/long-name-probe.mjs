@@ -8,7 +8,10 @@
  * measured running past a 390px viewport — 572 and 475 — while the issue
  * header's own chip, fixed in T-486, stayed inside. And the project's name in
  * that header, which on a phone the account's name used to take the room of
- * (T-1178): it is graded by whether it is cut.
+ * (T-1178): it is graded by whether it is cut. And the header's own marks, the
+ * logo, the project's icon and the switcher, which a long account name used to
+ * push out between 640 and 900 (T-1249): each is graded by whether all of it is
+ * painted.
  *
  * What counts as "off screen" is the painted box, not the layout box. A chip
  * that ellipsises still has a full-width name span inside it; that span's
@@ -31,7 +34,12 @@ export async function probeLongNameOverflow(options = {}) {
     // event row, and a surface the page never had is not a missing one.
     surfaces: graded = ["account-button", "event-author"],
   } = options;
-  const known = ["accountUnshrinkable", "chipUncapped", "accountNamed"];
+  const known = [
+    "accountUnshrinkable",
+    "chipUncapped",
+    "accountNamed",
+    "marksGiveWay",
+  ];
   if (Object.keys(faults).some((key) => !known.includes(key))) {
     throw new Error("unknown long-name fault");
   }
@@ -41,9 +49,9 @@ export async function probeLongNameOverflow(options = {}) {
     Number.isFinite(value) ? Number(value.toFixed(3)) : null;
   const clips = (value) => ["auto", "clip", "hidden", "scroll"].includes(value);
   /** The box actually painted: the rectangle, cut down by every clipper. */
-  const paintedRight = (element) => {
+  const painted = (element) => {
     const box = element.getBoundingClientRect();
-    let right = box.right;
+    let { left, right } = box;
     for (
       let parent = element.parentElement;
       parent;
@@ -53,10 +61,12 @@ export async function probeLongNameOverflow(options = {}) {
       if (!clips(style.overflowX)) continue;
       const bounds = parent.getBoundingClientRect();
       const margin = parseFloat(style.overflowClipMargin) || 0;
+      left = Math.max(left, bounds.left - margin);
       right = Math.min(right, bounds.right + margin);
     }
-    return right;
+    return { left, right };
   };
+  const paintedRight = (element) => painted(element).right;
   const viewport = document.documentElement.clientWidth;
 
   const header = document.querySelector("header");
@@ -75,8 +85,20 @@ export async function probeLongNameOverflow(options = {}) {
     // refusing to narrow, so the name has no way to reach the ellipsis.
     account.parentElement.style.flex = "0 0 auto";
     account.parentElement.style.minWidth = "auto";
+    account.parentElement.style.maxWidth = "none";
     account.style.flexShrink = "0";
     account.style.minWidth = "auto";
+    account.style.maxWidth = "none";
+  }
+  if (faults.marksGiveWay && account) {
+    // Everything before the tabs as it was before T-1249: a box that gives way
+    // first, and down to nothing, to a name as long as it likes.
+    const breadcrumb = row.querySelector(".todou-masthead-breadcrumb");
+    breadcrumb.style.flex = "0 1000 auto";
+    breadcrumb.style.minWidth = "0";
+    account.parentElement.style.flex = "0 1 auto";
+    account.parentElement.style.maxWidth = "none";
+    account.style.maxWidth = "none";
   }
   if (faults.accountNamed && account) {
     // As wide as it was with a name of a dozen letters in it, before T-1178.
@@ -105,7 +127,7 @@ export async function probeLongNameOverflow(options = {}) {
       return;
     }
     const box = element.getBoundingClientRect();
-    const painted = paintedRight(element);
+    const right = paintedRight(element);
     // The name inside the chip, which is what ellipsises; a case where it has
     // not been asked to give anything up is a case that graded nothing.
     const truncating =
@@ -117,13 +139,13 @@ export async function probeLongNameOverflow(options = {}) {
     surfaces[name] = {
       width: round(box.width),
       right: round(box.right),
-      paintedRight: round(painted),
-      pastViewport: round(painted - viewport),
+      paintedRight: round(right),
+      pastViewport: round(right - viewport),
       ellipsised,
       title: element.getAttribute("title"),
       text: element.textContent.trim().length,
     };
-    if (painted > viewport + 0.5) failures.push(`${name}-past-viewport`);
+    if (right > viewport + 0.5) failures.push(`${name}-past-viewport`);
     if (truncating === null) {
       coverageErrors.push(`${name}-name-not-found`);
     } else if (expectPressure && !ellipsised) {
@@ -143,6 +165,25 @@ export async function probeLongNameOverflow(options = {}) {
       };
       if (name.scrollWidth > name.clientWidth + 0.5)
         failures.push("project-name-cut");
+    }
+  }
+
+  if (graded.includes("header-marks")) {
+    const marks = {
+      logo: row?.querySelector(".todou-masthead-mark"),
+      icon: row?.querySelector(".todou-project-icon"),
+      switcher: row?.querySelector('button[aria-label="Switch project"]'),
+    };
+    for (const [name, element] of Object.entries(marks)) {
+      if (!element) {
+        coverageErrors.push(`${name}-not-rendered`);
+        continue;
+      }
+      const { width } = element.getBoundingClientRect();
+      const { left, right } = painted(element);
+      const drawn = Math.max(0, right - left);
+      surfaces[name] = { width: round(width), drawn: round(drawn) };
+      if (width === 0 || drawn < width - 0.5) failures.push(`${name}-cut`);
     }
   }
 

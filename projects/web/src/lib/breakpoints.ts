@@ -23,6 +23,13 @@ export const XL_UP = "(min-width: 1440px)";
 export const SITE_NAME_UP = "(min-width: 1100px)";
 
 /**
+ * Where the header has room for some of the account's name (T-1249). Under it
+ * what is left after the project's comes to a letter or two, and the avatar
+ * stands alone, as it does on a phone.
+ */
+export const ACCOUNT_NAME_UP = "(min-width: 800px)";
+
+/**
  * Tailwind's own `xl`, which is not `XL_UP` above: that one asks whether the
  * centred column leaves a gutter, this one whether the home page's left
  * column has room for its words (T-904). Below it, down to `LG_UP`, the

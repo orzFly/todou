@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Manual regression for the surfaces a long name pushes off screen: the shell
- * header's account button (T-500), at 700px, where it still has a name; and at
+ * header's account button (T-500), at 820px, where it still has a name, and the
+ * logo, the project's icon and the switcher before it (T-1249), at 669px too; at
  * 390px an event row's inline author (T-501), the project's name in the header,
  * which the account's no longer takes the room of (T-1178), and two form fields
  * holding a picked name, Generate for on the New token form and Project in the
@@ -31,17 +32,20 @@ Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
 Seeds a project, an issue and an assignment event through the API, renames the
 author to the schema's longest legal display name, and measures that no chip
 paints past the viewport and the document does not scroll sideways: the event
-row at 390px, the account button at 700px, the narrowest header that writes its
-name out. At 390px the project's name has to stand whole beside the account's
-avatar, on the issue page and on the project's issue list.
+row at 390px, the account button at 820px, just above the narrowest header that
+writes its name out. The project's name has to stand whole beside the account's:
+at 390px on the issue page and on the project's issue list, at 669px and 820px on
+the list, where the logo, the project's icon and the switcher have to be whole
+as well.
 Rectangles are intersected with their clipping ancestors first: an ellipsised
 chip still holds a full-width name span, and grading the layout box would
 report an overflow nobody can see.
 
 Each fix carries its own required red — the account cluster's pre-T-500
-flex-none, the chip's pre-T-501 percentage cap, and the account button as wide
-as it was with a name before T-1178 — and each must leave the other surface
-green, so a pass names which of them it is evidence for.
+flex-none, the chip's pre-T-501 percentage cap, the account button as wide as it
+was with a name before T-1178, and the breadcrumb that gave way first, to
+nothing, before T-1249 — and each must leave another surface green, so a pass
+names which of them it is evidence for.
 
 Two fields that show a picked name (T-919): Generate for on /settings/tokens,
 which shows the renamed author by default once an agent exists, and Project in
@@ -69,8 +73,9 @@ const VIEWPORT = {
   deviceScaleFactor: 1,
   mobile: true,
 };
-/** The header has its one row, and the account's name with it, from 640 up. */
-const NAMED = { ...VIEWPORT, width: 700 };
+/** The header has its one row from 640 up, and the account's name from 800. */
+const ONE_ROW = { ...VIEWPORT, width: 669 };
+const NAMED = { ...VIEWPORT, width: 820 };
 
 async function seed(stack) {
   let cookie = "";
@@ -360,7 +365,18 @@ async function main() {
           ["project-name", "event-author"],
         ],
         ["green-list", fixture.listUrl, VIEWPORT, ["project-name"]],
-        ["green-account", fixture.listUrl, NAMED, ["account-button"]],
+        [
+          "green-one-row",
+          fixture.listUrl,
+          ONE_ROW,
+          ["header-marks", "project-name"],
+        ],
+        [
+          "green-account",
+          fixture.listUrl,
+          NAMED,
+          ["account-button", "header-marks", "project-name"],
+        ],
       ]) {
         const page = await openPage(context, fixture, url, [], viewport);
         try {
@@ -406,6 +422,14 @@ async function main() {
           ["project-name", "event-author"],
           ["project-name-cut"],
           "event-author-past-viewport",
+        ],
+        [
+          "marks-give-way-red",
+          { marksGiveWay: true },
+          NAMED,
+          ["header-marks", "project-name", "account-button"],
+          ["logo-cut", "icon-cut", "switcher-cut"],
+          "account-button-past-viewport",
         ],
       ]) {
         const page = await openPage(
