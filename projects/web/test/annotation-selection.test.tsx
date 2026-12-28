@@ -497,24 +497,88 @@ describe("AnnotatedMarkdown reverse mapping by block kind", () => {
     });
   });
 
-  it("widens to the quoted prose inside a blockquote", async () => {
+  // What opens a line in the source, a list item's indent or a quotation's
+  // `>`, is left out of what is drawn: each line is found on its own (T-1171).
+  it.each([
+    {
+      name: "a wrapped list item",
+      body: "- alpha one\n  beta two\n",
+      pick: "li[data-loc]",
+      col: 3,
+    },
+    {
+      name: "a wrapped quotation",
+      body: "> alpha one\n> beta two\n",
+      pick: "blockquote p",
+      col: 3,
+    },
+    {
+      name: "a quotation in a list item, wrapped",
+      body: "- > alpha one\n  > beta two\n",
+      pick: "blockquote p",
+      col: 5,
+    },
+    {
+      name: "a wrapped paragraph",
+      body: "alpha one\nbeta two\n",
+      pick: "p[data-loc]",
+      col: 1,
+    },
+    {
+      name: "a wrapped paragraph whose lines are indented",
+      body: "alpha one\n   beta two\n",
+      pick: "p[data-loc]",
+      col: 4,
+    },
+  ])("anchors one word on the second line of $name", async (at) => {
+    const { onStage, button } = await stageSelection(at.body, (container) => {
+      const node = container.querySelector(at.pick)?.firstChild;
+      if (!node) throw new Error("no such text");
+      const from = node.nodeValue?.indexOf("beta") ?? -1;
+      return { node, from, to: from + 4 };
+    });
+    fireEvent.click(button);
+    expect(onStage).toHaveBeenCalledWith({
+      lineStart: 2,
+      lineEnd: 2,
+      colStart: at.col,
+      colEnd: at.col + 3,
+    });
+  });
+
+  it("anchors from one line of a list item to the next", async () => {
     const { onStage, button } = await stageSelection(
-      "> first line\n> second line\n",
+      "- alpha one\n  beta two\n",
       (container) => {
-        const node = container.querySelector("blockquote p")?.firstChild;
-        if (!node) throw new Error("no quoted paragraph");
-        return { node, from: 11, to: 17 };
+        const node = container.querySelector("li[data-loc]")?.firstChild;
+        if (!node) throw new Error("no item");
+        return { node, from: 6, to: 14 };
       },
     );
     fireEvent.click(button);
-    // The "> " prefixes make the source span longer than the text it
-    // renders, so the segment cannot be entered and the anchor grows to
-    // its edges: in-bounds on both lines, and containing the selection.
     expect(onStage).toHaveBeenCalledWith({
       lineStart: 1,
       lineEnd: 2,
+      colStart: 9,
+      colEnd: 6,
+    });
+  });
+
+  it("widens to the one line an escape is on, and no further", async () => {
+    const { onStage, button } = await stageSelection(
+      "- alpha one\n  beta \\*two\\*\n  gamma\n",
+      (container) => {
+        const node = container.querySelector("li[data-loc]")?.firstChild;
+        if (!node) throw new Error("no item");
+        return { node, from: 10, to: 14 };
+      },
+    );
+    fireEvent.click(button);
+    expect(onStage).toHaveBeenCalledWith({
+      lineStart: 2,
+      lineEnd: 2,
       colStart: 3,
-      colEnd: 13,
+      colEnd: 14,
     });
   });
 

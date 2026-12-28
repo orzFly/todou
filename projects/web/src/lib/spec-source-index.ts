@@ -194,6 +194,92 @@ export type SegmentIndex = {
   fences: Map<number, SourceFence>;
 };
 
+/** A part of a run of text that is found in the source in one way. */
+export type TextPiece = {
+  /** Where it starts in the run, and how much of the run it is. */
+  at: number;
+  length: number;
+  /** The markdown it came from, as absolute `[start, end)` offsets. */
+  start: number;
+  end: number;
+  /** As `SourceSegment.exact`. */
+  exact: boolean;
+  /** Which line of the run it is on, from zero. */
+  line: number;
+};
+
+/** What opens a line inside a list item or a quotation, and is not drawn. */
+const LINE_OPENING = /^[ \t>]*$/;
+
+/**
+ * A text node's value, cut where the source stops reading like it. Most of
+ * them are one piece. One that wraps inside a list item or a quotation is not:
+ * each later line opens with an indent or a `>` that the value leaves out, so
+ * no one distance holds between the two, though a line at a time they are the
+ * same (T-1171). A line that differs in itself, by an escape or an entity,
+ * stays whole.
+ */
+export function piecesOfText(
+  source: string,
+  start: number,
+  end: number,
+  value: string,
+): TextPiece[] {
+  const whole: TextPiece = {
+    at: 0,
+    length: value.length,
+    start,
+    end,
+    exact: end - start === value.length,
+    line: 0,
+  };
+  if (whole.exact) return [whole];
+  const drawn = value.split("\n");
+  const written = source.slice(start, end).split("\n");
+  // One line has nowhere to be cut, and an entity can draw a break that the
+  // source has no line for.
+  if (drawn.length === 1 || drawn.length !== written.length) return [whole];
+  const pieces: TextPiece[] = [];
+  let at = 0;
+  let from = start;
+  for (const [line, text] of drawn.entries()) {
+    const raw = written[line] ?? "";
+    const next = from + raw.length + 1;
+    const breaks = line < drawn.length - 1 ? 1 : 0;
+    // Markdown drops the spaces that end a line as well as those that open it.
+    const stop = [raw.length, raw.trimEnd().length].find(
+      (to) =>
+        raw.slice(0, to).endsWith(text) &&
+        (line === 0
+          ? to === text.length
+          : LINE_OPENING.test(raw.slice(0, to - text.length))),
+    );
+    const push = (
+      length: number,
+      exact: boolean,
+      start: number,
+      end: number,
+    ) => {
+      if (length > 0) pieces.push({ at, length, start, end, exact, line });
+      at += length;
+    };
+    if (stop === undefined) {
+      const opening = line === 0 ? 0 : (/^[ \t>]*/.exec(raw)?.[0].length ?? 0);
+      push(text.length + breaks, false, from + opening, next - 1 + breaks);
+    } else {
+      const begin = from + stop - text.length;
+      if (stop === raw.length) {
+        push(text.length + breaks, true, begin, next - 1 + breaks);
+      } else {
+        push(text.length, true, begin, from + stop);
+        push(breaks, false, from + stop, next);
+      }
+    }
+    from = next;
+  }
+  return pieces;
+}
+
 function lineStartsOf(source: string): number[] {
   const starts = [0];
   for (let i = 0; i < source.length; i++) {
@@ -318,27 +404,40 @@ export function buildSegmentIndex(source: string): SegmentIndex {
       if (start === undefined || end === undefined) return;
       if (node.value === "") return;
       if (lastGroup !== null && lastGroup !== group) text += "\n";
-      // A code span's padding is stripped symmetrically and its two backtick
-      // runs are equal, so the content sits dead centre of the span — unless
-      // it wraps inside a blockquote, whose `>` is source but not value; the
-      // comparison catches that.
-      const pad = (end - start - node.value.length) / 2;
-      const exact =
-        node.type === "inlineCode"
-          ? source.slice(start + pad, end - pad) === node.value
-          : end - start === node.value.length;
-      const lead = exact && node.type === "inlineCode" ? pad : 0;
-      segments.push({
-        text: node.value,
-        at: text.length,
-        start,
-        end,
-        line: node.position?.start.line ?? 1,
-        endLine: node.position?.end.line ?? 1,
-        exact,
-        lead,
-        group,
-      });
+      const line = node.position?.start.line ?? 1;
+      if (node.type === "text") {
+        for (const piece of piecesOfText(source, start, end, node.value)) {
+          segments.push({
+            text: node.value.slice(piece.at, piece.at + piece.length),
+            at: text.length + piece.at,
+            start: piece.start,
+            end: piece.end,
+            line: line + piece.line,
+            endLine: line + piece.line,
+            exact: piece.exact,
+            lead: 0,
+            group,
+          });
+        }
+      } else {
+        // A code span's padding is stripped symmetrically and its two backtick
+        // runs are equal, so the content sits dead centre of the span — unless
+        // it wraps inside a blockquote, whose `>` is source but not value; the
+        // comparison catches that.
+        const pad = (end - start - node.value.length) / 2;
+        const exact = source.slice(start + pad, end - pad) === node.value;
+        segments.push({
+          text: node.value,
+          at: text.length,
+          start,
+          end,
+          line,
+          endLine: node.position?.end.line ?? 1,
+          exact,
+          lead: exact ? pad : 0,
+          group,
+        });
+      }
       text += node.value;
       lastGroup = group;
       return;
@@ -764,6 +863,28 @@ export function sourceOffsetOfRendered(
     seen = next;
   }
   return null;
+}
+
+/**
+ * Where a source offset falls in the run `pieces` cut up. One inside a piece
+ * that cannot be entered goes to whichever of its edges is asked for, and one
+ * in what opens a line goes to where that line's text starts.
+ */
+export function offsetInText(
+  pieces: TextPiece[],
+  offset: number,
+  edge: "start" | "end",
+): number {
+  for (const piece of pieces) {
+    if (offset <= piece.start) return piece.at;
+    if (offset > piece.end || (offset === piece.end && edge === "start")) {
+      continue;
+    }
+    if (piece.exact) return piece.at + offset - piece.start;
+    return edge === "start" ? piece.at : piece.at + piece.length;
+  }
+  const last = pieces.at(-1);
+  return last === undefined ? 0 : last.at + last.length;
 }
 
 /** 1-based line and UTF-16 code-unit column of a source offset. */

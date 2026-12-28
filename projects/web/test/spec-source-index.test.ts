@@ -189,6 +189,40 @@ describe("buildSegmentIndex", () => {
     );
   });
 
+  it("finds a run on a later line past what opens that line (T-1171)", () => {
+    const body = "- one two\n  three four\n\n> five six\n> seven eight\n";
+    const own = buildSegmentIndex(body);
+    for (const word of ["two", "three", "four", "six", "seven", "eight"]) {
+      const at = own.text.indexOf(word);
+      const ranges = sourceRangesOfText(own, at, at + word.length);
+      expect(ranges.map((r) => body.slice(r.start, r.end))).toEqual([word]);
+    }
+    // A run over the break leaves the opening of the next line out of it.
+    const over = own.text.indexOf("two");
+    expect(
+      sourceRangesOfText(own, over, over + "two\nthree".length).map((r) =>
+        body.slice(r.start, r.end),
+      ),
+    ).toEqual(["two\n", "three"]);
+  });
+
+  it("reads the same prose whether or not its lines open with something", () => {
+    const bare = buildSegmentIndex("one two\nthree\n\nfour\nfive\n");
+    const opened = buildSegmentIndex("- one two\n  three\n\n> four\n> five\n");
+    expect(opened.text).toBe(bare.text);
+  });
+
+  it("keeps a run whole when its lines cannot be told apart", () => {
+    // The reference draws a line break the source has no line for.
+    const body = "- one&#10;two\n  three\n";
+    const own = buildSegmentIndex(body);
+    const at = own.text.indexOf("three");
+    const [range] = sourceRangesOfText(own, at, at + 5);
+    expect(body.slice(range?.start ?? 0, range?.end ?? 0)).toBe(
+      "one&#10;two\n  three",
+    );
+  });
+
   it("never bridges two table cells with one range", () => {
     const at = index.text.indexOf("甲");
     const ranges = sourceRangesOfText(index, at, at + 3);

@@ -176,6 +176,64 @@ describe("word-level diff in the rendered view (T-142)", () => {
     expect(texts(container, "del.spec-del")).toEqual(["fox"]);
   });
 
+  // The indent and the `>` that open a line are in the source and not in the
+  // text drawn from it, which used to leave the whole run unmarkable (T-1171).
+  it.each([
+    { name: "a list item", first: "- ", next: "  " },
+    { name: "a quotation", first: "> ", next: "> " },
+  ])("marks a word on a later line of $name", async ({ first, next }) => {
+    const body = (word: string) =>
+      `${first}The quick brown\n${next}${word} jumps over\n${next}the lazy dog.\n`;
+    const { container } = await renderDiff(body("fox"), body("cat"));
+    expect(texts(container, "ins.spec-ins")).toEqual(["cat"]);
+    expect(texts(container, "del.spec-del")).toEqual(["fox"]);
+  });
+
+  it("shows a word removed from a later line of a list item", async () => {
+    const { container } = await renderDiff(
+      "- The quick brown\n  fox jumps over the lazy dog.\n",
+      "- The quick brown\n  fox jumps over the dog.\n",
+    );
+    expect(texts(container, "del.spec-del").join("").trim()).toBe("lazy");
+    expect(container.querySelector("ins.spec-ins")).toBeNull();
+  });
+
+  it("paints a comment on its own words in a wrapped list item", async () => {
+    const body = "- alpha one\n  beta two\n  gamma three\n";
+    const draft = (
+      key: string,
+      [start, colStart]: [number, number],
+      [end, colEnd]: [number, number],
+    ): DisplayedAnnotation => ({
+      kind: "draft",
+      key,
+      start,
+      end,
+      colStart,
+      colEnd,
+      draft: {
+        id: key,
+        anchor: {
+          path: "design.md",
+          version: 1,
+          line_start: start,
+          line_end: end,
+          col_start: colStart,
+          col_end: colEnd,
+        },
+        quote: "",
+        body: "why",
+      },
+    });
+    const { container } = await renderDiff(body, body, [
+      draft("word", [2, 3], [2, 6]),
+      draft("over", [2, 8], [3, 7]),
+    ]);
+    expect(texts(container, '[data-mark-key="word"]')).toEqual(["beta"]);
+    // One mark over the break, as in a paragraph: two would be drawn apart.
+    expect(texts(container, '[data-mark-key="over"]')).toEqual(["two\ngamma"]);
+  });
+
   it("keeps emphasis markers out of the highlight", async () => {
     const { container } = await renderDiff(
       "这是 **强调** 的段落。\n",

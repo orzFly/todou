@@ -7,10 +7,13 @@ import {
   extractBaselineNode,
   FRONTMATTER_CLASS,
 } from "./spec-baseline-tree.ts";
-import type {
-  CellPart,
-  SegmentIndex,
-  SourceRange,
+import {
+  type CellPart,
+  offsetInText,
+  piecesOfText,
+  type SegmentIndex,
+  type SourceRange,
+  type TextPiece,
 } from "./spec-source-index.ts";
 import type {
   StructuralBlockRef,
@@ -1051,6 +1054,7 @@ function applyStructures(tree: Root, options: Decorations): void {
  */
 function decorateText(
   node: Text,
+  source: string,
   spans: RangeLookup<SpanDecoration>,
   deletions: RangeLookup<DeletionDecoration>,
   placed: Set<DeletionDecoration>,
@@ -1069,12 +1073,23 @@ function decorateText(
   // measured from there (T-695); a decoration that stopped on a backtick is
   // clamped onto the content's edge.
   const length = node.value.length;
-  const pad = inCode ? (to - from - length) / 2 : 0;
-  const base = from + pad;
+  const pad = (to - from - length) / 2;
+  const pieces: TextPiece[] = inCode
+    ? [
+        {
+          at: 0,
+          length,
+          start: from + pad,
+          end: to - pad,
+          exact: Number.isInteger(pad),
+          line: 0,
+        },
+      ]
+    : piecesOfText(source, from, to, node.value);
 
   // Entities and escapes make the source span longer than the value, so
   // offsets inside the node mean nothing. Decorate it whole or not at all.
-  if (inCode ? !Number.isInteger(pad) : to - from !== length) {
+  if (pieces.every((piece) => !piece.exact)) {
     if (hits.length === 0) return null;
     return wrap(
       [{ type: "text", value: node.value }],
@@ -1083,38 +1098,62 @@ function decorateText(
     );
   }
 
-  const local = (offset: number) =>
-    Math.min(length, Math.max(0, offset - base));
-  const points = new Set<number>([0, length]);
-  for (const span of hits) {
-    points.add(local(span.start));
-    points.add(local(span.end));
-  }
-  for (const cut of cuts) points.add(local(cut.at));
+  const spanned = hits.map((hit) => ({
+    hit,
+    from: offsetInText(pieces, hit.start, "start"),
+    to: offsetInText(pieces, hit.end, "end"),
+  }));
+  const cutAt = new Map(
+    cuts.map((cut) => [cut, offsetInText(pieces, cut.at, "start")]),
+  );
+  const points = new Set<number>([0, length, ...cutAt.values()]);
+  for (const span of spanned) points.add(span.from).add(span.to);
   const ordered = [...points].sort((a, b) => a - b);
 
   const out: ElementContent[] = [];
+  // Marks alike and side by side are one: a run over a line break comes as a
+  // range for each of its lines.
+  let run: {
+    from: number;
+    to: number;
+    kinds: SpanKind[];
+    key: string | undefined;
+  } | null = null;
+  const flush = () => {
+    if (run === null) return;
+    const text: Text = {
+      type: "text",
+      value: node.value.slice(run.from, run.to),
+    };
+    out.push(
+      ...(run.kinds.length === 0 ? [text] : wrap([text], run.kinds, run.key)),
+    );
+    run = null;
+  };
   for (let i = 0; i < ordered.length; i++) {
     const at = ordered[i];
     if (at === undefined) continue;
     for (const cut of cuts) {
-      if (local(cut.at) !== at || placed.has(cut)) continue;
+      if (cutAt.get(cut) !== at || placed.has(cut)) continue;
+      flush();
       placed.add(cut);
       out.push(inlineDeletion(cut));
     }
     const next = ordered[i + 1];
     if (next === undefined || next <= at) continue;
-    const covering = hits.filter(
-      (h) => local(h.start) <= at && local(h.end) >= next,
-    );
+    const covering = spanned
+      .filter((span) => span.from <= at && span.to >= next)
+      .map((span) => span.hit);
     const kinds = kindsOf(covering);
-    const piece: Text = { type: "text", value: node.value.slice(at, next) };
-    if (kinds.length === 0) out.push(piece);
-    else
-      out.push(
-        ...wrap([piece], kinds, covering.find((h) => h.key !== undefined)?.key),
-      );
+    const key = covering.find((h) => h.key !== undefined)?.key;
+    if (run !== null && run.key === key && run.kinds.join() === kinds.join()) {
+      run.to = next;
+    } else {
+      flush();
+      run = { from: at, to: next, kinds, key };
+    }
   }
+  flush();
   return out;
 }
 
@@ -1206,8 +1245,10 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
   const blocks = options.blocks;
   const tables = options.tables;
   const images = options.images;
-  return (tree: Root) => {
+  // The second argument is the file the tree was read from, the markdown.
+  return (tree: Root, file: { toString: () => string }) => {
     if (!hasDecorations(options)) return;
+    const source = String(file);
     const spansAt = rangeLookup(
       spans,
       (span) => span.start,
@@ -1321,6 +1362,7 @@ export function rehypeDecorations(options: Decorations = NO_DECORATIONS) {
         }
         const pieces = decorateText(
           child,
+          source,
           spansAt,
           inlineAt,
           placed,
