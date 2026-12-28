@@ -6,6 +6,7 @@ import { type RefObject, useState } from "react";
 import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { focusBack } from "@/lib/focus-keeper.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 
 /** Longest quote preview before the rest folds into a "+N lines" note. */
 const QUOTE_PREVIEW_LINES = 4;
@@ -142,7 +143,9 @@ export function SpecComposer({
             <Button
               size="sm"
               disabled={body.trim() === ""}
-              onClick={() => onStage(body)}
+              onClick={() => {
+                if (!wordUnfinished()) onStage(body);
+              }}
             >
               {editing ? "Update draft" : "Save draft"}
             </Button>

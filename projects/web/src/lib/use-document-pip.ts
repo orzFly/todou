@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useState } from "react";
+import { watchWords } from "@/lib/unfinished-word.ts";
 
 /** The slice of the Document Picture-in-Picture API this app uses. */
 type DocumentPictureInPicture = {
@@ -117,6 +118,7 @@ export function useDocumentPip(): {
   useLayoutEffect(() => {
     if (!pip) return;
     const stop = mirrorDocument(pip.document);
+    watchWords(pip.document);
     const back = () => setPip(null);
     pip.addEventListener("pagehide", back);
     return () => {

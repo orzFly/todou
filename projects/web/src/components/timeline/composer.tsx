@@ -113,6 +113,7 @@ import {
   unknownCommandLines,
 } from "@/lib/slash-commands.ts";
 import { useSpecReviewDrafts } from "@/lib/spec-drafts.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { useKeptDraft } from "@/lib/use-kept-draft.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
@@ -870,7 +871,7 @@ export function Composer({
   };
 
   async function submit(source: SubmitSource = { from: "editor" }) {
-    if (uploading || running) return;
+    if (uploading || running || wordUnfinished()) return;
     const macro = source.from === "macro" ? source.macro : null;
     // A send judges the draft as it stands, without the pause typing gets,
     // and the editor marks the same lines at once. A macro is judged below,

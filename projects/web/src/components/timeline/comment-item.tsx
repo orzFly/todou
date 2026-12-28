@@ -56,6 +56,7 @@ import { useCommentImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { type RefusedSave, useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 export type Viewer = {
@@ -347,7 +348,7 @@ function PlainCommentItem({
   }
 
   async function handleSave() {
-    if (uploading) return;
+    if (uploading || wordUnfinished()) return;
     const body = (editor.current?.getValue() ?? comment.body).trimEnd();
     // `target` was read during render, before any of this: the upload below is
     // a real request, and by the time it answers the page may be showing

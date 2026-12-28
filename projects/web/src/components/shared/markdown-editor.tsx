@@ -5,6 +5,7 @@ import {
 import { memo, useRef, useState } from "react";
 import { isPairedPicture } from "@/components/issue/attachment-markdown.tsx";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 
 export type {
   EditorFileStaging,
@@ -45,7 +46,10 @@ function useSteadyCallbacks(props: Props) {
       >
     > => ({
       onChange: (value) => latest.current.onChange?.(value),
-      onSubmit: (value) => latest.current.onSubmit?.(value),
+      // Mod-Enter, which every box that has it sends on.
+      onSubmit: (value) => {
+        if (!wordUnfinished()) latest.current.onSubmit?.(value);
+      },
       onCancel: () => latest.current.onCancel?.(),
       onPaste: (event) => latest.current.onPaste?.(event),
       onDrop: (event) => latest.current.onDrop?.(event),

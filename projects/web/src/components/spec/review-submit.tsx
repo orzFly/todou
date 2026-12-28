@@ -37,6 +37,7 @@ import {
   confirmSubmittedSpecReviewDrafts,
   type SpecReviewDraft,
 } from "@/lib/spec-drafts.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 const PUSHER_TITLE =
@@ -245,7 +246,7 @@ export function ReviewSubmitDialog({
           : verdictDisabled
     )
       return;
-    if (localSubmitting.current) return;
+    if (localSubmitting.current || wordUnfinished()) return;
     const sent = refused.sending();
     const onRefused = (error: unknown) =>
       refused.refuse(sent, "Couldn't submit the review", error);

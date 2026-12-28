@@ -17,10 +17,13 @@ import { reloadFramesWhenAsked } from "@/lib/frame-reload.ts";
 import { closeOpeningScreen } from "@/lib/opening-screen.ts";
 import { trackPageScrollbarWidth } from "@/lib/page-scrollbar.ts";
 import { themeStore } from "@/lib/theme-store.ts";
+import { holdFormsForWords, watchWords } from "@/lib/unfinished-word.ts";
 import { router } from "@/router.tsx";
 
 trackPageScrollbarWidth();
 reloadFramesWhenAsked();
+watchWords(document);
+holdFormsForWords(document);
 
 // The first fence in a language compiles its grammar, 520 ms for TypeScript
 // at 4× CPU throttling: in a worker that stays off the page's first load

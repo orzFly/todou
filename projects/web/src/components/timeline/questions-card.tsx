@@ -71,6 +71,7 @@ import { useTimelineSettlement } from "@/components/timeline/timeline-answers.ts
 import { dropDraft, questionsDraftKey, readDraft } from "@/lib/drafts.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
 import { useKeptDraft } from "@/lib/use-kept-draft.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
@@ -735,7 +736,11 @@ function AnswerForm({
       </div>
       <FrameBar side="bottom" aria-label="Answer">
         {!complete && !submit.isPending && (
-          <ToolbarButton onClick={() => setForcing(true)}>
+          <ToolbarButton
+            onClick={() => {
+              if (!wordUnfinished()) setForcing(true);
+            }}
+          >
             Skip unanswered…
           </ToolbarButton>
         )}
@@ -757,6 +762,7 @@ function AnswerForm({
                   firstOpen();
                   return;
                 }
+                if (wordUnfinished()) return;
                 submit.mutate({
                   ...target,
                   answers: answersOf(drafts, component),

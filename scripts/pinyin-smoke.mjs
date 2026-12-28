@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Pinyin as iOS writes it, in the markdown boxes of a phone (T-1229): 天气
- * came out as 天气n. Independent of `pnpm test`/CI: it takes a browser's own
- * composition, which happy-dom does not have.
+ * Pinyin as iOS writes it, in the boxes of a phone. Independent of
+ * `pnpm test`/CI: it takes a browser's own composition, which happy-dom does
+ * not have.
+ *
+ * Typed (T-1229): 天气 came out as 天气n.
  *
  * iOS writes a key in two steps, the letter and then the word cut into
  * syllables again, so `ti an` becomes `tian` a few milliseconds later. On iOS
@@ -13,16 +15,25 @@
  * In each box, `tianqi` is composed ROUNDS times over with the two steps a
  * different while apart, and 天气 picked. Each round has to end on 天气, with
  * nothing typed put back and, whatever the timing did this once, with the
- * editor not reconfigured while composing. Each box runs once as it is and
- * once with its editor drawn again on every keystroke, which has to turn it
- * red.
+ * editor not reconfigured while composing.
+ *
+ * Sent (T-1234): with 你好吗 not picked yet, the comment went out as the
+ * letters `ni hao ma`. In each box they are composed and the button that
+ * sends it is pressed, which must send nothing and leave them standing with
+ * the focus in the box. Safari leaves the focus where it is on a press, so
+ * the word is still open and is picked, and the next press sends 你好吗. Other
+ * browsers move the focus and so end the word; there a second press sends the
+ * letters, which are the reader's own text by then.
+ *
+ * Every case runs as the page is, and each box once more for either half with
+ * a fault, which has to turn it red.
  *
  * Usage: node scripts/pinyin-smoke.mjs [--only <regex>] [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
  * Exit: 0 every box as expected; 1 an assertion; 2 the infrastructure failed.
  * Limitations: Chromium's composition, not the iOS keyboard. A completion
- * that answers inside that frame is a write too, and is orz's to keep out.
+ * writes to the editor too, and is kept out of it here (T-1267).
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -65,17 +76,27 @@ const BOXES = [
   {
     name: "comment",
     label: "Write a comment",
-    path: (at) => `/projects/${SLUG}/issues/${at.card}`,
+    path: async (at) => `/projects/${SLUG}/issues/${await at.card()}`,
+    send: /^Comment$/,
   },
   {
     name: "new-card",
     label: "Description",
-    path: () => `/projects/${SLUG}/issues/new`,
+    path: async () => `/projects/${SLUG}/issues/new`,
+    send: /^Create issue$/,
+  },
+  {
+    name: "new-card-title",
+    label: "Title",
+    path: async () => `/projects/${SLUG}/issues/new`,
+    send: /^Create issue$/,
+    plain: true,
   },
   {
     name: "question-other",
     label: "Other / additional thoughts",
-    path: (at) => `/projects/${SLUG}/issues/${at.asked}`,
+    path: async (at) => `/projects/${SLUG}/issues/${await at.asked()}`,
+    send: /^Submit answers$/,
   },
 ];
 
@@ -84,6 +105,30 @@ const redrawnOnEveryKey = () => ({
   from: "memo(OrzMarkdownEditor)",
   to: "((props) => OrzMarkdownEditor({ ...props }))",
 });
+
+const askedNothing = () => ({
+  module: "src/lib/unfinished-word.ts",
+  from: "export function wordUnfinished() {",
+  to: "export function wordUnfinished() { return false;",
+});
+
+/** Safari's press: the button is clicked and the focus stays where it is. */
+const FOCUS_STAYS = `addEventListener("mousedown", (event) => {
+  if (event.target.closest?.("button")) event.preventDefault();
+}, true);`;
+
+/** The bodies of what the page sends, but for reads and what it keeps itself. */
+const SENDS = `(() => {
+  window.__sent = [];
+  const { fetch } = window;
+  window.fetch = (input, init) => {
+    const method = init?.method ?? input?.method ?? "GET";
+    const url = String(input?.url ?? input);
+    if (method === "POST" && /\\/(comments|issues|answers|commands)([/?]|$)/.test(url))
+      window.__sent.push(String(init?.body ?? ""));
+    return fetch(input, init);
+  };
+})()`;
 
 /** What the page's own code writes to an editor while a word is composed. */
 const WATCH = `(() => {
@@ -97,6 +142,7 @@ const WATCH = `(() => {
     return tile?.view ?? null;
   };
   api.watch = (label) => {
+    api.watching = true;
     const view = api.view(label);
     const { update } = Object.getPrototypeOf(view);
     const text = () =>
@@ -111,7 +157,12 @@ const WATCH = `(() => {
       if (transactions.some((t) => t.reconfigured)) api.reconfigured++;
       if (unread && text() !== typed) api.putBack.push(typed + " → " + text());
     };
-    view.dispatchTransactions = (transactions) => view.update(transactions);
+    // Not a completion's own write, which is orz's to keep out (UI-739): it
+    // comes 100 ms after a key, and now and then undoes what was picked.
+    view.dispatchTransactions = (transactions) => {
+      if (api.composing && transactions.every((t) => !t.docChanged && !t.selection && !t.reconfigured)) return;
+      view.update(transactions);
+    };
   };
 })()`;
 
@@ -145,21 +196,27 @@ async function seed({ serverUrl }) {
   await call("POST", "/auth/login");
   await call("POST", "/projects", { slug: SLUG, name: "Pinyin" });
   const issues = `/projects/${SLUG}/issues`;
-  const card = await call("POST", issues, { title: "A card", body: "" });
-  const asked = await call("POST", issues, { title: "Asked", body: "" });
-  await call("POST", `${issues}/${asked.number}/comments`, {
-    body: "Something to settle.",
-    component: {
-      type: "questions",
-      questions: [
-        {
-          question: "Which way?",
-          options: [{ label: "As it is now" }, { label: "Another way" }],
-        },
-      ],
-    },
-  });
-  return { cookie, card: card.number, asked: asked.number };
+  const card = async () =>
+    (await call("POST", issues, { title: "A card", body: "" })).number;
+  const asked = async () => {
+    const number = await card();
+    await call("POST", `${issues}/${number}/comments`, {
+      body: "Something to settle.",
+      component: {
+        type: "questions",
+        questions: [
+          {
+            question: "Which way?",
+            options: [{ label: "As it is now" }, { label: "Another way" }],
+          },
+        ],
+      },
+    });
+    return number;
+  };
+  // A new one for every page: an answer sent from one takes the questions
+  // away from all that show them.
+  return { cookie, card, asked };
 }
 
 /** Composes 天气 once; `apart` is the time between a key's two steps. */
@@ -201,7 +258,11 @@ async function compose(page, label, apart) {
       const api = window.__pinyin;
       api.composing = false;
       return {
-        text: api.view(l)?.state.doc.toString() ?? "the page broke down",
+        text: api.view(l)?.state.doc.toString() ?? "the box is gone",
+        // What stands in the box's place: an error, or a page loaded anew.
+        ...(api.view(l) === null && {
+          page: `${api.watching ? "" : "loaded anew: "}${document.body.innerText.slice(0, 200)}`,
+        }),
         putBack: api.putBack,
         reconfigured: api.reconfigured,
       };
@@ -223,7 +284,7 @@ async function once(browser, stack, at, box, fault) {
     });
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (fault !== undefined) await rewriteModules(page, [fault]);
-    await page.navigate(`${stack.webUrl}${box.path(at)}`);
+    await page.navigate(`${stack.webUrl}${await box.path(at)}`);
     await until(
       page,
       (l) => window.__pinyin.view(l) !== null,
@@ -250,8 +311,7 @@ async function once(browser, stack, at, box, fault) {
         saw.reconfigured > 0
       ) {
         wrong.push({ apart, ...saw });
-        // Broken down, it has no box to type the next round in.
-        if (saw.text === "the page broke down") break;
+        break;
       }
     }
     return wrong;
@@ -260,11 +320,108 @@ async function once(browser, stack, at, box, fault) {
   }
 }
 
+/** Presses the box's button with its word unfinished; what went wrong, if any. */
+async function press(browser, stack, at, box, { stays, fault }) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage({
+      viewport: PHONE,
+      cookie: at.cookie,
+      scripts: [AS_IOS, SENDS, ...(stays ? [FOCUS_STAYS] : [])],
+    });
+    await page.send("Emulation.setUserAgentOverride", {
+      userAgent: USER_AGENT,
+    });
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    if (fault !== undefined) await rewriteModules(page, [fault]);
+    const field = box.plain
+      ? "#new-issue-title"
+      : `.cm-content[aria-label="${box.label}"]`;
+    await page.navigate(`${stack.webUrl}${await box.path(at)}`);
+    await until(
+      page,
+      (css) => document.querySelector(css) !== null,
+      `the ${box.name} box`,
+      field,
+    );
+    if (fault !== undefined && fault.applied !== true)
+      throw new Error(`the fault found nothing to rewrite in ${fault.module}`);
+    await evaluate(page, (css) => document.querySelector(css).focus(), field);
+    await sleep(300);
+    for (const text of ["n", "ni", "ni h", "ni hao", "ni hao m", "ni hao ma"]) {
+      await page.send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+      await sleep(40);
+    }
+    const look = () =>
+      evaluate(
+        page,
+        (css) => {
+          const el = document.querySelector(css);
+          return {
+            text: el === null ? null : (el.value ?? el.textContent),
+            focused: el !== null && document.activeElement === el,
+            sent: window.__sent,
+          };
+        },
+        field,
+      );
+    const click = async () => {
+      const spot = await evaluate(
+        page,
+        (source) => {
+          const button = [...document.querySelectorAll("button")].find(
+            (el) =>
+              new RegExp(source).test(el.innerText.trim()) &&
+              el.getBoundingClientRect().width > 0,
+          );
+          button?.scrollIntoView({ block: "nearest" });
+          const box = button?.getBoundingClientRect();
+          return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        },
+        box.send.source,
+      );
+      if (!spot) throw new Error(`no button ${box.send} for ${box.name}`);
+      for (const type of ["mousePressed", "mouseReleased"])
+        await page.send("Input.dispatchMouseEvent", {
+          type,
+          ...spot,
+          button: "left",
+          clickCount: 1,
+        });
+      await sleep(250);
+    };
+    await click();
+    const held = await look();
+    const wrong = [];
+    if (held.sent.length > 0) wrong.push("sent with the word unfinished");
+    if (held.text !== "ni hao ma" || !held.focused) wrong.push("not left be");
+    const wants = stays ? "你好吗" : "ni hao ma";
+    if (wrong.length === 0) {
+      if (stays) await page.send("Input.insertText", { text: wants });
+      await sleep(100);
+      await click();
+      const { sent } = await look();
+      if (sent.length !== 1 || !sent[0].includes(wants))
+        wrong.push("not sent by the next press");
+    }
+    return wrong.length === 0 ? [] : [{ wrong, held, after: await look() }];
+  } finally {
+    await context.close();
+  }
+}
+
+/** At most this many pages at once. */
+const AT_ONCE = 6;
+
 async function main() {
   const boxes = BOXES.filter(({ name }) => new RegExp(args.only).test(name));
   if (args.help || boxes.length === 0) {
     console.log(
-      `node scripts/pinyin-smoke.mjs [--only <regex>] [--keep]\n\n${BOXES.map(({ name }) => `  ${name}  (faults: redrawn-on-every-key)`).join("\n")}`,
+      `node scripts/pinyin-smoke.mjs [--only <regex>] [--keep]\n\n${BOXES.map(({ name }) => `  ${name}`).join("\n")}`,
     );
     return args.help ? 0 : 2;
   }
@@ -283,32 +440,54 @@ async function main() {
     });
     stack.addCleanup(() => browser.close());
     const at = await seed(stack);
-    // Vite finds a page's dependencies on its first visit and reloads it.
-    for (const box of boxes) {
-      const context = await browser.newContext();
-      const page = await context.newPage({ cookie: at.cookie });
-      await page.navigate(`${stack.webUrl}${box.path(at)}`);
-      await until(
-        page,
-        (l) => document.querySelector(`[aria-label="${l}"]`) !== null,
-        `the ${box.name} box`,
-        box.label,
-      );
-      await sleep(500);
-      await context.close();
-    }
+    // Vite finds a page's dependencies as it is visited, the late ones too,
+    // and reloads every page over each: until one has stood for a while.
+    await Promise.all(
+      boxes.map(async (box) => {
+        const path = await box.path(at);
+        const context = await browser.newContext();
+        const page = await context.newPage({ cookie: at.cookie });
+        await page.navigate(`${stack.webUrl}${path}`);
+        const editor = () =>
+          document.querySelector(".cm-content[aria-label]") !== null;
+        await until(page, editor, `an editor on ${path}`);
+        for (let stood = false; !stood; ) {
+          await evaluate(page, () => {
+            window.__stood = true;
+          });
+          await sleep(1500);
+          stood = await evaluate(page, () => window.__stood === true);
+          await until(page, editor, `an editor on ${path}`);
+        }
+        await context.close();
+      }),
+    );
     const runs = boxes.flatMap((box) => [
-      { name: box.name, box },
-      {
-        name: `${box.name} / redrawn-on-every-key`,
-        box,
-        fault: redrawnOnEveryKey(),
-      },
+      ...(box.plain
+        ? []
+        : [undefined, redrawnOnEveryKey()].map((fault) => ({
+            name: `${box.name} typed${fault ? " / redrawn-on-every-key" : ""}`,
+            fault,
+            run: () => once(browser, stack, at, box, fault),
+          }))),
+      ...[
+        { stays: true },
+        { stays: false },
+        { stays: false, fault: askedNothing() },
+      ].map(({ stays, fault }) => ({
+        name: `${box.name} sent, focus ${stays ? "stays" : "goes"}${fault ? " / asked-nothing" : ""}`,
+        fault,
+        run: () => press(browser, stack, at, box, { stays, fault }),
+      })),
     ]);
     // Side by side: a page to each, and what one page does is its own.
-    const seen = await Promise.all(
-      runs.map(({ box, fault }) => once(browser, stack, at, box, fault)),
-    );
+    const seen = [];
+    for (let i = 0; i < runs.length; i += AT_ONCE)
+      seen.push(
+        ...(await Promise.all(
+          runs.slice(i, i + AT_ONCE).map(({ run }) => run()),
+        )),
+      );
     for (const [i, { name, fault }] of runs.entries()) {
       const red = seen[i].length > 0;
       const expected = red === (fault !== undefined);

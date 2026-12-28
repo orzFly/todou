@@ -165,6 +165,7 @@ import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
+import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
@@ -950,7 +951,7 @@ export function BodyBlock({
   }
 
   async function handleSave() {
-    if (uploading) return;
+    if (uploading || wordUnfinished()) return;
     // Read before the first `await`, for the same reason the composer does:
     // the upload is a real request, and by the time it answers the page may be
     // showing another card — whose body this PATCH would then overwrite with
