@@ -9,6 +9,8 @@
  * - it reaches the marks of an inbox row (T-1242): the count marks the card
  *   read, the spec's opens the review and the question's opens the question.
  * - it does not slide the page sideways (T-1259), pushed across a search.
+ * - it folds the phone open and shut in the middle of a long card, and the
+ *   reader is still at the line they were at (T-1243), or at the end.
  *
  * Every case runs once as the page is, and once more for its fault, which has
  * to turn it red. Chromium's own touch, not iOS's.
@@ -216,10 +218,96 @@ async function holds(page, { slug, web }) {
   return { ok: far === 0 && over <= 0, saw: { far, over } };
 }
 
+/** The line under what is pinned: which comment, which paragraph, how far in. */
+const reading = (page) =>
+  evaluate(page, () => {
+    const { scrollPaddingTop } = getComputedStyle(document.documentElement);
+    const line = Number.parseFloat(scrollPaddingTop) || 0;
+    const all = [
+      ...document.querySelectorAll("[data-testid=timeline-scroll] p"),
+    ].filter((p) => /^\d+\.\d /.test(p.textContent));
+    const p = all.find((one) => one.getBoundingClientRect().bottom > line);
+    const box = p?.getBoundingClientRect();
+    return {
+      at: p?.textContent.split(" ")[0] ?? null,
+      in: box
+        ? Math.round((Math.max(0, line - box.top) / box.height) * 100) / 100
+        : null,
+      y: Math.round(scrollY),
+      width: innerWidth,
+      end: document.documentElement.scrollHeight - innerHeight - scrollY <= 1,
+    };
+  });
+
+const FOLDED = { ...PHONE, width: 382, height: 850 };
+const OPEN = { ...PHONE, width: 790, height: 850 };
+
+/** Reads a long card on `FOLDED`, at `share` of it, and folds it open and shut. */
+const folds = (share) => async (page, cards) => {
+  const fold = async (viewport) => {
+    await page.send("Emulation.setDeviceMetricsOverride", viewport);
+    await sleep(700);
+  };
+  await fold(FOLDED);
+  await page.navigate(
+    `${cards.web}/projects/${cards.slug}/issues/${cards.long}`,
+  );
+  await still(page, "[data-testid=timeline-scroll] [data-unit]:last-child");
+  // The reader's own touch, from which on the page is not held at its end.
+  await touch(page, "touchStart", { x: 190, y: 420 });
+  await touch(page, "touchMove", { x: 190, y: 440 });
+  await touch(page, "touchEnd");
+  // The comments above the first screen are drawn while the page is idle.
+  for (const end = Date.now() + 20_000; ; await sleep(100)) {
+    const left = await evaluate(
+      page,
+      () => document.querySelectorAll("[data-unfilled]").length,
+    );
+    if (left === 0) break;
+    if (Date.now() > end) throw new Error(`${left} units are never drawn`);
+  }
+  await sleep(500);
+  await evaluate(
+    page,
+    (share) => {
+      const { scrollHeight } = document.documentElement;
+      window.scrollTo(0, Math.round((scrollHeight - innerHeight) * share));
+    },
+    share,
+  );
+  await sleep(500);
+  const saw = [await reading(page)];
+  for (const viewport of [OPEN, FOLDED, OPEN, FOLDED]) {
+    await fold(viewport);
+    saw.push(await reading(page));
+  }
+  const [first] = saw;
+  return {
+    ok:
+      first.at !== null &&
+      saw[1].width === OPEN.width &&
+      saw.every((one) =>
+        share === 1
+          ? one.end
+          : one.at === first.at && Math.abs(one.in - first.in) < 0.2,
+      ) &&
+      (share === 1 || Math.abs(saw[4].y - first.y) <= 2),
+    saw,
+  };
+};
+
 const list = (slug) => `/projects/${slug}`;
 const board = (slug) => `/projects/${slug}/board`;
 const search = (slug) => `/projects/${slug}/search?q=potatoes`;
 const LOOKS = ["default", "luna-desk"];
+/** Nothing in the page hears that the timeline has another width. */
+const DEAF = `{
+  const { observe } = ResizeObserver.prototype;
+  ResizeObserver.prototype.observe = function (el, ...rest) {
+    if (!el.matches?.("[data-testid=timeline-scroll]"))
+      observe.call(this, el, ...rest);
+  };
+}`;
 const UNDER =
   ".todou-issue-row-title{position:relative;z-index:1}.todou-issue-row-cluster{z-index:0!important}";
 
@@ -246,6 +334,20 @@ const CASES = LOOKS.flatMap((look) => [
     look,
     run: holds,
     fault: { css: ".todou-search-bar{margin-inline:-20px!important}" },
+  },
+  {
+    name: `folds-in-the-middle-${look}`,
+    look,
+    long: true,
+    run: folds(0.55),
+    fault: { script: DEAF },
+  },
+  {
+    name: `folds-at-the-end-${look}`,
+    look,
+    long: true,
+    run: folds(1),
+    fault: { script: DEAF },
   },
 ]);
 
@@ -284,7 +386,7 @@ async function seed(stack) {
     name: "seed",
   });
   /** One for each run: what a run reads there is read for good. */
-  const project = async (slug) => {
+  const project = async (slug, isLong = false) => {
     await request("POST", "/projects", { slug, name: slug, description: "" });
     await request("POST", `/projects/${slug}/members`, {
       login,
@@ -328,14 +430,28 @@ async function seed(stack) {
         ],
       },
     });
-    return { slug, web: stack.webUrl, pushed, asked };
+    // Twice as many paragraphs in one comment as in the next, and each long
+    // enough to be folded into other lines when the page gets wider.
+    let long;
+    if (isLong) {
+      long = await issue("What was said of the potatoes");
+      for (let i = 1; i <= 24; i++)
+        await comment(long, {
+          body: Array.from(
+            { length: 1 + (i % 4) },
+            (_, n) =>
+              `${i}.${n + 1} ${"They were green, and somebody had to say so before they were peeled. ".repeat(2 + ((i + n) % 5))}`,
+          ).join("\n\n"),
+        });
+    }
+    return { slug, web: stack.webUrl, pushed, asked, long };
   };
   return { project, cookie: () => cookie };
 }
 
 /** `picture`: where to leave what the case ended on. */
 async function once(browser, stack, account, test, fault, slug, picture) {
-  const cards = await account.project(slug);
+  const cards = await account.project(slug, test.long);
   const cookie = account.cookie();
   const context = await browser.newContext();
   try {
@@ -348,6 +464,7 @@ async function once(browser, stack, account, test, fault, slug, picture) {
       },
       scripts: [
         `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ theme: test.look, mode: "light" }))})`,
+        ...(fault?.script ? [fault.script] : []),
         ...(fault?.css
           ? [
               `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,

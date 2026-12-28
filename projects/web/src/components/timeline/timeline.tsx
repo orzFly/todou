@@ -75,6 +75,7 @@ import {
   restoreAnchor,
   useKeepReading,
 } from "@/components/timeline/use-keep-reading.ts";
+import { usePlaceAcrossWidths } from "@/components/timeline/use-place-across-widths.ts";
 import { useQuestionLanding } from "@/components/timeline/use-question-landing.ts";
 import { useRunHeads } from "@/components/timeline/use-run-heads.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
@@ -425,6 +426,8 @@ export function Timeline({
     return () => clearTimeout(id);
   }, [fillIndex]);
   useKeepReading(listRef, fillIndex > 0);
+  const atEnd = useCallback(() => endOnScreen(listRef.current) === true, []);
+  usePlaceAcrossWidths(listRef, hasContent && !replace, atEnd);
   useRunHeads(listRef, titleEdge);
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
     // revealBlock has already moved the viewport. Do not wait for a native
@@ -882,7 +885,8 @@ export function Timeline({
 
   return (
     // Native scroll anchoring would fight the manual insert compensation
-    // above, adjusting the viewport a second time for the same insertion.
+    // above, adjusting the viewport a second time for the same insertion. What
+    // it would do for a change of width is `usePlaceAcrossWidths`.
     <TimelineSettlementsProvider settlements={settlements}>
       <div>
         <div
