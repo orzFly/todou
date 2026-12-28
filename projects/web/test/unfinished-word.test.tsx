@@ -72,7 +72,7 @@ describe("a send with a word unfinished (T-1234)", () => {
     expect(sent).toHaveBeenCalledTimes(1);
   });
 
-  // An iPhone ends the word on its letters as the press moves the focus, and
+  // Chromium ends the word on its letters as the press moves the focus, and
   // there is nothing left to pick from.
   it("keeps the focus, and the word, in the box as the button is pressed", () => {
     draw();

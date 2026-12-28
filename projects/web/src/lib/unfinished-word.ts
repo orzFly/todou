@@ -60,9 +60,9 @@ export function watchWords(doc: Document): void {
   on("pointerdown", () => {
     pressed = performance.now();
   });
-  // A press moves the focus to the button, or to nowhere, and an iPhone ends
-  // the word on its letters with that: the box keeps the focus instead, and
-  // the word can still be picked. The click comes all the same.
+  // Chromium moves the focus to a pressed button and ends the word on its
+  // letters with that: the box keeps the focus instead, and the word can still
+  // be picked. The click comes all the same.
   doc.addEventListener(
     "mousedown",
     (event) => {
