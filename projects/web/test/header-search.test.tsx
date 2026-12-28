@@ -265,6 +265,42 @@ describe("the header's search, on the search page", () => {
   });
 });
 
+describe("the header's search, once it has jumped (T-1181)", () => {
+  async function typed(text: string) {
+    const view = renderShellAt(1280);
+    const input = (await view.findByLabelText(
+      "Search this project",
+    )) as HTMLInputElement;
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: text } });
+    return { view, input };
+  }
+
+  it.each(["Enter", "a click"])(
+    "leaves the keys to the card, after %s",
+    async (how) => {
+      const { view, input } = await typed("T-141");
+      const row = await waitFor(() => {
+        const link = view.container.querySelector(
+          '[role="listbox"] a[href="/projects/todou/issues/141"]',
+        );
+        expect(link).not.toBeNull();
+        return link as HTMLElement;
+      });
+      expect(document.activeElement).toBe(input);
+      if (how === "Enter") fireEvent.keyDown(input, { key: "Enter" });
+      else fireEvent.click(row);
+      await waitFor(() =>
+        expect(view.router.state.location.pathname).toBe(
+          "/projects/todou/issues/141",
+        ),
+      );
+      expect(document.activeElement).toBe(document.body);
+      expect(view.container.querySelector('[role="listbox"]')).toBeNull();
+    },
+  );
+});
+
 describe("dismissed header reference searches", () => {
   it.each(["Escape", "blur"])(
     "stops hidden polling after %s and resumes on focus",

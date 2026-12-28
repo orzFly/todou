@@ -669,3 +669,48 @@ export async function probeBadgeFold(options = {}, fault = {}) {
     sliverCount: slivers.length,
   };
 }
+
+/**
+ * Run inside Chromium: of each spec file's hit, how wide its words stand and
+ * whether the file is on their line. `fileFirst` puts back the columns of
+ * before T-1181, in which the file never wrapped.
+ */
+export function probeHitWords({ short, long }, { fileFirst = false } = {}) {
+  const failures = [];
+  const measured = {};
+  const undo = [];
+  const set = (element, property, value) => {
+    const before = element.style.getPropertyValue(property);
+    element.style.setProperty(property, value);
+    undo.push(() => element.style.setProperty(property, before));
+  };
+  const rows = [...document.querySelectorAll('li > a[href*="/spec?file="]')];
+  const wide = innerWidth >= 1024;
+  for (const path of [short, ...long]) {
+    const row = rows.find((each) => each.textContent.includes(`${path} · v1`));
+    const file = row?.querySelector(".todou-search-hit-meta");
+    const words = row?.querySelector(".todou-search-hit-snippet");
+    if (!file || !words) return { coverageErrors: [`no-hit:${path}`] };
+    if (fileFirst) {
+      set(row, "display", "grid");
+      set(
+        row,
+        "grid-template-columns",
+        wide ? "auto auto minmax(0, 1fr) auto" : "auto minmax(0, 1fr)",
+      );
+      set(file, "white-space", "nowrap");
+      set(file, "max-width", "none");
+    }
+    const [at, of, box] = [file, words, row].map((element) =>
+      element.getBoundingClientRect(),
+    );
+    const beside = of.left >= at.right;
+    measured[path] = { file: at.width, words: of.width, beside };
+    if (of.width < 160) failures.push("words-squeezed");
+    if (at.right > box.right || of.right > box.right)
+      failures.push("past-the-row");
+    if (path === short && !beside) failures.push("short-name-alone");
+  }
+  for (const restore of undo) restore();
+  return { failures: [...new Set(failures)], measured };
+}

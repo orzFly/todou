@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * Manual 390px regression for the search jump rows (T-446): the offer panel's
- * rows in the header box, and the jump banner on the search page.
+ * rows in the header box, and the jump banner on the search page. And for the
+ * hits below them: a file under several folders leaves the words found in it
+ * a column to stand in (T-1181).
  *
  * Usage: node scripts/search-wrap-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -32,6 +34,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   probeBadgeFold,
+  probeHitWords,
   probeRefRowWidth,
   probeShortRowParity,
 } from "./browser/search-wrap-probe.mjs";
@@ -70,6 +73,11 @@ row's centring away is that check's required red. The comment row is
 compared on its first line alone, and taking the one-line height off the
 slot that holds its icon is its required red.
 
+Then the hits of one word in three spec files, a short name and two paths: at
+390 and at 1280 the words of each are at least 160px wide, the short name
+stays on their line, and nothing goes past the row. The pre-fix columns put
+back, where the file took all it wanted, are the required red.
+
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
 Exit codes: 0 pass, 1 layout/fault assertion, 2 infrastructure/coverage error.
@@ -89,6 +97,13 @@ const SHORT_AGENT = { login: "bot-one", display_name: "Bot One" };
 const SHORT_CONTEXT = { agent: "claude-code", model: "claude-opus-5-5" };
 const HOME = "home";
 const MIRROR = "mirror";
+/** The word looked for, and the files it is in. */
+const WORD = "turnips";
+const SHORT_FILE = "design.md";
+const LONG_FILES = [
+  "a/path/that/takes/room/plan.md",
+  `docs/${"a-folder-with-a-long-name/".repeat(4)}proposal.md`,
+];
 
 async function seed(stack) {
   let cookie = "";
@@ -173,6 +188,14 @@ async function seed(stack) {
   if (agentNote.agent_context?.model !== SHORT_CONTEXT.model) {
     throw new Error("the agent's comment was written without its context");
   }
+  const planned = await issue(HOME, "A card with a spec in folders");
+  await call("POST", `/projects/${HOME}/issues/${planned.number}/spec/push`, {
+    message: "v1",
+    files: [SHORT_FILE, ...LONG_FILES].map((path) => ({
+      path,
+      body: `The ${WORD} go in the walled bed, two rows of them, with the netting over them until the first frost has been.`,
+    })),
+  });
   for (let n = 0; n < 2; n++) await issue(MIRROR, `Mirror card ${n + 1}`);
   const qualified = await issue(MIRROR, "The card a qualified ref names");
   const travelling = await issue(MIRROR, "The card that moved house");
@@ -572,6 +595,47 @@ async function main() {
         );
       } finally {
         await signed.close();
+      }
+
+      const hits = await openPage(
+        browser,
+        context,
+        fixture,
+        `/projects/${HOME}/search?q=${WORD}`,
+      );
+      try {
+        const files = { short: SHORT_FILE, long: LONG_FILES };
+        await waitFor(
+          hits,
+          (count) =>
+            document.querySelectorAll('li > a[href*="/spec?file="]').length ===
+            count,
+          [1 + LONG_FILES.length],
+          "the hits in the spec's files",
+        );
+        for (const width of [390, 1280]) {
+          await hits.send("Emulation.setDeviceMetricsOverride", {
+            ...VIEWPORT,
+            width,
+            mobile: false,
+          });
+          await sleep(300);
+          record(
+            `hits-${width}-green`,
+            await evaluate(hits, probeHitWords, files),
+          );
+          record(
+            `hits-${width}-file-first-red`,
+            await evaluate(hits, probeHitWords, files, { fileFirst: true }),
+            { expectRed: true, requiredRed: ["words-squeezed"] },
+          );
+          record(
+            `hits-${width}-restored-green`,
+            await evaluate(hits, probeHitWords, files),
+          );
+        }
+      } finally {
+        await hits.close();
       }
 
       // The other direction, once per spelling a short ref comes in.

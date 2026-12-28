@@ -490,6 +490,10 @@ export function SearchBox({
     // A jump is not a search: the box empties rather than keep a ref that
     // now names the page the reader is on.
     setValue("");
+    // And lets go of the keys, which are for the page from here on: Page Down
+    // stayed in the box, and Space opened its panel over the card (T-1181). A
+    // link that opens a tab of its own leaves the reader where they were.
+    if (destination.to !== "external") input()?.blur();
     if (destination.to === "card") {
       const { target } = destination;
       navigate({

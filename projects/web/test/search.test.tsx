@@ -1153,6 +1153,8 @@ describe("SearchBox · the jump offer", () => {
     expect(external?.textContent).not.toMatch(/#comment-|comment by/);
     expect(external?.querySelector("[data-jump-byline]")).toBeNull();
 
+    const box = utils.container.querySelector("input") as HTMLInputElement;
+    act(() => box.focus());
     submit(utils.container);
     await waitFor(() =>
       expect(open).toHaveBeenCalledWith(
@@ -1161,8 +1163,9 @@ describe("SearchBox · the jump offer", () => {
         "noreferrer",
       ),
     );
-    // Opening a tab is not leaving this page.
+    // Opening a tab is not leaving this page, nor the box (T-1181).
     expect(utils.where().pathname).toBe("/");
+    expect(document.activeElement).toBe(box);
     open.mockRestore();
   });
 

@@ -753,10 +753,12 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
   const linkState = useReturnLinkState();
   const byline = bylineOf(hit);
   const where = (
-    <span className="todou-search-hit-meta shrink-0">{whereLabel(hit)}</span>
+    <span className="todou-search-hit-meta max-w-full wrap-anywhere">
+      {whereLabel(hit)}
+    </span>
   );
   const snippet = (
-    <span className="todou-search-hit-snippet min-w-0 flex-1 break-words">
+    <span className="todou-search-hit-snippet min-w-0 flex-1 basis-40 break-words">
       <SearchHighlight snippet={hit.snippet} />
     </span>
   );
@@ -793,15 +795,17 @@ function HitRow({ slug, hit }: { slug: string; hit: SearchItem }) {
           data-byline="narrow"
           byline={byline}
           hidden={hit.hidden}
-          className="col-span-full @3xl/hits:hidden"
+          className="basis-full @3xl/hits:hidden"
         />
       </>
     );
+  // Where it is found and the words found there stand side by side for as long
+  // as the words have a column to stand in; else each has a line of its own. A
+  // file under several folders left them the width of two letters (T-1181).
   const className = clsx(
-    "todou-search-hit items-baseline",
-    byline === null
-      ? "flex"
-      : "todou-search-hit--with-byline grid grid-cols-[auto_minmax(0,1fr)] @3xl/hits:grid-cols-[auto_auto_minmax(0,1fr)_auto]",
+    "todou-search-hit flex flex-wrap items-baseline",
+    byline !== null &&
+      "todou-search-hit--with-byline @3xl/hits:grid @3xl/hits:grid-cols-[auto_fit-content(40%)_minmax(0,1fr)_auto]",
   );
 
   if (hit.kind === "spec") {
