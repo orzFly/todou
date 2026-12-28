@@ -118,7 +118,11 @@ describe("IssueLink status category", () => {
       expect(link.getAttribute("href")).toBe("/projects/p/issues/7");
       expect(link.querySelector(`svg.${icon}`)).not.toBeNull();
       expect(link.querySelector(`svg.${other}, svg.lucide-circle`)).toBeNull();
-      expect(link.querySelector("svg")?.style.color).toBe(item.status.color);
+      const drawn = link.querySelector("svg") as SVGElement;
+      expect(drawn.style.getPropertyValue("--todou-status")).toBe(
+        item.status.color,
+      );
+      expect(look.on(drawn).color).toBe("var(--todou-status)");
     },
   );
 
