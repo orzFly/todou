@@ -316,10 +316,21 @@
     border-color: var(--info-edge);
   }
 
-  /* shutting down turns the desktop grey */
-  .orz-dialog-overlay {
+  /* Shutting down turns the desktop grey, but not on iOS: Safari there paints
+     its status bar and its toolbar with a scrim's colour, and with the bright
+     page's own where the scrim has a backdrop filter (T-1169). Only WebKit on
+     iOS knows `-webkit-touch-callout`. */
+  .orz-dialog-overlay,
+  .orz-sheet-overlay--overlay-dim,
+  .orz-modal-page-scrim {
     background: color-mix(in oklab, var(--dim) 30%, transparent);
-    backdrop-filter: grayscale(1);
+  }
+  @supports not (-webkit-touch-callout: none) {
+    .orz-dialog-overlay,
+    .orz-sheet-overlay--overlay-dim,
+    .orz-modal-page-scrim {
+      backdrop-filter: grayscale(1);
+    }
   }
   .orz-dialog-content {
     --orz-background: var(--face);
@@ -659,10 +670,6 @@
   }
 
   /* ---- sheets, windows and pages that open over one: each is a window ---- */
-  .orz-sheet-overlay--overlay-dim {
-    background: color-mix(in oklab, var(--dim) 30%, transparent);
-    backdrop-filter: grayscale(1);
-  }
   .orz-sheet-content {
     --orz-background: var(--face);
     gap: 0;
@@ -795,10 +802,6 @@
     color: var(--paper);
   }
 
-  .orz-modal-page-scrim {
-    background: color-mix(in oklab, var(--dim) 30%, transparent);
-    backdrop-filter: grayscale(1);
-  }
   .orz-modal-page-content {
     background: var(--orz-background);
     color: var(--ink);

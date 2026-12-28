@@ -11,6 +11,15 @@
     background: var(--caption);
     color: var(--paper);
   }
+  /* Under the gradient, for Safari on iOS alone: it paints its status bar with
+     this colour, and finds none in a gradient (T-1169). Elsewhere it would be
+     a line along the header's edge, where a screen at 125% has that edge in
+     the middle of a pixel. Only WebKit on iOS knows `-webkit-touch-callout`. */
+  @supports (-webkit-touch-callout: none) {
+    .orz-masthead {
+      background-color: var(--b);
+    }
+  }
   .todou-masthead-row {
     gap: 0;
     height: 40px;
