@@ -138,7 +138,6 @@ function seededClient(
     open_external_links_in_new_tab: false,
     project_icon_fallback: "colorful_text",
     user_avatar_fallback: "monochrome_text",
-    board_column_tint: "header",
     load_external_images: false,
     html_network_access: false,
   } satisfies MePrefs);

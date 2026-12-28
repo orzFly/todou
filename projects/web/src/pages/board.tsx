@@ -78,7 +78,7 @@ import {
 import { projectLists } from "@/api/held-lists.ts";
 import { heldAt } from "@/api/issue-pages.ts";
 import { type IssueSearch, useCardTicks } from "@/api/issues.ts";
-import { useBoardColumnTint, useRefPlacement } from "@/api/prefs.ts";
+import { useRefPlacement } from "@/api/prefs.ts";
 import {
   labelsQuery,
   membersQuery,
@@ -429,7 +429,6 @@ export function BoardPage({
     (ids: string[]) => setPicked(ids.map(Number)),
     [],
   );
-  const tint = useBoardColumnTint();
   const { folded, setFolded } = useBoardFolds(slug);
   const { width, setWidth } = useBoardWidth();
   // Below `md` a column is orz's swipe page, as wide as the screen allows,
@@ -553,7 +552,6 @@ export function BoardPage({
           // A move is a status change, by the pointer or by the keyboard.
           disabled={!canTriage}
           labels={BOARD_LABELS}
-          tint={tint}
           folded={foldedIds}
           onFoldedChange={onFoldedChange}
         >

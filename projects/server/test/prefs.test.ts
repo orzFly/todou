@@ -22,7 +22,6 @@ const DEFAULTS = {
   open_external_links_in_new_tab: false,
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
-  board_column_tint: "header",
   load_external_images: false,
   html_network_access: false,
 };
@@ -230,26 +229,45 @@ describe("user preferences", () => {
     expect(await json(await getPrefs())).toEqual(DEFAULTS);
   });
 
-  it("round-trips the board column tint (T-915)", async () => {
-    await storeBlob({});
+  it("reads past a column tint stored before T-1168, and keeps the rest", async () => {
+    await storeBlob({
+      board_column_tint: "header",
+      ref_placement_detail: "after",
+    });
 
-    const res = await patchPrefs({ board_column_tint: "column" });
+    const res = await getPrefs();
     expect(res.status).toBe(200);
-    const expected = { ...DEFAULTS, board_column_tint: "column" };
-    expect(await json(res)).toEqual(expected);
-    expect(await json(await getPrefs())).toEqual(expected);
+    expect(await json(res)).toEqual({
+      ...DEFAULTS,
+      ref_placement_detail: "after",
+    });
   });
 
-  it("refuses a column tint the enum does not name, naming the key", async () => {
-    const res = await patchPrefs({ board_column_tint: "none" });
-    expect(res.status).toBe(422);
-    expect((await json(res)).error.message).toContain("board_column_tint");
-  });
+  it("takes a column tint from a tab older than T-1168, and stores none of it", async () => {
+    await storeBlob({ ref_placement_detail: "after" });
 
-  it("reads a stored column tint it cannot parse as the default", async () => {
-    await storeBlob({ board_column_tint: "none" });
+    const alone = await patchPrefs({ board_column_tint: "header" });
+    expect(alone.status).toBe(200);
+    expect(await json(alone)).toEqual({
+      ...DEFAULTS,
+      ref_placement_detail: "after",
+    });
 
-    expect(await json(await getPrefs())).toEqual(DEFAULTS);
+    const beside = await patchPrefs({
+      board_column_tint: "column",
+      show_weak_unread: false,
+    });
+    expect(beside.status).toBe(200);
+    expect(await json(beside)).toEqual({
+      ...DEFAULTS,
+      ref_placement_detail: "after",
+      show_weak_unread: false,
+    });
+
+    const rows = await t.ctx.router.system().select().from(userPrefs);
+    expect(rows.map((row) => row.prefs)).toEqual([
+      { ref_placement_detail: "after", show_weak_unread: false },
+    ]);
   });
 
   it("keeps an own_line board placement stored before the default moved (T-915)", async () => {

@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { MePrefs, MePrefsPatch } from "../src/schemas/prefs.ts";
 
 describe("board preferences (T-915)", () => {
-  it("defaults to a header-only tint and the ref after the title", () => {
-    const prefs = MePrefs.parse({});
-    expect(prefs.board_column_tint).toBe("header");
-    expect(prefs.ref_placement_board).toBe("after");
+  it("defaults to the ref after the title", () => {
+    expect(MePrefs.parse({}).ref_placement_board).toBe("after");
   });
 
   it("keeps a stored own_line placement over the new default", () => {
@@ -14,17 +12,23 @@ describe("board preferences (T-915)", () => {
     ).toBe("own_line");
   });
 
-  it("accepts a column tint in a patch and refuses a value outside the enum", () => {
-    expect(MePrefsPatch.parse({ board_column_tint: "column" })).toEqual({
-      board_column_tint: "column",
-    });
-    expect(MePrefsPatch.safeParse({ board_column_tint: "none" }).success).toBe(
-      false,
-    );
+  it("fills no default into a patch", () => {
+    expect(MePrefsPatch.parse({})).toEqual({});
   });
 
-  it("leaves the tint out of a patch that does not name it", () => {
-    expect(MePrefsPatch.parse({})).toEqual({});
+  it("drops the retired column tint from a patch, and keeps the rest (T-1168)", () => {
+    expect(
+      MePrefsPatch.parse({
+        board_column_tint: "header",
+        ref_placement_board: "before",
+      }),
+    ).toEqual({ ref_placement_board: "before" });
+  });
+
+  it("still refuses any other key it does not know, and a body that is no object", () => {
+    for (const body of [{ potato: 1 }, null, "column", []]) {
+      expect(MePrefsPatch.safeParse(body).success).toBe(false);
+    }
   });
 });
 

@@ -31,18 +31,25 @@ import { layOutColumns } from "./board-layout.ts";
 import { stubPointer } from "./pointer.ts";
 import { testQueryClient } from "./render.tsx";
 
-// The board page reads the column tint exactly once per render, and a card's
+// The board page reads the column width exactly once per render, and a card's
 // content reads the board's ref placement exactly once per render; nothing
 // else on the board does either, so the call counts are the renders.
 const renders = vi.hoisted(() => ({ page: 0, content: 0 }));
+vi.mock("../src/api/useBoardWidth.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/api/useBoardWidth.ts")>();
+  return {
+    ...actual,
+    useBoardWidth: (() => {
+      renders.page++;
+      return actual.useBoardWidth();
+    }) as typeof actual.useBoardWidth,
+  };
+});
 vi.mock("../src/api/prefs.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/api/prefs.ts")>();
   return {
     ...actual,
-    useBoardColumnTint: (() => {
-      renders.page++;
-      return actual.useBoardColumnTint();
-    }) as typeof actual.useBoardColumnTint,
     useRefPlacement: ((
       surface: Parameters<typeof actual.useRefPlacement>[0],
     ) => {

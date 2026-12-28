@@ -406,7 +406,6 @@ function seedFlatRowContext(client: QueryClient) {
     boxed_ref_links: true,
     truncate_ref_title: true,
     show_repeated_ref_title: false,
-    board_column_tint: "header",
     load_external_images: false,
     html_network_access: false,
   });

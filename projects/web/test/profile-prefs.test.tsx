@@ -84,7 +84,6 @@ const DEFAULT_PREFS: MePrefs = {
   open_external_links_in_new_tab: false,
   project_icon_fallback: "colorful_text",
   user_avatar_fallback: "monochrome_text",
-  board_column_tint: "header",
   load_external_images: false,
   html_network_access: false,
 };
@@ -241,7 +240,7 @@ describe("preferences split into categories (T-557)", () => {
       "External content",
       "Text editor",
     ]);
-    expect(view.getAllByRole("radiogroup")).toHaveLength(8);
+    expect(view.getAllByRole("radiogroup")).toHaveLength(7);
     expect(view.queryByRole("combobox")).toBeNull();
     expect(
       view.queryByRole("switch", { name: "Weak unread hints" }),
@@ -363,12 +362,9 @@ describe("profile display preferences (T-157)", () => {
   });
 });
 
-/** The lane drawn beside a Board choice: one sample answers both. */
-async function previewColumn(
-  view: ReturnType<typeof renderSettings>,
-  name = "Column color",
-) {
-  const control = await group(view, name);
+/** The lane drawn beside the board's column width. */
+async function previewColumn(view: ReturnType<typeof renderSettings>) {
+  const control = await group(view, "Column width");
   const column = control
     .closest("section")
     ?.querySelector("[data-appearance-preview] [data-slot=board-column]");
@@ -376,73 +372,13 @@ async function previewColumn(
   return column as HTMLElement;
 }
 
-describe("board column colour (T-915)", () => {
-  it("holds Header only for an account that never chose", async () => {
-    const view = renderSettings();
-    expect(await chosen(view, "Column color")).toEqual(["Header only"]);
-  });
-
-  it("reads Header only from a server that sends no tint", async () => {
-    const view = renderSettings({ board_column_tint: undefined });
-    expect(await chosen(view, "Column color")).toEqual(["Header only"]);
-  });
-
-  it("offers the two tints, in a group of their own", async () => {
-    const view = renderSettings();
-    const options = within(await group(view, "Column color"))
-      .getAllByRole("radio")
-      .map((radio) => radio.getAttribute("id"))
-      .map((id) => document.querySelector(`label[for="${id}"]`)?.textContent);
-    expect(options).toEqual(["Whole column", "Header only"]);
-    const section = (await group(view, "Column color")).closest("section");
-    expect(
-      within(section as HTMLElement).getByRole("heading", { level: 2 })
-        .textContent,
-    ).toBe("Board");
-    // No (i): the sample beside it says what each one does.
-    expect(
-      within(section as HTMLElement).queryByRole("button", { name: /^About/ }),
-    ).toBeNull();
-  });
-
-  it("patches the tint alone when Whole column is picked", async () => {
-    const spy = vi.spyOn(api, "patchMyPrefs").mockResolvedValue({
-      ...DEFAULT_PREFS,
-      board_column_tint: "column",
-      load_external_images: false,
-      html_network_access: false,
-    });
-    const view = renderSettings();
-    await pick(view, "Column color", "Whole column");
-
-    await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith({ board_column_tint: "column" }),
-    );
-    expect(spy.mock.calls).toHaveLength(1);
-  });
-
-  it("tints the sample column as the choice says, the moment it changes", async () => {
-    vi.spyOn(api, "patchMyPrefs").mockReturnValue(new Promise(() => {}));
-    const view = renderSettings();
-    const column = await previewColumn(view);
-    expect(column.getAttribute("data-color")).not.toBeNull();
-    const tint = () =>
-      partOf(column.closest("[data-slot=board]"), "board").tint;
-    expect(tint()).toBe("header");
-    expect(column.textContent).toContain("In Progress");
-
-    await pick(view, "Column color", "Whole column");
-    await waitFor(() => expect(tint()).toBe("column"));
-  });
-});
-
 describe("board column width on Appearance (T-941)", () => {
   const KEY = boardWidthKey(me.id);
   afterEach(() => localStorage.clear());
 
   const classes = (column: HTMLElement) => column.className.split(/\s+/);
 
-  it("holds Medium in a browser that never chose, under Column color", async () => {
+  it("holds Medium in a browser that never chose, alone under Board", async () => {
     const view = renderSettings();
     expect(await chosen(view, "Column width")).toEqual(["Medium"]);
     const options = within(await group(view, "Column width"))
@@ -452,19 +388,32 @@ describe("board column width on Appearance (T-941)", () => {
     expect(options).toEqual(["Narrow", "Medium", "Wide"]);
     const section = (await group(view, "Column width")).closest("section");
     expect(
+      within(section as HTMLElement).getByRole("heading", { level: 2 })
+        .textContent,
+    ).toBe("Board");
+    expect(
       within(section as HTMLElement)
         .getAllByRole("radiogroup")
         .map((each) => each.getAttribute("aria-labelledby")),
-    ).toEqual(["board-column-tint-label", "board-column-width-label"]);
-    expect(classes(await previewColumn(view, "Column width"))).toEqual(
+    ).toEqual(["board-column-width-label"]);
+    expect(classes(await previewColumn(view))).toEqual(
       expect.arrayContaining(["w-80", "max-w-full"]),
     );
+  });
+
+  it("draws the sample as a board does, in its status's colour on the whole column (T-1168)", async () => {
+    const column = await previewColumn(renderSettings());
+    expect(column.getAttribute("data-color")).not.toBeNull();
+    expect(partOf(column.closest("[data-slot=board]"), "board").tint).toBe(
+      "column",
+    );
+    expect(column.textContent).toContain("In Progress");
   });
 
   it("keeps Wide in this browser, not on the account, and widens the sample", async () => {
     const patch = vi.spyOn(api, "patchMyPrefs");
     const view = renderSettings();
-    const column = await previewColumn(view, "Column width");
+    const column = await previewColumn(view);
 
     await pick(view, "Column width", "Wide");
 
@@ -487,9 +436,7 @@ describe("board column width on Appearance (T-941)", () => {
     await waitFor(async () =>
       expect(await chosen(view, "Column width")).toEqual(["Narrow"]),
     );
-    expect(classes(await previewColumn(view, "Column width"))).toContain(
-      "w-72",
-    );
+    expect(classes(await previewColumn(view))).toContain("w-72");
   });
 });
 

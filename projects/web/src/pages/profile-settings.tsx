@@ -17,7 +17,6 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import type {
-  BoardColumnTint,
   BoardRefPlacement,
   Me,
   MeUpdateInput,
@@ -29,7 +28,6 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
   prefsQuery,
-  useBoardColumnTint,
   useBoxedRefLinks,
   useOpenExternalLinksInNewTab,
   usePatchPrefs,
@@ -327,52 +325,30 @@ function DisplaySection() {
   );
 }
 
-const BOARD_COLUMN_TINTS: ReadonlyArray<{
-  value: BoardColumnTint;
-  label: string;
-}> = [
-  { value: "column", label: "Whole column" },
-  { value: "header", label: "Header only" },
-];
-
 const BOARD_WIDTH_OPTIONS = BOARD_WIDTHS.map((width) => ({
   value: width,
   label: BOARD_WIDTH_NAME[width],
 }));
 
 /**
- * How far a board column's status colour reaches (T-915), and how wide the
- * columns stand (T-941). The width is this browser's, the board's ⋯ holds
- * the same one, and the one sample answers both.
+ * How wide a board's columns stand (T-941). The width is this browser's, and
+ * the board's ⋯ holds the same one.
  */
 function BoardSection() {
-  const prefs = useQuery(prefsQuery);
-  const patch = usePatchPrefs();
-  const tint = useBoardColumnTint();
   const signedIn = useQuery(meQuery).data !== undefined;
   const { width, setWidth } = useBoardWidth();
 
   return (
     <SettingsGroup id="board" title="Board">
       <PreviewRow preview={<BoardColumnPreview width={width} />}>
-        <div className="space-y-4">
-          <ChoiceRow
-            id="board-column-tint"
-            label="Column color"
-            value={tint}
-            options={BOARD_COLUMN_TINTS}
-            disabled={prefs.isPending}
-            onChange={(value) => patch.mutate({ board_column_tint: value })}
-          />
-          <ChoiceRow
-            id="board-column-width"
-            label="Column width"
-            value={width}
-            options={BOARD_WIDTH_OPTIONS}
-            disabled={!signedIn}
-            onChange={setWidth}
-          />
-        </div>
+        <ChoiceRow
+          id="board-column-width"
+          label="Column width"
+          value={width}
+          options={BOARD_WIDTH_OPTIONS}
+          disabled={!signedIn}
+          onChange={setWidth}
+        />
       </PreviewRow>
     </SettingsGroup>
   );

@@ -19,7 +19,7 @@ import type {
 } from "@todou/shared";
 import { type ReactNode, useState } from "react";
 import { issueRefQuery } from "@/api/issue-refs.ts";
-import { prefsQuery, useBoardColumnTint } from "@/api/prefs.ts";
+import { prefsQuery } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import {
   referenceConfigQuery,
@@ -249,50 +249,41 @@ export function BoardPreview() {
   );
 }
 
-const TINT_STATUS = { name: "In Progress", color: "#3b82f6" };
+const COLUMN_STATUS = { name: "In Progress", color: "#3b82f6" };
 
 /**
- * Inside the sandbox, so it reads the tint the sandbox was just handed. The
- * width comes in from outside: it is this browser's, not a pref, and the
+ * The width comes in from outside: it is this browser's, not a pref, and the
  * sandbox's cache holds no account to key it by.
  */
-function ColumnTintSample({ width }: { width: BoardWidth }) {
-  const tint = useBoardColumnTint();
-  return (
-    <Board
-      aria-label="Board"
-      columns={PREVIEW_COLUMNS}
-      onMove={stayPut}
-      disabled
-      tint={tint}
-      className="todou-appearance-previews-board"
-    >
-      <BoardColumn
-        id="preview"
-        name={TINT_STATUS.name}
-        color={statusColumnColor(TINT_STATUS)}
-        exact
-        // At most the frame's width, which a narrow window makes narrower
-        // than Wide.
-        className={`${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full flex-none`}
-      >
-        <BoardColumnHeader className="todou-status-heading">
-          <StatusHeading status={TINT_STATUS} />
-        </BoardColumnHeader>
-        <BoardCards>
-          <BoardCard id={PREVIEW_CARD}>
-            <BoardCardContent slug={SLUG} issue={SIGN_IN} />
-          </BoardCard>
-        </BoardCards>
-      </BoardColumn>
-    </Board>
-  );
-}
-
 export function BoardColumnPreview({ width }: { width: BoardWidth }) {
   return (
     <PreviewSandbox>
-      <ColumnTintSample width={width} />
+      <Board
+        aria-label="Board"
+        columns={PREVIEW_COLUMNS}
+        onMove={stayPut}
+        disabled
+        className="todou-appearance-previews-board"
+      >
+        <BoardColumn
+          id="preview"
+          name={COLUMN_STATUS.name}
+          color={statusColumnColor(COLUMN_STATUS)}
+          exact
+          // At most the frame's width, which a narrow window makes narrower
+          // than Wide.
+          className={`${BOARD_WIDTH_SAMPLE_CLASS[width]} max-w-full flex-none`}
+        >
+          <BoardColumnHeader className="todou-status-heading">
+            <StatusHeading status={COLUMN_STATUS} />
+          </BoardColumnHeader>
+          <BoardCards>
+            <BoardCard id={PREVIEW_CARD}>
+              <BoardCardContent slug={SLUG} issue={SIGN_IN} />
+            </BoardCard>
+          </BoardCards>
+        </BoardColumn>
+      </Board>
     </PreviewSandbox>
   );
 }

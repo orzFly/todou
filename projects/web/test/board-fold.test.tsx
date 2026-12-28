@@ -166,10 +166,7 @@ function installStorage() {
   });
 }
 
-function mountBoard(
-  { fetch }: { fetch: typeof globalThis.fetch },
-  prefs: Partial<MePrefs> = {},
-) {
+function mountBoard({ fetch }: { fetch: typeof globalThis.fetch }) {
   vi.stubGlobal("fetch", fetch);
   stubPointer("fine");
   const project: Project = {
@@ -182,7 +179,7 @@ function mountBoard(
   };
   const client = testQueryClient();
   client.setQueryData(["me"], author);
-  client.setQueryData(["me-prefs"], { ...MePrefs.parse({}), ...prefs });
+  client.setQueryData(["me-prefs"], MePrefs.parse({}));
   client.setQueryData(["project", "alpha"], project);
   client.setQueryData(["statuses", "alpha"], statuses);
   client.setQueryData(["labels", "alpha"], []);
@@ -377,20 +374,14 @@ describe("folding a board column (T-915)", () => {
 });
 
 describe("a board column's status colour (T-915)", () => {
-  it("wears its status's colour, on the header alone by default", async () => {
+  it("wears its status's colour on the whole column", async () => {
     mountBoard(server());
     await screen.findByText("card 21");
     expect(column("Next").getAttribute("data-color")).not.toBeNull();
-    expect(boardTint()).toBe("header");
+    expect(boardTint()).toBe("column");
     // The stored colour itself, which the header's dot is drawn in too.
     expect(
       column("Next").style.getPropertyValue("--orz-board-column-color"),
     ).toBe(next.color);
-  });
-
-  it("tints the whole column when the account chose it", async () => {
-    mountBoard(server(), { board_column_tint: "column" });
-    await screen.findByText("card 21");
-    expect(boardTint()).toBe("column");
   });
 });

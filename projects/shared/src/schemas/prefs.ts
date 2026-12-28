@@ -15,13 +15,6 @@ export const BoardRefPlacement = lazySchema(() =>
 export type BoardRefPlacement = z.infer<typeof BoardRefPlacement>;
 
 /**
- * How far a board column's status colour reaches (T-915): over the whole
- * column, or over its header alone.
- */
-export const BoardColumnTint = lazySchema(() => z.enum(["column", "header"]));
-export type BoardColumnTint = z.infer<typeof BoardColumnTint>;
-
-/**
  * How a project without an uploaded icon draws its REF (T-555): on the
  * theme's muted square, or on a gradient hashed from its slug (T-544).
  */
@@ -103,11 +96,6 @@ export const MePrefs = lazySchema(() =>
     project_icon_fallback: ProjectIconFallback.default("colorful_text"),
     user_avatar_fallback: UserAvatarFallback.default("monochrome_text"),
     /*
-     * Board column colouring (T-915). Display-only; as with every default here,
-     * an account that stored a value keeps it.
-     */
-    board_column_tint: BoardColumnTint.default("header"),
-    /*
      * What a card loads from other hosts without asking (T-1021). Off, since
      * the request itself tells the host's owner who opened the card and when.
      */
@@ -118,26 +106,40 @@ export const MePrefs = lazySchema(() =>
 export type MePrefs = z.infer<typeof MePrefs>;
 
 /**
+ * `board_column_tint` is no longer a preference (T-1168), and a tab opened
+ * before the upgrade still offers it. Its choice is dropped here instead of
+ * refused as an unknown key, which would fail the whole patch.
+ */
+function withoutColumnTint(body: unknown): unknown {
+  if (typeof body !== "object" || body === null) return body;
+  if (!("board_column_tint" in body)) return body;
+  const { board_column_tint: _, ...patch } = body;
+  return patch;
+}
+
+/**
  * Body of PATCH /me/prefs — a shallow partial merge. Built without the
  * defaults on purpose: a defaulted key would materialize in every parsed
  * patch and overwrite the stored value ("{}" must merge as a no-op).
  */
 export const MePrefsPatch = lazySchema(() =>
-  z.strictObject({
-    show_weak_unread: z.boolean().optional(),
-    ref_placement_list: RefPlacement.optional(),
-    ref_placement_board: BoardRefPlacement.optional(),
-    ref_placement_detail: RefPlacement.optional(),
-    ref_placement_reference: RefPlacement.optional(),
-    boxed_ref_links: z.boolean().optional(),
-    truncate_ref_title: z.boolean().optional(),
-    show_repeated_ref_title: z.boolean().optional(),
-    open_external_links_in_new_tab: z.boolean().optional(),
-    project_icon_fallback: ProjectIconFallback.optional(),
-    user_avatar_fallback: UserAvatarFallback.optional(),
-    board_column_tint: BoardColumnTint.optional(),
-    load_external_images: z.boolean().optional(),
-    html_network_access: z.boolean().optional(),
-  }),
+  z.preprocess(
+    withoutColumnTint,
+    z.strictObject({
+      show_weak_unread: z.boolean().optional(),
+      ref_placement_list: RefPlacement.optional(),
+      ref_placement_board: BoardRefPlacement.optional(),
+      ref_placement_detail: RefPlacement.optional(),
+      ref_placement_reference: RefPlacement.optional(),
+      boxed_ref_links: z.boolean().optional(),
+      truncate_ref_title: z.boolean().optional(),
+      show_repeated_ref_title: z.boolean().optional(),
+      open_external_links_in_new_tab: z.boolean().optional(),
+      project_icon_fallback: ProjectIconFallback.optional(),
+      user_avatar_fallback: UserAvatarFallback.optional(),
+      load_external_images: z.boolean().optional(),
+      html_network_access: z.boolean().optional(),
+    }),
+  ),
 );
 export type MePrefsPatch = z.infer<typeof MePrefsPatch>;
