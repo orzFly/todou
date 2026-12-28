@@ -148,9 +148,12 @@ export const RunHead = memo(function RunHead({
       >
         <div
           className={clsx(
-            "todou-timeline-run-groove absolute inset-0",
-            user.kind === "machine" &&
-              "todou-timeline-run-groove--shape-hexagon",
+            "todou-timeline-run-groove absolute",
+            user.kind === "machine"
+              ? // Half of what the hexagon is taller by at either end, so that
+                // it stays level with the name.
+                "todou-timeline-run-groove--shape-hexagon inset-x-0 -inset-y-[1.75px]"
+              : "inset-0",
           )}
         />
         <div

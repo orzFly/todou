@@ -8,10 +8,14 @@
     .todou-timeline-run-groove {
       @apply rounded-full bg-groove shadow-groove forced-colors:outline forced-colors:-outline-offset-1;
     }
-    /* For an agent it comes to a point at both, as the hexagon does: the same
-       slopes, 2px outside its own. A shadow follows a box and not a mask, so
-       the light on the lower edge is the shape again, a pixel down, and the
-       shade under the upper one a gradient square to each slope. */
+    /* For an agent it comes to a point at both, as the hexagon does: orz's own
+       path (`--orz-avatar-hexagon`) at the avatar's size, with a stroke wide
+       enough to stand 2px outside it all round. It reaches past its run
+       by what the hexagon is taller than a person's avatar, on its tag.
+
+       A shadow follows a box and not a mask, so the light on the lower edge is
+       the shape again, a pixel down, and the shade under the upper one a
+       gradient square to each slope. */
     .todou-timeline-run-groove--shape-hexagon {
       --shade: color-mix(in oklab, var(--orz-shadow-tint) 15%, transparent);
       @apply rounded-none bg-transparent shadow-none;
@@ -21,8 +25,8 @@
     }
     .todou-timeline-run-groove--shape-hexagon::before,
     .todou-timeline-run-groove--shape-hexagon::after {
-      --head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 4 28 10.13V24H4V10.13z' stroke='%23000' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E");
-      --foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 12 28 5.87V-8H4V5.87z' stroke='%23000' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E");
+      --head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 4.33 27.67 11.07V24H4.33V11.07z' stroke='%23000' stroke-width='8.67' stroke-linejoin='round'/%3E%3C/svg%3E");
+      --foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 11.67 27.67 4.93V-8H4.33V4.93z' stroke='%23000' stroke-width='8.67' stroke-linejoin='round'/%3E%3C/svg%3E");
       content: "";
       position: absolute;
       inset: 0;
@@ -37,9 +41,9 @@
     }
     .todou-timeline-run-groove--shape-hexagon::after {
       background:
-        linear-gradient(152.9deg, var(--shade) 6.8px, transparent 10px) top left
+        linear-gradient(150deg, var(--shade) 7.4px, transparent 10.6px) top left
         / 50% 16px no-repeat,
-        linear-gradient(207.1deg, var(--shade) 6.8px, transparent 10px) top
+        linear-gradient(210deg, var(--shade) 7.4px, transparent 10.6px) top
         right / 50% 16px no-repeat,
         var(--orz-color-groove);
       box-shadow: inset 0 0 2px var(--orz-color-tone-2);
@@ -47,10 +51,8 @@
     .todou-timeline-run-face {
       @apply py-0.5;
     }
-    /* Without the margin orz takes a hexagon's extra height back by, which one
-       of this size has not got: 2px from the groove all round. */
     .todou-timeline-run-avatar {
-      @apply my-0 size-7;
+      @apply size-7;
     }
 
     /* The page's own ground, past the strip's corners. */
@@ -76,6 +78,11 @@
   }
 
   @layer context {
+    /* As wide as a person's and an eighth taller, which its margins take back:
+       orz's own proportions. In a square box the hexagon comes out narrower. */
+    .todou-timeline-run-avatar.orz-avatar--shape-hexagon {
+      @apply -my-[1.75px] h-[31.5px];
+    }
     .todou-timeline-run-strip .todou-user-chip-name {
       @apply font-semibold text-foreground;
     }

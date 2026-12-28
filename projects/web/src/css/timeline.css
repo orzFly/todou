@@ -76,6 +76,13 @@
       .todou-card-gutter .todou-comment-head .todou-user-chip-face .orz-avatar {
         @apply size-7;
       }
+      /* As the ones in the timeline's grooves under it (T-1161). */
+      .todou-card-gutter
+        .todou-comment-head
+        .todou-user-chip-face
+        .orz-avatar--shape-hexagon {
+        @apply -my-[1.75px] h-[31.5px];
+      }
       .todou-card-gutter .todou-comment-head .todou-user-chip-name {
         @apply ml-0;
       }
