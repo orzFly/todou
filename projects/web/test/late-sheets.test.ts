@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wearSheets } from "../src/lib/page-sheets.ts";
 import { holdSheets, lateSheets } from "../vite/late-sheets.ts";
 import { themePaintGuard } from "../vite.config.ts";
@@ -83,7 +83,12 @@ describe("the page's stylesheets, held for the opening screen (T-1240)", () => {
 });
 
 describe("the app puts them on", () => {
+  // While the page is still being read, as it is when the app starts.
+  beforeEach(() => {
+    vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+  });
   afterEach(() => {
+    vi.restoreAllMocks();
     document.head.innerHTML = "";
   });
   const settled = () => new Promise((done) => setTimeout(done, 0));
@@ -106,6 +111,21 @@ describe("the app puts them on", () => {
     third?.dispatchEvent(new Event("error"));
     await wearing;
     expect(media()).toEqual(["all", "all", "all"]);
+  });
+
+  it("when the window has loaded, though nobody told of a sheet", async () => {
+    document.head.innerHTML = `<link media="not all" data-sheet="">`;
+    const link = document.head.querySelector("link");
+    const wearing = wearSheets();
+    await settled();
+    expect(link?.media).toBe("not all");
+    window.dispatchEvent(new Event("load"));
+    await wearing;
+    expect(link?.media).toBe("all");
+    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+    document.head.innerHTML = `<link media="not all" data-sheet="">`;
+    await wearSheets();
+    expect(document.head.querySelector("link")?.media).toBe("all");
   });
 
   it("waits for nothing where they all came, or where there are none", async () => {

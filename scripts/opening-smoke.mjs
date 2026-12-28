@@ -445,6 +445,34 @@ const CASES = [
     },
   },
   {
+    // What another browser may do, and no page of ours can be stuck for.
+    name: "the-app-comes-though-no-stylesheet-says-it-is-here",
+    scripts: [
+      TICKING,
+      'for(const on of["load","error"])document.addEventListener(on,(e)=>{if(e.target.localName==="link")e.stopImmediatePropagation()},true);',
+    ],
+    run: async (page, { release }) => {
+      await up(page);
+      await release();
+      await until(
+        page,
+        () => document.querySelector("#root header") !== null,
+        "the app",
+      ).catch(() => {});
+      const saw = await evaluate(page, () => ({
+        app: document.querySelector("#root header") !== null,
+        off: document.querySelectorAll('link[media="not all"]').length,
+        told: document.querySelectorAll('link[data-sheet]:not([data-sheet=""])')
+          .length,
+      }));
+      return { ok: saw.app && saw.off === 0 && saw.told === 0, saw };
+    },
+    faults: {
+      "nor-the-window":
+        'addEventListener("load",(e)=>e.stopImmediatePropagation(),true);Object.defineProperty(document,"readyState",{get:()=>"interactive"});',
+    },
+  },
+  {
     name: "goes-in-the-frame-the-app-comes",
     scripts: [
       TICKING,
