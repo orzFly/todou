@@ -45,27 +45,47 @@ export function useKeptDraft<T>(
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** What it opened with, or was sent as: nothing of the reader's to lose. */
   const settled = useRef(value);
+  /**
+   * What is this box's under the key it has now: what it opened with, then what
+   * it last wrote. Another tab on the card has the same key, and what it has
+   * written there since is not this one's to forget.
+   */
+  const own = useRef<{ key: string | null; value: T | null }>(undefined);
 
+  const write = (at: string, now: T) => {
+    waiting.current = null;
+    writeDraft(at, now);
+    own.current = { key: at, value: now };
+  };
+  const forget = (at: string) => {
+    if (own.current?.key === at && same(readDraft(at), own.current.value))
+      dropDraft(at);
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `write` and `forget` go by refs.
   useEffect(() => {
+    if (own.current?.key !== key) {
+      // Nothing the box could open with is no draft.
+      if (own.current === undefined && key !== null && value === null)
+        dropDraft(key);
+      own.current = { key, value };
+    }
     if (key === null) return;
     waiting.current = value;
     if (value === null) {
       settled.current = null;
-      dropDraft(key);
+      forget(key);
       return;
     }
-    timer.current = setTimeout(() => {
-      waiting.current = null;
-      writeDraft(key, value);
-    }, PAUSE_MS);
+    timer.current = setTimeout(() => write(key, value), PAUSE_MS);
     return () => clearTimeout(timer.current);
   }, [key, value]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `write` goes by refs.
   useEffect(() => {
     if (key === null) return;
     const flush = () => {
-      if (waiting.current !== null) writeDraft(key, waiting.current);
-      waiting.current = null;
+      if (waiting.current !== null) write(key, waiting.current);
     };
     window.addEventListener("pagehide", flush);
     return () => {
@@ -79,10 +99,7 @@ export function useKeptDraft<T>(
 
   const kept = (now: T) => {
     if (key === null) return false;
-    if (waiting.current !== null || !same(now, value)) {
-      waiting.current = null;
-      writeDraft(key, now);
-    }
+    if (waiting.current !== null || !same(now, value)) write(key, now);
     return same(readDraft(key), now);
   };
 
@@ -106,7 +123,7 @@ export function useKeptDraft<T>(
       clearTimeout(timer.current);
       waiting.current = null;
       settled.current = live();
-      if (key !== null) dropDraft(key);
+      if (key !== null) forget(key);
     },
   };
 }

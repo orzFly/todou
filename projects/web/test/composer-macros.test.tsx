@@ -51,12 +51,15 @@ import {
   type Target,
 } from "../src/components/timeline/composer.tsx";
 import { cmFocus, cmGetValue, cmPasteFiles, cmSetValue, cmView } from "./cm.ts";
+import { forgetUnsent } from "./unsent.ts";
 
 /**
  * Macros in the comment box (T-1002): the submit's ▾ and the folded box's ⚡
  * send a macro after whatever the box holds, through the same path a typed
  * draft takes.
  */
+
+beforeEach(() => forgetUnsent(70));
 
 afterEach(() => {
   vi.mocked(toast.error).mockClear();
@@ -214,8 +217,6 @@ function mount(
           issueId={70}
           onSend={onSend}
           onSendWithCommands={onSendWithCommands}
-          failed={[]}
-          onRetry={vi.fn()}
         />
       </QueryClientProvider>
     </RouterContextProvider>,
@@ -274,7 +275,7 @@ describe("a macro sent from the submit's ▾", () => {
         { type: "spec_review", verdict: "approve", version: 3 },
         { type: "status", status_id: 2 },
       ],
-      { slug: "todou", issueNumber: 7 },
+      { slug: "todou", issueNumber: 7, issueId: 70 },
       "comment",
     );
     await waitFor(() => expect(cmGetValue(view.container)).toBe(""));
@@ -303,7 +304,7 @@ describe("a macro sent from the submit's ▾", () => {
       await waitFor(() =>
         expect(view.onSend).toHaveBeenCalledWith(
           "Read it.\n\nLooks good",
-          { slug: "todou", issueNumber: 7 },
+          { slug: "todou", issueNumber: 7, issueId: 70 },
           "comment",
         ),
       );
@@ -681,7 +682,7 @@ describe("the folded box's ⚡", () => {
           { type: "spec_review", verdict: "approve", version: 3 },
           { type: "status", status_id: 2 },
         ],
-        { slug: "todou", issueNumber: 7 },
+        { slug: "todou", issueNumber: 7, issueId: 70 },
         "comment",
       ),
     );

@@ -16,7 +16,6 @@ import { useKeepClear } from "@orz/ui/lib/toast-clearance";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
 import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
-import { stagedTokenRanges } from "@orz/ui-codemirror/extensions/staged-tokens";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type {
@@ -61,7 +60,7 @@ import {
 } from "@/api/queries.ts";
 import { useRefSpelling } from "@/api/references.ts";
 import { specQuery, viewerApprovedCurrentRound } from "@/api/spec.ts";
-import { allCommentsQuery } from "@/api/timeline.ts";
+import { allCommentsQuery, newestComment } from "@/api/timeline.ts";
 import {
   StagedFileTray,
   StagedFileUploadButton,
@@ -69,6 +68,7 @@ import {
 } from "@/components/issue/staged-files.tsx";
 import { MacroDialog } from "@/components/macros/macro-dialog.tsx";
 import { MacroMenuItems } from "@/components/macros/macro-menu-items.tsx";
+import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import {
   type BrokenCommand,
   CommandErrors,
@@ -85,7 +85,8 @@ import {
   openerLabel,
 } from "@/components/timeline/composer-watchers.tsx";
 import { useQuoteSink } from "@/components/timeline/quote-reply.tsx";
-import { commentDraftKey, readDraft } from "@/lib/drafts.ts";
+import { UnsentRow } from "@/components/timeline/unsent-row.tsx";
+import { commentDraftKey, readDraft, unsentCommentKey } from "@/lib/drafts.ts";
 import { mentionCompletionSource } from "@/lib/editor/mention-completion.ts";
 import {
   editorCompletion,
@@ -96,6 +97,7 @@ import {
   commandMarks,
 } from "@/lib/editor/slash-commands.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { keepsFiles } from "@/lib/kept-files.ts";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { plural } from "@/lib/plural.ts";
 import { blockquote } from "@/lib/quote-markdown.ts";
@@ -114,14 +116,29 @@ import {
 } from "@/lib/slash-commands.ts";
 import { useSpecReviewDrafts } from "@/lib/spec-drafts.ts";
 import { wordUnfinished } from "@/lib/unfinished-word.ts";
+import {
+  dropUnsent,
+  isLoose,
+  keepUnsent,
+  landUnsent,
+  type Refusal,
+  refuseUnsent,
+  restoreUnsent,
+  type Sent,
+  sendUnsent,
+  settleUnsent,
+  takeReturned,
+  type UnsentCard,
+  type UnsentComment,
+  unsentCard,
+  unsentOn,
+  useUnsent,
+} from "@/lib/unsent-comments.ts";
 import { useKeptDraft } from "@/lib/use-kept-draft.ts";
-import { useRefusedSave } from "@/lib/use-refused-save.tsx";
+import { useKeptFiles, withoutStagedTokens } from "@/lib/use-kept-files.ts";
+import { refusalWords, useRefusedSave } from "@/lib/use-refused-save.tsx";
 
-export type PendingComment = {
-  key: number;
-  comment: TimelineComment;
-  failed?: boolean;
-};
+export type PendingComment = { key: number; comment: TimelineComment };
 
 /**
  * The card a submission was aimed at, decided when the reader pressed the
@@ -130,106 +147,160 @@ export type PendingComment = {
  * they survive the option swap a route-param change performs on a mutation
  * that is still pending.
  */
-export type Target = { slug: string; issueNumber: number };
+export type Target = {
+  slug: string;
+  issueNumber: number;
+  /** What its unsent comments are kept under. */
+  issueId?: number;
+};
 
-let pendingKey = 0;
+/** How far back to look for a comment that may have got through. */
+const LANDED_LIMIT = 50;
+
+/** A body without the links the server made of its references as it saved it. */
+const bare = (body: string) =>
+  body.replace(/\[([^\]\n]*)\]\(\/[^)\s]*\)/g, "$1").trim();
+
+/**
+ * Whether the card has a comment that no answer came back for. Where it cannot
+ * be asked, no: a comment sent twice can be deleted, and one lost cannot.
+ */
+async function onCard(
+  { slug, issueNumber }: Target,
+  meId: number,
+  { body, kind, after }: Sent,
+): Promise<boolean> {
+  if (after === null) return false;
+  try {
+    const { items } = await api.getTimeline(slug, issueNumber, {
+      types: "comment",
+      last: true,
+      limit: LANDED_LIMIT,
+    });
+    return items.some(
+      (item) =>
+        item.type === "comment" &&
+        item.id > after &&
+        item.author.id === meId &&
+        item.kind === kind &&
+        bare(item.body) === bare(body),
+    );
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Optimistic composer: the draft appears immediately as a "sending…" item;
  * on success the timeline refetches forward and the pending item drops out.
- * Failures keep the draft with a retry affordance.
+ * One that did not get there goes back to the box (`Composer`).
  */
-export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
-  const [pending, setPending] = useState<PendingComment[]>([]);
+export function useCommentComposer(
+  slug: string,
+  issueNumber: number,
+  me: Me,
+  issueId?: number,
+) {
   // Submissions so far, each one a landing on the end of the timeline (T-917).
   // A count rather than the pending list: the slash-command path adds nothing
   // to that list.
   const [sent, setSent] = useState(0);
   const queryClient = useQueryClient();
 
-  // `/issues/7 → /issues/8` is one route with a changed param, so this hook
-  // keeps running across the jump — and it is the page that owns it, above the
-  // keyed `Composer`, so the key cannot reach `pending`. Left alone, a failed
-  // comment from card 7 would render its "sending failed" row on card 8 and
-  // Retry would post card 7's body to card 8.
-  //
-  // `Composer` resets the same way, and for the same reason (T-317): together
-  // they are what "the new card's composer is clean" means. Clearing from
-  // inside the mutation's callbacks instead would not survive the argv the
-  // failed send is retried with.
-  const [pendingFor, setPendingFor] = useState(issueNumber);
-  if (pendingFor !== issueNumber) {
-    setPendingFor(issueNumber);
-    setPending([]);
-  }
+  // Read by the card, so nothing of card 7's is ever on card 8 (T-317): this
+  // hook is the page's, above the keyed `Composer`, and keeps running across
+  // the jump.
+  const card = unsentCard(slug, issueNumber, issueId);
+  const { sending, unsure } = useUnsent(card);
+  const pending = useMemo(
+    () =>
+      sending.map(
+        ({ row, sent }): PendingComment => ({
+          key: row,
+          comment: {
+            type: "comment",
+            id: -row,
+            author: me,
+            body: sent.body,
+            kind: sent.kind,
+            component: null,
+            created_at: sent.at,
+            edited_at: null,
+            resolved_at: null,
+            hidden_at: null,
+            agent_context: null,
+          },
+        }),
+      ),
+    [sending, me],
+  );
 
-  // A comment in flight or one whose send failed exists only here — the
-  // editor was cleared the moment it was submitted — and a failed send is
-  // exactly when someone reaches for the reload button.
-  useDirtySource(() => pending.length > 0);
+  const here = useRef<UnsentCard | null>(null);
+  useEffect(() => {
+    here.current = card;
+    return () => {
+      here.current = null;
+    };
+  }, [card]);
 
+  // Closing the page cuts a request short. Leaving it for another of the app's
+  // does not, and takes nothing the browser keeps.
+  useDirtySource(
+    () => sending.length > 0 || isLoose(card),
+    () => !isLoose(card),
+  );
+
+  useEffect(() => {
+    if (unsure === "") return;
+    const target = { slug, issueNumber };
+    settleUnsent(card, (sent) => onCard(target, me.id, sent));
+  }, [unsure, card, slug, issueNumber, me.id]);
+
+  const landed = async (vars: Target & { card: UnsentCard; id: string }) => {
+    await queryClient.invalidateQueries({
+      queryKey: ["timeline", vars.slug, vars.issueNumber],
+    });
+    landUnsent(vars.card, vars.id);
+  };
   const mutation = useMutation({
-    mutationFn: (
-      vars: Target & { key: number; body: string; kind: CommentKind },
-    ) =>
-      vars.kind === "action"
-        ? api.createAction(vars.slug, vars.issueNumber, vars.body)
-        : api.createComment(vars.slug, vars.issueNumber, vars.body),
-    onSuccess: async (_created, vars) => {
-      await queryClient.invalidateQueries({
-        queryKey: ["timeline", vars.slug, vars.issueNumber],
-      });
-      setPending((prev) => prev.filter((p) => p.key !== vars.key));
-    },
-    onError: (_error, vars) => {
-      setPending((prev) =>
-        prev.map((p) => (p.key === vars.key ? { ...p, failed: true } : p)),
-      );
+    mutationFn: ({
+      slug,
+      issueNumber,
+      sent,
+    }: Target & { card: UnsentCard; id: string; sent: Sent }) =>
+      sent.kind === "action"
+        ? api.createAction(slug, issueNumber, sent.body)
+        : api.createComment(slug, issueNumber, sent.body),
+    onSuccess: (_created, vars) => landed(vars),
+    onError: async (error, vars) => {
+      // No answer is not a no: the line can go down with the comment through.
+      // Nor does this get to the end on a page that is going away, and the
+      // next one finds out.
+      const answered = error instanceof TodouError && error.status < 500;
+      if (!answered && (await onCard(vars, me.id, vars.sent))) {
+        await landed(vars);
+        return;
+      }
+      const message = `Couldn't send the ${vars.sent.kind}` as const;
+      const detail = refusalWords(error);
+      refuseUnsent(vars.card, vars.id, { message, detail });
+      if (here.current !== vars.card) toastFailure(message, detail);
     },
   });
 
   function send(body: string, target: Target, kind: CommentKind = "comment") {
-    const key = pendingKey++;
-    setPending((prev) => [
-      ...prev,
-      {
-        key,
-        comment: {
-          type: "comment",
-          id: -1 - key,
-          author: me,
-          body,
-          kind,
-          component: null,
-          created_at: new Date().toISOString(),
-          edited_at: null,
-          resolved_at: null,
-          hidden_at: null,
-          agent_context: null,
-        },
-      },
-    ]);
+    // Not this hook's card, which an upload can outlive.
+    const card = unsentCard(target.slug, target.issueNumber, target.issueId);
+    const sent = {
+      body,
+      kind,
+      at: new Date().toISOString(),
+      after: newestComment(queryClient, target.slug, target.issueNumber),
+    };
+    const text = kind === "action" ? `/me ${body}` : body;
+    const id = sendUnsent(card, text, sent);
     setSent((n) => n + 1);
-    mutation.mutate({ ...target, key, body, kind });
-  }
-
-  function retry(key: number) {
-    const entry = pending.find((p) => p.key === key);
-    if (!entry) return;
-    setPending((prev) =>
-      prev.map((p) => (p.key === key ? { ...p, failed: false } : p)),
-    );
-    setSent((n) => n + 1);
-    // This hook's own card, because it is the only one a retry can be for:
-    // `pendingFor` above clears the list on a card change, so no failed row
-    // survives the jump to be retried (T-317).
-    mutation.mutate({
-      slug,
-      issueNumber,
-      key,
-      body: entry.comment.body,
-      kind: entry.comment.kind === "action" ? "action" : "comment",
-    });
+    mutation.mutate({ ...target, card, id, sent });
   }
 
   /**
@@ -270,7 +341,6 @@ export function useCommentComposer(slug: string, issueNumber: number, me: Me) {
     pending,
     sent,
     send,
-    retry,
     sendWithCommands: (
       body: string,
       input: CommandInput[],
@@ -491,24 +561,6 @@ const WATCHERS = "[data-composer-watchers]";
 
 const NO_WATCHERS: readonly Watcher[] = [];
 
-/**
- * A saved draft without its staged files' placeholders: the files were in
- * this tab's memory, which a reload does not keep, and a placeholder naming
- * nothing would upload nothing.
- */
-function withoutStagedTokens(text: string): string {
-  let out = text;
-  for (const range of stagedTokenRanges(text, () => true).reverse()) {
-    // A token between two words takes one of its two spaces with it.
-    const between = range.unitFrom < range.from && range.unitTo > range.to;
-    out =
-      out.slice(0, range.unitFrom) +
-      (between ? " " : "") +
-      out.slice(range.unitTo);
-  }
-  return out;
-}
-
 /** A draft with words in it. */
 const written = (text: string) => (text.trim() === "" ? null : text);
 
@@ -516,20 +568,92 @@ const written = (text: string) => (text.trim() === "" ? null : text);
  * The comment box's draft for one card, kept across a reload (T-800): read
  * once as the box mounts, dropped once the box is empty, which sending makes
  * it.
+ *
+ * A comment that was sent and did not get there is `held` while the box has
+ * it (T-1231): it is then kept under its own key, with why it did not, and the
+ * box's one place on the card is left to whatever another tab has in it. With
+ * nothing else half written, the box opens on the first of them.
  */
 function useCommentDraft(
   issueId: number | undefined,
+  card: UnsentCard,
   editor: RefObject<MarkdownEditorHandle | null>,
 ) {
-  const key = issueId === undefined ? null : commentDraftKey(issueId);
-  const [initial] = useState(() =>
-    key === null ? "" : withoutStagedTokens(readDraft<string>(key) ?? ""),
+  const [start] = useState(() => {
+    // Its files are looked for once the box is there.
+    const whole = (text: string) =>
+      keepsFiles() ? text : withoutStagedTokens(text);
+    const draft =
+      issueId === undefined
+        ? null
+        : written(whole(readDraft<string>(commentDraftKey(issueId)) ?? ""));
+    const held = draft === null ? (unsentOn(card).waiting[0] ?? null) : null;
+    return { held, text: draft ?? whole(held?.text ?? "") };
+  });
+  const [draft, setText] = useState(start.text);
+  const [held, setHeld] = useState<UnsentComment | null>(start.held);
+  // Until the reader changes something, which answers it.
+  const [said, setSaid] = useState(true);
+
+  const key =
+    issueId === undefined
+      ? null
+      : held === null
+        ? commentDraftKey(issueId)
+        : unsentCommentKey(issueId, held.id);
+  const keep = (text: string) =>
+    held === null || written(text) === null
+      ? written(text)
+      : { text, refused: held.refused };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keep` is these two.
+  const value = useMemo(() => keep(draft), [draft, held]);
+  const { drop } = useKeptDraft(key, value, () =>
+    keep(editor.current?.getValue() ?? draft),
   );
-  const [draft, setDraft] = useState(initial);
-  const { drop } = useKeptDraft(key, written(draft), () =>
-    written(editor.current?.getValue() ?? draft),
-  );
-  return { initial, draft, setDraft, drop };
+
+  /** What the box holds, if anything, is its own again: a draft of the card's. */
+  function release() {
+    if (held === null) return;
+    drop();
+    dropUnsent(card, held.id);
+    setHeld(null);
+  }
+
+  return {
+    initial: start.text,
+    draft,
+    setDraft: (text: string) => {
+      setText(text);
+      if (written(text) === null) release();
+    },
+    drop,
+    release,
+    held,
+    /** Why what the box holds is not on the card, until it is changed. */
+    refused: said ? held?.refused : undefined,
+    answer: () => {
+      setSaid(false);
+      setHeld((was) =>
+        was?.refused == null || was.refused.detail === null
+          ? was
+          : { ...was, refused: { ...was.refused, detail: null } },
+      );
+    },
+    /** The box has just been given `entry`. */
+    hold: (entry: UnsentComment) => {
+      setHeld(entry);
+      setSaid(true);
+    },
+    /** What the box still has was refused before it left. */
+    refuse: (refused: Refusal) => {
+      const text = editor.current?.getValue() ?? "";
+      if (written(text) === null) return;
+      drop();
+      if (held !== null) dropUnsent(card, held.id);
+      setHeld(keepUnsent(card, text, refused));
+      setSaid(true);
+    },
+  };
 }
 
 /**
@@ -654,8 +778,6 @@ export function Composer({
   viewerRole,
   onSend,
   onSendWithCommands,
-  failed,
-  onRetry,
   openerHidden = false,
   watchers = NO_WATCHERS,
 }: {
@@ -672,8 +794,6 @@ export function Composer({
     target: Target,
     kind?: CommentKind,
   ) => Promise<unknown>;
-  failed: PendingComment[];
-  onRetry: (key: number) => void;
   /**
    * The floating button stands aside: the page is scrolled to where the dock
    * sits in flow, which on a phone is where the folded box is, as ordinary
@@ -688,7 +808,8 @@ export function Composer({
   const view = useRef<EditorView | null>(null);
   const [uploading, setUploading] = useState(false);
   const [running, setRunning] = useState(false);
-  const saved = useCommentDraft(issueId, editor);
+  const card = unsentCard(slug, issueNumber, issueId);
+  const saved = useCommentDraft(issueId, card, editor);
   const { draft } = saved;
   // Set by a press of the submit button on an empty box; any typing clears it.
   const [emptyPressed, setEmptyPressed] = useState(false);
@@ -705,6 +826,7 @@ export function Composer({
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   useKeepClear(opener);
   const staging = useStagedFiles();
+  const files = useKeptFiles(staging, editor, view);
   // Commands on their way: the box holds their only copy until they land. The
   // text of a box at rest is kept, and files not sent yet ask for themselves.
   useDirtySource(() => uploading || running);
@@ -715,6 +837,67 @@ export function Composer({
   // lists are CodeMirror's, which the plain textarea has none of.
   const [plain] = useState(plainTextEditor);
   const me = useQuery(meQuery);
+
+  // What was sent from this card and is not on it. The box has one of them at
+  // the most; the others stand above it.
+  const { waiting } = useUnsent(card);
+  const rows = waiting.filter(({ id }) => id !== saved.held?.id);
+
+  /** Into the box, over what is written in it. */
+  function putBack(entry: UnsentComment) {
+    const handle = editor.current;
+    if (handle === null) return;
+    const now = handle.getValue();
+    if (now.trim() === "") {
+      if (now !== "") handle.setValue("");
+      handle.append(entry.text);
+      saved.hold(entry);
+    } else {
+      const lead = `${entry.text}\n\n`;
+      if (view.current === null) handle.setValue(`${lead}${now}`);
+      else
+        view.current.dispatch({
+          changes: { from: 0, insert: lead },
+          selection: { anchor: entry.text.length },
+          scrollIntoView: true,
+        });
+      dropUnsent(card, entry.id);
+    }
+    void files.find();
+  }
+
+  // One that has just come back goes where it was written, unless the reader
+  // has begun on something else there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what it reads is read as one comes back.
+  useEffect(() => {
+    for (const entry of waiting) {
+      if (!takeReturned(entry.id)) continue;
+      const empty = editor.current?.getValue().trim() === "";
+      if (empty && !composing.current) putBack(entry);
+    }
+  }, [waiting]);
+
+  // The files of what the box opened with. The editor has its text by now.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens.
+  useEffect(() => {
+    void files.find();
+  }, []);
+
+  // Sent or thrown away in another tab, where this box has it as it was.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `staging` and `saved` are asked as it happens.
+  useEffect(() => {
+    if (saved.held === null || issueId === undefined) return;
+    const key = unsentCommentKey(issueId, saved.held.id);
+    const gone = (event: StorageEvent) => {
+      if (event.key !== key || event.newValue !== null) return;
+      const was = JSON.parse(event.oldValue ?? "null")?.value?.text;
+      if (was !== editor.current?.getValue()) return;
+      editor.current?.setValue("");
+      staging.clear();
+    };
+    window.addEventListener("storage", gone);
+    return () => window.removeEventListener("storage", gone);
+  }, [saved.held, issueId]);
 
   useQuoteSink((markdown) => {
     const handle = editor.current;
@@ -808,7 +991,12 @@ export function Composer({
   // would take the ▾, and the menu with it, away.
   const [splitMenuOpen, setSplitMenuOpen] = useState(false);
   const expanded =
-    engaged || opening || splitMenuOpen || !empty || broken.length > 0;
+    engaged ||
+    opening ||
+    splitMenuOpen ||
+    !empty ||
+    broken.length > 0 ||
+    rows.length > 0;
   // Folded, it is no form to say anything in: a macro sent from there says so
   // in a toast.
   const refused = useRefusedSave({
@@ -871,7 +1059,7 @@ export function Composer({
   };
 
   async function submit(source: SubmitSource = { from: "editor" }) {
-    if (uploading || running || wordUnfinished()) return;
+    if (uploading || running || files.finding || wordUnfinished()) return;
     const macro = source.from === "macro" ? source.macro : null;
     // A send judges the draft as it stands, without the pause typing gets,
     // and the editor marks the same lines at once. A macro is judged below,
@@ -888,6 +1076,7 @@ export function Composer({
         ? ("Couldn't run the commands" as const)
         : (`Couldn't run "${macro.name}"` as const);
     const sent = refused.sending();
+    saved.answer();
     // Said in the toast, for a macro: nothing on screen marks its lines.
     const refuse = (problem: BrokenCommand) =>
       toastFailure(failure, problem.reason);
@@ -896,7 +1085,7 @@ export function Composer({
     // was written on for as long as it is mounted — but an upload outlives it,
     // and the page hook this calls back into has moved to the next card by
     // then.
-    const target: Target = { slug, issueNumber };
+    const target: Target = { slug, issueNumber, issueId };
     const typed = editor.current?.getValue() ?? "";
     const raw = macro === null ? typed : joinMacro(typed, macro.body);
     // Re-parsed from the document rather than trusting the onChange mirror:
@@ -947,7 +1136,9 @@ export function Composer({
         full = await staging.resolve(full, target.slug, target.issueNumber);
       } catch (error) {
         // Draft and staged images stay put for another attempt.
-        refused.refuse(sent, "Couldn't upload the files", error);
+        const message = "Couldn't upload the files";
+        refused.refuse(sent, message, error);
+        saved.refuse({ message, detail: refusalWords(error) });
         return;
       } finally {
         setUploading(false);
@@ -987,6 +1178,9 @@ export function Composer({
         // The whole submission was refused, comment included — the draft is
         // the only copy of it, so it stays exactly as typed.
         refused.refuse(sent, failure, error);
+        // A macro is not what the box holds.
+        if (macro === null)
+          saved.refuse({ message: failure, detail: refusalWords(error) });
         // A conflict is the card having moved on — a new spec version, a
         // review already given — so what the commands were judged by is
         // read again.
@@ -1021,6 +1215,7 @@ export function Composer({
       return;
     }
     const now = editor.current?.getValue() ?? typed;
+    saved.release();
     if (now === typed) {
       editor.current?.setValue("");
       setDraft("");
@@ -1094,26 +1289,35 @@ export function Composer({
         would submit it. */}
       <div className="todou-composer">
         <div className="todou-composer-notices empty:hidden">
-          {failed.map((entry) => (
-            <div
-              key={entry.key}
-              className="todou-composer-notice todou-composer-notice--kind-failed flex items-center justify-between"
-            >
-              <span
-                role="alert"
-                className="todou-composer-notice-error truncate"
-              >
-                Couldn't send: {entry.comment.body}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onRetry(entry.key)}
-              >
-                Retry
-              </Button>
+          {rows.length > 0 && (
+            <div className="todou-composer-unsent max-h-[30dvh] overflow-y-auto">
+              {rows.map((entry) => (
+                <UnsentRow
+                  key={entry.id}
+                  entry={entry}
+                  commands={registry}
+                  onSend={(body, kind) => {
+                    onSend(body, { slug, issueNumber, issueId }, kind);
+                    dropUnsent(card, entry.id);
+                  }}
+                  onEdit={() => {
+                    putBack(entry);
+                    // Not from inside the press, which takes the focus.
+                    requestAnimationFrame(() => editor.current?.focus());
+                  }}
+                  onDiscard={() => {
+                    dropUnsent(card, entry.id);
+                    toast("Comment discarded", {
+                      action: {
+                        label: "Undo",
+                        onClick: () => restoreUnsent(card, entry),
+                      },
+                    });
+                  }}
+                />
+              ))}
             </div>
-          ))}
+          )}
           <StagedFileTray
             staged={staging.staged}
             onRemove={staging.remove}
@@ -1193,7 +1397,9 @@ export function Composer({
                 extensions={extensions}
                 onChange={(next) => {
                   setDraft(next);
+                  if (files.placing.current) return;
                   refused.clear();
+                  saved.answer();
                 }}
                 staging={staging.editor}
                 onSubmit={() => void submit()}
@@ -1237,9 +1443,15 @@ export function Composer({
                 {summary}
               </p>
             )}
-            {refused.failures && (
+            {(refused.failures ?? saved.refused) && (
               <div className="todou-composer-refused mt-1.5">
-                {refused.failures}
+                {refused.failures ??
+                  (saved.refused && (
+                    <ActionFailure
+                      message={`${saved.refused.message}.`}
+                      detail={saved.refused.detail}
+                    />
+                  ))}
               </div>
             )}
             {/* A phone's way into a folded box it cannot see (T-532). A layer of
@@ -1306,7 +1518,7 @@ export function Composer({
               <SplitButton
                 variant="default"
                 size="sm"
-                disabled={uploading || running}
+                disabled={uploading || running || files.finding}
               >
                 <SplitButtonAction
                   type="submit"

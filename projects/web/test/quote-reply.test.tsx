@@ -35,8 +35,6 @@ function mount(withComposer: boolean) {
             issueNumber={1}
             onSend={() => {}}
             onSendWithCommands={async () => undefined}
-            failed={[]}
-            onRetry={() => {}}
           />
         )}
       </QuoteReplyProvider>

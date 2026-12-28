@@ -429,8 +429,6 @@ describe("the comment box, while its commands run", () => {
         issueId={issueId}
         onSend={vi.fn()}
         onSendWithCommands={run}
-        failed={[]}
-        onRetry={vi.fn()}
       />,
       client,
     );

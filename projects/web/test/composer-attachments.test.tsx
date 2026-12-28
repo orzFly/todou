@@ -53,8 +53,6 @@ function Page() {
       issueNumber={7}
       onSend={composer.send}
       onSendWithCommands={composer.sendWithCommands}
-      failed={[]}
-      onRetry={composer.retry}
     />
   );
 }

@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import type {
   TimelineComment,
   TimelineItem,
@@ -17,7 +17,7 @@ import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IssueDetailPage } from "../src/pages/issue-detail.tsx";
 import { ProjectLayout } from "../src/pages/project-layout.tsx";
-import { cmCount, cmSetValue } from "./cm.ts";
+import { cmCount, cmGetValue, cmSetValue } from "./cm.ts";
 import {
   expectHeaderMeta,
   expectOnTextLine,
@@ -29,8 +29,8 @@ import { todouLook } from "./todou-look.ts";
 
 /**
  * What a comment's header shows before the server has given it an id
- * (T-435), driven through the real page so the `!failed`/`failed` split in
- * issue-detail decides which surface each optimistic comment lands on. A
+ * (T-435), driven through the real page, which decides whether a comment is in
+ * the timeline or, once it has been refused, back in the box. A
  * hand-built `CommentItem pending` would assert the same text while proving
  * nothing about that split.
  */
@@ -279,7 +279,7 @@ describe("an optimistic comment's header (T-435)", () => {
     }
   });
 
-  it("hands a failed send to the composer without a header of its own", async () => {
+  it("leaves the timeline once its send has failed", async () => {
     const posts = stubPage();
     const view = renderPage();
 
@@ -289,36 +289,21 @@ describe("an optimistic comment's header (T-435)", () => {
 
     posts[0]?.settle("fail");
 
-    const failure = await waitFor(() => {
-      const el = view.getByText(/Couldn't send: doomed send/);
-      return el.closest("div") as HTMLElement;
-    });
-    // It left the timeline: `issue-detail` sends only `!failed` there.
+    await view.findByText("Couldn't send the comment.");
     expect(rowFor(view, "doomed send")).toBeUndefined();
-    // And the row it landed on is the composer's own, not a comment header.
-    expect(within(failure).getByText("Retry")).toBeTruthy();
-    expect(failure.textContent).not.toContain("#comment-");
-    expect(failure.querySelector("time")).toBeNull();
-    expect(failure.querySelector("a[href*='#comment-']")).toBeNull();
-    expect(failure.closest("[data-comment-id]")).toBeNull();
+    expect(cmGetValue(view.container)).toBe("doomed send");
   });
 
-  it("gives the comment a real id only once Retry has landed it", async () => {
+  it("gives the comment a real id only once it has landed", async () => {
     const posts = stubPage();
     const view = renderPage();
 
     await send(view, "retried send");
     await waitFor(() => expect(posts).toHaveLength(1));
     posts[0]?.settle("fail");
-    const retry = await waitFor(() =>
-      within(
-        view
-          .getByText(/Couldn't send: retried send/)
-          .closest("div") as HTMLElement,
-      ).getByText("Retry"),
-    );
+    await view.findByText("Couldn't send the comment.");
 
-    fireEvent.click(retry);
+    fireEvent.click(view.getByRole("button", { name: "Comment" }));
 
     // Back to pending: in the timeline again, still with no id of its own.
     await waitFor(() => expect(posts).toHaveLength(2));

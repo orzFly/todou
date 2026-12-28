@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
-    .todou-composer-notice-error {
-      @apply text-destructive-ink;
+    .todou-composer-unsent-head {
+      @apply gap-2;
     }
 
     .todou-composer-field-row {
@@ -49,8 +49,11 @@
     .todou-composer-notice {
       @apply rounded-control bg-card px-2.5 py-1.5 text-ui shadow-raised forced-colors:outline forced-colors:-outline-offset-1;
     }
+    .todou-composer-unsent {
+      @apply space-y-1.5;
+    }
     .todou-composer-notice--kind-failed {
-      @apply gap-2;
+      @apply space-y-1;
     }
     .todou-composer-notice--kind-action {
       @apply gap-x-2;

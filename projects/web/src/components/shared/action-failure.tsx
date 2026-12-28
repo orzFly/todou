@@ -15,14 +15,17 @@ export function ActionFailure({
 }: {
   ref?: Ref<HTMLDivElement>;
   message: `${FailureMessage}.`;
-  detail: unknown;
+  /** Left out where nothing said why. */
+  detail?: unknown;
   className?: string;
 }) {
   return (
     // Said as it appears: nothing else moves, the focus least of all.
     <div ref={ref} role="alert" className={className}>
       <FieldError>{message}</FieldError>
-      <p className="todou-note todou-note--size-ui">{detailText(detail)}</p>
+      {detail != null && (
+        <p className="todou-note todou-note--size-ui">{detailText(detail)}</p>
+      )}
     </div>
   );
 }

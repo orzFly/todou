@@ -2,7 +2,8 @@
  * Text a reader has typed but not sent, kept in this browser's
  * `localStorage` so a reload or a closed tab does not take it (T-800). A
  * comment box keeps its draft per card, a question card its unsubmitted
- * answers per question comment.
+ * answers per question comment, and a comment that was sent and is not on its
+ * card yet has a place of its own (`unsent-comments.ts`).
  *
  * Each value is stored with the moment it was last written. One left alone
  * for longer than `MAX_AGE` is deleted the next time it is read rather than
@@ -30,6 +31,10 @@ function storage(): Storage | null {
 /** A comment box's key: by the card's id, which a rename or move keeps. */
 export const commentDraftKey = (issueId: number) =>
   `todou:draft:v1:comment:${issueId}`;
+
+/** A comment's that was sent and is not on the card: `id` tells it from others. */
+export const unsentCommentKey = (issueId: number, id: string) =>
+  `todou:draft:v1:unsent:${issueId}:${id}`;
 
 /** A question card's key: by the comment that asked. */
 export const questionsDraftKey = (commentId: number) =>
@@ -69,15 +74,38 @@ export function readDraft<T>(key: string, now = Date.now()): T | null {
   return parsed.value;
 }
 
-export function writeDraft<T>(key: string, value: T, now = Date.now()): void {
+/** Whether it is written down: a storage that is full or refuses takes none. */
+export function writeDraft<T>(
+  key: string,
+  value: T,
+  now = Date.now(),
+): boolean {
   const store = storage();
-  if (store === null) return;
+  if (store === null) return false;
   const stored: Stored<T> = { v: 1, at: now, value };
   try {
     store.setItem(key, JSON.stringify(stored));
+    return true;
   } catch {
     // Full or refused: the draft lives on in the box until it is sent.
+    return false;
   }
+}
+
+/** Every key kept that opens with `prefix`. */
+export function draftKeys(prefix = "todou:draft:"): string[] {
+  const store = storage();
+  if (store === null) return [];
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < store.length; i += 1) {
+      const key = store.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+  } catch {
+    // Refused part of the way: what was read of it is all there is to say.
+  }
+  return keys;
 }
 
 export function dropDraft(key: string): void {
@@ -88,4 +116,16 @@ export function dropDraft(key: string): void {
   } catch {
     // Refused: a stale draft is dropped again on its next read.
   }
+}
+
+/** Whether anything kept has `words` in it. */
+export function draftsSay(words: string): boolean {
+  const store = storage();
+  return draftKeys().some((key) => {
+    try {
+      return store?.getItem(key)?.includes(words) === true;
+    } catch {
+      return false;
+    }
+  });
 }

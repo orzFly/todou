@@ -8,7 +8,8 @@
  * is changed in, a control that takes itself off the page hands the focus on,
  * with a ring for the keyboard alone and without moving the page, and a save
  * that is refused leaves the focus in the field it was refused for, with a
- * card's title saying so over the page rather than pushing it down. A page read
+ * card's title saying so over the page rather than pushing it down, and a
+ * comment back in its box, there after a reload as well. A page read
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
  * comment is written in.
@@ -998,6 +999,122 @@ CASES.push({
     },
   },
 });
+
+/** A comment in the box of a phone's card, sent, and the page reloaded on it. */
+async function sendAndReload(page, { file = false, text, says }) {
+  // Asked about or not, as on iOS, which goes without asking.
+  page.on("Page.javascriptDialogOpening", () => {
+    void page.send("Page.handleJavaScriptDialog", { accept: true });
+  });
+  await evaluate(page, () =>
+    document.querySelector("[data-composer-opener]").click(),
+  );
+  await until(
+    page,
+    () => document.activeElement.ariaLabel === "Write a comment",
+    "the box",
+  );
+  await page.send("Input.insertText", { text });
+  if (file) {
+    await evaluate(page, () => {
+      const files = new DataTransfer();
+      files.items.add(new File(["words"], "notes.txt", { type: "text/plain" }));
+      const input = document.querySelector(".todou-issue-dock [type=file]");
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+  await sleep(300);
+  await evaluate(page, () =>
+    document.querySelector(".todou-issue-dock [type=submit]").click(),
+  );
+  const look = () => {
+    const dock = document.querySelector(".todou-issue-dock");
+    const line = dock?.querySelector("[role=alert]");
+    if (!line) return null;
+    const { left, top, height } = line.getBoundingClientRect();
+    return {
+      says: line.textContent,
+      seen: line.contains(
+        document.elementFromPoint(left + 8, top + height / 2),
+      ),
+      // The part of a long one that is drawn.
+      holds: dock.querySelector(".cm-content").innerText.slice(0, 40),
+      files: dock.querySelectorAll(".todou-staged-file").length,
+    };
+  };
+  await until(page, look, "what became of it");
+  await sleep(300);
+  const sent = await evaluate(page, look);
+  await page.send("Page.reload");
+  await sleep(500);
+  await until(
+    page,
+    () => document.querySelector(".todou-issue-dock .cm-content") !== null,
+    "the page again",
+  );
+  await sleep(900);
+  const again = await evaluate(page, look);
+  return {
+    ok: [sent, again].every(
+      (at) =>
+        at?.says.includes(says) &&
+        at.seen &&
+        at.holds.includes(text.slice(2, 14)) &&
+        at.files === (file ? 1 : 0),
+    ),
+    saw: { sent, again },
+  };
+}
+
+// Refused or cut off, a comment is in its box with why, and so it is after a
+// reload, which is done by a pull of the page on a phone (T-1231, T-1238).
+CASES.push(
+  {
+    name: "refused-comment",
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    viewport: PHONE,
+    ready: "[data-composer-opener]",
+    run: (page) =>
+      sendAndReload(page, {
+        text: "A long story. ".repeat(4700),
+        says: "<=65536 characters",
+      }),
+    faults: {
+      "kept-nowhere": {
+        script: `{
+          const real = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key.startsWith("todou:draft:")) throw new Error("refused");
+            real.call(this, key, value);
+          };
+        }`,
+      },
+    },
+  },
+  {
+    name: "refused-comment-with-a-file",
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    viewport: PHONE,
+    ready: "[data-composer-opener]",
+    run: async (page) => {
+      await page.send("Network.setBlockedURLs", {
+        urls: ["*/api/*/attachments*", "*/api/*/direct-uploads*"],
+      });
+      return await sendAndReload(page, {
+        file: true,
+        text: "What it says is in here",
+        says: "Couldn't upload the files.",
+      });
+    },
+    faults: {
+      "no-place-for-files": {
+        script:
+          "Object.defineProperty(window, 'indexedDB', { value: undefined })",
+      },
+    },
+  },
+);
 
 /** A title typed that the server refuses, and pressed Save on. */
 async function sendTitle(page, before) {

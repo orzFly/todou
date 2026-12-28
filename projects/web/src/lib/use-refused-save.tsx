@@ -74,6 +74,10 @@ function refusalOf<F extends string>(
   return { fields: said, rest: null };
 }
 
+/** Why a save was refused, for a form that marks no field of its own. */
+export const refusalWords = (error: unknown): string =>
+  refusalOf(error, [], {}).rest ?? detailText(error);
+
 /**
  * Where a refused save is said (T-1180): under the field it is about, else
  * over the buttons, for as long as the form it left is on the screen; in a

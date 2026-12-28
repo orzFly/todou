@@ -1,5 +1,6 @@
 import {
   infiniteQueryOptions,
+  type QueryClient,
   queryOptions,
   useInfiniteQuery,
 } from "@tanstack/react-query";
@@ -115,6 +116,27 @@ export function timelineTailOptions(slug: string, issueNumber: number) {
 
 export function useTimelineTail(slug: string, issueNumber: number) {
   return useInfiniteQuery(timelineTailOptions(slug, issueNumber));
+}
+
+/**
+ * The newest comment the page has read of the card, 0 where it has none, and
+ * null where the page has not read the end of its timeline.
+ */
+export function newestComment(
+  queryClient: QueryClient,
+  slug: string,
+  issueNumber: number,
+): number | null {
+  const tail = queryClient.getQueryData(
+    timelineTailOptions(slug, issueNumber).queryKey,
+  );
+  if (tail === undefined) return null;
+  return Math.max(
+    0,
+    ...tail.pages.flatMap(({ items }) =>
+      items.map((item) => (item.type === "comment" ? item.id : 0)),
+    ),
+  );
 }
 
 /**

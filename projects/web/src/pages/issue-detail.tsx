@@ -202,7 +202,12 @@ function IssueDetail() {
     String(issueNumber)
   ];
 
-  const composer = useCommentComposer(slug, issueNumber, me.data);
+  const composer = useCommentComposer(
+    slug,
+    issueNumber,
+    me.data,
+    issue.data.id,
+  );
   // Wraps TitleBlock rather than living inside it, so the trigger for the
   // return row's title mirror is unaffected by the block swapping itself for
   // the rename form.
@@ -441,7 +446,7 @@ function IssueDetail() {
                     key={`timeline-${cardKey}`}
                     slug={slug}
                     issueNumber={issueNumber}
-                    pendingComments={composer.pending.filter((p) => !p.failed)}
+                    pendingComments={composer.pending}
                     sent={composer.sent}
                     viewer={viewer}
                     titleEdge={titleEdge}
@@ -491,8 +496,6 @@ function IssueDetail() {
                         viewerRole={role}
                         onSend={composer.send}
                         onSendWithCommands={composer.sendWithCommands}
-                        failed={composer.pending.filter((p) => p.failed)}
-                        onRetry={composer.retry}
                         // Standing aside while the box itself is in view, and
                         // while an unanswered question is.
                         openerHidden={atEnd || openQuestions.onScreen}

@@ -63,7 +63,10 @@ import {
 import { commandVerdictCases } from "./command-verdict-cases.tsx";
 import { testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
+import { forgetUnsent } from "./unsent.ts";
 import { BOT, CLAUDE, watcher } from "./watcher-fixtures.ts";
+
+beforeEach(() => forgetUnsent("todou/7"));
 
 describe("submitLabel", () => {
   const base = {
@@ -304,8 +307,6 @@ function mount(
           issueNumber={issueNumber}
           onSend={onSend}
           onSendWithCommands={onSendWithCommands}
-          failed={[]}
-          onRetry={vi.fn()}
           openerHidden={atEnd}
           watchers={handlers.watchers}
         />
@@ -1345,53 +1346,9 @@ describe("Composer folding", () => {
   });
 });
 
-/**
- * `useCommentComposer` belongs to the page, above the keyed `Composer`, so the
- * key cannot reach its `pending` list. A failure from card 7 that survived the
- * jump would render its "sending failed" row on card 8 with a Retry that posts
- * card 7's body to card 8 (T-317).
- */
-describe("a failed comment across a card change", () => {
-  it("does not follow the reader to the next card", async () => {
-    const createComment = vi
-      .spyOn(api, "createComment")
-      .mockRejectedValue(new Error("offline"));
-    const hook = renderHook(
-      ({ issueNumber }: { issueNumber: number }) =>
-        useCommentComposer("p", issueNumber, ME),
-      {
-        initialProps: { issueNumber: 7 },
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={testQueryClient()}>
-            {children}
-          </QueryClientProvider>
-        ),
-      },
-    );
-
-    act(() =>
-      hook.result.current.send("a comment for card 7", {
-        slug: "p",
-        issueNumber: 7,
-      }),
-    );
-    await waitFor(() =>
-      expect(hook.result.current.pending[0]?.failed).toBe(true),
-    );
-
-    hook.rerender({ issueNumber: 8 });
-    expect(hook.result.current.pending).toEqual([]);
-
-    // And there is nothing left to retry into the wrong card.
-    createComment.mockClear();
-    act(() => hook.result.current.retry(0));
-    expect(createComment).not.toHaveBeenCalled();
-  });
-});
-
 /** What the timeline lands on the end for, wherever the reader was (T-917). */
 describe("the composer's count of submissions", () => {
-  it("counts a comment, its retry, and a slash-command submission", async () => {
+  it("counts a comment, the same one again, and a slash-command submission", async () => {
     vi.spyOn(api, "createComment").mockRejectedValue(new Error("offline"));
     vi.spyOn(api, "submitCommands").mockResolvedValue({} as never);
     const hook = renderHook(() => useCommentComposer("p", 7, ME), {
@@ -1406,15 +1363,9 @@ describe("the composer's count of submissions", () => {
 
     act(() => hook.result.current.send("a comment", target));
     expect(hook.result.current.sent).toBe(1);
-    await waitFor(() =>
-      expect(hook.result.current.pending[0]?.failed).toBe(true),
-    );
+    await waitFor(() => expect(hook.result.current.pending).toEqual([]));
 
-    const key = hook.result.current.pending[0]?.key ?? -1;
-    act(() => hook.result.current.retry(key));
-    expect(hook.result.current.sent).toBe(2);
-    // A retry with nothing behind it sends nothing.
-    act(() => hook.result.current.retry(-1));
+    act(() => hook.result.current.send("a comment", target));
     expect(hook.result.current.sent).toBe(2);
 
     await act(() =>
