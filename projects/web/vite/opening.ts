@@ -16,7 +16,8 @@ import {
  *
  * It is markup and CSS alone, since no script of ours is there yet, and nothing
  * it needs is asked for: on the connections it is meant for, a file of its own
- * would come after it was wanted. It takes its styles along when it goes
+ * would come after it was wanted. Nor does it wait for the app's stylesheets
+ * (`late-sheets.ts`). It takes its styles along when it goes
  * (`src/lib/opening-screen.ts`).
  *
  * The server cuts it out, or puts the instance's logo in the runner's place,

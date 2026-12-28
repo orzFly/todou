@@ -5,11 +5,13 @@
  * while the page's own thread is busy, as it is for most of the wait on a
  * phone; that it is the drawing, and still, for a reader who asked for less
  * motion; that it stands on a dark page and under forced colours in what can
- * be seen there; that it goes in the frame the app comes; and that an instance
+ * be seen there; that it does not wait for the app's stylesheets, which the app
+ * does (T-1240); that it goes in the frame the app comes; and that an instance
  * admin's other two choices are what the page opens with.
  *
  * The web client is built, and served by the server, which cuts the page. Its
- * scripts are held back for as long as a case wants the opening screen.
+ * scripts, and in one case its stylesheets, are held back for as long as a case
+ * wants the opening screen.
  *
  * Every case runs once as the page is, and once more for each of its faults,
  * which has to turn it red.
@@ -234,7 +236,11 @@ const sees = (page) =>
     };
   });
 
-/** `release` lets the scripts through; `call` is the API as the admin. */
+/**
+ * `release` lets the scripts through, or what it is given; `call` is the API as
+ * the admin. A fault is a script put into the page, or `edit` for the page as
+ * the server sends it.
+ */
 const CASES = [
   {
     name: "waits-a-second-and-then-comes-up",
@@ -364,6 +370,78 @@ const CASES = [
       "in-its-own-colours": css(
         ".b{fill:#24292F!important}.c{stroke:#FFF9E9!important}",
       ),
+    },
+  },
+  {
+    name: "comes-up-before-the-stylesheets-and-the-app-after",
+    hold: /\.(?:js|css)$/,
+    scripts: [TICKING],
+    run: async (page, { release }) => {
+      // A page the browser will not paint gives no picture either.
+      const looks = () =>
+        Promise.race([
+          painted(page, { potato: [198, 109, 26], sheet: [36, 41, 47] }).catch(
+            () => null,
+          ),
+          sleep(3000),
+        ]);
+      const app = () =>
+        evaluate(
+          page,
+          () => document.getElementById("root").childElementCount > 0,
+        );
+      // Not `up`, which waits for as long as it takes.
+      await until(
+        page,
+        () => document.querySelector(".opening") !== null,
+        "the page",
+      );
+      await sleep(1800);
+      const without = await looks();
+      await release(/\.js$/);
+      await sleep(1500);
+      const early = await app();
+      await release();
+      await until(
+        page,
+        () => document.querySelector("#root header") !== null,
+        "the app",
+      );
+      const saw = {
+        without,
+        early,
+        header: await evaluate(
+          page,
+          () =>
+            getComputedStyle(document.querySelector("#root header")).position,
+        ),
+        off: await evaluate(
+          page,
+          () => document.querySelectorAll('link[media="not all"]').length,
+        ),
+        // A sheet that came and is not on yet is no different from none.
+        sheets: await evaluate(
+          page,
+          () => document.querySelectorAll("link[data-sheet]").length,
+        ),
+      };
+      return {
+        ok:
+          without?.potato > 800 &&
+          without.sheet > 600 &&
+          !early &&
+          saw.header === "sticky" &&
+          saw.off === 0 &&
+          saw.sheets > 5,
+        saw,
+      };
+    },
+    faults: {
+      "in-the-way-of-it": {
+        edit: (html) => html.replaceAll(' media="not all"', ""),
+      },
+      "not-waited-for":
+        'new MutationObserver(()=>{for(const l of document.querySelectorAll(\'link[data-sheet=""]\'))l.dataset.sheet="load"}).observe(document,{childList:true,subtree:true});',
     },
   },
   {
@@ -531,26 +609,65 @@ async function main() {
             const page = await context.newPage({
               viewport: VIEWPORT,
               cookie: { ...cookieOf(cookie), url: server },
-              scripts: [...(test.scripts ?? []), ...(script ? [script] : [])],
+              scripts: [
+                ...(test.scripts ?? []),
+                ...(typeof script === "string" ? [script] : []),
+              ],
             });
             await page.send("Emulation.setEmulatedMedia", {
               features: test.media ?? [],
             });
-            // The scripts are asked for and not answered, as on a slow line.
-            let held = true;
+            // They are asked for and not answered, as on a slow line.
+            let held = test.hold ?? /\.js$/;
             const waiting = [];
-            page.on("Fetch.requestPaused", ({ requestId }) => {
-              if (held) waiting.push(requestId);
-              else go(requestId);
+            page.on("Fetch.requestPaused", async (event) => {
+              const { requestId, request } = event;
+              if (event.responseStatusCode !== undefined) {
+                const { body, base64Encoded } = await page.send(
+                  "Fetch.getResponseBody",
+                  { requestId },
+                );
+                await page.send("Fetch.fulfillRequest", {
+                  requestId,
+                  responseCode: 200,
+                  responseHeaders: event.responseHeaders.filter(
+                    ({ name }) => !/^content-length$/i.test(name),
+                  ),
+                  body: Buffer.from(
+                    script.edit(
+                      Buffer.from(
+                        body,
+                        base64Encoded ? "base64" : "utf8",
+                      ).toString(),
+                    ),
+                  ).toString("base64"),
+                });
+              } else if (held?.test(new URL(request.url).pathname))
+                waiting.push(event);
+              else go(event);
             });
-            const go = (requestId) =>
+            const go = ({ requestId }) =>
               page.send("Fetch.continueRequest", { requestId }).catch(() => {});
-            const release = async () => {
-              held = false;
-              await Promise.all(waiting.splice(0).map(go));
+            /** Lets go of what `only` matches, and of it alone. */
+            const release = async (only = /./) => {
+              const free = ({ request }) =>
+                only.test(new URL(request.url).pathname);
+              held = only.source === "." ? null : /\.css$/;
+              await Promise.all(waiting.filter(free).map(go));
+              waiting.splice(
+                0,
+                waiting.length,
+                ...waiting.filter((event) => !free(event)),
+              );
             };
             await page.send("Fetch.enable", {
-              patterns: [{ urlPattern: "*/assets/*.js" }],
+              patterns: [
+                { urlPattern: "*/assets/*.js" },
+                { urlPattern: "*/assets/*.css" },
+                ...(script?.edit
+                  ? [{ resourceType: "Document", requestStage: "Response" }]
+                  : []),
+              ],
             });
             // Not awaited: it answers once the page is on its way.
             await page.navigate(`${server}/`);

@@ -16,9 +16,13 @@ import { CONTENT_RENDERERS } from "@/lib/content-renderers.ts";
 import { reloadFramesWhenAsked } from "@/lib/frame-reload.ts";
 import { closeOpeningScreen } from "@/lib/opening-screen.ts";
 import { trackPageScrollbarWidth } from "@/lib/page-scrollbar.ts";
+import { wearSheets } from "@/lib/page-sheets.ts";
 import { themeStore } from "@/lib/theme-store.ts";
 import { holdFormsForWords, watchWords } from "@/lib/unfinished-word.ts";
 import { router } from "@/router.tsx";
+
+// Before anything is drawn, or measured.
+await wearSheets();
 
 trackPageScrollbarWidth();
 reloadFramesWhenAsked();
