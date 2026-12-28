@@ -175,7 +175,9 @@
   :is(.todou-inbox, .todou-issue-list--trash) .todou-issue-list-toolbar {
     padding-inline: 12px;
   }
-  .todou-issue-rows.orz-list {
+  /* framed or not: the frame's own rule comes later in here */
+  .todou-issue-rows.orz-list,
+  .todou-issue-rows.orz-list[data-framed] {
     margin: 0 12px;
     padding: 12px 0 0;
     overflow: visible;
