@@ -22,10 +22,18 @@
        (T-167). It lies over the groove's whole top, lip and all, and past its
        end over the open row's point: 12px out of the groove, and its shade.
        That part is a shadow, for the box's own edge shows as a line on the
-       paper where a zoom puts it between two pixels. */
+       paper where a zoom puts it between two pixels. Its last 2px are left to
+       the groove, whose floor is the same: the edge of an open row is drawn
+       round the row, and the first of a group has it there (T-1160). */
     .todou-issue-list-head {
       @apply -mx-lip bg-background;
       box-shadow: 16px 0 0 0 var(--orz-background);
+      clip-path: inset(-2px -16px 2px -2px);
+    }
+    @media (forced-colors: active) {
+      .todou-issue-list-head {
+        clip-path: none;
+      }
     }
 
     /* A line in place of rows: none that is loaded has the word looked for,
@@ -96,7 +104,7 @@
     /* Pinned, the groove's own top has scrolled away, so the head draws one
        over it: the same floor, corners and shade. */
     .todou-issue-list-head .todou-group-header {
-      @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-[var(--todou-group-floor,var(--orz-color-groove))] bg-linear-to-b from-pressed to-transparent to-[3px] px-[calc(var(--orz-spacing-lip)+--spacing(3))] forced-colors:outline forced-colors:-outline-offset-1;
+      @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-[var(--todou-group-floor,var(--orz-color-groove))] shadow-groove px-[calc(var(--orz-spacing-lip)+--spacing(3))] forced-colors:outline forced-colors:-outline-offset-1;
     }
     /* A row the keyboard goes up to stops clear of what is pinned over it: the
        bar, and the head of its group. */

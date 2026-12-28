@@ -192,6 +192,7 @@
     padding: 0;
     background: var(--paper);
     box-shadow: none;
+    clip-path: none;
   }
   .todou-issue-list-head .todou-group-header,
   .todou-group-header {
@@ -205,6 +206,7 @@
     border: 0;
     border-radius: 0;
     background: none;
+    box-shadow: none;
     font-size: 13px;
   }
   .todou-group-header::before {
