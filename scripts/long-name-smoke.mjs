@@ -7,7 +7,7 @@
  * which the account's no longer takes the room of (T-1178), and two form fields
  * holding a picked name, Generate for on the New token form and Project in the
  * move dialog (T-919), and the lists of names a page is made of (T-1250,
- * T-1251, T-1260).
+ * T-1251, T-1260), and the head of a comment (T-1270).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -199,6 +199,16 @@ const pagesOfNames = (fixture) => [
       "pinned-title-gone",
       "pinned-details-cut",
     ],
+  },
+  {
+    name: "comment-head",
+    url: fixture.issueUrl,
+    needs: [".todou-comment-head button"],
+    viewports: [ONE_ROW, { ...VIEWPORT, width: 1024 }],
+    surfaces: ["comment-head"],
+    before:
+      ".todou-comment-head > .todou-comment-head-line { flex-basis: auto !important } .todou-comment-head .todou-user-chip--named { max-width: 100% !important }",
+    requiredRed: ["comment-head-on-lines"],
   },
   {
     name: "admin-projects",

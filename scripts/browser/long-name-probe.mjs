@@ -16,6 +16,9 @@
  * The bar a card's title is pinned in, on a phone, is graded by what is left
  * of the title beside a long status, and by its Details button (T-1251).
  *
+ * The head of a comment and of the description is graded, in a window wider than
+ * a phone, by its author, time and buttons standing on one line (T-1270).
+ *
  * Any other page is graded by the document not scrolling sideways, by nothing
  * painted past the window, by the controls it names in `pressable`, which a
  * name drawn over them would take the press from, and by the words it names in
@@ -235,6 +238,31 @@ export async function probeLongNameOverflow(options = {}) {
       if (seen(details) < details.getBoundingClientRect().width - 0.5)
         failures.push("pinned-details-cut");
     }
+  }
+
+  if (graded.includes("comment-head")) {
+    const heads = [...document.querySelectorAll(".todou-comment-head")];
+    if (heads.length === 0) coverageErrors.push("comment-head-not-rendered");
+    const middle = (element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return (top + bottom) / 2;
+    };
+    surfaces["comment-head"] = heads.map((head) => {
+      const parts = {
+        name: head.querySelector(".todou-user-chip--named"),
+        time: head.querySelector("time"),
+        button: head.querySelector("button"),
+      };
+      for (const [name, element] of Object.entries(parts)) {
+        if (!element) coverageErrors.push(`comment-head-${name}-not-rendered`);
+      }
+      if (Object.values(parts).some((element) => !element)) return null;
+      const at = Object.values(parts).map(middle);
+      if (Math.max(...at) - Math.min(...at) > 8) {
+        failures.push("comment-head-on-lines");
+      }
+      return at.map(round);
+    });
   }
 
   for (const selector of pressable) {

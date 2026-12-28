@@ -35,10 +35,19 @@ export const COMMENT_HEADER_ROW =
  * measured on — baseline-aligned, and the size and the padding that
  * `todou-comment-head` sets — because T-433/T-435/T-487 hold the author, the
  * id and the time on that one baseline.
+ *
+ * From the breakpoint up the row and the line in it are flex boxes that wrap,
+ * and wrapping counts an item at the width it would like, so a name longer than
+ * the card put the time on a line of its own and the buttons on a third
+ * (T-1270). Here, and not where a narrow popover has a head like it, the line
+ * starts from nothing and takes what the buttons leave, and the name, the first
+ * in it, asks for no more than leaves 16rem for the badge, the id and the time.
  */
 export const COMMENT_CARD_HEADER = clsx(
   "todou-comment-head",
   COMMENT_HEADER_ROW,
+  "sm:[&>:first-child]:basis-0",
+  "sm:[&>:first-child>:first-child>:first-child]:max-w-[min(100%,max(14rem,100%-16rem))]",
 );
 
 /**
