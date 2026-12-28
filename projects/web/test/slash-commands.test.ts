@@ -31,6 +31,7 @@ import {
   commandLinesSetting,
   lineDeletions,
   type MemberOption,
+  macroProblem,
   newIssueSubmitLabel,
   parseDraft,
   type SpecCommandState,
@@ -1341,5 +1342,22 @@ describe("commands the reader's role does not run (T-1092)", () => {
     expect(carriesRefused("```\n/close\n```", reporter)).toBe(false);
     // Not a command here for anyone, so nothing about the reader.
     expect(carriesRefused("/next", reporter)).toBe(false);
+  });
+});
+
+describe("macroProblem (T-1188)", () => {
+  it.each([
+    ["words", "On it."],
+    ["commands and words", "On it.\n\n/approve\n/in-progress"],
+    ["an action", "/me is on it."],
+  ])("lets %s through", (_, body) => {
+    expect(macroProblem(body, onSpec())).toBeNull();
+  });
+
+  it.each([
+    ["the card", "/approve", "/approve: this card has no spec"],
+    ["the project", "Go on.\n/next", "/next: no such command here"],
+  ])("says what %s refuses it for", (_, body, reason) => {
+    expect(macroProblem(body, set)).toBe(reason);
   });
 });

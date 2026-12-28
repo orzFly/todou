@@ -614,6 +614,18 @@ export function unknownCommandLines(
   return unknown;
 }
 
+/**
+ * Why a macro of `body` is refused whatever the box holds, or null (T-1188):
+ * the first line that sending it would stop at, in the words it is told with.
+ */
+export function macroProblem(body: string, set: CommandSet): string | null {
+  const [problem] = [
+    ...parseDraft(body, set).invalid,
+    ...unknownCommandLines(body, set),
+  ];
+  return problem?.reason ?? null;
+}
+
 /** Whether `text` has a line that is a command the reader may not run. */
 export function carriesRefused(text: string, set: CommandSet): boolean {
   const lines = commandLinesOf(text, set.registry, set.providers);

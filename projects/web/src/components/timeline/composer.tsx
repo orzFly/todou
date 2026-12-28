@@ -1024,6 +1024,7 @@ export function Composer({
       slug={slug}
       kind="comment"
       onPick={sendMacro}
+      set={registry}
       usable={(macro) =>
         registry === null || !carriesRefused(macro.body, registry)
       }

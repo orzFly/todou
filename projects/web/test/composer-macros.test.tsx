@@ -25,7 +25,7 @@ import type {
   TimelineItem,
 } from "@todou/shared";
 import { TodouError } from "@todou/shared";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { issueQuery } from "../src/api/issues.ts";
 import { macrosQuery, projectMacrosQuery } from "../src/api/macros.ts";
 import {
@@ -348,58 +348,126 @@ describe("a macro sent from the submit's ▾", () => {
   });
 
   it("sends nothing and says which line fails, leaving the draft as typed", async () => {
-    const view = mount({ statuses: WITHOUT_NEXT });
-    const menu = await typeAndOpen(view, "先看了一遍。");
+    // Each does by itself; the two together are more than a message holds.
+    const view = mount();
+    const menu = await typeAndOpen(view, "/approve");
     await pick(menu, "Approve and move to Next");
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Couldn\'t run "Approve and move to Next"',
-        { description: "/next: no such command here" },
+        { description: "/approve: one spec review per message" },
       ),
     );
     expect(view.onSendWithCommands).not.toHaveBeenCalled();
     expect(view.onSend).not.toHaveBeenCalled();
-    expect(cmGetValue(view.container)).toBe("先看了一遍。");
+    expect(cmGetValue(view.container)).toBe("/approve");
     // Nothing in the box is marked: the line that failed is not in it.
     expect(view.container.querySelector(".cm-command-broken")).toBeNull();
     expect(view.container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("names the spec rule a verdict breaks", async () => {
+  // T-1188: said before the press, where the press used to be the way to
+  // find out.
+  const greyed = async (view: ReturnType<typeof mount>, reason: string) => {
+    const menu = await typeAndOpen(view, "先看了一遍。");
+    const item = within(menu).getByRole("menuitem", {
+      name: "Approve and move to Next",
+    });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(
+      document.getElementById(item.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe(`${reason} ${APPROVE_NEXT.body}`);
+    fireEvent.click(item);
+    expect(view.onSendWithCommands).not.toHaveBeenCalled();
+    expect(view.onSend).not.toHaveBeenCalled();
+    expect(cmGetValue(view.container)).toBe("先看了一遍。");
+    // The rest of the menu goes on.
+    expect(
+      within(menu)
+        .getByRole("menuitem", { name: "Looks good" })
+        .hasAttribute("aria-disabled"),
+    ).toBe(false);
+  };
+
+  it("greys a macro whose command this project does not have", () =>
+    greyed(mount({ statuses: WITHOUT_NEXT }), "/next: no such command here"));
+
+  it("greys one whose verdict the spec's rules refuse", async () => {
     const view = mount();
     view.client.setQueryData(
       specQuery("todou", 7).queryKey,
       spec({ versions: [{ number: 3, author: ME }] } as never),
     );
-    const menu = await typeAndOpen(view, "");
-    await pick(menu, "Approve and move to Next");
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Couldn\'t run "Approve and move to Next"',
-        { description: "/approve: v3 was pushed by you" },
-      ),
-    );
-    expect(view.onSendWithCommands).not.toHaveBeenCalled();
+    await greyed(view, "/approve: v3 was pushed by you");
   });
 
-  it("names the command once when the card has no spec (T-1013)", async () => {
+  it("greys one that needs a spec on a card with none, naming it once (T-1013)", async () => {
     const view = mount();
     view.client.setQueryData(issueQuery("todou", 7).queryKey, {
       number: 7,
       spec_version: null,
       spec_review_status: null,
     } as never);
-    const menu = await typeAndOpen(view, "先看了一遍。");
-    await pick(menu, "Approve and move to Next");
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Couldn\'t run "Approve and move to Next"',
-        { description: "/approve: this card has no spec" },
-      ),
+    await greyed(view, "/approve: this card has no spec");
+  });
+
+  const previews = () =>
+    [...document.querySelectorAll('[data-slot="hover-card-content"]')].map(
+      (card) => [...card.children].map((part) => part.textContent),
     );
-    expect(view.onSendWithCommands).not.toHaveBeenCalled();
-    expect(view.onSend).not.toHaveBeenCalled();
-    expect(cmGetValue(view.container)).toBe("先看了一遍。");
+
+  it("previews the one the arrows are on, as it is written (T-1188)", async () => {
+    const view = mount();
+    const menu = await typeAndOpen(view, "");
+    expect(previews()).toEqual([]);
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    await waitFor(() => expect(previews()).toEqual([[APPROVE_NEXT.body]]));
+    fireEvent.keyDown(document.activeElement as Element, { key: "ArrowDown" });
+    await waitFor(() => expect(previews()).toEqual([["Looks good"]]));
+  });
+
+  describe("held by a finger (T-1188)", () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+    const finger = {
+      button: 0,
+      pointerType: "touch",
+      clientX: 50,
+      clientY: 50,
+    };
+    const looksGood = async (view: ReturnType<typeof mount>) =>
+      within(await typeAndOpen(view, "")).getByRole("menuitem", {
+        name: "Looks good",
+      });
+    const hold = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const lift = (item: HTMLElement) => {
+      fireEvent.pointerUp(item, finger);
+      fireEvent.click(item);
+    };
+
+    it("is previewed, and not sent as the finger lifts", async () => {
+      const view = mount();
+      const item = await looksGood(view);
+      fireEvent.pointerDown(item, finger);
+      await hold(600);
+      expect(previews()).toEqual([["Looks good"]]);
+      lift(item);
+      expect(view.onSend).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeTruthy();
+      // The next tap is a tap.
+      fireEvent.pointerDown(item, finger);
+      lift(item);
+      await waitFor(() => expect(view.onSend).toHaveBeenCalledOnce());
+    });
+
+    it("is left alone by one that slides, to scroll the menu", async () => {
+      const item = await looksGood(mount());
+      fireEvent.pointerDown(item, finger);
+      fireEvent.pointerMove(item, { ...finger, clientY: 90 });
+      await hold(600);
+      expect(previews()).toEqual([]);
+    });
   });
 
   it("says there is nothing to hide when every comment already is (T-1013)", async () => {
