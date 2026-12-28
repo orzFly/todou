@@ -1,11 +1,12 @@
 // The line `cmd.exe` gets from the neko build's `spawn` with a shell (T-1059).
-// Node hands cmd its line verbatim on Windows; neko can only pass arguments,
-// which libuv quotes, so what arrives is worked out here from both programs'
-// rules. The same line runs for real in the conformance cases, on Windows.
+// What arrives is worked out here from libuv's rules and cmd's: libuv quotes
+// each argument unless it is told to pass them as they are, as Node tells it
+// for a shell. The same line runs for real in the conformance cases, on
+// Windows.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type Env = Record<string, string | undefined>;
-type Spawned = { argv: string[]; env: Env | undefined };
+type Spawned = { argv: string[]; env: Env | undefined; verbatim?: boolean };
 
 // Not a literal: this project's tsconfig does not have the neko types.
 const SHIM = "../neko/node/child-process.ts";
@@ -21,8 +22,12 @@ async function shellSpawn(
   vi.resetModules();
   vi.stubGlobal("navigator", { userAgentData: { platform: host } });
   vi.stubGlobal("neko", {
-    spawn(argv: string[], { env }: { env?: Env }) {
-      spawned.push({ argv, env });
+    spawn(
+      argv: string[],
+      options: { env?: Env; windowsVerbatimArguments?: boolean },
+    ) {
+      const verbatim = options.windowsVerbatimArguments;
+      spawned.push({ argv, env: options.env, verbatim });
       const never = new Promise(() => {});
       return { stdin: null, stdout: null, stderr: null, wait: () => never };
     },
@@ -46,10 +51,13 @@ function libuvQuotes(arg: string): string {
  * first, and replaces the variables before it looks at any other quote. A `%`
  * that starts no variable is kept, and the next one may still start one.
  */
-function cmdReads({ argv, env = {} }: Spawned): string {
+function cmdReads({ argv, env = {}, verbatim }: Spawned): string {
   const [, ...switches] = argv.slice(0, 4);
   expect(switches).toEqual(["/d", "/s", "/c"]);
-  const rest = argv.slice(4).map(libuvQuotes).join(" ");
+  const rest = argv
+    .slice(4)
+    .map((arg) => (verbatim ? arg : libuvQuotes(arg)))
+    .join(" ");
   const line = rest.startsWith('"')
     ? rest.slice(1).replace(/"([^"]*)$/, "$1")
     : rest;
@@ -83,7 +91,7 @@ describe("a shell line on Windows", () => {
       env,
     });
     expect(launch.argv[0]).toBe(CMD);
-    expect(launch.env).toMatchObject(env);
+    expect(launch.env).toEqual(env);
     expect(cmdReads(launch)).toBe([editor, ...args].join(" "));
   });
 
@@ -103,6 +111,7 @@ describe("a shell line on Windows", () => {
     expect(launch.env ?? process.env).toMatchObject({
       TODOU_PROBE: "inherited",
     });
+    expect(launch.env ?? process.env).not.toHaveProperty("TODOU_CMD_QUOTE");
     vi.unstubAllEnvs();
   });
 
@@ -111,7 +120,7 @@ describe("a shell line on Windows", () => {
     for (const host of ["Linux", "macOS"] as const) {
       expect(
         await shellSpawn(host, line, ["/tmp/BODY.md"], { shell: true, env }),
-      ).toEqual({ argv: ["/bin/sh", "-c", `${line} /tmp/BODY.md`], env });
+      ).toMatchObject({ argv: ["/bin/sh", "-c", `${line} /tmp/BODY.md`], env });
     }
   });
 });

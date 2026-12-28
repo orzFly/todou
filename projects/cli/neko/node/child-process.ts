@@ -36,35 +36,25 @@ function cleanEnv(env: Env | undefined): Record<string, string> | undefined {
   return clean;
 }
 
-/** Holds one double quote while a line is on its way to cmd.exe. */
-const QUOTE = "TODOU_CMD_QUOTE";
-
 /**
  * Node's `shell: true`: the command line joined with spaces, handed to
- * /bin/sh or to cmd.exe. Node passes cmd its line verbatim. Here, where
- * neko's own option for that is not used yet (T-1196), libuv puts the line in
- * quotes, which `/s` strips again, and writes a quote inside it as `\"`,
- * which cmd does not read as a quote. So the line carries
- * `%TODOU_CMD_QUOTE%` in place of each quote: cmd replaces variables before it
- * looks at quotes, and does so once, so a `%NAME%` of the line's own is
- * replaced as it is under Node.
+ * /bin/sh or to cmd.exe. cmd gets the line verbatim, as from Node: libuv
+ * would write a quote inside it as `\"`, which cmd does not read as a quote.
+ * The quotes around the line are the ones `/s` has cmd take off again.
  */
 function shellCommand(
   file: string,
   args: readonly string[],
-  { shell, env }: SpawnOptions,
-): { argv: string[]; env: Env | undefined } {
+  shell: true | string,
+): { argv: string[]; verbatim: boolean } {
   const line = [file, ...args].join(" ");
   if (platform !== "win32") {
     const sh = typeof shell === "string" ? shell : "/bin/sh";
-    return { argv: [sh, "-c", line], env };
+    return { argv: [sh, "-c", line], verbatim: false };
   }
   const cmd =
     typeof shell === "string" ? shell : process.env.ComSpec || "cmd.exe";
-  return {
-    argv: [cmd, "/d", "/s", "/c", line.replaceAll('"', `%${QUOTE}%`)],
-    env: line.includes('"') ? { ...(env ?? process.env), [QUOTE]: '"' } : env,
-  };
+  return { argv: [cmd, "/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
 function spawnError(error: unknown, file: string, args: readonly string[]) {
@@ -206,7 +196,7 @@ class ChildProcess extends Emitter {
   #process: neko.Process | undefined;
 
   /** @internal */
-  start(argv: string[], options: SpawnOptions): void {
+  start(argv: string[], options: SpawnOptions, verbatim: boolean): void {
     const stdio =
       typeof options.stdio === "string" || options.stdio === undefined
         ? [
@@ -222,6 +212,7 @@ class ChildProcess extends Emitter {
         stdin: stdio[0] ?? "pipe",
         stdout: stdio[1] ?? "pipe",
         stderr: stdio[2] ?? "pipe",
+        windowsVerbatimArguments: verbatim,
       });
     } catch (error) {
       // Node reports a failed spawn as an `error` event on the next tick,
@@ -282,11 +273,11 @@ export function spawn(
     (Array.isArray(argsOrOptions)
       ? maybeOptions
       : (argsOrOptions as SpawnOptions)) ?? {};
-  const { argv, env } = options.shell
-    ? shellCommand(file, args, options)
-    : { argv: [file, ...args], env: options.env };
+  const { argv, verbatim } = options.shell
+    ? shellCommand(file, args, options.shell)
+    : { argv: [file, ...args], verbatim: false };
   const child = new ChildProcess();
-  child.start(argv, { ...options, env });
+  child.start(argv, options, verbatim);
   return child;
 }
 
