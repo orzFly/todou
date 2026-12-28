@@ -18,6 +18,12 @@
  *               the file's name does, and never the card's ref (T-1184)
  *   card-room   the card that lets a CLI in has 24px on every side of what is
  *               in it (T-1184)
+ *   in-step     in the header, the mark and the name of the site are on the
+ *               lines of the sidebar's icons and words, and the project on the
+ *               line of its list, from one page to the next; with no sidebar
+ *               the project follows them after a slash (T-1201)
+ *   in-step-gives-room  where an account's long name takes the room, the
+ *               empty part over the sidebar goes before the project's name
  *
  * Every case runs once as the pages are, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -353,6 +359,126 @@ async function cardRoom(page) {
   return { ok: room.every((side) => Math.abs(side - 24) <= LEAST), saw: room };
 }
 
+/** Where the header's parts are, and what is under them. */
+function header(to) {
+  if (location.pathname !== to) return null;
+  const left = (what, within = document) => {
+    const el = [...within.querySelectorAll(what)].find((el) =>
+      el.checkVisibility(),
+    );
+    return el === undefined ? null : el.getBoundingClientRect().left;
+  };
+  const row = document.querySelector("[data-shell-row=primary]");
+  const link = [
+    ...document.querySelectorAll(".orz-pane .orz-nav-list-link"),
+  ].find((el) => el.querySelector("svg") && el.checkVisibility());
+  // The page of an address is here once something says it is, or, for a card,
+  // once its list is in the sidebar's place.
+  const card = to.includes("/issues/");
+  if (card ? link : !document.querySelector(`a[href="${to}"][aria-current]`))
+    return null;
+  // The slug stands there until the project is read.
+  if (
+    row.querySelector(".todou-project-switcher-name")?.textContent === "heads"
+  )
+    return null;
+  // A list wider than it reads well is centred, past the page's line.
+  const column = document.querySelector("[data-pane-collection]");
+  return {
+    mark: left(".todou-masthead-mark", row),
+    name: left(".todou-masthead-mark + span", row),
+    slash: left(".todou-masthead-separator", row),
+    project: left(".todou-project-switcher", row),
+    tabs: left("nav[aria-label=Project] a", row),
+    icon: link ? left("svg", link) : null,
+    words: link ? left("span", link) : null,
+    line: column?.checkVisibility()
+      ? left("[data-pane-collection]") +
+        Number.parseFloat(getComputedStyle(column).paddingLeft)
+      : null,
+  };
+}
+async function inStep(page) {
+  const saw = {};
+  const at = async (path) => {
+    await go(page, path);
+    const to = path.split("?")[0];
+    saw[path] = await settled(page, header, `the header at ${path}`, to);
+    return saw[path];
+  };
+  const near = (a, b) => a !== null && b !== null && Math.abs(a - b) <= LEAST;
+  const list = await at(P);
+  const rest = [];
+  for (const path of [
+    "/",
+    `${P}/insights`,
+    `${P}/settings`,
+    "/settings/profile",
+  ])
+    rest.push(await at(path));
+  const alone = await at(`${P}/issues/1?from=list`);
+  return {
+    ok:
+      near(list.mark, list.icon) &&
+      near(list.name, list.words) &&
+      near(list.project, list.line) &&
+      list.slash === null &&
+      rest.every(
+        (one) =>
+          near(one.mark, list.mark) &&
+          near(one.name, list.name) &&
+          (one.project === null || near(one.project, list.project)) &&
+          (one.tabs === null || near(one.tabs, list.tabs)),
+      ) &&
+      // Its list has taken the sidebar's place.
+      alone.icon === null &&
+      near(alone.mark, list.mark) &&
+      alone.name < alone.slash &&
+      alone.slash < alone.project &&
+      alone.project < list.project,
+    saw,
+  };
+}
+
+/** With an account whose name takes the room, and the project's still there. */
+async function givesRoom(page) {
+  await go(page, P);
+  const before = await settled(page, header, "the header", P);
+  await evaluate(page, () => {
+    const names = document.createTreeWalker(
+      document.querySelector(".todou-account-button"),
+      NodeFilter.SHOW_TEXT,
+    );
+    let last = null;
+    while (names.nextNode()) last = names.currentNode;
+    last.data = "A name of somebody ".repeat(3);
+  });
+  const saw = await settled(
+    page,
+    () => {
+      const [brand, name, project] = [
+        ".todou-masthead-mark + span",
+        ".todou-project-switcher-name",
+        ".todou-project-switcher",
+      ].map((what) => document.querySelector(what).getBoundingClientRect());
+      const crumbs = document
+        .querySelector(".todou-masthead-breadcrumb")
+        .getBoundingClientRect();
+      return {
+        brand: brand.right,
+        project: project.left,
+        name: Math.min(name.right, crumbs.right) - name.left,
+      };
+    },
+    "the header with a long name in it",
+  );
+  return {
+    ok:
+      saw.project < before.project && saw.brand < saw.project && saw.name > 30,
+    saw: { before: before.project, ...saw },
+  };
+}
+
 const CASES = [
   {
     name: "one-line",
@@ -388,6 +514,28 @@ const CASES = [
     faults: {
       "a-placeholder-of-its-own":
         ".todou-page-head[data-loading]{min-height:44px!important}",
+    },
+  },
+  {
+    name: "in-step",
+    // The sidebar goes where a card is opened beside its list.
+    viewport: { width: 1500, height: 800 },
+    run: inStep,
+    faults: {
+      "the-brand-where-it-was":
+        ".todou-masthead-row--named{padding-left:14px!important}",
+      "as-wide-as-its-name": ".todou-masthead-brand-room{width:auto!important}",
+      "always-over-the-sidebar":
+        ".todou-masthead-brand-room{display:flex!important;width:197px!important}",
+    },
+  },
+  {
+    name: "in-step-gives-room",
+    viewport: { width: 1100, height: 800 },
+    run: givesRoom,
+    faults: {
+      "as-wide-as-the-sidebar-all-the-same":
+        ".todou-masthead-brand-room{flex-shrink:0!important}",
     },
   },
   {

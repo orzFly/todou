@@ -97,6 +97,26 @@
     .todou-masthead-brand {
       @apply gap-2 text-title font-semibold;
     }
+    /* With the site's name in it: the mark and the name are on the lines of
+       the icons and the words of the sidebar's rows, with or without one. */
+    .todou-masthead-row--named {
+      @apply pl-6;
+    }
+    .todou-masthead-row--named .todou-masthead-brand {
+      @apply gap-1.5;
+      max-width: var(--room);
+    }
+    .todou-masthead-row--named .todou-masthead-mark {
+      @apply size-5 text-center text-[1rem] leading-5;
+    }
+    /* The sidebar's width and the page's own padding past it, less the row's
+       and the gap that follows: what comes next is on the page's line. */
+    .todou-masthead-row--named .todou-masthead-brand-room {
+      --room: calc(var(--todou-sidebar-width) + 1.0625rem - 1.5rem - 0.5rem);
+    }
+    .todou-masthead-brand-room[data-in-step] {
+      width: var(--room);
+    }
     .todou-masthead-separator {
       @apply text-muted-foreground/50;
     }

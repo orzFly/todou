@@ -31,6 +31,12 @@ export type SkinShell = {
    * they are used.
    */
   nativeScrollbars: boolean;
+  /**
+   * Whether the header, where it has the room, stands in step with what is
+   * under it (T-1201): the brand on the lines of the sidebar's rows, and the
+   * project on the line of the page beside it.
+   */
+  headerInStep: boolean;
 };
 
 export const DEFAULT_SHELL: SkinShell = {
@@ -41,6 +47,7 @@ export const DEFAULT_SHELL: SkinShell = {
   // As the design it is drawn to has it (T-1085).
   cardKeepsSidebar: true,
   nativeScrollbars: false,
+  headerInStep: true,
 };
 
 /** By the name of a theme's skin, which orz writes on the root while it shows. */

@@ -15,6 +15,14 @@ export const SM_UP = "(min-width: 640px)";
 export const XL_UP = "(min-width: 1440px)";
 
 /**
+ * Where the header has room for the site's name beside a project's (T-1201):
+ * at 1100px the sidebar's width, a name of ten letters, every tab, the search
+ * and the account are all in the row. Under it the name of the project, and
+ * its tabs, are what the row is for.
+ */
+export const SITE_NAME_UP = "(min-width: 1100px)";
+
+/**
  * Tailwind's own `xl`, which is not `XL_UP` above: that one asks whether the
  * centred column leaves a gutter, this one whether the home page's left
  * column has room for its words (T-904). Below it, down to `LG_UP`, the

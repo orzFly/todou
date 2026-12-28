@@ -10,4 +10,5 @@ export const LUNA_SHELL: SkinShell = {
   pageMaxWidth: 1240,
   cardKeepsSidebar: true,
   nativeScrollbars: true,
+  headerInStep: false,
 };

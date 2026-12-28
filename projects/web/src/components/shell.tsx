@@ -33,6 +33,7 @@ import { can, type Me, type Project } from "@todou/shared";
 import { clsx } from "clsx";
 import { ShieldIcon } from "lucide-react";
 import {
+  type CSSProperties,
   Fragment,
   type ReactNode,
   Suspense,
@@ -67,7 +68,7 @@ import { NavBackControl } from "@/components/shared/return-link.tsx";
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
-import { MD_UP, SM_UP } from "@/lib/breakpoints.ts";
+import { MD_UP, SITE_NAME_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { useKeptFocus } from "@/lib/focus-keeper.ts";
@@ -79,6 +80,7 @@ import {
 } from "@/lib/layout.ts";
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
+import { useSkinShell } from "@/lib/skin-shell.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 import { useWindowPlace } from "@/lib/use-window-place.ts";
 
@@ -178,6 +180,12 @@ export function AppShell({
   // by CSS has nothing to measure and a second `aria-current` to announce.
   const oneRow = useMediaQuery(SM_UP);
   const projectRow = slug != null && !oneRow;
+  // With the room for it, the site's name stands beside the project's as well,
+  // and where there is a sidebar under the header, the one is over it and the
+  // other over the page (T-1201).
+  const { headerInStep, sidebarWidth } = useSkinShell();
+  const named = useMediaQuery(SITE_NAME_UP) && headerInStep;
+  const inStep = named && ((paneShown && layout.sidebar) || ownSidebar);
   useVisualViewportInsets();
   // Below `sm` on every page, the one-row ones too, so whether the header
   // slides away never depends on which page the reader is on (T-594). Not
@@ -287,33 +295,62 @@ export function AppShell({
                   anything that shrinks (TabNav sizes itself); the search box
                   grows only into what is left, and its auto margin takes the
                   rest, so it docks against the account cluster. Between the two
-                  names, shrink weights decide (T-500). `relative` is the anchor
-                  the collapsed search expands against. */}
+                  names, shrink weights decide (T-500). The site's own name gives
+                  nothing up: it is there from `SITE_NAME_UP` or not at all.
+                  `relative` is the anchor the collapsed search expands
+                  against. */}
                   <div
                     data-shell-row="primary"
-                    className="todou-masthead-row relative flex items-stretch"
+                    className={clsx(
+                      "todou-masthead-row relative flex items-stretch",
+                      named && "todou-masthead-row--named",
+                    )}
                   >
                     <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center overflow-x-clip">
-                      <Link
-                        to="/"
-                        // Only home itself: elsewhere this is the
-                        // first step of a breadcrumb, and the tabs say where
-                        // the reader is.
-                        activeOptions={{ exact: true, includeSearch: false }}
-                        aria-label="todou"
-                        className="todou-masthead-brand relative flex shrink-0 items-center touch:hit-area"
+                      {/* No box of its own but over the sidebar, where it takes
+                      the sidebar's width; what is empty of it goes before any
+                      of the project's name does. */}
+                      <div
+                        className={clsx(
+                          "todou-masthead-brand-room",
+                          inStep
+                            ? "flex min-w-fit shrink-[1000] items-center"
+                            : "contents",
+                        )}
+                        data-in-step={inStep ? "" : undefined}
+                        style={
+                          {
+                            "--todou-sidebar-width": `${sidebarWidth}px`,
+                          } as CSSProperties
+                        }
                       >
-                        <span aria-hidden>🥔</span>
-                        {slug == null && <span>todou</span>}
-                      </Link>
+                        <Link
+                          to="/"
+                          // Only home itself: elsewhere this is the
+                          // first step of a breadcrumb, and the tabs say where
+                          // the reader is.
+                          activeOptions={{ exact: true, includeSearch: false }}
+                          aria-label="todou"
+                          className="todou-masthead-brand relative flex shrink-0 items-center touch:hit-area"
+                        >
+                          <span aria-hidden className="todou-masthead-mark">
+                            🥔
+                          </span>
+                          {(slug == null || named) && (
+                            <span className="min-w-0 truncate">todou</span>
+                          )}
+                        </Link>
+                      </div>
                       {slug != null && (
                         <>
-                          <span
-                            aria-hidden
-                            className="todou-masthead-separator"
-                          >
-                            /
-                          </span>
+                          {!inStep && (
+                            <span
+                              aria-hidden
+                              className="todou-masthead-separator"
+                            >
+                              /
+                            </span>
+                          )}
                           <ProjectLink slug={slug} project={project.data} />
                           <ProjectSwitcher slug={slug} />
                         </>
