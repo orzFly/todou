@@ -17,21 +17,25 @@
       @apply sm:bg-background;
     }
 
-    /* The square box that pins a group's head: paper, which shows at the
-       head's round corners in place of the rows that pass behind them
-       (T-167). It lies over the groove's whole top, lip and all, and past its
-       end over the open row's point: 5px out of the groove, and its shade.
-       That part is a shadow, for the box's own edge shows as a line on the
-       paper where a zoom puts it between two pixels. Its last 2px are left to
-       the groove, whose floor is the same: the edge of an open row is drawn
-       round the row, and the first of a group has it there (T-1160). */
+    /* What pins a group's head, over the groove's whole width. */
     .todou-issue-list-head {
-      @apply -mx-lip bg-background;
+      @apply -mx-lip;
+    }
+    /* The square box it is in: paper, which shows at the head's round corners
+       in place of the rows that pass behind them (T-167). It lies over the
+       groove's whole top, lip and all, and past its end over the open row's
+       point: 5px out of the groove, and its shade. That part is a shadow, for
+       the box's own edge shows as a line on the paper where a zoom puts it
+       between two pixels. Its last 2px are left to the groove, whose floor is
+       the same: the edge of an open row is drawn round the row, and the first
+       of a group has it there (T-1160). */
+    .todou-issue-list-head-ground {
+      @apply bg-background;
       box-shadow: 10px 0 0 0 var(--orz-background);
       clip-path: inset(-2px -10px 2px -2px);
     }
     @media (forced-colors: active) {
-      .todou-issue-list-head {
+      .todou-issue-list-head-ground {
         clip-path: none;
       }
     }
@@ -106,10 +110,27 @@
     .todou-issue-list-head .todou-group-header {
       @apply rounded-t-[calc(var(--orz-radius-surface)+var(--orz-spacing-lip))] bg-[var(--todou-group-floor,var(--orz-color-groove))] shadow-groove px-[calc(var(--orz-spacing-lip)+--spacing(3))] forced-colors:outline forced-colors:-outline-offset-1;
     }
+    /* Under it the rows fade into the floor they lie on, from where the box
+       ends, and with them the shade round an open one. Not over the whole of
+       the lip: the groove is round at its foot. */
+    .todou-issue-list-head > .todou-pinned-edge {
+      --ground: var(--todou-group-floor, var(--orz-color-groove));
+      @apply mx-[calc(var(--orz-spacing-lip)-2px)] -mt-0.5;
+    }
+    /* Beside its card an open row has a point, which goes over the lip and
+       past the end of the groove. */
+    .todou-app-pane--joined .todou-issue-list-head > .todou-pinned-edge::before,
+    .todou-app-pane--joined .todou-issue-list-head > .todou-pinned-edge::after {
+      @apply absolute inset-y-0 start-full w-[calc(var(--orz-spacing-lip)-2px)] content-[''];
+    }
+    .todou-app-pane--joined .todou-issue-list-head > .todou-pinned-edge::after {
+      --ground: var(--orz-background);
+      @apply ms-[calc(var(--orz-spacing-lip)-2px)] w-2.5;
+    }
     /* A row the keyboard goes up to stops clear of what is pinned over it: the
-       bar, and the head of its group. */
+       bar, and the head of its group, and of the fade under that. */
     .todou-issue-list .todou-issue-row :is(a, button) {
-      scroll-margin-top: calc(var(--group-sticky-top, 56px) + --spacing(9));
+      scroll-margin-top: calc(var(--group-sticky-top, 56px) + --spacing(14));
     }
     /* A further page that failed: a block too, as a first one is. */
     .todou-issue-list-more .orz-load-failure {

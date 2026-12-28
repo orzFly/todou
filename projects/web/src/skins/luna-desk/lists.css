@@ -192,9 +192,24 @@
   .todou-issue-list-head {
     margin: 0 0 4px;
     padding: 0;
+  }
+  .todou-issue-list-head-ground {
     background: var(--paper);
     box-shadow: none;
     clip-path: none;
+  }
+  .todou-issue-list-bar > .todou-pinned-edge {
+    --ground: var(--paper);
+  }
+  /* clear of the line the head ends in */
+  .todou-issue-list-head > .todou-pinned-edge {
+    --ground: var(--paper);
+    --pad: 4px;
+    margin: 0;
+  }
+  .todou-app-pane--joined .todou-issue-list-head > .todou-pinned-edge::before,
+  .todou-app-pane--joined .todou-issue-list-head > .todou-pinned-edge::after {
+    display: none;
   }
   .todou-issue-list-head .todou-group-header,
   .todou-group-header {

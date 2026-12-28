@@ -64,6 +64,11 @@ const EXEMPT: Exemption[] = [
     file: "lib/use-list-hold.ts",
     why: "the event of a window that is left",
   },
+  {
+    word: "blur",
+    file: "lib/use-pinned-edges.ts",
+    why: "the event of a window that is left",
+  },
 ];
 
 /** `todou-…` that name no class. */

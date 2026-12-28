@@ -91,6 +91,7 @@ import {
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
+import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import {
   CollectionCloseLink,
@@ -179,6 +180,7 @@ import {
   type SpecFileStat,
 } from "@/lib/spec-version-stats.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
+import { useClearOfEdge, usePinnedEdges } from "@/lib/use-pinned-edges.ts";
 
 /** What ↑↓ stops on: both kinds of "changed since the baseline" mark (T-158). */
 const CHANGED_SELECTOR = ".spec-changed, .spec-ins-block";
@@ -544,8 +546,11 @@ function SpecViewBody({
   // closed, and what Tab brought to the window's foot lay under it whole.
   const [newerCover, setNewerCover] = useState(0);
   const newerCoverRef = useRef<HTMLDivElement>(null);
+  const edgeRef = useRef<HTMLDivElement>(null);
+  usePinnedEdges(contentRef);
+  const clearOfEdge = useClearOfEdge(toolbarRef, edgeRef);
   useScrollInsets({
-    top: [header, toolbarRef],
+    top: [header, toolbarRef, clearOfEdge],
     bottom: [composerRef, newerCoverRef],
   });
 
@@ -1463,6 +1468,15 @@ function SpecViewBody({
           </div>
         )}
         <div className="min-w-0 space-y-4" ref={contentRef}>
+          {/* Not in the toolbar, which reaches over the files beside this
+              column: they do not scroll, and are not to fade. */}
+          <div
+            data-header-follow=""
+            style={{ top: belowHeader(stickyTop) }}
+            className="sticky z-25 -mx-px mb-0 h-0"
+          >
+            <PinnedEdge edgeRef={edgeRef} />
+          </div>
           {sourceDiff && baseline !== null ? (
             <SpecDiff
               slug={slug}
@@ -2134,6 +2148,7 @@ function SpecStackFrame({
         {aside !== undefined && (
           <span className="ml-auto shrink-0">{aside}</span>
         )}
+        <PinnedEdge />
       </CardHeader>
       {children}
     </Card>

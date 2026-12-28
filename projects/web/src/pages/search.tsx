@@ -11,6 +11,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@orz/ui/components/tooltip";
+import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
+import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -62,6 +64,7 @@ import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { PageHead } from "@/components/shared/page-head.tsx";
+import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
   useRegisterReturnArea,
@@ -74,6 +77,7 @@ import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
+import { useClearOfEdge, usePinnedEdges } from "@/lib/use-pinned-edges.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 import { useReturnView } from "@/lib/use-return-view.ts";
 
@@ -185,6 +189,7 @@ export function SearchResults({
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRowRef = useRef<HTMLDivElement>(null);
   const headerHeight = useHeaderHeight();
+  usePinnedEdges(rootRef);
   const diagnosticsId = useId();
   // Not for a query carrying a qualifier: following a jump that quietly drops
   // `label:bug` would go somewhere the reader did not ask for (T-262).
@@ -208,6 +213,11 @@ export function SearchResults({
   // ever show arrives in one read, and `has_more` only renders a `+`.
   useRegisterReturnLane(null);
   const header = useShellHeader();
+  // What Tab brings up the page was hidden behind the bar (T-1200).
+  const edgeRef = useRef<HTMLDivElement>(null);
+  const pinned = useMediaQuery(SM_UP);
+  const clear = useClearOfEdge(boxRowRef, edgeRef);
+  useScrollInsets({ top: pinned ? [header, boxRowRef, clear] : [header] });
   // The shell header, plus the query box's row once it pins (T-454).
   // Measured when it is asked for rather than carried in state: an anchor
   // captured against an inset of 0 restores a whole strip out (T-407).
@@ -251,6 +261,7 @@ export function SearchResults({
           invalid={failed}
           describedBy={diagnostics.length > 0 ? diagnosticsId : undefined}
         />
+        <PinnedEdge edgeRef={edgeRef} className="max-sm:hidden" />
       </div>
 
       {diagnostics.length > 0 && (

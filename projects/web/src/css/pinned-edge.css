@@ -1,21 +1,27 @@
 @layer components {
   @layer default {
-    /* From the page's own ground to nothing, over a line of words: most of it
-       in the first third, where the letters that are cut are. */
     .todou-pinned-edge {
       --pad: 0px;
+      --ground: var(--orz-background);
       height: calc(var(--pad) + --spacing(5));
-      background-image: linear-gradient(
-        var(--orz-background) var(--pad),
-        color-mix(in oklab, var(--orz-background) 72%, transparent)
-          calc(var(--pad) + --spacing(1.75)),
-        transparent
-      );
       /* Where a system draws in its own few colours, a line. */
-      @apply opacity-0 forced-colors:h-px forced-colors:bg-[CanvasText] forced-colors:bg-none;
+      @apply opacity-0 forced-colors:h-px forced-colors:bg-[CanvasText];
     }
     .todou-pinned-edge--padded {
       --pad: --spacing(1.5);
+    }
+    /* From the ground it is over to nothing, over a line of words: most of it
+       in the first third, where the letters that are cut are. */
+    .todou-pinned-edge,
+    .todou-pinned-edge::before,
+    .todou-pinned-edge::after {
+      background-image: linear-gradient(
+        var(--ground) var(--pad),
+        color-mix(in oklab, var(--ground) 72%, transparent)
+          calc(var(--pad) + --spacing(1.75)),
+        transparent
+      );
+      @apply forced-colors:bg-none;
     }
   }
 }

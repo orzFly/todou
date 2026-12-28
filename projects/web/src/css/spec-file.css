@@ -39,5 +39,8 @@
     .todou-spec-file-head {
       @apply gap-3 bg-card py-1.5 font-mono text-ui-sm;
     }
+    .todou-spec-file-head > .todou-pinned-edge {
+      --ground: var(--orz-card);
+    }
   }
 }

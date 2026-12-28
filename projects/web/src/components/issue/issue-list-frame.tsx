@@ -7,12 +7,14 @@ import {
   useRef,
 } from "react";
 import { GroupHeader } from "@/components/shared/group-header.tsx";
+import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import { useRegisterReturnArea } from "@/components/shared/return-context.tsx";
 import type { PaneHost } from "@/lib/pane-host.ts";
 import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { headerBottom, useHeaderHeight } from "@/lib/use-header-height.ts";
 import { HOLDS_LIST, useListHold } from "@/lib/use-list-hold.ts";
+import { usePinnedEdges } from "@/lib/use-pinned-edges.ts";
 
 /**
  * Where the group heads pin: under the app header, plus the toolbar once it
@@ -86,6 +88,7 @@ export function IssueListFrame({
   const rootRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   useListHold(rootRef, drawnFrom);
+  usePinnedEdges(rootRef);
   useLayoutEffect(() => {
     const root = rootRef.current;
     const toolbar = barRef.current;
@@ -138,6 +141,7 @@ export function IssueListFrame({
       >
         {title !== undefined && <h1 className="sr-only">{title}</h1>}
         {bar}
+        <PinnedEdge className="max-sm:hidden" />
       </div>
       {children}
     </div>
@@ -163,7 +167,10 @@ export function IssueListHead(props: ComponentProps<typeof GroupHeader>) {
         top: "calc(var(--group-sticky-top, 56px) + var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
       }}
     >
-      <GroupHeader {...props} />
+      <div className="todou-issue-list-head-ground">
+        <GroupHeader {...props} />
+      </div>
+      <PinnedEdge />
     </div>
   );
 }

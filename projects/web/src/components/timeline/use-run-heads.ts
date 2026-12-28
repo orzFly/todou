@@ -1,16 +1,15 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import {
+  drawEdge,
+  FADE,
+  share,
+  useLookOnScroll,
+} from "@/lib/use-pinned-edges.ts";
 
 /** On a head that stands in for the one its first card has. */
 export const STAND_IN = "data-stand-in";
 /** On one that is past where it starts, with the page going by under it. */
 export const STANDING = "data-standing";
-
-/**
- * How far a page goes under what is pinned until the fade there is whole. As
- * long as the fade itself: it is drawn as it comes to be needed, and does not
- * jump in over a line somebody is reading.
- */
-const FADE = 20;
 
 /**
  * How many of `heads`, in the order they stand on the page, are past the place
@@ -36,17 +35,6 @@ function past(head: Element | undefined): number {
   return strip.getBoundingClientRect().top - head.getBoundingClientRect().top;
 }
 
-/** To the pixel, so that nothing is written for less. */
-const share = (px: number) =>
-  Math.round(Math.min(Math.max(px, 0), FADE)) / FADE;
-
-function draw(edge: Element | null | undefined, share: number) {
-  if (!(edge instanceof HTMLElement)) return;
-  const opacity = String(share);
-  // One box, which nothing is laid out by and nothing inherits from.
-  if (edge.style.opacity !== opacity) edge.style.opacity = opacity;
-}
-
 /** The `PinnedEdge` that hangs from a head's strip. */
 const edgeOf = (head: Element | undefined) =>
   head?.firstElementChild?.lastElementChild;
@@ -69,8 +57,6 @@ export function useRunHeads(
 ): void {
   const heads = useRef<Element[]>([]);
   const stood = useRef(0);
-  const sizes = useRef<ResizeObserver | null>(null);
-  const measured = useRef<Element | null>(null);
 
   /** `whole`: what each of them was before is not known. */
   const look = useRef((whole = false) => {
@@ -82,9 +68,9 @@ export function useRunHeads(
     const to = whole ? all.length : Math.max(now, was);
     for (let i = from; i < to; i++) {
       all[i]?.toggleAttribute(STANDING, i < now);
-      draw(edgeOf(all[i]), i < now ? 1 : 0);
+      drawEdge(edgeOf(all[i]), i < now ? 1 : 0);
     }
-    if (now > 0) draw(edgeOf(all[now - 1]), share(past(all[now - 1])));
+    if (now > 0) drawEdge(edgeOf(all[now - 1]), share(past(all[now - 1])));
     // The next card's own head, about to be stood in for, is not to fade and
     // then be back at its full strength.
     const edge = title?.current;
@@ -93,42 +79,15 @@ export function useRunHeads(
       const near = next?.hasAttribute(STAND_IN)
         ? next.getBoundingClientRect().top - edge.getBoundingClientRect().top
         : FADE;
-      draw(edge, share(near));
+      drawEdge(edge, share(near));
     }
   });
 
-  useEffect(() => {
-    let frame = 0;
-    // In the frame itself, once the header has moved for the same scroll.
-    const soon = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => look.current());
-    };
-    window.addEventListener("scroll", soon, { passive: true });
-    window.addEventListener("resize", soon);
-    if (typeof ResizeObserver !== "undefined") {
-      sizes.current = new ResizeObserver(soon);
-      if (measured.current) sizes.current.observe(measured.current);
-    }
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", soon);
-      window.removeEventListener("resize", soon);
-      sizes.current?.disconnect();
-      sizes.current = null;
-    };
-  }, []);
+  useLookOnScroll(list, () => look.current());
 
-  // After every render: a run has come, gone or been cut in two, or the list
-  // itself has only now taken the place of what waited for it.
+  // After every render: a run has come, gone or been cut in two.
   useLayoutEffect(() => {
-    const box = list.current;
-    if (box !== measured.current) {
-      sizes.current?.disconnect();
-      if (box) sizes.current?.observe(box);
-      measured.current = box;
-    }
-    heads.current = [...(box?.children ?? [])].filter((el) =>
+    heads.current = [...(list.current?.children ?? [])].filter((el) =>
       el.hasAttribute("data-run-head"),
     );
     look.current(true);
