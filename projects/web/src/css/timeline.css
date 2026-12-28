@@ -1,29 +1,34 @@
 @layer components {
   @layer default {
-    /* What a run is parted from the next by, which its head stops short of. */
     .todou-timeline {
-      --run-gap: --spacing(3.5);
-    }
-    .todou-timeline[data-form="strip"] {
+      /* What a run is parted from the next by, which its head stops short of. */
       --run-gap: --spacing(4.5);
+    }
+    /* The middle of every author's avatar down a card's page, of the icons
+       under it and of the line between them; and where the names and the
+       words beside them start. */
+    .todou-timeline,
+    .todou-comment-head {
+      --run-axis: --spacing(5.5);
+      --run-words: --spacing(12);
     }
     /* Everything the timeline stacks: a comment, an event, a group of them, a
        run of hidden comments, a placeholder, the fold. What one author did in
-       a run stands closer. */
+       a run stands closer, and so do rows that are all their author did. */
     .todou-timeline-unit {
       padding-bottom: var(--run-gap, --spacing(3));
     }
-    .todou-timeline-unit[data-run-goes-on] {
+    .todou-timeline-unit[data-close] {
       @apply pb-1.5;
     }
     /* The strip lies over the first of them. */
-    .todou-timeline[data-form="strip"] > .todou-timeline-unit[data-run-starts] {
+    .todou-timeline-unit[data-run-starts] {
       @apply pt-9.5;
     }
 
     /* An item of a kind only a newer server knows. */
     .todou-timeline-unknown {
-      @apply py-1.5 pl-1 text-ui text-muted-foreground;
+      @apply py-1.5 text-ui text-muted-foreground;
     }
   }
 
@@ -33,58 +38,21 @@
       @apply shadow-overlay active:shadow-pressed;
     }
 
-    /* From `md` up the column keeps a gutter of 40px: a comment's author
-       stands in it, as an event's icon does, and the way back beside the
-       title. What they wrote, the title and the box to answer in share the
-       column's edge after it. */
+    /* From `md` up the way back stands before the title, in a gutter of its
+       own, and the title's mirror does as it does. */
     @media (width >= 48rem) {
-      .todou-card-gutter {
+      .todou-issue-header {
         @apply ml-10;
       }
-      .todou-card-gutter:is(.todou-comment, article) > .orz-card {
-        @apply overflow-visible;
-      }
-      .todou-event-head-row,
-      .todou-action-item,
-      .todou-timeline-unknown {
+      /* In an open group, whose rows are under its sentence. */
+      .todou-event-head-row:not([data-run]) {
         @apply pl-0;
       }
-      .todou-event-head-row-icon,
-      .todou-action-item-icon {
+      .todou-event-head-row:not([data-run]) > .todou-event-head-row-icon {
         @apply w-8 pl-1.75;
-      }
-      /* The author's avatar has the icon's place, in the groove beside. */
-      :is(.todou-event-head-row, .todou-action-item)[data-run="lead"] {
-        @apply pl-10;
-      }
-      [data-run="lead"] > .todou-event-head-row-icon,
-      [data-run="lead"] .todou-action-item-icon {
-        @apply w-auto pl-0;
       }
       .todou-issue-return-row {
         @apply pl-12;
-      }
-      .todou-card-gutter .todou-comment-head .todou-user-chip--named {
-        @apply static ps-0;
-      }
-      .todou-card-gutter .todou-comment-head {
-        @apply relative;
-      }
-      .todou-card-gutter .todou-comment-head .todou-user-chip-face {
-        @apply inset-y-auto -start-10 top-1.5;
-      }
-      .todou-card-gutter .todou-comment-head .todou-user-chip-face .orz-avatar {
-        @apply size-7;
-      }
-      /* As the ones in the timeline's grooves under it (T-1161). */
-      .todou-card-gutter
-        .todou-comment-head
-        .todou-user-chip-face
-        .orz-avatar--shape-hexagon {
-        @apply -my-[1.75px] h-[31.5px];
-      }
-      .todou-card-gutter .todou-comment-head .todou-user-chip-name {
-        @apply ml-0;
       }
     }
   }

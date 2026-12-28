@@ -553,10 +553,9 @@ const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
 
 /**
  * A comment as the timeline draws it, or with `description` the card's own
- * text, which is drawn the same way: in orz's `Card`, past the gutter that
- * the author's avatar stands in. The header is the real header's `CardHeader`
- * and class list, so the three can only change together; inside it the line
- * is as high as the header's action buttons.
+ * text, which is drawn the same way: in orz's `Card`. The header is the real
+ * header's `CardHeader` and class list, so the three can only change together;
+ * inside it the line is as high as the header's action buttons.
  */
 export function CommentSkeleton({
   lines = 2,
@@ -568,13 +567,9 @@ export function CommentSkeleton({
   return (
     <Waits>
       <div
-        className={clsx(
-          !description && COMMENT_SURFACE,
-          "todou-card-gutter relative",
-        )}
+        className={description ? undefined : COMMENT_SURFACE}
         data-loading=""
       >
-        <Skeleton className="todou-page-skeleton-author absolute top-1.5 -left-10 max-md:hidden" />
         <Card
           aria-hidden
           className={clsx(description && "todou-issue-description")}
@@ -589,9 +584,10 @@ export function CommentSkeleton({
             <div
               className={clsx(
                 CONTROL_SM,
-                "flex min-w-0 grow items-center gap-2",
+                "relative flex min-w-0 grow items-center gap-2 self-center",
               )}
             >
+              <Skeleton className="todou-page-skeleton-author absolute" />
               <Skeleton className="h-5 w-28 min-w-0 shrink" />
               {/* As far from the edge as the last button's icon is in its box,
                   which the grid's gap does below sm. */}
@@ -629,6 +625,7 @@ export function EventRowSkeleton() {
         aria-hidden
         data-loading=""
         data-testid="event-row-skeleton"
+        data-run="in"
         className="todou-event-head-row flex items-center"
       >
         <span className="todou-event-head-row-icon flex shrink-0">
@@ -672,10 +669,7 @@ function DetailSkeleton() {
           {/* The title's row, a line or as high as the buttons at its end, and
             on a phone the row under it, with the status, the assignees and
             the Details button, as the real title block stacks them. */}
-          <div
-            className="todou-issue-header todou-card-gutter relative flex"
-            data-loading=""
-          >
+          <div className="todou-issue-header relative flex" data-loading="">
             {carriesBack && (
               <Skeleton
                 className={clsx(

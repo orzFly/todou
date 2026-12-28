@@ -77,7 +77,6 @@ export function AttachmentList({
     <FileList
       id="attachments"
       variant="card"
-      className="todou-card-gutter"
       items={items}
       // One file has its own download and delete on its row already: no
       // selection, and nothing for the header to do to all of them.

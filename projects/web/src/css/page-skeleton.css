@@ -46,8 +46,9 @@
     .todou-page-skeleton-box {
       @apply size-4 rounded-chip;
     }
-    /* In the gutter beside a comment. */
+    /* The avatar in a comment's head, before what stands for the name. */
     .todou-page-skeleton-author {
+      left: calc(var(--run-axis) - var(--run-words) - --spacing(3.5));
       @apply size-7 rounded-full;
     }
     /* What an account is picked with, ahead of its avatar. */

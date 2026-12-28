@@ -1051,7 +1051,6 @@ export function Composer({
       ref={root}
       // The dock in `issue-detail.tsx` styles itself off this.
       data-collapsed={expanded ? undefined : ""}
-      className="todou-card-gutter"
       onCompositionStart={() => {
         composing.current = true;
       }}

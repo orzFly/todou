@@ -15,16 +15,26 @@
     .todou-user-chip--named {
       @apply relative ps-5 text-ui;
     }
-    .todou-user-chip--faceless {
-      @apply ps-0;
-    }
     .todou-user-chip-face {
       @apply absolute inset-y-0 start-0 flex items-center;
     }
     .todou-user-chip-name {
       @apply ml-1.5 text-ui;
     }
-    .todou-user-chip--faceless .todou-user-chip-name {
+    /* The chip starts at the words, and its avatar is as much before it as
+       the line is. */
+    .todou-user-chip--hung {
+      @apply ps-0;
+    }
+    .todou-user-chip--hung .todou-user-chip-face {
+      inset-inline-start: calc(
+        var(--run-axis) -
+        var(--run-words) -
+        --spacing(3.5)
+      );
+      @apply w-7 justify-center;
+    }
+    .todou-user-chip--hung .todou-user-chip-name {
       @apply ml-0;
     }
     /* For a screen reader and the clipboard, to which a margin is nothing. With
@@ -38,6 +48,20 @@
     }
     .todou-user-chip-live {
       @apply size-2 rounded-full bg-success ring-2 ring-background;
+    }
+  }
+
+  @layer context {
+    /* A hexagon as wide as a circle is an eighth taller: orz's own
+       proportions. */
+    .todou-user-chip--hung .orz-avatar {
+      @apply size-7;
+    }
+    .todou-user-chip--hung .orz-avatar--shape-hexagon {
+      @apply h-[31.5px];
+    }
+    .todou-user-chip--hung .todou-user-chip-name {
+      @apply font-semibold text-foreground;
     }
   }
 }

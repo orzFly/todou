@@ -281,7 +281,7 @@ describe("SpecVersionCard", () => {
     const card = (await view.findByText("Spec v2")).closest(
       "[data-slot='card']",
     );
-    expect(card?.classList).toContain("ml-6.5");
+    expect(card?.classList).toContain("ml-(--run-words)");
     expect(card?.classList).toContain("max-w-xl");
   });
 

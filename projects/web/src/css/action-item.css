@@ -1,21 +1,24 @@
 @layer components {
   @layer default {
     .todou-action-item {
-      @apply py-1.5 pl-1 text-ui text-muted-foreground sm:gap-x-2;
+      @apply py-1.5 text-ui text-muted-foreground sm:gap-x-2;
     }
-    .todou-action-item[data-run] {
+    /* As an event's row is, in a run and alone. */
+    .todou-action-item[data-run="in"] {
       @apply gap-x-2;
+    }
+    .todou-action-item[data-run="alone"] {
+      @apply pl-(--run-words);
     }
     .todou-action-item[data-pending] {
       @apply opacity-60;
     }
 
     /* As tall as the sentence's first line, which the icon is centred on. */
-    .todou-action-item-icon {
-      @apply sm:h-5;
-    }
-    .todou-action-item[data-run] .todou-action-item-icon {
-      @apply h-5;
+    .todou-action-item[data-run="in"] > .todou-action-item-icon {
+      width: calc(2 * var(--run-axis));
+      margin-right: calc(var(--run-words) - 2 * var(--run-axis) - --spacing(2));
+      @apply h-5 justify-center;
     }
 
     .todou-action-item-body {

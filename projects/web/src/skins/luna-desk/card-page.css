@@ -133,7 +133,7 @@
   .todou-issue-header-back {
     --control: 28px;
   }
-  .todou-card-gutter {
+  .todou-issue-header {
     margin-left: 0;
   }
   .todou-issue-header,
@@ -186,7 +186,7 @@
     align-items: center;
     gap: 7px;
     min-height: 30px;
-    padding: 6px 5px 5px 7px;
+    padding: 6px 5px 5px var(--run-words);
     border: 0;
     border-bottom: 1px solid var(--rule);
     border-radius: 6px 6px 0 0;
@@ -235,19 +235,16 @@
     font-size: 13px;
     line-height: 18px;
   }
-  .todou-comment-head .todou-user-chip--named {
-    position: relative;
-    padding-left: 24px;
-  }
-  .todou-comment-head .todou-user-chip-face {
-    inset: 0 auto 0 0;
-  }
-  :is(.todou-event-head-row-icon, .todou-action-item-icon) {
-    width: auto;
+  .todou-user-chip--hung.todou-user-chip--named {
     padding-left: 0;
   }
-  .todou-timeline-unknown {
-    padding-left: 8px;
+  .todou-user-chip--hung .todou-user-chip-name,
+  .todou-comment-head .todou-user-chip--hung .todou-user-chip-name {
+    margin-left: 0;
+  }
+  .todou-event-head-row:not([data-run]) > .todou-event-head-row-icon {
+    width: auto;
+    padding-left: 0;
   }
   .todou-timeline-unit {
     padding-bottom: 8px;
@@ -255,11 +252,30 @@
   .todou-timeline {
     --run-gap: 12px;
   }
-  .todou-timeline > .todou-timeline-unit:not([data-run-goes-on]) {
+  .todou-timeline,
+  .todou-issue-description .todou-comment-head {
+    --run-axis: 20px;
+    --run-words: 46px;
+  }
+  /* inside the card's border */
+  .todou-comment .todou-comment-head {
+    --run-axis: 19px;
+    --run-words: 45px;
+  }
+  .todou-timeline > .todou-timeline-unit:not([data-close]) {
     padding-bottom: var(--run-gap);
+  }
+  /* the line down through a run: the frames' own, let down */
+  .todou-timeline-unit[data-run-mark] {
+    --run-icon: 13px;
+    --run-line: color-mix(in oklab, var(--rule) 70%, var(--paper));
+  }
+  .todou-timeline-unit[data-run-mark="card"]::after {
+    height: 8px;
   }
   /* who did what stands under it: the head a comment has, over the whole run */
   .todou-timeline-run-strip {
+    /* its border and this come to the inset */
     padding: 0 8px 0 7px;
     border: 1px solid var(--rule);
     border-radius: 6px 6px 0 0;
@@ -284,7 +300,7 @@
   }
   .todou-issue-description .todou-comment-head {
     margin: 0 -3px;
-    padding: 6px 6px 6px 9px;
+    padding: 6px 6px 6px var(--run-words);
     border: 0;
     border-radius: 8px 8px 0 0;
     background: var(--caption);
@@ -524,6 +540,14 @@
     line-height: 20px;
     color: var(--dim);
   }
+  .todou-event-head-row[data-run="in"],
+  .todou-action-item[data-run="in"] {
+    padding-left: 0;
+  }
+  .todou-event-head-row[data-run="alone"],
+  .todou-action-item[data-run="alone"] {
+    padding-left: var(--run-words);
+  }
   .todou-event-head-row .todou-event-group-toggle {
     height: 20px;
   }
@@ -537,7 +561,7 @@
     height: 20px;
   }
   @media (max-width: 639px) {
-    .todou-event-head-row > :first-child {
+    .todou-event-head-row:not([data-run="in"]) > .todou-event-head-row-icon {
       margin-right: 2px;
     }
   }
@@ -616,7 +640,25 @@
     .todou-user-chip--named {
     padding-left: 18px;
   }
-  .todou-event-head-row > :first-child svg {
+  /* the face of who did it, as large as over what they wrote */
+  .todou-timeline .todou-user-chip--hung .todou-user-avatar {
+    width: 22px;
+    height: 22px;
+  }
+  .todou-timeline .todou-user-chip--hung .todou-user-avatar[data-machine] {
+    width: 24px;
+    height: 26px;
+  }
+  .todou-timeline
+    .todou-user-chip--hung
+    .todou-user-avatar
+    .todou-fallback-glyph {
+    font-size: 11px;
+  }
+  .todou-timeline .todou-user-chip--hung.todou-user-chip--named {
+    padding-left: 0;
+  }
+  .todou-event-head-row-icon svg {
     width: 14px;
     height: 14px;
     color: var(--hot-deep);
@@ -1290,6 +1332,11 @@
   }
   .todou-comment-head[data-loading] > * {
     max-height: 18px;
+  }
+  .todou-comment-head[data-loading] .todou-page-skeleton-author {
+    width: 22px;
+    height: 22px;
+    margin-left: 3px;
   }
   .todou-issue-sidebar[data-loading] {
     margin-top: 54px;

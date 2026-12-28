@@ -505,8 +505,10 @@ async function seed(stack) {
         "POST",
         `${path}/comments`,
         {
+          // Every one names an account: a run of comments has its author in
+          // the first alone (T-1161), and a reader leaves by such a link.
           body: deep
-            ? `Timeline entry ${k + 1}. ${"More of it. ".repeat(40)}`
+            ? `Timeline entry ${k + 1} by @${agent.login}. ${"More of it. ".repeat(40)}`
             : `An update from the agent. ${"More words. ".repeat(card.n % 4)}`,
         },
         { token },
@@ -4200,11 +4202,12 @@ function landing(id) {
     .getBoundingClientRect().bottom;
   const bar = document.querySelector('[data-testid="issue-return-row"]');
   const target = document.getElementById(`comment-${id}`);
-  // Where the head of a run is a strip, it stands under the title over every
-  // comment of the run (T-1161).
-  const head = target
-    .closest('[data-form="strip"]')
-    ?.querySelector("[data-run-head] > [data-header-follow]");
+  // The strip at the head of a run stands under the title over every comment
+  // of the run, at every width (T-1161). A run that starts with a comment has
+  // none, nor has a comment by itself.
+  const head = target.closest("[data-run-headed]")
+    ? document.querySelector("[data-run-head] > [data-header-follow]")
+    : null;
   const pinned =
     (bar ? Math.max(header, bar.getBoundingClientRect().bottom) : header) +
     (head ? head.getBoundingClientRect().height : 0);

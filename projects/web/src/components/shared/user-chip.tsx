@@ -166,7 +166,7 @@ export function UserChip({
   nameClassName,
   link = true,
   live = false,
-  face = true,
+  hung = false,
 }: {
   user: UserRef;
   compact?: boolean;
@@ -185,15 +185,18 @@ export function UserChip({
   link?: boolean;
   /** Compact only: the live dot and "· watching" in the tooltip (T-540). */
   live?: boolean;
-  /** Off where the avatar stands apart from the name, beside a run (T-1161). */
-  face?: boolean;
+  /**
+   * The avatar stands before the chip, on the line that runs down a card's
+   * page, and the name where the words beside that line start (T-1161).
+   */
+  hung?: boolean;
 }) {
   const watching = compact && live ? " · watching" : "";
   const body = (
     <>
       {compact ? (
         <UserAvatar user={user} badge live={live} />
-      ) : face ? (
+      ) : (
         // Out of flow, so that the chip's box is the name's line box and
         // nothing else. In flow the avatar decided two things it has no
         // business deciding: `align-middle` put its centre half an x-height
@@ -206,7 +209,7 @@ export function UserChip({
         <span className="todou-user-chip-face">
           <UserAvatar user={user} badge aria-hidden />
         </span>
-      ) : null}
+      )}
       {!compact && (
         // Everything the chip is willing to lose, in one box that clips
         // (T-486). The clip is here and not on the chip because the chip also
@@ -279,7 +282,7 @@ export function UserChip({
       ? "shrink-0"
       : clsx(
           "todou-user-chip--named max-w-full min-w-5",
-          !face && "todou-user-chip--faceless",
+          hung && "todou-user-chip--hung",
         ),
   );
 

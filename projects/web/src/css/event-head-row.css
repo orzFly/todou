@@ -16,13 +16,22 @@
     .todou-event-head-row-beside::before {
       @apply sm:content-["\200b"];
     }
-    /* In a run a row is a flex box on a phone too. */
-    .todou-event-head-row[data-run="rest"] {
-      @apply gap-2;
+    /* In a run a row is a flex box on a phone too, its icon on the line. */
+    .todou-event-head-row[data-run="in"] {
+      @apply gap-2 pl-0;
     }
-    .todou-event-head-row[data-run="rest"]
+    .todou-event-head-row[data-run="in"]
       > .todou-event-head-row-beside::before {
       @apply content-["\200b"];
+    }
+    .todou-event-head-row[data-run="in"] > .todou-event-head-row-icon {
+      width: calc(2 * var(--run-axis));
+      margin-right: calc(var(--run-words) - 2 * var(--run-axis) - --spacing(2));
+      @apply justify-center;
+    }
+    /* Alone it starts with its author, whose avatar is where the icon was. */
+    .todou-event-head-row[data-run="alone"] {
+      @apply pl-(--run-words);
     }
 
     /* From `sm` up, where it is a flex box: what a space is wide, and air
@@ -53,10 +62,6 @@
        a size larger than the words around it. */
     .todou-event-head-row-name {
       @apply text-ui font-medium text-foreground;
-    }
-    /* A run's author, whom a comment's head would name as heavily. */
-    .todou-user-chip--faceless .todou-event-head-row-name {
-      @apply font-semibold;
     }
   }
 }

@@ -37,10 +37,7 @@ import {
   netStatusChain,
   rendersAsList,
 } from "@/components/timeline/group-events.ts";
-import {
-  underSentence,
-  useRunPlace,
-} from "@/components/timeline/timeline-run.tsx";
+import { UNDER_SENTENCE } from "@/components/timeline/timeline-run.tsx";
 import {
   type EventEntities,
   type ResolvedUser,
@@ -414,7 +411,6 @@ function ListGroup({
    */
   rows: ListRow[];
 }) {
-  const place = useRunPlace();
   const first = events[0];
   if (!first) return null;
 
@@ -435,7 +431,7 @@ function ListGroup({
       >
         {headline}
       </EventHeadRow>
-      <ul className={clsx("todou-event-group-list", underSentence(place))}>
+      <ul className={clsx("todou-event-group-list", UNDER_SENTENCE)}>
         {rows.map((row) => (
           <li
             key={row.key}
@@ -832,7 +828,6 @@ function CollapsedGroup({
   issueNumber: number;
   anchorEventId?: number;
 }) {
-  const place = useRunPlace();
   const [open, setOpen] = useState(false);
   const anchorInside =
     anchorEventId !== undefined &&
@@ -878,7 +873,7 @@ function CollapsedGroup({
         {summary.node}
       </EventHeadRow>
       {open && (
-        <div className={clsx("todou-event-group-run", underSentence(place))}>
+        <div className={clsx("todou-event-group-run", UNDER_SENTENCE)}>
           {events.map((event) => (
             <EventRow
               key={event.id}

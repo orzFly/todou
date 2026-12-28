@@ -101,12 +101,9 @@ export function ActionItem({
     save.mutate({ ...target, body, typed: body });
   };
 
-  // In a run (T-1161) the row is an event's: the first one beside a groove
-  // names the author and has its icon after the name, any other is the icon
-  // and the sentence, and a grid at every width.
+  // Laid out as an event's row is, in a run and alone (T-1161).
   const place = useRunPlace();
-  const lead = place?.lead === true;
-  const nameless = place !== null && !lead;
+  const nameless = place !== null;
   const time = <RunTime at={comment.created_at} place={place} />;
   const timeClass = clsx(
     TIME,
@@ -116,10 +113,7 @@ export function ActionItem({
     <span
       className={clsx(
         "todou-action-item-icon inline-flex shrink-0 align-middle",
-        !lead &&
-          (nameless
-            ? "items-center self-start"
-            : "sm:items-center sm:self-start"),
+        nameless && "items-center self-start",
       )}
     >
       <AsteriskIcon className="todou-event-icon" />
@@ -130,10 +124,10 @@ export function ActionItem({
   // is one truncated line, but an action is a sentence somebody wrote, up to
   // 500 characters, and a flex line made it a column of its own beside the
   // name, with the icon and the badge centred on the whole block (T-705). So
-  // the name, badge and sentence share one paragraph that wraps back under
-  // the avatar, and the icon, `…` and time hold the first line, the time on
-  // the right edge where an event's is. The {" "} separators are for the
-  // inline modes; whitespace between grid or flex items is never rendered.
+  // the name, badge, icon and sentence share one paragraph, and the `…` and
+  // time hold its first line, the time on the right edge where an event's is.
+  // The {" "} separators are for the inline modes; whitespace between grid or
+  // flex items is never rendered.
   return (
     <div
       ref={quoteRow}
@@ -141,20 +135,18 @@ export function ActionItem({
       data-comment-id={comment.id}
       data-comment-kind="action"
       data-pending={pending ? "" : undefined}
-      data-run={place === null ? undefined : lead ? "lead" : "rest"}
+      data-run={nameless ? "in" : "alone"}
       className={clsx(
         "todou-action-item",
-        lead
-          ? "grid grid-cols-[minmax(0,1fr)_auto] items-baseline"
-          : nameless
-            ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline"
-            : [
-                "sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-baseline",
-                TIMELINE_ROW_NARROW,
-              ],
+        nameless
+          ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline"
+          : [
+              "sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline",
+              TIMELINE_ROW_NARROW,
+            ],
       )}
     >
-      {!lead && <>{icon} </>}
+      {nameless && icon}
       <div className={clsx(!nameless && "max-sm:inline")}>
         {!nameless && (
           <>
@@ -164,7 +156,7 @@ export function ActionItem({
               <UserChip
                 user={comment.author}
                 nameClassName={EVENT_ACTOR_NAME}
-                face={place === null}
+                hung
               />
             </span>{" "}
             <AgentContextBadge
@@ -174,7 +166,7 @@ export function ActionItem({
               // rest.
               className="align-middle sm:-my-1 sm:me-1"
             />{" "}
-            {lead && <>{icon} </>}
+            {icon}{" "}
           </>
         )}
         {editing ? (

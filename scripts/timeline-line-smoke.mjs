@@ -1,0 +1,501 @@
+#!/usr/bin/env node
+/**
+ * The line down a card's timeline (T-1161), which only a layout can check:
+ * the avatar of whoever did something, the icons of what they did and the line
+ * between them have one middle, the names and the words beside them one edge,
+ * from the card's own text to its last comment; the line stops short of an
+ * icon by as much over it as under it, goes behind a comment's card and ends
+ * at the last thing done; a strip has room for a long name on a window 320px
+ * wide, and a comment that an address names is not under the strip of its run.
+ *
+ * In Luna Desk too, whose rows and faces have sizes of their own.
+ *
+ * Every case runs once as the page is, and once more for each fault, which
+ * takes away what keeps it and has to turn it red.
+ *
+ * Usage: node scripts/timeline-line-smoke.mjs [--only <regex>] [--keep] [--help]
+ * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
+ * (default /usr/bin/chromium) as the other browser smokes.
+ * Exit: 0 every case as expected; 1 an assertion; 2 the infrastructure failed.
+ */
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
+import { createBrowserStack } from "./lib/browser-stack.mjs";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const { values: args } = parseArgs({
+  options: {
+    only: { type: "string", default: "." },
+    keep: { type: "boolean", default: false },
+    help: { type: "boolean", default: false },
+  },
+});
+
+const SLUG = "line";
+/** Half a device pixel at the density the pages are drawn at. */
+const TOLERANCE = 0.25;
+/** What the line stops short of an icon by, over it and under it. */
+const AIR = 3;
+const LONG_NAME = "an-agent-with-a-name-of-32-chars";
+
+const PLACES = {
+  desk: { width: 1280, height: 900 },
+  phone: { width: 390, height: 800, mobile: true },
+  narrow: { width: 320, height: 640, mobile: true },
+  luna: { width: 1280, height: 900, theme: "luna-desk" },
+};
+
+/** Where everything that has a place on the line stands, from the list's edge. */
+function measure() {
+  const list = document.querySelector(".todou-timeline");
+  const edge = list.getBoundingClientRect().x;
+  const at = (el) => {
+    const r = el.getBoundingClientRect();
+    return { from: r.x - edge, middle: r.x + r.width / 2 - edge };
+  };
+  const all = (selector) =>
+    [...document.querySelectorAll(selector)].map((el) => at(el));
+  const pieces = [];
+  const units = [...list.querySelectorAll(".todou-timeline-unit")];
+  for (const unit of units.filter((el) => el.dataset.runMark)) {
+    const box = unit.getBoundingClientRect();
+    const piece = (which) => {
+      const style = getComputedStyle(unit, which);
+      if (style.content === "none") return null;
+      const top = box.y + Number.parseFloat(style.top);
+      return {
+        middle:
+          box.x +
+          Number.parseFloat(style.left) +
+          Number.parseFloat(style.width) / 2 -
+          edge,
+        top,
+        bottom: top + Number.parseFloat(style.height),
+      };
+    };
+    const thing = unit
+      .querySelector(
+        unit.dataset.runMark === "card"
+          ? ".todou-comment"
+          : ":is(.todou-event-head-row-icon, .todou-action-item-icon) svg",
+      )
+      .getBoundingClientRect();
+    pieces.push({
+      mark: unit.dataset.runMark,
+      ends: "runEnds" in unit.dataset,
+      over: piece("::before"),
+      under: piece("::after"),
+      thing: { top: thing.top, bottom: thing.bottom },
+      unit: { top: box.top, bottom: box.bottom },
+    });
+  }
+  return {
+    faces: {
+      strip: all(".todou-timeline-run-strip .orz-avatar"),
+      alone: all('[data-run="alone"] .todou-user-chip--hung .orz-avatar'),
+      card: all(".todou-comment-head .orz-avatar"),
+    },
+    icons: all(
+      '[data-run="in"] > :is(.todou-event-head-row-icon, .todou-action-item-icon) svg',
+    ),
+    words: all(
+      '.todou-user-chip--hung .todou-user-chip-name, [data-run="in"] > .todou-event-head-row-sentence, [data-run="in"] .todou-action-item-body',
+    ),
+    pieces,
+  };
+}
+
+const round = (n) => Math.round(n * 100) / 100;
+
+async function oneMiddle(page) {
+  const { faces, icons, words, pieces } = await evaluate(page, measure);
+  const lines = pieces.flatMap(({ over, under }) =>
+    [over, under].filter(Boolean),
+  );
+  const middles = [...Object.values(faces).flat(), ...icons, ...lines].map(
+    ({ middle }) => middle,
+  );
+  const starts = words.map(({ from }) => from);
+  const spread = (all) => round(Math.max(...all) - Math.min(...all));
+  // Of each kind there is something to compare, or the seed has changed.
+  const seen = {
+    strips: faces.strip.length,
+    alone: faces.alone.length,
+    cards: faces.card.length,
+    icons: icons.length,
+    words: words.length,
+  };
+  return {
+    ok:
+      spread(middles) <= TOLERANCE &&
+      spread(starts) <= TOLERANCE &&
+      seen.strips >= 2 &&
+      seen.alone >= 2 &&
+      seen.cards >= 3 &&
+      seen.icons >= 5,
+    saw: {
+      middle: round(middles[0]),
+      off: spread(middles),
+      words: round(starts[0]),
+      wordsOff: spread(starts),
+      ...seen,
+    },
+  };
+}
+
+async function lineIsWhole(page) {
+  const { pieces } = await evaluate(page, measure);
+  const wrong = [];
+  const near = (a, b) => Math.abs(a - b) <= 0.75;
+  pieces.forEach(({ mark, ends, over, under, thing, unit }, i) => {
+    if (mark === "icon") {
+      if (!near(thing.top - over.bottom, AIR))
+        wrong.push(`${i}: ${round(thing.top - over.bottom)} over its icon`);
+      if (!ends && !near(under.top - thing.bottom, AIR))
+        wrong.push(`${i}: ${round(under.top - thing.bottom)} under its icon`);
+    } else if (!ends && !near(under.top, thing.bottom)) {
+      wrong.push(`${i}: ${round(under.top - thing.bottom)} from its card`);
+    }
+    // From one unit into the next without a gap.
+    if (!ends && !near(under.bottom, unit.bottom))
+      wrong.push(`${i}: ${round(unit.bottom - under.bottom)} short of its end`);
+    if (ends && under !== null) wrong.push(`${i}: goes on past the last`);
+  });
+  const cards = pieces.filter(({ mark }) => mark === "card").length;
+  return {
+    ok: wrong.length === 0 && pieces.length >= 8 && cards >= 3,
+    saw: { pieces: pieces.length, cards, wrong },
+  };
+}
+
+async function longName(page) {
+  const saw = await evaluate(page, () => {
+    const clashes = [];
+    for (const strip of document.querySelectorAll(
+      ".todou-timeline-run-strip",
+    )) {
+      const box = strip.getBoundingClientRect();
+      const parts = [...strip.children].map((el) => el.getBoundingClientRect());
+      parts.forEach((part, i) => {
+        const before = parts[i - 1];
+        if (before && part.left < before.right - 0.5)
+          clashes.push(Math.round(before.right - part.left));
+      });
+      const last = parts.at(-1);
+      if (last.right > box.right + 0.5)
+        clashes.push(Math.round(last.right - box.right));
+    }
+    return {
+      clashes,
+      wider: document.documentElement.scrollWidth - innerWidth,
+      names: [
+        ...document.querySelectorAll(
+          ".todou-timeline-run-strip .todou-user-chip-name",
+        ),
+      ].map((el) => el.textContent),
+    };
+  });
+  return {
+    ok:
+      saw.clashes.length === 0 &&
+      saw.wider <= 0 &&
+      saw.names.some((name) => name.length === 32),
+    saw,
+  };
+}
+
+async function clearOfTheStrip(page, at) {
+  await sleep(1200);
+  const saw = await evaluate(
+    page,
+    (id) => {
+      const comment = document.getElementById(id);
+      const top = comment.getBoundingClientRect().top;
+      const heads = [
+        ...document.querySelectorAll("[data-run-head] > [data-header-follow]"),
+      ].map((el) => el.getBoundingClientRect());
+      const strip = heads.find((r) => r.top < innerHeight && r.bottom > 0);
+      return {
+        top: Math.round(top),
+        strip: strip === undefined ? null : Math.round(strip.bottom),
+        taller: comment.offsetHeight > innerHeight,
+      };
+    },
+    `comment-${at.tall}`,
+  );
+  return {
+    ok:
+      saw.taller &&
+      saw.strip !== null &&
+      saw.top >= saw.strip &&
+      saw.top < saw.strip + 40,
+    saw,
+  };
+}
+
+const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
+const CASES = Object.entries(PLACES).flatMap(([name, place]) => [
+  {
+    name: `one-middle-${name}`,
+    place,
+    path: card,
+    run: oneMiddle,
+    faults: {
+      "icons-aside": {
+        css: "[data-run=in] > :is(.todou-event-head-row-icon, .todou-action-item-icon) { padding-left: 3px !important }",
+      },
+      "a-card's-head-as-it-was": {
+        css: ".todou-comment-head { padding-left: 16px !important }",
+      },
+    },
+  },
+  {
+    name: `line-is-whole-${name}`,
+    place,
+    path: card,
+    run: lineIsWhole,
+    faults: {
+      "breaks-elsewhere": {
+        css: ".todou-timeline-unit[data-run-mark] { --run-icon: 20px !important }",
+      },
+      "goes-on-past-the-last": {
+        css: '.todou-timeline-unit[data-run-ends]::after { content: "" !important }',
+      },
+    },
+  },
+  ...(place.mobile
+    ? [
+        {
+          name: `long-name-${name}`,
+          place,
+          path: card,
+          run: longName,
+          faults: {
+            "a-name-that-does-not-give-way": {
+              css: ".todou-timeline-run-strip .todou-user-chip { flex-shrink: 0 !important; max-width: none !important }",
+            },
+          },
+        },
+      ]
+    : []),
+  {
+    name: `clear-of-the-strip-${name}`,
+    place,
+    path: (at) => `${card(at)}#comment-${at.tall}`,
+    run: clearOfTheStrip,
+    faults: {
+      "no-room-for-it": {
+        css: "[id^=comment-] { scroll-margin-top: 0 !important }",
+      },
+    },
+  },
+]);
+
+async function seed(stack) {
+  let cookie = "";
+  const send = async (method, path, body, headers) => {
+    const response = await fetch(`${stack.serverUrl}/api${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const setCookie = response.headers.get("set-cookie");
+    if (setCookie) cookie = setCookie.split(";", 1)[0];
+    if (!response.ok)
+      throw new Error(
+        `${method} ${path}: ${response.status} ${await response.text()}`,
+      );
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  };
+  const person = (method, path, body) =>
+    send(method, path, body, cookie ? { cookie } : {});
+  await person("POST", "/auth/login");
+  await person("POST", "/projects", {
+    slug: SLUG,
+    name: "Line",
+    description: "",
+  });
+  const agent = await person("POST", "/agents", {
+    login: "bot-one",
+    display_name: LONG_NAME,
+  });
+  const { token } = await person("POST", `/agents/${agent.id}/tokens`, {
+    name: "seed",
+  });
+  await person("POST", `/projects/${SLUG}/members`, {
+    login: "bot-one",
+    role: "writer",
+  });
+  const context = JSON.stringify({
+    agent: "claude-code",
+    model: "claude-opus-5-6",
+    session_id: "11111111-aaaa-4bbb-8ccc-000000000001",
+  });
+  const machine = (method, path, body) =>
+    send(method, path, body, {
+      authorization: `Bearer ${token}`,
+      "x-todou-agent-context": context,
+    });
+  const { number } = await person("POST", `/projects/${SLUG}/issues`, {
+    title: "A card two of them work on",
+    body: "Its own text, whose author stands on the line as well.",
+  });
+  const issue = `/projects/${SLUG}/issues/${number}`;
+  const statuses = await person("GET", `/projects/${SLUG}/statuses`);
+  const say = (who, body, more = {}) =>
+    who("POST", `${issue}/comments`, { body, ...more });
+  const move = (who, n) => who("PATCH", issue, { status_id: statuses[n].id });
+  const rename = (who, title) => who("PATCH", issue, { title });
+
+  // A run that starts with a row, whose strip is a person's.
+  await rename(person, "A card that two of them work on");
+  await say(person, "Start with the list.");
+  // One that starts with a comment, and has no strip.
+  await say(machine, "It can be done.\n\nIn two steps.");
+  await move(machine, 1);
+  await say(machine, "The first is done.");
+  // One thing each.
+  await rename(person, "A card that both of them work on");
+  await move(machine, 2);
+  await say(person, "Go on.");
+  // The agent's strip, over a comment taller than any window here.
+  await move(machine, 1);
+  await say(machine, "is looking at the phone.", { kind: "action" });
+  const tall = await say(
+    machine,
+    Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}.`).join("\n\n"),
+  );
+  await say(machine, "A short one after it.");
+  await rename(machine, "A card that is nearly done");
+  await say(person, "Good.");
+  return { cookie, at: { card: number, tall: tall.id } };
+}
+
+/** `picture`: where to leave what the case ended on. */
+async function once(browser, stack, fixture, test, fault, picture) {
+  const context = await browser.newContext();
+  const { theme, ...viewport } = test.place;
+  try {
+    const page = await context.newPage({
+      viewport: { deviceScaleFactor: 2, ...viewport },
+      cookie: {
+        name: fixture.cookie.split("=")[0],
+        value: fixture.cookie.slice(fixture.cookie.indexOf("=") + 1),
+        url: stack.webUrl,
+      },
+      scripts: [
+        theme &&
+          `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ theme, mode: "light" }))})`,
+        fault &&
+          `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
+      ].filter(Boolean),
+    });
+    try {
+      await page.navigate(`${stack.webUrl}${test.path(fixture.at)}`);
+      const drawn = (skin) =>
+        document.querySelectorAll(".todou-timeline-unit").length >= 12 &&
+        document.querySelector("[data-unfilled]") === null &&
+        document.querySelector(".todou-issue-description .orz-avatar") !==
+          null &&
+        (document.documentElement.dataset.skin ?? null) === skin &&
+        document.fonts.status === "loaded";
+      for (const end = Date.now() + 25_000; ; await sleep(50)) {
+        if (await evaluate(page, drawn, theme ?? null).catch(() => false))
+          break;
+        if (Date.now() > end) throw new Error("the card was never drawn");
+      }
+      await sleep(400);
+      return await test.run(page, fixture.at);
+    } finally {
+      if (picture !== undefined) {
+        const { data } = await page.send("Page.captureScreenshot", {
+          format: "png",
+        });
+        writeFileSync(picture, Buffer.from(data, "base64"));
+      }
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const tests = CASES.filter(({ name }) => new RegExp(args.only).test(name));
+  if (args.help || tests.length === 0) {
+    console.log(
+      `node scripts/timeline-line-smoke.mjs [--only <regex>] [--keep]\n\n${CASES.map(({ name, faults }) => `  ${name}  (faults: ${Object.keys(faults).join(", ")})`).join("\n")}`,
+    );
+    return args.help ? 0 : 2;
+  }
+  let stack;
+  let exitCode = 0;
+  try {
+    stack = await createBrowserStack({
+      root: ROOT,
+      prefix: "timeline-line-smoke-",
+      keep: args.keep,
+    });
+    const fixture = await seed(stack);
+    const browser = await startBrowser({
+      dir: stack.dir,
+      chromium: stack.chromium,
+      registerChild: stack.registerChild,
+    });
+    stack.addCleanup(() => browser.close());
+    const runs = tests.flatMap((test) => [
+      { test, name: test.name, wanted: true },
+      ...Object.entries(test.faults).map(([fault, how]) => ({
+        test,
+        fault: how,
+        name: `${test.name} / ${fault}`,
+        wanted: false,
+      })),
+    ]);
+    // The first page alone: Vite transforms the client for it.
+    const [first] = runs;
+    await once(browser, stack, fixture, first.test, first.fault).catch(
+      () => {},
+    );
+    const turn = async () => {
+      for (let run = runs.shift(); run; run = runs.shift()) {
+        const picture = args.keep
+          ? resolve(stack.dir, `${run.name.replaceAll(/[^\w-]+/g, "_")}.png`)
+          : undefined;
+        // One case that never gets where it measures costs the others nothing.
+        const { ok, saw } = await once(
+          browser,
+          stack,
+          fixture,
+          run.test,
+          run.fault,
+          picture,
+        ).catch((error) => ({ ok: null, saw: String(error) }));
+        if (ok === null) exitCode = 2;
+        else if (ok !== run.wanted) exitCode ||= 1;
+        console.log(
+          `${ok === run.wanted ? "ok  " : "FAIL"} ${run.name}: ${ok === null ? "not measured" : ok ? "holds" : "red"} ${JSON.stringify(saw)}`,
+        );
+      }
+    };
+    await Promise.all([1, 2, 3, 4].map(turn));
+  } catch (error) {
+    exitCode = 2;
+    console.error(`timeline-line-smoke: ${error.stack ?? error}`);
+  } finally {
+    try {
+      await stack?.cleanup();
+    } catch (error) {
+      exitCode = 2;
+      console.error(`timeline-line-smoke: ${error.stack ?? error}`);
+    }
+  }
+  return exitCode;
+}
+
+process.exitCode = await main();

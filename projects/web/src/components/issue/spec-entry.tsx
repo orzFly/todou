@@ -113,7 +113,7 @@ export function SpecEntryRow({
     <LinkCard
       asChild
       size="sm"
-      className="todou-spec-entry todou-card-gutter flex-row flex-wrap items-center"
+      className="todou-spec-entry flex-row flex-wrap items-center"
     >
       <CardLink
         slug={slug}

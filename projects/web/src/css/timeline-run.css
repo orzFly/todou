@@ -3,61 +3,11 @@
     .todou-timeline-run {
       /* Laid over its run on its tag. */
     }
-    /* What a run's avatar slides in. For a person it is round at its ends, as
-       their avatar is. */
-    .todou-timeline-run-groove {
-      @apply rounded-full bg-groove shadow-groove forced-colors:outline forced-colors:-outline-offset-1;
-    }
-    /* For an agent it comes to a point at both, as the hexagon does: orz's own
-       path (`--orz-avatar-hexagon`) at the avatar's size, with a stroke wide
-       enough to stand 2px outside it all round. It reaches past its run
-       by what the hexagon is taller than a person's avatar, on its tag.
 
-       A shadow follows a box and not a mask, so the light on the lower edge is
-       the shape again, a pixel down, and the shade under the upper one a
-       gradient square to each slope. */
-    .todou-timeline-run-groove--shape-hexagon {
-      --shade: color-mix(in oklab, var(--orz-shadow-tint) 15%, transparent);
-      @apply rounded-none bg-transparent shadow-none;
-    }
-    .dark .todou-timeline-run-groove--shape-hexagon {
-      --shade: color-mix(in oklab, var(--orz-shadow-tint) 55%, transparent);
-    }
-    .todou-timeline-run-groove--shape-hexagon::before,
-    .todou-timeline-run-groove--shape-hexagon::after {
-      --head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 4.33 27.67 11.07V24H4.33V11.07z' stroke='%23000' stroke-width='8.67' stroke-linejoin='round'/%3E%3C/svg%3E");
-      --foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cpath d='M16 11.67 27.67 4.93V-8H4.33V4.93z' stroke='%23000' stroke-width='8.67' stroke-linejoin='round'/%3E%3C/svg%3E");
-      content: "";
-      position: absolute;
-      inset: 0;
-      mask:
-        var(--head) top / 100% 16px no-repeat,
-        var(--foot) bottom / 100% 16px no-repeat,
-        linear-gradient(#000 0 0) center / 100% calc(100% - 31px) no-repeat;
-    }
-    .todou-timeline-run-groove--shape-hexagon::before {
-      translate: 0 1px;
-      background: var(--orz-color-lip);
-    }
-    .todou-timeline-run-groove--shape-hexagon::after {
-      background:
-        linear-gradient(150deg, var(--shade) 7.4px, transparent 10.6px) top left
-        / 50% 16px no-repeat,
-        linear-gradient(210deg, var(--shade) 7.4px, transparent 10.6px) top
-        right / 50% 16px no-repeat,
-        var(--orz-color-groove);
-      box-shadow: inset 0 0 2px var(--orz-color-tone-2);
-    }
-    .todou-timeline-run-face {
-      @apply py-0.5;
-    }
-    .todou-timeline-run-avatar {
-      @apply size-7;
-    }
-
-    /* The page's own ground, past the strip's corners. */
+    /* The page's own ground, beside the strip and past its corners, and a
+       pixel out to each side, where the edges of the cards under it are. */
     .todou-timeline-run-ground {
-      @apply bg-background;
+      @apply -mx-px bg-background px-px;
     }
     /* A flat bar with no edge of its own: in the light the groove's ground
        would outweigh the cards under it. */
@@ -67,7 +17,10 @@
         var(--orz-color-groove) 60%,
         var(--orz-background)
       );
-      @apply h-8 gap-2 rounded-control px-2.5;
+      --inset: --spacing(2);
+      margin-left: calc(var(--run-words) - var(--inset));
+      padding-left: var(--inset);
+      @apply h-8 gap-2 rounded-control pr-2.5;
     }
     .dark .todou-timeline-run-strip {
       @apply bg-groove;
@@ -75,16 +28,55 @@
     .todou-timeline-run-span {
       @apply text-ui-sm text-muted-foreground;
     }
-  }
 
-  @layer context {
-    /* As wide as a person's and an eighth taller, which its margins take back:
-       orz's own proportions. In a square box the hexagon comes out narrower. */
-    .todou-timeline-run-avatar.orz-avatar--shape-hexagon {
-      @apply -my-[1.75px] h-[31.5px];
+    /* The line from an author's avatar down through what they did in the run:
+       broken 3px short of an icon, and gone behind a comment's card. Two
+       pixels wide, as the avatar and the icons are an even number, and so all
+       of them have one middle at every density (T-1161). As deep as a groove
+       and its shade are together: what runs belong together is for the strips
+       to say. Each unit draws its own piece, to its foot. */
+    .todou-timeline-unit[data-run-mark] {
+      /* What the strip takes of the first; an icon's middle in its row; and
+         from there to the line, which is half the icon and the 3px. */
+      --run-under: 0px;
+      --run-icon: --spacing(4);
+      --run-air: --spacing(2.5);
+      --run-line: color-mix(
+        in oklab,
+        var(--orz-shadow-tint) 5%,
+        var(--orz-color-groove)
+      );
     }
-    .todou-timeline-run-strip .todou-user-chip-name {
-      @apply font-semibold text-foreground;
+    .todou-timeline-unit[data-run-starts] {
+      --run-under: --spacing(9.5);
+    }
+    .todou-timeline-unit[data-run-mark]::before,
+    .todou-timeline-unit[data-run-mark]::after {
+      content: "";
+      position: absolute;
+      left: calc(var(--run-axis) - 1px);
+      width: 2px;
+      background-color: var(--run-line);
+      @apply forced-colors:bg-[CanvasText];
+    }
+    .todou-timeline-unit[data-run-mark]::before {
+      top: 0;
+      height: calc(var(--run-under) + var(--run-icon) - var(--run-air));
+    }
+    .todou-timeline-unit[data-run-mark]::after {
+      top: calc(var(--run-under) + var(--run-icon) + var(--run-air));
+      bottom: 0;
+    }
+    .todou-timeline-unit[data-run-mark="card"]::before {
+      height: var(--run-under);
+    }
+    /* What is left under the card, which stands at the unit's head. */
+    .todou-timeline-unit[data-run-mark="card"]::after {
+      top: auto;
+      height: --spacing(1.5);
+    }
+    .todou-timeline-unit[data-run-ends]::after {
+      content: none;
     }
   }
 }

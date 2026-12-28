@@ -25,11 +25,6 @@ export type SkinShell = {
    * they are used.
    */
   nativeScrollbars: boolean;
-  /**
-   * Whether a card has a gutter beside its text from `md` up, where the
-   * avatars stand (T-1161).
-   */
-  cardGutter: boolean;
 };
 
 export const DEFAULT_SHELL: SkinShell = {
@@ -39,7 +34,6 @@ export const DEFAULT_SHELL: SkinShell = {
   // As the design it is drawn to has it (T-1085).
   cardKeepsSidebar: true,
   nativeScrollbars: false,
-  cardGutter: true,
 };
 
 /** By the name of a theme's skin, which orz writes on the root while it shows. */

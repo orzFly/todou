@@ -358,7 +358,7 @@ function IssueDetail() {
                   <div
                     ref={titleRef}
                     data-testid="issue-title-block"
-                    className="todou-issue-header todou-card-gutter relative flex"
+                    className="todou-issue-header relative flex"
                   >
                     {headingCarriesBack && (
                       <HeadingControl className="todou-issue-header-back">
@@ -671,7 +671,7 @@ function TrashBanner({
     // what waits on the reader, failed or finished; red is the icon's (T-910).
     <Card
       size="sm"
-      className="todou-issue-trash-banner todou-card-gutter grid grid-cols-[auto_minmax(0,1fr)] items-center sm:flex sm:flex-row"
+      className="todou-issue-trash-banner grid grid-cols-[auto_minmax(0,1fr)] items-center sm:flex sm:flex-row"
     >
       <Trash2Icon className="todou-issue-trash-banner-icon shrink-0" />
       <span>
@@ -948,7 +948,7 @@ export function BodyBlock({
   }
 
   return (
-    <article className="todou-card-gutter">
+    <article>
       <Card className="todou-issue-description">
         {/* The comment header, to the class: this block is the first entry on
           the card and drifting from the ones under it made the description
@@ -958,7 +958,7 @@ export function BodyBlock({
         <CardHeader className={COMMENT_CARD_HEADER}>
           <CommentHeaderLine>
             <CommentHeaderIdentity>
-              <UserChip user={issue.author} />
+              <UserChip user={issue.author} hung />
               {/* The harness that opened the card. The issue itself records
                 none, so this comes from its `opened` event — the same
                 provenance the timeline row for that event carries, and it

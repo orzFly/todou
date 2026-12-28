@@ -282,7 +282,7 @@ function PlainCommentItem({
   const place = useRunPlace();
   const returnState = useReturnLinkState();
   // The head of the run says who wrote it (T-1161).
-  const nameless = place !== null && !place.lead;
+  const nameless = place !== null;
   const editor = useRef<MarkdownEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
@@ -464,14 +464,9 @@ function PlainCommentItem({
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
-      className={clsx(
-        COMMENT_SURFACE,
-        "todou-card-gutter",
-        nameless && "relative",
-      )}
+      className={clsx(COMMENT_SURFACE, nameless && "relative")}
       data-comment-id={comment.id}
       data-pending={pending ? "" : undefined}
-      data-run={place === null ? undefined : nameless ? "rest" : "lead"}
     >
       {nameless && !pending && (
         <CommentReach
@@ -520,7 +515,7 @@ function PlainCommentItem({
           <CardHeader className={COMMENT_CARD_HEADER}>
             <CommentHeaderLine>
               <CommentHeaderIdentity>
-                <UserChip user={comment.author} face={place === null} />
+                <UserChip user={comment.author} hung />
                 {/* The pill the event row and the revision list draw, drawn the
                 same way here. T-435 put the model name on the header's
                 baseline instead, and a name on a baseline inside a box of

@@ -561,9 +561,7 @@ describe("the shared skeletons (T-762)", () => {
     const row = view.getByTestId("event-row-skeleton");
     for (const width of [390, 1280]) {
       const drawn = look.on(row, { width });
-      expect(drawn).toMatchObject(
-        look.words(`h-8 gap-2 py-0 ${width < 768 ? "pl-1" : "pl-0"}`),
-      );
+      expect(drawn).toMatchObject(look.words("h-8 gap-2 py-0 pl-0"));
       expect(drawn).not.toHaveProperty("font-size");
       expect(drawn).not.toHaveProperty("color");
     }
@@ -638,7 +636,7 @@ describe("the shared skeletons (T-762)", () => {
     }
   });
 
-  it("draws the issue page's description and timeline as comments, past the gutter the real ones keep (T-1085)", () => {
+  it("draws the issue page's description and timeline as comments, each as wide as the column with its author where the real ones have them (T-1161)", () => {
     const view = render(<PageSkeleton kind="detail" />);
     const comments = view.getAllByTestId("comment-skeleton");
     // The description, then two timeline entries.
@@ -648,10 +646,13 @@ describe("the shared skeletons (T-762)", () => {
     ).toHaveLength(3);
     for (const comment of comments) {
       const entry = comment.parentElement as HTMLElement;
-      expect(look.on(entry, { width: 1280 })).toMatchObject(
-        look.words("ml-10"),
-      );
-      expect(look.on(entry, { width: 390 })["margin-left"]).toBe("0");
+      const author = comment.querySelector(
+        ".todou-comment-head .todou-page-skeleton-author",
+      ) as HTMLElement;
+      for (const width of [390, 1280]) {
+        expect(look.on(entry, { width })["margin-left"]).toBe("0");
+        expect(look.on(author, { width })).toMatchObject(look.words("size-7"));
+      }
     }
   });
 });

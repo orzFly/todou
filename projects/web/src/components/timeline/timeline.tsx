@@ -54,15 +54,19 @@ import {
 } from "@/components/timeline/group-events.ts";
 import { HiddenBlock } from "@/components/timeline/hidden-block.tsx";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
-import { type RunUnit, runsOf, shownAt } from "@/components/timeline/runs.ts";
+import {
+  type Run,
+  type RunUnit,
+  runsOf,
+  shownAt,
+} from "@/components/timeline/runs.ts";
 import { SpecVersionCard } from "@/components/timeline/spec-version-card.tsx";
 import { TimelineSettlementsProvider } from "@/components/timeline/timeline-answers.tsx";
 import {
   RunHead,
   type RunPlace,
   RunPlaceContext,
-  runPlace,
-  useRunForm,
+  UNDER_SENTENCE,
 } from "@/components/timeline/timeline-run.tsx";
 import { useCardPlace } from "@/components/timeline/use-card-place.ts";
 import {
@@ -83,22 +87,55 @@ const FIRST_PASS_UNITS = 6;
 /** The longest idle period browsers grant, for where there are none. */
 const IDLE_BUDGET_MS = 50;
 
-/** A unit's place among the units that share its head (T-1161). */
-type InRun = { place: RunPlace | null; starts: boolean; ends: boolean };
+/** A unit's place among the units of its run (T-1161). */
+type InRun = {
+  /** `null` for one that says itself who did it. */
+  place: RunPlace | null;
+  /**
+   * What the line that joins the units of a run meets here: an icon, or a
+   * card in its way. None where a unit is all there is to its run.
+   */
+  mark?: "icon" | "card";
+  /** The run has a strip for its head, which stands over all of them. */
+  headed?: boolean;
+  starts?: boolean;
+  ends?: boolean;
+  /** The next one stands as close as the next in a run does. */
+  close?: boolean;
+};
 
-const ALONE: InRun = { place: null, starts: false, ends: false };
+const ALONE: InRun = { place: null };
 
-/** What the box round a unit says of its run, for the room after it. */
-const unitBox = ({ starts, ends, place }: InRun, behind?: boolean) => ({
+/** A comment is a card; everything else that is done is a row with an icon. */
+const markOf = (unit: RunUnit | undefined): "icon" | "card" => {
+  const item =
+    unit?.kind === "pending"
+      ? unit.comment
+      : unit?.kind === "item"
+        ? unit.item
+        : null;
+  return item?.type === "comment" && !isAction(item) ? "card" : "icon";
+};
+
+/**
+ * What the box round a unit says of its run, for the room after it and for
+ * the line that goes through it (`src/css/timeline-run.css`).
+ */
+const unitBox = (
+  { mark, headed, starts, ends, close }: InRun,
+  behind?: boolean,
+) => ({
   // A filled unit still behind its placeholder: laid out at full width, so
   // nothing inside it has to measure itself again when it is revealed, yet
   // taking no height.
   className: behind
     ? "invisible h-0 overflow-clip"
-    : // Over the groove its run's head draws, which stands before it.
-      "todou-timeline-unit relative",
+    : "todou-timeline-unit relative",
+  "data-run-mark": mark,
+  "data-run-headed": headed ? "" : undefined,
   "data-run-starts": starts ? "" : undefined,
-  "data-run-goes-on": place !== null && !ends ? "" : undefined,
+  "data-run-ends": ends ? "" : undefined,
+  "data-close": close ? "" : undefined,
 });
 
 /** Null while the skeleton or a whole-timeline failure stands in for the list. */
@@ -191,7 +228,6 @@ export function Timeline({
   // reader can still see, or leave one split under nothing at all.
   const gap = remaining > 0;
 
-  const form = useRunForm();
   const headerHeight = useHeaderHeight();
   // For the day an item is on, in the zone its time is written in.
   const timestamps = useTimestampOptions();
@@ -618,7 +654,7 @@ export function Timeline({
               )}
             </>
           ) : (
-            <div className="todou-timeline-unknown todou-card-gutter">
+            <div className={clsx("todou-timeline-unknown", UNDER_SENTENCE)}>
               {`Unknown timeline item: ${type}`}
             </div>
           )}
@@ -707,24 +743,39 @@ export function Timeline({
   };
   const day = (at: string) => formatTimestamp(at, "date", timestamps);
   const putRuns = (units: readonly RunUnit[]) => {
-    for (const { author, units: items, from, to } of runsOf(units)) {
+    const runs = runsOf(units);
+    // All that somebody did, in one row.
+    const isRow = (run: Run | undefined) =>
+      run?.author != null &&
+      run.units.length === 1 &&
+      markOf(run.units[0]) === "icon";
+    runs.forEach((whole, r) => {
+      const { author, units: items, from, to } = whole;
+      const joined = author !== null && items.length > 1;
+      // A comment has its author in its own head, and what they did after it
+      // goes on from there.
+      const headed = joined && markOf(items[0]) === "icon";
       const first = line;
       const headAt = cells.push(null) - 1;
       let shown = "";
       items.forEach((unit, i) => {
         const at = shownAt(unit) ?? "";
-        const lead = form === "groove" && i === 0;
         // The head says the day, until midnight goes by.
-        const dated = lead || (i > 0 && day(at) !== day(shown));
+        const dated = i > 0 && day(at) !== day(shown);
         shown = at;
-        const run: InRun =
-          author === null
-            ? ALONE
-            : {
-                place: runPlace(form, lead, dated),
-                starts: i === 0,
-                ends: i === items.length - 1,
-              };
+        const ends = i === items.length - 1;
+        const run: InRun = joined
+          ? {
+              place: !headed && i === 0 ? null : dated ? "datetime" : "time",
+              mark: markOf(unit),
+              headed,
+              starts: headed && i === 0,
+              ends,
+              close: !ends,
+            }
+          : isRow(whole) && isRow(runs[r + 1])
+            ? { ...ALONE, close: true }
+            : ALONE;
         if (unit.kind !== "pending") {
           for (const cell of renderUnit(unit, run)) put(cell);
           return;
@@ -743,18 +794,17 @@ export function Timeline({
         );
       });
       const opens = items[0];
-      if (author === null || opens === undefined) continue;
+      if (!headed || opens === undefined) return;
       cells[headAt] = (
         <RunHead
           key={`run-${opens.kind === "pending" ? `pending-${opens.key}` : unitKey(opens)}`}
-          form={form}
           author={author}
           from={from}
           to={to}
           rows={`${first} / ${line}`}
         />
       );
-    }
+    });
   };
 
   if (replace) {
@@ -827,13 +877,8 @@ export function Timeline({
       <div>
         <div
           ref={listRef}
-          className={clsx(
-            "todou-timeline relative grid grid-cols-[minmax(0,1fr)] [overflow-anchor:none]",
-            // Clear of the strip that stands over what they are in.
-            form === "strip" &&
-              "[&_[id^=comment-]]:scroll-mt-9 [&_[id^=event-]]:scroll-mt-9",
-          )}
-          data-form={form}
+          // What a strip stands over lands clear of it.
+          className="todou-timeline relative grid grid-cols-[minmax(0,1fr)] [overflow-anchor:none] [&_[data-run-headed]_[id^=comment-]]:scroll-mt-9 [&_[data-run-headed]_[id^=event-]]:scroll-mt-9"
           style={
             {
               "--row-top": `${headerHeight}px`,

@@ -57,7 +57,7 @@ it("lends a status's name to the line's baseline, not the stake before it (T-108
   ).toEqual([false, true]);
 });
 
-/** The `svg` an event row leads with: its classes, and its look. */
+/** The `svg` that says what an event is: its classes, and its look. */
 async function iconOf(ev: TimelineEvent) {
   const view = renderWithProviders(
     <EventRow event={ev} slug="p" issueNumber={1} />,
@@ -67,7 +67,7 @@ async function iconOf(ev: TimelineEvent) {
     expect(found).not.toBeNull();
     return found as HTMLElement;
   });
-  const svg = row.querySelector("svg") as SVGElement;
+  const svg = row.querySelector(".todou-event-head-row-icon svg") as SVGElement;
   expect(svg).not.toBeNull();
   const icon = {
     classes: svg.getAttribute("class") ?? "",
@@ -215,19 +215,39 @@ describe("the title bar's eye", () => {
 });
 
 // What somebody says with `/me` is a line among the events, drawn by another
-// component, so the two have to be told to start at one place (T-1085).
-it.each([700, 1024])(
+// component, so the two have to be told to start at one place (T-1085): in a
+// run with the icon on its line, alone with the words past its author's avatar
+// (T-1161).
+it.each([390, 700, 1024])(
   "starts a /me line where an event starts, %i wide",
   (width) => {
-    const start = (part: string) => {
-      const row = look.of(`.${part}`, { width });
-      const icon = look.of(`.${part}-icon`, { width });
-      return [row["padding-left"], icon["padding-left"], icon.width];
+    const start = (part: string, run: "in" | "alone") => {
+      const row = document.createElement("div");
+      row.className = part;
+      row.dataset.run = run;
+      const icon = document.createElement("span");
+      icon.className = `${part}-icon`;
+      row.append(icon);
+      document.body.append(row);
+      const drawn = look.on(icon, { width });
+      const start = [
+        look.on(row, { width })["padding-left"]?.replace(/^0px$/, "0"),
+        drawn.width,
+        drawn["margin-right"],
+        drawn["justify-content"],
+      ];
+      row.remove();
+      return start;
     };
-    expect(start("todou-action-item")).toEqual(start("todou-event-head-row"));
-    // From `md` up in the 40px that a comment's face stands in.
-    expect(start("todou-event-head-row")[2]).toBe(
-      width < 768 ? undefined : "calc(var(--spacing) * 8)",
-    );
+    for (const run of ["in", "alone"] as const) {
+      expect(start("todou-action-item", run)).toEqual(
+        start("todou-event-head-row", run),
+      );
+    }
+    // As far to each side of the line, wherever that is.
+    expect(start("todou-event-head-row", "in").slice(1, 2)).toEqual([
+      "calc(2 * var(--run-axis))",
+    ]);
+    expect(start("todou-event-head-row", "alone")[0]).toBe("var(--run-words)");
   },
 );

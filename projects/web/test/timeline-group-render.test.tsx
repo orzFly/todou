@@ -1236,12 +1236,10 @@ describe("EventGroup", () => {
       />,
     );
     const group = await findByTestId("event-group");
-    // The header's own icon slot, ahead of the actor chip and the harness
-    // badge — both of which also draw an svg up there.
-    const headerIcon = group.firstElementChild?.firstElementChild;
-    expect(identityOf(headerIcon?.querySelector("svg"))).toBe(
-      "lucide-paperclip",
-    );
+    // The header's own icon slot: the actor chip and the harness badge before
+    // it also draw an svg up there.
+    const headerIcon = group.querySelector(".todou-event-head-row-icon svg");
+    expect(identityOf(headerIcon)).toBe("lucide-paperclip");
     // The division of labour: the header says "an attachment event", the
     // rows say which file. Neither one repeats the other.
     expect([...group.querySelectorAll("ul li a svg")].map(identityOf)).toEqual([

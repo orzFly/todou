@@ -29,10 +29,7 @@ import {
 import { SpecLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
-import {
-  underSentence,
-  useRunPlace,
-} from "@/components/timeline/timeline-run.tsx";
+import { UNDER_SENTENCE } from "@/components/timeline/timeline-run.tsx";
 import { diffstatCells, type SpecFileStat } from "@/lib/spec-version-stats.ts";
 
 // Each change as the spec page's file tree marks it (T-910). The mark is
@@ -91,7 +88,6 @@ function SpecVersionCardBody({
   issueNumber: number;
   payload: SpecPushedPayload;
 }) {
-  const place = useRunPlace();
   const [expanded, setExpanded] = useState(true);
   const version = payload.version;
   const params = { slug, number: String(issueNumber) };
@@ -143,17 +139,11 @@ function SpecVersionCardBody({
   return (
     // The same orz Card a comment is, so the indent and the narrower width
     // are what mark it as its push's attachment rather than another comment
-    // (T-887). The indent is where the event's actor starts, or its sentence
-    // in a run: the row's pl-1 and 14px icon, then gap-2 from sm up, and
-    // below sm a 13px space. A version waiting on the reader's review is orz's warning card (T-910);
-    // one waiting on somebody else's is not (T-1092).
+    // (T-887). A version waiting on the reader's review is orz's warning card
+    // (T-910); one waiting on somebody else's is not (T-1092).
     <Card
       intent={awaitingReview && canReview ? "warning" : undefined}
-      className={clsx(
-        "todou-spec-version-card mt-1 max-w-xl",
-        place === null && "mb-2",
-        underSentence(place),
-      )}
+      className={clsx("todou-spec-version-card mt-1 max-w-xl", UNDER_SENTENCE)}
     >
       <CardHeader
         data-collapsed={expanded ? undefined : ""}

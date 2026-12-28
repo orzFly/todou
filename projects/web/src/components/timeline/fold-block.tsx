@@ -17,7 +17,7 @@ export function FoldBlock({
 }) {
   return (
     <div
-      className="todou-timeline-fold todou-card-gutter flex items-center justify-center"
+      className="todou-timeline-fold flex items-center justify-center"
       data-testid="fold-block"
     >
       <span className="todou-timeline-fold-count">

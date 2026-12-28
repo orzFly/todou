@@ -15,8 +15,8 @@ import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
  * One head for what an author did in a row (T-1161), as the timeline draws
- * it: who names the author, what each item says of the time, and that being
- * in a run is nothing an item is mounted anew for.
+ * it: who names the author, what each item says of the time, the line that
+ * joins them, and that being in a run is nothing an item is mounted anew for.
  */
 
 const person = (id: number, name: string, kind: UserRef["kind"]): UserRef => ({
@@ -77,7 +77,7 @@ const EXCHANGE: TimelineItem[] = [
   says(5, alice, "01:22"),
 ];
 
-function open(items: TimelineItem[], width = 1024) {
+function open(items: TimelineItem[]) {
   const page: TimelinePage = {
     items,
     prev_cursor: null,
@@ -94,12 +94,6 @@ function open(items: TimelineItem[], width = 1024) {
     }
     return Response.json(url.includes("/timeline") ? page : []);
   });
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity),
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
   const client = testQueryClient();
   const view = renderWithProviders(
     <Timeline
@@ -139,77 +133,132 @@ const short = (time: string) => formatTimestamp(at(time), "time");
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("the head of a run, beside a groove", () => {
-  it("stands once for each run, over the rows the run takes", async () => {
+const nameIn = (el: Element | undefined) =>
+  el?.querySelector(".todou-user-chip-name")?.textContent;
+
+describe("the head of a run", () => {
+  it("stands over a run that starts with a row, as long as the run is", async () => {
     const page = open(EXCHANGE);
     await page.ready();
-    expect(page.list().dataset.form).toBe("groove");
     // A row to each item, and no box round the ones of a run.
     expect(page.list().style.gridTemplateRows).toBe("repeat(6, auto)");
-    expect(page.heads().map((head) => head.style.gridRow)).toEqual([
-      "1 / 2",
-      "2 / 6",
-      "6 / 7",
-    ]);
+    const heads = page.heads();
+    expect(heads.map((head) => head.style.gridRow)).toEqual(["2 / 6"]);
     // Before what it is the head of.
-    const [, second] = page.heads();
-    expect(second?.nextElementSibling).toBe(page.unit("event-1"));
+    expect(heads[0]?.nextElementSibling).toBe(page.unit("event-1"));
   });
 
-  it("comes to a point for an agent, and is round for a person", async () => {
+  it("has the author and how long the run took, and no item names them", async () => {
     const page = open(EXCHANGE);
     await page.ready();
+    const [strip] = page.heads();
+    expect(nameIn(strip)).toBe("Bot");
     expect(
-      page
-        .heads()
-        .map(
-          (head) =>
-            head.querySelector(".todou-timeline-run-groove--shape-hexagon") !==
-            null,
-        ),
-    ).toEqual([false, true, false]);
-  });
-
-  it("leaves the name to the first item, and the day with it", async () => {
-    const page = open(EXCHANGE);
-    await page.ready();
-    const name = (key: string) =>
-      page.unit(key).querySelector(".todou-user-chip-name")?.textContent;
-    expect(
-      ["event-1", "comment-2", "comment-3", "comment-4"].map(name),
-    ).toEqual(["Bot", undefined, undefined, undefined]);
-    expect(
-      within(page.unit("event-1")).getByTestId("agent-context-badge"),
+      within(strip as HTMLElement).getByTestId("agent-context-badge"),
     ).toBeTruthy();
-    expect(times(page.unit("event-1"))).toEqual([long("01:02")]);
-    expect(times(page.unit("comment-2"))).toEqual([short("01:09")]);
+    const span = strip?.querySelector(".todou-timeline-run-span");
+    expect(
+      [...(span?.querySelectorAll("time") ?? [])].map((t) =>
+        t.getAttribute("datetime"),
+      ),
+    ).toEqual([at("01:02"), at("01:21")]);
+    for (const key of ["event-1", "comment-2", "comment-3", "comment-4"]) {
+      expect(page.unit(key).querySelector(".todou-user-chip")).toBeNull();
+    }
+    // Not even the first says the day: the strip does.
+    expect(times(page.unit("event-1"))).toEqual([short("01:02")]);
     expect(times(page.unit("comment-4"))).toEqual([short("01:21")]);
-    // The avatar is the groove's.
-    expect(page.unit("event-1").querySelector(".orz-avatar")).toBeNull();
-    expect(page.unit("comment-1").querySelector(".orz-avatar")).toBeNull();
+  });
+
+  it("writes one time where a run began and ended in the same minute", async () => {
+    const page = open([
+      does(1, alice, "01:00", "title_changed", { from: "a", to: "b" }),
+      says(1, alice, "01:00"),
+    ]);
+    await page.ready();
+    const span = page.heads()[0]?.querySelector(".todou-timeline-run-span");
+    expect(span?.textContent).toBe(long("01:00"));
+  });
+
+  it("leaves a run that starts with a comment the head that comment has", async () => {
+    const page = open([
+      says(1, alice, "01:00"),
+      does(1, alice, "01:01", "title_changed", { from: "a", to: "b" }),
+      says(2, alice, "01:02"),
+    ]);
+    await page.ready();
+    expect(page.heads()).toEqual([]);
+    expect(
+      ["comment-1", "event-1", "comment-2"].map(page.unit).map(nameIn),
+    ).toEqual(["Alice", undefined, undefined]);
+    expect(times(page.unit("comment-1"))).toEqual([long("01:00")]);
+    expect(times(page.unit("event-1"))).toEqual([short("01:01")]);
+    // They go on from the card, without the room a strip takes over them.
+    expect(page.unit("event-1").dataset.runMark).toBe("icon");
+    expect(page.unit("comment-1").dataset.runStarts).toBeUndefined();
+  });
+
+  it("is not drawn for one thing alone, which says it all itself", async () => {
+    const page = open([
+      does(1, alice, "01:00", "title_changed", { from: "a", to: "b" }),
+      does(2, bot, "01:01", "title_changed", { from: "b", to: "c" }),
+      says(3, alice, "01:02"),
+      says(4, bot, "01:03", { kind: "action", body: "is reading." }),
+    ]);
+    await page.ready();
+    expect(page.heads()).toEqual([]);
+    const units = ["event-1", "event-2", "comment-3", "comment-4"].map(
+      page.unit,
+    );
+    expect(units.map(nameIn)).toEqual(["Alice", "Bot", "Alice", "Bot"]);
+    for (const unit of units) {
+      expect(unit.querySelector(".orz-avatar")).not.toBeNull();
+      // No line where there is nothing to join.
+      expect(unit.dataset.runMark).toBeUndefined();
+    }
+    expect(times(page.unit("event-2"))).toEqual([long("01:01")]);
+    expect(
+      within(page.unit("event-2")).getByTestId("agent-context-badge"),
+    ).toBeTruthy();
+    // Rows of one line stand as a list; a card keeps its distance.
+    expect(units.map((unit) => "close" in unit.dataset)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("says the day again on what follows midnight, and there alone", async () => {
     // The reader's own midnight, wherever the tests run.
     const midnight = new Date(2026, 11, 28).getTime();
+    const moment = (minutes: number) =>
+      new Date(midnight + minutes * 60_000).toISOString();
     const near = (id: number, minutes: number) =>
-      says(id, alice, "00:00", {
-        created_at: new Date(midnight + minutes * 60_000).toISOString(),
-      });
-    const page = open([near(1, -20), near(2, -10), near(3, 5), near(4, 6)]);
+      says(id, alice, "00:00", { created_at: moment(minutes) });
+    const page = open([
+      {
+        ...does(1, alice, "00:00", "title_changed", { from: "a", to: "b" }),
+        created_at: moment(-20),
+      },
+      near(2, -10),
+      near(3, 5),
+      near(4, 6),
+    ]);
     await page.ready();
     expect(page.heads()).toHaveLength(1);
     const written = (
-      id: number,
+      key: string,
       minutes: number,
       format: "time" | "datetime",
     ) =>
-      expect(times(page.unit(`comment-${id}`))).toEqual([
+      expect(times(page.unit(key))).toEqual([
         formatTimestamp(midnight + minutes * 60_000, format),
       ]);
-    written(2, -10, "time");
-    written(3, 5, "datetime");
-    written(4, 6, "time");
+    written("event-1", -20, "time");
+    written("comment-2", -10, "time");
+    written("comment-3", 5, "datetime");
+    written("comment-4", 6, "time");
   });
 
   it("keeps what a comment without a head may be asked", async () => {
@@ -246,48 +295,12 @@ describe("the head of a run, beside a groove", () => {
       return page.client.invalidateQueries({ queryKey: key });
     };
     await hide(true);
-    await waitFor(() => expect(page.heads()).toHaveLength(4));
-    // It is the first of its run now, and says whose it is.
-    expect(kept.querySelector(".todou-user-chip-name")?.textContent).toBe(
-      "Bot",
-    );
+    await waitFor(() => expect(nameIn(kept)).toBe("Bot"));
     expect(page.unit("comment-4")).toBe(kept);
+    expect(page.heads().map((head) => head.style.gridRow)).toEqual(["2 / 4"]);
     await hide(false);
-    await waitFor(() => expect(page.heads()).toHaveLength(3));
+    await waitFor(() => expect(nameIn(kept)).toBeUndefined());
     expect(page.unit("comment-4")).toBe(kept);
-    expect(kept.querySelector(".todou-user-chip-name")).toBeNull();
-  });
-});
-
-describe("the head of a run, as a strip", () => {
-  it("has the author and how long the run took, and no item names them", async () => {
-    const page = open(EXCHANGE, 390);
-    await page.ready();
-    expect(page.list().dataset.form).toBe("strip");
-    const [, strip] = page.heads();
-    expect(strip?.querySelector(".todou-user-chip-name")?.textContent).toBe(
-      "Bot",
-    );
-    expect(
-      within(strip as HTMLElement).getByTestId("agent-context-badge"),
-    ).toBeTruthy();
-    const span = strip?.querySelector(".todou-timeline-run-span");
-    expect(
-      [...(span?.querySelectorAll("time") ?? [])].map((t) =>
-        t.getAttribute("datetime"),
-      ),
-    ).toEqual([at("01:02"), at("01:21")]);
-    for (const key of ["event-1", "comment-2", "comment-3", "comment-4"]) {
-      expect(page.unit(key).querySelector(".todou-user-chip")).toBeNull();
-    }
-    // Not even the first: the strip has the day.
-    expect(times(page.unit("event-1"))).toEqual([short("01:02")]);
-  });
-
-  it("writes one time where a run began and ended in the same minute", async () => {
-    const page = open([says(1, alice, "01:00")], 390);
-    await page.ready();
-    const span = page.heads()[0]?.querySelector(".todou-timeline-run-span");
-    expect(span?.textContent).toBe(long("01:00"));
+    expect(page.heads().map((head) => head.style.gridRow)).toEqual(["2 / 6"]);
   });
 });

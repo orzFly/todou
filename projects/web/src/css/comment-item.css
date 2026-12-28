@@ -8,7 +8,7 @@
 
     /* On the timeline, round as the card in it: the flash of a permalink is an
        outline of this box, and follows its corners. */
-    .todou-comment.todou-card-gutter {
+    .todou-timeline-unit > .todou-comment {
       @apply rounded-surface;
     }
 

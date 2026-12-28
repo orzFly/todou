@@ -522,7 +522,7 @@ describe("timeline rendering", () => {
     const time = view.container.querySelector("time");
     expect(time?.textContent).toBe(formatTimestamp(event.created_at));
     expect(
-      summary.parentElement?.firstElementChild?.querySelector("svg"),
+      summary.parentElement?.querySelector(".todou-event-head-row-icon svg"),
     ).toBeTruthy();
     expect(view.container.textContent).not.toContain("undefined");
   });
