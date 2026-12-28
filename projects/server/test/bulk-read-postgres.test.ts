@@ -289,6 +289,8 @@ describe.skipIf(!PG_URL)("bulk mark-as-read on real postgres", () => {
     for (const n of [opened, fresh, ahead, left]) {
       await plant(n, [MS_BEFORE, MS_AFTER]);
     }
+    // Before the positions, none of which may be set behind the project's own.
+    await backdateFrontier(EPOCH);
     for (const n of [opened, ahead]) {
       const positioned = await t.app.request(
         `/api/projects/${slug}/issues/${n}/read`,
@@ -308,7 +310,6 @@ describe.skipIf(!PG_URL)("bulk mark-as-read on real postgres", () => {
             select id from issues where number = ${ahead}
               and project_id = (select id from projects where slug = ${slug}))`,
     );
-    await backdateFrontier(EPOCH);
     for (const n of [opened, fresh, left]) {
       expect(await stateOf(n)).toEqual({ unread: true, count: 2 });
     }

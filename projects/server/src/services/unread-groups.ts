@@ -4,7 +4,17 @@ import type {
   IssuesUnreadQuery,
   MemberRole,
 } from "@todou/shared";
-import { and, eq, exists, lt, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
@@ -37,6 +47,8 @@ import { microIso } from "./timeline.ts";
  *
  * Not in `reads.ts`: the filters are `issues.ts`'s, which imports it.
  */
+
+type Matching = NonNullable<BulkReadInput["matching"]>;
 
 type UnreadCard = {
   id: number;
@@ -100,16 +112,28 @@ async function unreadMatching(
   db: Db,
   actor: UserRow,
   { project, role }: { project: ProjectRow; role: MemberRole },
-  query: IssuesUnreadQuery,
-): Promise<UnreadCard[]> {
+  { numbers, ...query }: Matching,
+  /** Only the cards whose reader stands before this. */
+  before?: SQL,
+): Promise<{ cards: UnreadCard[]; asOf: string | undefined }> {
   const conditions = await issueFilterConditions(db, project.id, query, {
     actor,
     role,
   });
-  if (conditions === null) return [];
+  if (conditions === null) return { cards: [], asOf: undefined };
+  if (numbers !== undefined) conditions.push(inArray(issues.number, numbers));
+  if (before !== undefined) {
+    conditions.push(
+      sql`coalesce(${issueReads.lastSeenAt}, ${readFrontiers.frontierAt}) < ${before}`,
+    );
+  }
   await ensureFrontier(db, project.id, actor.id);
   const rows = await db
-    .select({ id: issues.id, statusId: issues.statusId })
+    .select({
+      id: issues.id,
+      statusId: issues.statusId,
+      asOf: microIso(sql`now()`),
+    })
     .from(issues)
     .innerJoin(readFrontiers, frontierJoin(actor.id, issues.projectId))
     .leftJoin(
@@ -127,7 +151,7 @@ async function unreadMatching(
     await loadMuteContext(ctx.router.system(), db, actor.id, [project.id], ids),
     new Map(ids.map((id) => [id, project.id])),
   );
-  return rows.flatMap(({ id, statusId }) =>
+  const cards = rows.flatMap(({ id, statusId }) =>
     unread.has(id)
       ? [
           {
@@ -139,6 +163,7 @@ async function unreadMatching(
         ]
       : [],
   );
+  return { cards, asOf: rows[0]?.asOf };
 }
 
 export async function unreadByStatus(
@@ -150,7 +175,8 @@ export async function unreadByStatus(
   const access = await requireCapability(ctx, actor, slug, "issue.count");
   const db = await ctx.router.forProject(routeInfoOf(access.project));
   const by_status: IssuesUnread["by_status"] = {};
-  for (const card of await unreadMatching(ctx, db, actor, access, query)) {
+  const { cards, asOf } = await unreadMatching(ctx, db, actor, access, query);
+  for (const card of cards) {
     const key = String(card.statusId);
     const total = by_status[key] ?? { issues: 0, comments: 0, muted: true };
     by_status[key] = {
@@ -159,14 +185,13 @@ export async function unreadByStatus(
       muted: total.muted && card.muted,
     };
   }
-  return { by_status };
+  return { by_status, as_of: asOf };
 }
 
 /**
- * Read every card that matches, to now. Returns what `POST /me/read/undo`
- * takes, as a sweep of the whole project does: the undo finds the positions
- * that still stand where this put them, by project and by that moment, so it
- * needs no list of the cards.
+ * Read every card that matches, to now or to `upTo`. Returns what
+ * `POST /me/read/undo` takes, as a sweep of the whole project does: the undo
+ * puts back those of the cards that still stand where this put them.
  *
  * A card read here for the first time has no position to go back to. What it
  * was judged against until now was the project's frontier, so that is what is
@@ -176,12 +201,17 @@ export async function markMatchingRead(
   ctx: AppContext,
   actor: UserRow,
   slug: string,
-  matching: NonNullable<BulkReadInput["matching"]>,
+  matching: Matching,
+  upTo?: string,
 ): Promise<string> {
   const access = await requireCapability(ctx, actor, slug, "issue.mark_read");
   const { project } = access;
   const db = await ctx.router.forProject(routeInfoOf(project));
-  const cards = await unreadMatching(ctx, db, actor, access, matching);
+  // As in `bulkMarkRead`, a string and not a Date, which has no microseconds.
+  const to = upTo === undefined ? sql`now()` : sql`${upTo}::timestamptz`;
+  // Not those that stand past it already, by the frontier where they have no
+  // position: a first one of their own, set before it, would take them back.
+  const { cards } = await unreadMatching(ctx, db, actor, access, matching, to);
   if (cards.length === 0) return encodeUndo([]);
   // Ascending, for the reason `markIssuesRead` gives.
   const ids = cards.map((card) => card.id).sort((a, b) => a - b);
@@ -192,7 +222,7 @@ export async function markMatchingRead(
         projectId: project.id,
         issueId,
         userId: actor.id,
-        lastSeenAt: sql`now()`,
+        lastSeenAt: to,
         previousSeenAt: sql`(${db
           .select({ at: readFrontiers.frontierAt })
           .from(readFrontiers)
@@ -212,7 +242,12 @@ export async function markMatchingRead(
       },
       setWhere: lt(issueReads.lastSeenAt, sql`excluded.last_seen_at`),
     })
-    .returning({ at: microIso(issueReads.lastSeenAt) });
+    .returning({
+      id: issueReads.issueId,
+      at: microIso(issueReads.lastSeenAt),
+    });
   const at = moved[0]?.at;
-  return encodeUndo(at === undefined ? [] : [[project.id, at]]);
+  return encodeUndo(
+    at === undefined ? [] : [[project.id, at, moved.map(({ id }) => id)]],
+  );
 }

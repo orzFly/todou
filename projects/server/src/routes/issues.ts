@@ -486,6 +486,7 @@ export function issueRoutes() {
       {
         items: page.items.map(({ body: _body, ...rest }) => rest),
         next_cursor: page.next_cursor,
+        as_of: page.as_of,
       },
       200,
     );

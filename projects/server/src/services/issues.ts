@@ -862,7 +862,7 @@ export async function listIssues(
   actor: UserRow,
   slug: string,
   query: IssueListQuery,
-): Promise<{ items: Issue[]; next_cursor: string | null }> {
+): Promise<{ items: Issue[]; next_cursor: string | null; as_of?: string }> {
   const { project, role } = await requireCapability(
     ctx,
     actor,
@@ -940,6 +940,10 @@ export async function listIssues(
       row: issues,
       // Cursors need the sort value at full precision; see ListCursor.
       ts: microIso(byNumber ? issues.createdAt : sortColumn),
+      // Before what is unread is read, below: a comment that arrives between
+      // the two is on the page and past this, so it takes another read, never
+      // the other way round.
+      asOf: microIso(sql`now()`),
     })
     .from(issues)
     .where(and(...conditions))
@@ -1000,6 +1004,7 @@ export async function listIssues(
       muted: silenced.get(b.row.id) ?? null,
     })),
     next_cursor,
+    as_of: rows[0]?.asOf,
   };
 }
 

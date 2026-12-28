@@ -646,19 +646,35 @@ export async function markIssueRead(
     throw new NotFoundError("issue not found");
   }
 
-  const upTo = input.up_to === undefined ? new Date() : new Date(input.up_to);
+  // Bound as a string for its microseconds, as in `bulkMarkRead`: one that a
+  // list gave as its `as_of` would fall just short of what the list shows.
+  const upTo =
+    input.up_to === undefined
+      ? sql`${new Date().toISOString()}::timestamptz`
+      : sql`${input.up_to}::timestamptz`;
   await db
     .insert(issueReads)
     .values({
       projectId: project.id,
       issueId: issue.id,
       userId: actor.id,
-      lastSeenAt: upTo,
+      // A card's own position goes before the project's, so a first one set
+      // behind a sweep of the project would make unread again what that read.
+      lastSeenAt: sql`greatest(${upTo}, (${db
+        .select({ at: readFrontiers.frontierAt })
+        .from(readFrontiers)
+        .where(
+          and(
+            eq(readFrontiers.projectId, project.id),
+            eq(readFrontiers.userId, actor.id),
+            isNotNull(readFrontiers.previousFrontierAt),
+          ),
+        )}))`,
     })
     .onConflictDoUpdate({
       target: [issueReads.issueId, issueReads.userId],
       set: {
-        lastSeenAt: sql`greatest(${issueReads.lastSeenAt}, excluded.last_seen_at)`,
+        lastSeenAt: sql`greatest(${issueReads.lastSeenAt}, ${upTo})`,
         // Read since the sweep, so its undo must leave this card alone — and
         // the position alone cannot say so: `upTo` may predate the sweep's
         // `at` (the CLI's `up_to`, or this server's millisecond Date).
@@ -872,10 +888,13 @@ export async function undoBulkMarkRead(
   if (scope.length === 0) return [];
 
   await ctx.router.perDatabase(scope, routeInfoOf, async (db, group) => {
-    const ats = [...new Set(group.map((p) => p.id))].map((id) => ({
-      id,
-      at: sql`${wanted.get(id)}::timestamptz`,
-    }));
+    const ats = [...new Set(group.map((p) => p.id))].flatMap((id) => {
+      const swept = wanted.get(id);
+      return swept === undefined
+        ? []
+        : [{ id, at: sql`${swept.at}::timestamptz`, cards: swept.cards }];
+    });
+    const whole = ats.filter(({ cards }) => cards === undefined);
     await db.transaction(async (tx) => {
       await tx
         .update(issueReads)
@@ -888,15 +907,17 @@ export async function undoBulkMarkRead(
             eq(issueReads.userId, actor.id),
             isNotNull(issueReads.previousSeenAt),
             or(
-              ...ats.map(({ id, at }) =>
+              ...ats.map(({ id, at, cards }) =>
                 and(
                   eq(issueReads.projectId, id),
                   eq(issueReads.lastSeenAt, at),
+                  cards && inArray(issueReads.issueId, cards),
                 ),
               ),
             ),
           ),
         );
+      if (whole.length === 0) return;
       await tx
         .update(readFrontiers)
         .set({
@@ -908,7 +929,7 @@ export async function undoBulkMarkRead(
             eq(readFrontiers.userId, actor.id),
             isNotNull(readFrontiers.previousFrontierAt),
             or(
-              ...ats.map(({ id, at }) =>
+              ...whole.map(({ id, at }) =>
                 and(
                   eq(readFrontiers.projectId, id),
                   eq(readFrontiers.frontierAt, at),
@@ -923,22 +944,35 @@ export async function undoBulkMarkRead(
 }
 
 /** What a sweep's undo token carries; see encodeUndo. */
+const RowId = z.number().int().positive();
 const ReadUndoToken = z.strictObject({
   v: z.literal(1),
-  at: z.array(z.tuple([z.number().int().positive(), Timestamp])),
+  at: z.array(
+    z.union([
+      z.tuple([RowId, Timestamp]),
+      z.tuple([RowId, Timestamp, z.array(RowId).min(1)]),
+    ]),
+  ),
 });
+type SweptProject = z.infer<typeof ReadUndoToken>["at"][number];
 
 /**
  * base64url JSON, opaque to clients. Each project carries the `at` its own
  * database wrote, as microsecond text: databases date a sweep by their own
  * clocks, and the undo needs the exact value.
+ *
+ * A sweep of some of a project's cards names them as well (T-1158). Two groups
+ * read up to when a list was read can have one moment between them: PGlite's
+ * clock goes by the millisecond.
  */
-export function encodeUndo(at: [number, string][]): string {
+export function encodeUndo(at: SweptProject[]): string {
   return Buffer.from(JSON.stringify({ v: 1, at })).toString("base64url");
 }
 
-/** Project id → the sweep's `at` there; any malformed token is a 422. */
-function decodeUndo(raw: string): Map<number, string> {
+/** What was swept, by project id; any malformed token is a 422. */
+function decodeUndo(
+  raw: string,
+): Map<number, { at: string; cards?: number[] }> {
   let token: z.infer<typeof ReadUndoToken>;
   try {
     token = ReadUndoToken.parse(
@@ -947,5 +981,5 @@ function decodeUndo(raw: string): Map<number, string> {
   } catch {
     throw new ValidationFailedError("malformed undo token");
   }
-  return new Map(token.at);
+  return new Map(token.at.map(([id, at, cards]) => [id, { at, cards }]));
 }

@@ -209,6 +209,12 @@ export const IssueListPage = lazySchema(() =>
   z.object({
     items: z.array(IssueListItem),
     next_cursor: z.string().nullable(),
+    /**
+     * The project database's clock as the page was read (T-1158): the `up_to`
+     * that reads what the page says and nothing said since. Absent from a page
+     * with no card on it, and from an older server.
+     */
+    as_of: Timestamp.optional(),
   }),
 );
 export type IssueListPage = z.infer<typeof IssueListPage>;
@@ -369,6 +375,8 @@ export const IssuesUnread = lazySchema(() =>
   z.object({
     /** By status id. Statuses with nothing unread are omitted. */
     by_status: z.record(z.string(), UnreadTotal),
+    /** As a page's; absent where nothing is unread. */
+    as_of: Timestamp.optional(),
   }),
 );
 export type IssuesUnread = z.infer<typeof IssuesUnread>;

@@ -537,10 +537,10 @@ export function meRoutes() {
     const ctx = c.get("appCtx");
     const user = c.get("user");
     const input = c.req.valid("json");
-    const { projects: [slug] = [], matching } = input;
+    const { projects: [slug] = [], matching, up_to } = input;
     const undo =
       matching !== undefined && slug !== undefined
-        ? await markMatchingRead(ctx, user, slug, matching)
+        ? await markMatchingRead(ctx, user, slug, matching, up_to)
         : await bulkMarkRead(ctx, user, input);
     notifyReadsSwept(
       ctx,

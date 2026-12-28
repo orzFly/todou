@@ -254,14 +254,89 @@ describe.each(PLACEMENTS)("a group's unread, T-1140 (%s)", (placement) => {
     expect(await unread()).toEqual({});
   });
 
-  it("asks for the one project, and for no other position than now", async () => {
+  describe("up to when a page was read (T-1158)", () => {
+    const upTo = (up_to: string, matching: object) =>
+      call(alice, "PUT", "/me/read", { projects: [slug], up_to, matching });
+
+    it("reads what the page said, and leaves what came since", async () => {
+      await fresh();
+      const [a, b] = [await open("Todo"), await open("Todo")];
+      for (const number of [a, b]) await say(number);
+      const page = await call(alice, "GET", `/projects/${slug}/issues`);
+      const totals = await call(
+        alice,
+        "GET",
+        `/projects/${slug}/issues/unread`,
+      );
+      await settle();
+      await say(a, 2);
+      const before = await unread();
+
+      const { undo } = await upTo(page.as_of, { numbers: [a] });
+      expect([await countOf(a), await countOf(b)]).toEqual([2, 1]);
+      await putBack(undo);
+      expect(await unread()).toEqual(before);
+
+      await upTo(totals.as_of, { status: [status.Todo] });
+      expect([await countOf(a), await countOf(b)]).toEqual([2, 0]);
+    });
+
+    it("takes back one group and not another read up to the same moment", async () => {
+      await fresh();
+      const [a, b] = [await open("Todo"), await open("Next")];
+      for (const number of [a, b]) await say(number);
+      await settle();
+      const { as_of } = await call(alice, "GET", `/projects/${slug}/issues`);
+      const { undo } = await upTo(as_of, { numbers: [a] });
+      await upTo(as_of, { status: [status.Next] });
+      expect(await unread()).toEqual({});
+      await putBack(undo);
+      expect([await countOf(a), await countOf(b)]).toEqual([1, 0]);
+    });
+
+    it("makes nothing unread again that was read past it", async () => {
+      await fresh();
+      const [a, b] = [await open("Todo"), await open("Todo")];
+      for (const number of [a, b]) await say(number);
+      const { as_of } = await call(alice, "GET", `/projects/${slug}/issues`);
+      await settle();
+      for (const number of [a, b]) await say(number, 2);
+      await settle();
+      await call(alice, "PUT", "/me/read", { projects: [slug] });
+      await settle();
+      for (const number of [a, b]) await say(number);
+
+      await upTo(as_of, { numbers: [a] });
+      await call(
+        alice,
+        "PUT",
+        `/projects/${slug}/issues/${b}/read`,
+        { up_to: as_of },
+        204,
+      );
+      expect([await countOf(a), await countOf(b)]).toEqual([1, 1]);
+    });
+
+    it("says no time where nothing is unread, or no card is listed", async () => {
+      await fresh();
+      expect(
+        await call(alice, "GET", `/projects/${slug}/issues/unread`),
+      ).toEqual({ by_status: {} });
+      expect(await call(alice, "GET", `/projects/${slug}/issues`)).toEqual({
+        items: [],
+        next_cursor: null,
+      });
+    });
+  });
+
+  it("asks for the one project", async () => {
     await fresh();
     const matching = { status: [status.Todo] };
     for (const body of [
       { matching },
       { matching, projects: [] },
       { matching, projects: [slug, slug] },
-      { matching, projects: [slug], up_to: new Date().toISOString() },
+      { matching: { numbers: [] }, projects: [slug] },
       { matching: { state: "open" }, projects: [slug] },
     ]) {
       await call(alice, "PUT", "/me/read", body, 422);

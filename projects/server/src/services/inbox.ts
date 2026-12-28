@@ -59,6 +59,7 @@ import {
   unreadIssueState,
 } from "./reads.ts";
 import { currentRefPrefixes } from "./references.ts";
+import { microIso } from "./timeline.ts";
 import { live } from "./trash.ts";
 
 type GroupSlice = {
@@ -66,6 +67,8 @@ type GroupSlice = {
   counts: Map<string, number>;
   /** By project too: what those rows have unread, all together. */
   comments: Map<string, number>;
+  /** This database's clock as it was read. */
+  asOf?: string;
 };
 
 /**
@@ -239,7 +242,11 @@ export async function groupInbox(
   // counting comments (but not events) after it. unreadIssueState remains
   // the authority below; a stray candidate just falls out at the keep-check.
   const commentCand = await db
-    .select({ issueId: comments.issueId, latest: max(comments.createdAt) })
+    .select({
+      issueId: comments.issueId,
+      latest: max(comments.createdAt),
+      asOf: microIso(sql`now()`),
+    })
     .from(comments)
     .leftJoin(
       issueReads,
@@ -402,8 +409,8 @@ export async function groupInbox(
   // The same choke point for a card-scoped project (T-788): a mention on
   // somebody else's card there must not surface the card.
   const scoped = projects.filter((p) => p.cardScoped).map((p) => p.id);
-  const rows = await db
-    .select()
+  const found = await db
+    .select({ row: issues, asOf: microIso(sql`now()`) })
     .from(issues)
     .where(
       and(
@@ -417,6 +424,7 @@ export async function groupInbox(
             ),
       ),
     );
+  const rows = found.map(({ row }) => row);
   const bundles = await bundleIssues(ctx, db, projectIds, rows, actor);
   // The project half arrived from getInbox (one system-db read for all
   // groups); only the per-issue rows are this group's to fetch.
@@ -624,7 +632,14 @@ export async function groupInbox(
     slice.sort((a, b) => b.at.getTime() - a.at.getTime());
     items.push(...slice.slice(0, limit).map((s) => s.item));
   }
-  return { items, counts: projectCounts, comments: projectComments };
+  return {
+    items,
+    counts: projectCounts,
+    comments: projectComments,
+    // The first scan's, where it found any: a comment that arrives after it is
+    // past this, though a later scan may have turned its card up.
+    asOf: commentCand[0]?.asOf ?? found[0]?.asOf,
+  };
 }
 
 /**
@@ -846,6 +861,13 @@ export async function getInbox(
     unread_counts: Object.fromEntries(counts),
     unread_comment_counts: Object.fromEntries(
       slices.flatMap((slice) => [...slice.comments]),
+    ),
+    as_of: Object.fromEntries(
+      slices.flatMap(({ asOf, counts }) =>
+        asOf === undefined
+          ? []
+          : [...counts.keys()].map((slug) => [slug, asOf]),
+      ),
     ),
     truncated: [...counts.values()].some((n) => n > query.limit),
   };

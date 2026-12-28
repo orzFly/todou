@@ -529,7 +529,21 @@ describe("cross-project inbox T-97", () => {
     const fullCounts = Object.values(full.unread_counts) as number[];
     expect(fullCounts.reduce((sum, n) => sum + n, 0)).toBe(full.items.length);
     expect(full.truncated).toBe(fullCounts.some((n) => n > 50));
+    // Read up to when this was read (T-1158), and no further.
+    await settle();
+    await comment(PB, nums[0] as number, bob.headers, "since");
+    await settle();
+    const swept = await t.app.request("/api/me/read", {
+      method: "PUT",
+      headers: headers(),
+      body: JSON.stringify({ projects: [PB], up_to: full.as_of[PB] }),
+    });
+    expect(swept.status).toBe(200);
+    const after = await items();
+    expect(after.unread_counts[PB]).toBe(1);
+    expect(after.unread_comment_counts[PB]).toBe(1);
     for (const n of nums) await markRead(PB, n);
+    expect((await items()).as_of[PB]).toBeUndefined();
   });
 
   describe("a mention is a reason of its own (T-373)", () => {
@@ -1102,7 +1116,8 @@ describe("cross-project inbox T-97", () => {
     async function page(includeEventScan: boolean, limit: number) {
       const db = await t.ctx.router.forProject(routeInfoOf(project));
       const visible = await visibleProjects(t.ctx, bob.user);
-      return groupInbox(
+      // When each was read is all that two of them may differ in.
+      const { asOf: _, ...read } = await groupInbox(
         t.ctx,
         db,
         [project],
@@ -1113,6 +1128,7 @@ describe("cross-project inbox T-97", () => {
         visible,
         new Set<number>(),
       );
+      return read;
     }
 
     beforeAll(async () => {
