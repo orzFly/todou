@@ -38,6 +38,11 @@ compromised, is outside the model:
 - **The configured identity providers.**
 - **GitHub's release page and the CI that builds the releases.** `todou upgrade` accepts bytes from
   no other source without asking.
+- **The certificate authorities the CLI accepts for the server's certificate**: Mozilla's list, the
+  ones a person names with `NODE_EXTRA_CA_CERTS`, `DENO_CERT` or `SSL_CERT_FILE`, and on macOS and
+  Windows the ones installed in the system, by the person or by whoever administers the machine.
+  Whoever holds the key of one of these can stand in for a server and read the token sent to it, as
+  with a browser.
 
 These roles are trusted within limits:
 
