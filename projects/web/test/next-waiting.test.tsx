@@ -16,7 +16,7 @@ import {
 } from "@testing-library/react";
 import type { InboxItem, InboxPage } from "@todou/shared";
 import { Toaster, toast } from "sonner";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   type DealtWith,
   inboxQuery,
@@ -181,9 +181,13 @@ async function open(
 
 const next = () => screen.queryByRole("link", { name: /^Next:/ });
 
+// Sonner takes a toast off the page some time after it is dismissed, on a timer
+// that would outlive the last case and the window with it.
 afterEach(async () => {
   await act(async () => void toast.dismiss());
-  vi.useRealTimers();
+  await waitFor(() =>
+    expect(document.querySelector("[data-sonner-toast]")).toBeNull(),
+  );
 });
 
 describe("what the toast leads to (T-1189)", () => {
