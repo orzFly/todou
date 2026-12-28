@@ -28,8 +28,13 @@
  *               lines of the sidebar's icons and words, and the project on the
  *               line of its list, from one page to the next; with no sidebar
  *               the project follows them after a slash (T-1201)
- *   in-step-gives-room  where an account's long name takes the room, the
- *               empty part over the sidebar goes before the project's name
+ *   in-step-long-names  an account's long name is cut before anything ahead
+ *               of the tabs gives way: the project stays on the line of its
+ *               list, with as much of its name, a long one too, as beside a
+ *               short account's (T-1249)
+ *   in-step-gives-room  where a reader's larger text leaves the project's name
+ *               too little all the same, the empty part over the sidebar goes
+ *               before any of the name does
  *
  * Every case runs once as the pages are, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -515,42 +520,81 @@ async function inStep(page) {
   };
 }
 
-/** With an account whose name takes the room, and the project's still there. */
-async function givesRoom(page) {
-  await go(page, P);
-  const before = await settled(page, header, "the header", P);
-  await evaluate(page, () => {
-    const names = document.createTreeWalker(
-      document.querySelector(".todou-account-button"),
-      NodeFilter.SHOW_TEXT,
-    );
-    let last = null;
-    while (names.nextNode()) last = names.currentNode;
-    last.data = "A name of somebody ".repeat(3);
-  });
-  const saw = await settled(
+/** The header once the project and the account go by these names, `null` for their own. */
+async function calledSo(page, project, account) {
+  await evaluate(
+    page,
+    (...names) => {
+      const last = (what) => {
+        const words = document.createTreeWalker(
+          document.querySelector(what),
+          NodeFilter.SHOW_TEXT,
+        );
+        let last = null;
+        while (words.nextNode()) last = words.currentNode;
+        return last;
+      };
+      const drawn = [".todou-project-switcher-name", ".todou-account-button"];
+      window.__own ??= drawn.map((what) => last(what).data);
+      for (const [i, what] of drawn.entries())
+        last(what).data = names[i] ?? window.__own[i];
+    },
+    project,
+    account,
+  );
+  return await settled(
     page,
     () => {
-      const [brand, name, project] = [
-        ".todou-masthead-mark + span",
-        ".todou-project-switcher-name",
-        ".todou-project-switcher",
-      ].map((what) => document.querySelector(what).getBoundingClientRect());
-      const crumbs = document
-        .querySelector(".todou-masthead-breadcrumb")
-        .getBoundingClientRect();
+      const box = (what) =>
+        document.querySelector(what).getBoundingClientRect();
+      const name = document.querySelector(".todou-project-switcher-name");
       return {
-        brand: brand.right,
-        project: project.left,
-        name: Math.min(name.right, crumbs.right) - name.left,
+        brand: box(".todou-masthead-mark + span").right,
+        project: box(".todou-project-switcher").left,
+        name: name.clientWidth,
+        whole: name.scrollWidth <= name.clientWidth + 1,
+        account: box(".todou-account-button").width,
       };
     },
-    "the header with a long name in it",
+    "the header with these names in it",
   );
+}
+
+const LONG_ACCOUNT = "A name of somebody ".repeat(3);
+
+/** An account's long name beside a project's short one, and beside a long one. */
+async function longNames(page) {
+  await go(page, P);
+  const { line } = await settled(page, header, "the header", P);
+  const saw = {};
+  for (const [which, project] of [
+    ["short", null],
+    ["long", "Many words of a project ".repeat(4)],
+  ]) {
+    const own = await calledSo(page, project, null);
+    saw[which] = { own, long: await calledSo(page, project, LONG_ACCOUNT) };
+  }
   return {
-    ok:
-      saw.project < before.project && saw.brand < saw.project && saw.name > 30,
-    saw: { before: before.project, ...saw },
+    ok: Object.values(saw).every(
+      ({ own, long }) =>
+        Math.abs(long.project - line) <= LEAST &&
+        long.name === own.name &&
+        // Or there was nothing to give way for.
+        long.account > own.account,
+    ),
+    saw: { line, ...saw },
+  };
+}
+
+/** With the browser's own text a quarter larger, as a reader sets it. */
+async function givesRoom(page) {
+  await page.send("Page.setFontSizes", { fontSizes: { standard: 20 } });
+  await go(page, P);
+  const { project: before } = await settled(page, header, "the header", P);
+  const saw = await calledSo(page, "A project of some length", LONG_ACCOUNT);
+  return {
+    ok: saw.project < before && saw.brand < saw.project && saw.whole,
+    saw: { before, ...saw },
   };
 }
 
@@ -602,6 +646,15 @@ const CASES = [
       "as-wide-as-its-name": ".todou-masthead-brand-room{width:auto!important}",
       "always-over-the-sidebar":
         ".todou-masthead-brand-room{display:flex!important;width:197px!important}",
+    },
+  },
+  {
+    name: "in-step-long-names",
+    viewport: { width: 1100, height: 800 },
+    run: longNames,
+    faults: {
+      "the-account-asks-for-all-of-it":
+        ".todou-masthead-actions{flex:0 1 auto!important;min-width:0!important}.todou-account-button{max-width:none!important}",
     },
   },
   {
