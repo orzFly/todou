@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { act, render } from "@testing-library/react";
+import { EditorView, type ViewUpdate } from "@codemirror/view";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useMemo, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MarkdownEditor } from "../src/components/shared/markdown-editor.tsx";
 import { setPlainTextEditor } from "../src/lib/plain-text-editor.ts";
-import { cmView } from "./cm.ts";
+import { cmInput, cmView } from "./cm.ts";
 import { mountStaging, pasteFiles } from "./staging.tsx";
 
 afterEach(() => setPlainTextEditor(false));
@@ -174,5 +176,100 @@ describe("image pairs offered through the wrapper (T-767)", () => {
     expect(arrows("a.png", "b.png")).toBe(1);
     expect(arrows("a.ts", "b.ts")).toBe(0);
     expect(arrows("a.png", "b.pdf")).toBe(0);
+  });
+});
+
+describe("a host that draws itself again on every keystroke (T-1229)", () => {
+  /** A box as its hosts write one: everything but the extensions is new each time. */
+  function Host({
+    updates,
+    placeholder,
+    log = [],
+  }: {
+    updates: ViewUpdate[];
+    placeholder?: string;
+    log?: string[];
+  }) {
+    const [draft, setDraft] = useState("");
+    const extensions = useMemo(
+      () => EditorView.updateListener.of((update) => updates.push(update)),
+      [updates],
+    );
+    return (
+      <>
+        <output>{draft}</output>
+        <MarkdownEditor
+          initialValue={draft}
+          placeholder={placeholder}
+          extensions={extensions}
+          onChange={(next) => {
+            log.push(`${draft} → ${next}`);
+            setDraft(next);
+          }}
+          onSubmit={() => log.push(`sent ${draft}`)}
+        />
+      </>
+    );
+  }
+
+  // A write of the page's own between an input method's change and the frame
+  // CodeMirror reads it in puts the old text back (iOS).
+  it("writes nothing to the editor but what was typed", () => {
+    const updates: ViewUpdate[] = [];
+    const { container } = render(<Host updates={updates} />);
+    updates.length = 0;
+    for (const letter of ["t", "i", "a"]) {
+      act(() => {
+        cmInput(container, letter);
+      });
+    }
+    expect(screen.getByRole("status").textContent).toBe("tia");
+    expect(updates.map((update) => update.docChanged)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("still calls what the host passed last", () => {
+    const log: string[] = [];
+    const { container } = render(<Host updates={[]} log={log} />);
+    for (const letter of ["t", "i"]) {
+      act(() => {
+        cmInput(container, letter);
+      });
+    }
+    fireEvent.keyDown(cmView(container).contentDOM, {
+      key: "Enter",
+      keyCode: 13,
+      ctrlKey: true,
+    });
+    expect(log).toEqual([" → t", "t → ti", "sent ti"]);
+  });
+
+  it("still takes a prop that has changed", () => {
+    const updates: ViewUpdate[] = [];
+    const { container, rerender } = render(
+      <Host updates={updates} placeholder="Before" />,
+    );
+    rerender(<Host updates={updates} placeholder="After" />);
+    expect(container.querySelector(".cm-placeholder")?.textContent).toBe(
+      "After",
+    );
+  });
+
+  it("leaves Escape to the page where the host has nothing to cancel", () => {
+    const pressEscape = (root: ParentNode) =>
+      fireEvent.keyDown(cmView(root).contentDOM, {
+        key: "Escape",
+        keyCode: 27,
+      });
+    const without = render(<MarkdownEditor />);
+    expect(pressEscape(without.container)).toBe(true);
+    without.unmount();
+    let cancelled = 0;
+    const having = render(<MarkdownEditor onCancel={() => cancelled++} />);
+    expect(pressEscape(having.container)).toBe(false);
+    expect(cancelled).toBe(1);
   });
 });
