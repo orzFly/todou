@@ -1473,10 +1473,10 @@ function userCalendar(
   input: Parameters<typeof api.getUserActivityCalendar>[1],
   recorded = false,
 ): ActivityCalendarResponse {
-  const from = String(input.from);
-  const date = `${from.slice(0, 4)}-03-04`;
+  // The day the cases pick, whatever day they are run on.
+  const date = "2025-03-04";
   return {
-    from,
+    from: String(input.from),
     to: String(input.to),
     timezone: input.tz,
     cutoff: "2026-09-19T12:00:00Z",
