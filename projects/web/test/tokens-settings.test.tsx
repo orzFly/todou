@@ -671,7 +671,6 @@ describe("the auth scope and editing a token's scopes (T-640)", () => {
 
   it("keeps the popover and its ticks when the save fails", async () => {
     vi.mocked(toast).mockClear();
-    const failure = vi.spyOn(toast, "error");
     mountAt("/settings/tokens");
     vi.spyOn(api, "updateMyToken").mockRejectedValue(new Error("nope"));
     const view = await page();
@@ -680,11 +679,8 @@ describe("the auth scope and editing a token's scopes (T-640)", () => {
     const save = popover.getByRole("button", { name: "Save scopes" });
     fireEvent.click(save);
 
-    await waitFor(() =>
-      expect(failure).toHaveBeenCalledWith(
-        "Couldn't change the scopes of cli",
-        { description: "nope" },
-      ),
+    expect((await popover.findByRole("alert")).textContent).toBe(
+      "Couldn't change the scopes of cli.nope",
     );
     await waitFor(() =>
       expect((save as HTMLButtonElement).disabled).toBe(false),

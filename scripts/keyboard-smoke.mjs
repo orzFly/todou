@@ -5,8 +5,9 @@
  * Tab brings into view lies under nothing, a glide is a jump under reduced
  * motion, a page 320px wide does not scroll sideways, and the tree a screen
  * reader reads has one title for each page and a name for the field a title
- * is changed in, and a control that takes itself off the page hands the focus
- * on, with a ring for the keyboard alone and without moving the page.
+ * is changed in, a control that takes itself off the page hands the focus on,
+ * with a ring for the keyboard alone and without moving the page, and a save
+ * that is refused leaves the focus in the field it was refused for.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -445,6 +446,115 @@ for (const [name, { path, presses, back, alone }] of Object.entries(RETURNS)) {
   }
 }
 
+/**
+ * What the focus is in once a save has been refused, and what that field says
+ * of itself (T-1180). The button that sent it was disabled meanwhile, and a
+ * dialog that closes hands the focus back by itself: neither may have it.
+ */
+const REFUSED = {
+  "new-label": {
+    path: () => `${HOME}/settings/labels`,
+    presses: [/^New label$/],
+    types: "taken",
+    send: [/^Create$/],
+    says: 'label "taken" already exists',
+  },
+  "new-agent": {
+    path: () => "/settings/agents",
+    presses: [/^New agent$/],
+    types: "bot-one",
+    send: [/^Create agent$/],
+    says: 'login "bot-one" is already taken',
+  },
+  "taken-over-slug": {
+    path: () => `${HOME}/settings`,
+    field: '[aria-label="Slug"]',
+    types: "once-here",
+    // Somebody else has it by the time it is asked for.
+    before: () => {
+      const real = window.fetch;
+      window.fetch = async (input, init) => {
+        const body = String(init?.body ?? "");
+        if (!body.includes('"reclaim":true')) return real(input, init);
+        return Response.json(
+          { error: { code: "conflict", message: "taken meanwhile" } },
+          { status: 409 },
+        );
+      };
+    },
+    send: [/^Rename$/, /^Take it over$/],
+    says: "taken meanwhile",
+  },
+};
+for (const [name, how] of Object.entries(REFUSED)) {
+  for (const by of ["key", "mouse"]) {
+    CASES.push({
+      name: `refused-${name}-by-${by}`,
+      path: how.path,
+      viewport: DESK,
+      ready: "main button, form input",
+      run: async (page) => {
+        await sleep(900);
+        if (how.before) await evaluate(page, how.before);
+        for (const step of how.presses ?? []) {
+          await pressOn(page, step, by);
+          await sleep(600);
+        }
+        await evaluate(
+          page,
+          (field) =>
+            document
+              .querySelector(field ?? "[role=dialog] input, form input")
+              .focus(),
+          how.field ?? null,
+        );
+        await evaluate(page, () => document.execCommand("selectAll"));
+        await page.send("Input.insertText", { text: how.types });
+        for (const step of how.send) {
+          await pressOn(page, step, by);
+          await sleep(900);
+        }
+        const saw = await evaluate(page, () => {
+          const el = document.activeElement;
+          const by = el.getAttribute("aria-describedby") ?? "";
+          return {
+            on: `${el.tagName} ${el.value ?? ""}`,
+            invalid: el.getAttribute("aria-invalid"),
+            says: by
+              .split(" ")
+              .map((id) => document.getElementById(id)?.textContent ?? "")
+              .join(" "),
+            toasts: document.querySelectorAll("[data-sonner-toast]").length,
+          };
+        });
+        return {
+          ok:
+            saw.on === `INPUT ${how.types}` &&
+            saw.invalid === "true" &&
+            saw.says.includes(how.says) &&
+            saw.toasts === 0,
+          saw,
+        };
+      },
+      faults:
+        by === "key"
+          ? {
+              // Asked for by a script, the focus never comes to a field.
+              "nobody-goes-there": {
+                script: `{
+                  const real = HTMLElement.prototype.focus;
+                  HTMLElement.prototype.focus = function (how) {
+                    if (this.getAttribute("aria-invalid") === "true") return;
+                    real.call(this, how);
+                  };
+                }`,
+              },
+            }
+          : {},
+    });
+  }
+}
+
 async function seed(stack) {
   let cookie = "";
   const call = async (method, path, body) => {
@@ -499,6 +609,10 @@ async function seed(stack) {
     const number = await issue(`Trashed ${i}`);
     await call("DELETE", `/projects/${SLUG}/issues/${number}`);
   }
+  await call("POST", `/projects/${SLUG}/labels`, { name: "taken" });
+  await call("POST", "/agents", { login: "bot-one", display_name: "Bot One" });
+  await call("POST", "/projects", { slug: "once-here", name: "Moved on" });
+  await call("PATCH", "/projects/once-here", { slug: "moved-on" });
   const statuses = await call("GET", `/projects/${SLUG}/statuses`);
   await call("PATCH", `/projects/${SLUG}`, {
     block_clear_status_id: statuses.at(-2).id,

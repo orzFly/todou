@@ -29,6 +29,7 @@ import { KeyRoundIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { ScopeChecklist } from "@/components/settings/scope-checklist.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 const when = (iso: string | null) => (iso ? <Timestamp value={iso} /> : "—");
 
@@ -166,6 +167,7 @@ function EditScopes({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<TokenScope[]>(token.scopes);
   const [pending, setPending] = useState(false);
+  const refused = useRefusedSave({ fields: [], form: open ? token.id : null });
   return (
     <Popover
       open={open}
@@ -200,16 +202,22 @@ function EditScopes({
           onSubmit={(e) => {
             e.preventDefault();
             setPending(true);
-            // A failure is the caller's to toast; the popover stays for a retry.
+            const sent = refused.sending();
             onSave(draft)
               .then(
                 () => setOpen(false),
-                () => {},
+                (error) =>
+                  refused.refuse(
+                    sent,
+                    `Couldn't change the scopes of ${token.name}`,
+                    error,
+                  ),
               )
               .finally(() => setPending(false));
           }}
         >
           <ScopeChecklist value={draft} onChange={setDraft} />
+          {refused.failures}
           <Button
             type="submit"
             size="sm"
@@ -242,7 +250,10 @@ export function TokenTable({
   showScopes?: boolean;
   /** Settles once the revoke does; the dialog waits for it. */
   onRevoke: (token: TokenListItem) => Promise<unknown>;
-  /** Settles once the change does; the popover closes only on success. */
+  /**
+   * Settles once the change does; the popover closes only on success, and says
+   * itself why it did not.
+   */
   onEditScopes?: (
     token: TokenListItem,
     scopes: TokenScope[],

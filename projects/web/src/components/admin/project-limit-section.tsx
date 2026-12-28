@@ -22,7 +22,7 @@ import {
   projectCreationSettingsQuery,
   userProjectLimitQuery,
 } from "@/api/queries.ts";
-import { toastFailure } from "@/lib/failure-toast.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** The three choices; the stored override nests them as two levels. */
 type Choice = "deployment" | "limited" | "unlimited";
@@ -76,14 +76,17 @@ export function ProjectLimitSection({ account }: { account: AdminUser }) {
   const dirty = !sameOverride(draft, stored);
   useDirtySource(() => dirty);
 
+  const refused = useRefusedSave({ fields: [] });
   const save = useMutation({
     mutationFn: (input: UserProjectLimit) =>
       api.putUserProjectLimit(account.id, input),
+    onMutate: refused.sending,
     onSuccess: (saved) => {
       queryClient.setQueryData(limitQuery.queryKey, saved);
       toast.success("Project limit updated");
     },
-    onError: (error) => toastFailure("Couldn't save the project limit", error),
+    onError: (error, _input, sent) =>
+      refused.refuse(sent, "Couldn't save the project limit", error),
   });
 
   const id = (part: string) => `admin-user-${account.id}-limit-${part}`;
@@ -141,6 +144,7 @@ export function ProjectLimitSection({ account }: { account: AdminUser }) {
             <Label htmlFor={id("unlimited")}>No limit</Label>
           </div>
         </RadioGroup>
+        {refused.failures}
         <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
           Save
         </Button>

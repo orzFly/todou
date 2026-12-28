@@ -22,6 +22,7 @@ import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** Avatar, login and display name of anyone's account, as an agent's own
  *  page edits the agent's (T-909). */
@@ -45,6 +46,11 @@ export function AccountEditDialog({
     () => (open ? { login, displayName } : null),
     () => setOpen(false),
   );
+  const refused = useRefusedSave({
+    fields: ["login", "display_name"],
+    about: { conflict: "login" },
+    form: open ? account.id : null,
+  });
   const save = useMutation({
     mutationFn: (sent: { login: string; displayName: string }) => {
       const patch: AdminUserUpdateInput = {};
@@ -54,6 +60,7 @@ export function AccountEditDialog({
       }
       return api.updateAdminUser(account.id, patch);
     },
+    onMutate: refused.sending,
     onSuccess: (updated, sent) => {
       // The page finds the account by its login, so the new one is in the list
       // before the address follows it.
@@ -65,7 +72,8 @@ export function AccountEditDialog({
       toast.success("Profile updated");
       if (updated.login !== account.login) onRenamed(updated.login);
     },
-    onError: (error) => toastFailure("Couldn't update the profile", error),
+    onError: (error, _vars, sent) =>
+      refused.refuse(sent, "Couldn't update the profile", error),
   });
   const upload = useMutation({
     mutationFn: (file: File) => api.uploadAdminUserAvatar(account.id, file),
@@ -135,27 +143,37 @@ export function AccountEditDialog({
               <Label htmlFor="admin-user-edit-login">Login</Label>
               <Input
                 id="admin-user-edit-login"
+                {...refused.control("login", "admin-user-edit-login-rule")}
                 value={login}
-                onChange={(e) => setLogin(e.target.value)}
+                onChange={(e) => {
+                  setLogin(e.target.value);
+                  refused.edited("login");
+                }}
                 pattern={LOGIN_PATTERN}
                 maxLength={64}
                 required
-                aria-describedby="admin-user-edit-login-rule"
               />
               <FieldDescription id="admin-user-edit-login-rule">
                 Lowercase letters, digits and dashes, not all digits.
               </FieldDescription>
+              {refused.errorLine("login")}
             </div>
             <div className="space-y-2">
               <Label htmlFor="admin-user-edit-display">Display name</Label>
               <Input
                 id="admin-user-edit-display"
+                {...refused.control("display_name")}
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  refused.edited("display_name");
+                }}
                 maxLength={200}
                 required
               />
+              {refused.errorLine("display_name")}
             </div>
+            {refused.failures}
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline">

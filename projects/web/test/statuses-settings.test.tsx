@@ -438,7 +438,6 @@ describe("Statuses settings (T-712)", () => {
   });
 
   it("keeps the row open with its draft when one request fails", async () => {
-    const error = vi.spyOn(toast, "error");
     stubFetch((call) =>
       call.url.includes("/roles/") ? "insights settings are busy" : null,
     );
@@ -449,11 +448,8 @@ describe("Statuses settings (T-712)", () => {
     });
     fireEvent.click(screen.getByRole("radio", { name: "Completed" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(error).toHaveBeenCalledWith(
-        "Couldn't save how it counts in burn charts",
-        { description: "insights settings are busy" },
-      ),
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't save how it counts in burn charts.insights settings are busy",
     );
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
       "Up Next",

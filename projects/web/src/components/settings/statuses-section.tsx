@@ -59,6 +59,7 @@ import {
   roleException,
 } from "@/lib/status-arrangement.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
+import { type RefusedSave, useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 type Category = "open" | "closed";
 
@@ -238,6 +239,11 @@ export function StatusesSection({ slug }: { slug: string }) {
     () => held,
     () => setOpen(null),
   );
+  const refused = useRefusedSave({
+    fields: ["name"],
+    about: { conflict: "name" },
+    form: open,
+  });
   const save = useMutation({
     mutationFn: async (vars: {
       sent: Held;
@@ -262,13 +268,22 @@ export function StatusesSection({ slug }: { slug: string }) {
       }
       return failures;
     },
-    onSuccess: (failures, vars) => {
-      for (const { message, cause } of failures) toastFailure(message, cause);
+    onMutate: refused.sending,
+    onSuccess: (failures, vars, sending) => {
+      for (const { message, cause } of failures) {
+        refused.refuse(
+          sending,
+          message,
+          cause,
+          message === ROLE_FAILURE ? {} : undefined,
+        );
+      }
       if (failures.length === 0) answered(vars.sent);
       afterWrite(vars.slug);
       if (vars.patch?.category !== undefined) invalidateBlocks();
     },
-    onError: (error) => toastFailure("Couldn't save the status", error),
+    onError: (error, _vars, sending) =>
+      refused.refuse(sending, "Couldn't save the status", error),
   });
 
   const create = useMutation({
@@ -285,20 +300,27 @@ export function StatusesSection({ slug }: { slug: string }) {
         color: draft.color,
         remind_once: draft.category === "open" && draft.remindOnce,
       });
-      if (vars.role) {
-        try {
-          await api.setInsightsRole(vars.slug, created.id, vars.role);
-        } catch (error) {
-          toastFailure(ROLE_FAILURE, error);
-        }
-      }
-      return created;
+      const roleRefused = vars.role
+        ? await api.setInsightsRole(vars.slug, created.id, vars.role).then(
+            () => null,
+            (cause: unknown) => ({ cause }),
+          )
+        : null;
+      return { created, roleRefused };
     },
-    onSuccess: (created, vars) => {
-      if (!answered(vars.sent) && vars.row === newRow.current) setMade(created);
+    onMutate: refused.sending,
+    onSuccess: ({ created, roleRefused }, vars, sending) => {
+      // A role still to save keeps the row open, as it does for a status that
+      // was there before: Save sends it again.
+      if (roleRefused !== null) {
+        refused.refuse(sending, ROLE_FAILURE, roleRefused.cause, {});
+      }
+      const closed = roleRefused === null && answered(vars.sent);
+      if (!closed && vars.row === newRow.current) setMade(created);
       afterWrite(vars.slug);
     },
-    onError: (error) => toastFailure("Couldn't create the status", error),
+    onError: (error, _vars, sending) =>
+      refused.refuse(sending, "Couldn't create the status", error),
   });
 
   const remove = useMutation({
@@ -469,6 +491,7 @@ export function StatusesSection({ slug }: { slug: string }) {
             saved={saved}
             firstStatus={firstStatus}
             onDraft={setDraft}
+            refused={refused}
             submitLabel="Save"
             canSubmit={draft.name.trim() !== "" && dirty}
             pending={save.isPending}
@@ -527,6 +550,7 @@ export function StatusesSection({ slug }: { slug: string }) {
                     if (picked === "color") setColorPicked(true);
                     setDraft(editedNew(next, picked));
                   }}
+                  refused={refused}
                   submitLabel={madeStatus === null ? "Create" : "Save"}
                   canSubmit={
                     draft.name.trim() !== "" &&
@@ -847,6 +871,7 @@ function StatusEditor({
   saved,
   firstStatus,
   onDraft,
+  refused,
   submitLabel,
   canSubmit,
   pending,
@@ -860,6 +885,7 @@ function StatusEditor({
   firstStatus: Status | undefined;
   /** `picked` names the field the user chose outright, not by typing. */
   onDraft: (draft: Draft, picked?: "role" | "color") => void;
+  refused: RefusedSave<"name">;
   submitLabel: string;
   canSubmit: boolean;
   pending: boolean;
@@ -886,13 +912,18 @@ function StatusEditor({
           <Label htmlFor={`${id}-name`}>Name</Label>
           <Input
             id={`${id}-name`}
+            {...refused.control("name")}
             value={draft.name}
             maxLength={60}
-            onChange={(e) => onDraft({ ...draft, name: e.target.value })}
+            onChange={(e) => {
+              onDraft({ ...draft, name: e.target.value });
+              refused.edited("name");
+            }}
             placeholder="In Review"
             autoComplete="off"
             autoFocus
           />
+          {refused.errorLine("name")}
         </div>
         <div className="todou-setting-row-editor-field">
           <Label id={`${id}-category`}>Category</Label>
@@ -1010,6 +1041,9 @@ function StatusEditor({
           />
         </div>
       </div>
+      {refused.failures && (
+        <div className="@xl:col-span-2">{refused.failures}</div>
+      )}
       <div className="todou-setting-row-editor-foot flex flex-wrap items-center @xl:col-span-2">
         {onDelete && (
           <>

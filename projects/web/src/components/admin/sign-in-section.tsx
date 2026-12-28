@@ -18,9 +18,9 @@ import { Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { adminUsersQuery, api, authModeQuery } from "@/api/queries.ts";
-import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { configuredProviders } from "@/lib/providers.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** The single-mode sentinel an account migrated out of single keeps; not
  *  a sign-in anybody manages here. */
@@ -199,9 +199,15 @@ function AddSignInDialog({
   const [open, setOpen] = useState(false);
   const [subject, setSubject] = useState("");
   const queryClient = useQueryClient();
+  const refused = useRefusedSave({
+    fields: ["subject"],
+    about: { identity_taken: "subject" },
+    form: open ? provider.id : null,
+  });
   const bind = useMutation({
     mutationFn: () =>
       api.bindAdminUserIdentity(account.id, provider.id, subject),
+    onMutate: refused.sending,
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: adminUsersQuery.queryKey,
@@ -209,17 +215,17 @@ function AddSignInDialog({
       setOpen(false);
       toast.success(`Added the ${provider.label} sign-in`);
     },
+    onError: (error, _vars, sent) =>
+      refused.refuse(sent, "Couldn't add the sign-in", error),
   });
 
   function reset(next: boolean) {
     setOpen(next);
-    if (next) {
-      setSubject("");
-      bind.reset();
-    }
+    if (next) setSubject("");
   }
 
   const inputId = `admin-user-add-${provider.id}-subject`;
+
   return (
     <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
@@ -244,21 +250,21 @@ function AddSignInDialog({
             <Label htmlFor={inputId}>Subject</Label>
             <Input
               id={inputId}
+              {...refused.control("subject")}
               // Once added, the row has no Add left for a second subject.
               readOnly={bind.isPending}
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                refused.edited("subject");
+              }}
               maxLength={255}
               required
               className="todou-code"
             />
+            {refused.errorLine("subject")}
           </div>
-          {bind.isError && (
-            <ActionFailure
-              message="Couldn't add the sign-in."
-              detail={bind.error}
-            />
-          )}
+          {refused.failures}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">

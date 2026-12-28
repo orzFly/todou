@@ -2,7 +2,7 @@ import { Button } from "@orz/ui/components/button";
 import { ColorPickerPopover } from "@orz/ui/components/color-picker";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { EmptyState } from "@orz/ui/components/empty-state";
-import { FieldDescription, FieldError } from "@orz/ui/components/field";
+import { FieldDescription } from "@orz/ui/components/field";
 import { Frame } from "@orz/ui/components/frame";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { InlineCode } from "@orz/ui/components/inline-code";
@@ -78,6 +78,7 @@ import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
+import { type RefusedSave, useRefusedSave } from "@/lib/use-refused-save.tsx";
 import { MacrosSection } from "@/pages/macros-settings.tsx";
 
 /** Exported so a test can hold the picker to the schema's own list. */
@@ -176,16 +177,22 @@ export function SlugSection({ slug }: { slug: string }) {
     (next) => {
       setDraft(next);
       setReclaiming(null);
+      refused.edited("slug");
     },
     (raw) => raw.trim().toLowerCase(),
   );
 
+  const refused = useRefusedSave({
+    fields: ["slug"],
+    about: { conflict: "slug", validation_failed: "slug" },
+  });
   const rename = useMutation({
     mutationFn: (vars: { slug: string; target: string; reclaim: boolean }) =>
       api.updateProject(vars.slug, {
         slug: vars.target,
         ...(vars.reclaim ? { reclaim: true } : {}),
       }),
+    onMutate: refused.sending,
     onSuccess: (updated, vars) => {
       setReclaiming(null);
       // Every cache key in the app is keyed by slug; none of them are
@@ -207,13 +214,13 @@ export function SlugSection({ slug }: { slug: string }) {
       }
       toast.success(`Renamed to ${updated.slug}`);
     },
-    onError: (error, vars) => {
+    onError: (error, vars, sent) => {
       if ((error as TodouError).code === "slug_reserved") {
         setReclaiming(vars.target);
         return;
       }
       setReclaiming(null);
-      toastFailure(`Couldn't rename to ${vars.target}`, error);
+      refused.refuse(sent, `Couldn't rename to ${vars.target}`, error);
     },
   });
 
@@ -258,12 +265,12 @@ export function SlugSection({ slug }: { slug: string }) {
           <Input
             {...slugInput}
             {...VERBATIM_FIELD}
+            {...refused.control("slug", "project-slug-rules")}
             autoCapitalize="none"
             aria-label="Slug"
             // The answer leaves for the new address, and nothing typed until
             // then would go along (T-1126).
             readOnly={rename.isPending}
-            aria-describedby="project-slug-rules"
             className="todou-code min-w-0 flex-1"
           />
           <Button
@@ -277,6 +284,8 @@ export function SlugSection({ slug }: { slug: string }) {
         <FieldDescription id="project-slug-rules">
           Lowercase letters, digits and dashes.
         </FieldDescription>
+        {refused.errorLine("slug")}
+        {refused.failures}
       </form>
       {alsoReachable}
       <ConfirmDialog
@@ -299,6 +308,11 @@ export function SlugSection({ slug }: { slug: string }) {
           if (reclaiming !== null) {
             rename.mutate({ slug, target: reclaiming, reclaim: true });
           }
+        }}
+        // Refused, it closes; the focus goes to what is wrong and not back to
+        // the button that opened it.
+        onCloseAutoFocus={(event) => {
+          if (refused.focusRefused()) event.preventDefault();
         }}
       />
     </Group>
@@ -387,6 +401,7 @@ export function ProjectSection({ slug }: { slug: string }) {
     () => descriptionDraft,
     () => setDescriptionDraft(null),
   );
+  const refused = useRefusedSave({ fields: ["name", "description"] });
   const save = useMutation({
     mutationFn: (vars: {
       slug: string;
@@ -394,6 +409,7 @@ export function ProjectSection({ slug }: { slug: string }) {
       nameDraft: string | null;
       descriptionDraft: string | null;
     }) => api.updateProject(vars.slug, vars.changes),
+    onMutate: refused.sending,
     onSuccess: (updated, vars) => {
       // A field given back shows the cached value, which has to be the saved
       // one by then: typing goes on in it before the refetch is here.
@@ -417,7 +433,8 @@ export function ProjectSection({ slug }: { slug: string }) {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       toast.success("Project updated");
     },
-    onError: (error) => toastFailure("Couldn't update the project", error),
+    onError: (error, _vars, sent) =>
+      refused.refuse(sent, "Couldn't update the project", error),
   });
 
   if (!mayUpdate) {
@@ -454,20 +471,31 @@ export function ProjectSection({ slug }: { slug: string }) {
           <Label htmlFor="project-settings-name">Name</Label>
           <Input
             id="project-settings-name"
+            {...refused.control("name")}
             value={name}
-            onChange={(e) => setNameDraft(e.target.value)}
+            onChange={(e) => {
+              setNameDraft(e.target.value);
+              refused.edited("name");
+            }}
             placeholder="My potato field"
           />
+          {refused.errorLine("name")}
         </div>
         <div className="grid gap-2">
           <Label htmlFor="project-settings-description">Description</Label>
           <Textarea
             id="project-settings-description"
+            {...refused.control("description")}
             value={description}
-            onChange={(e) => setDescriptionDraft(e.target.value)}
+            onChange={(e) => {
+              setDescriptionDraft(e.target.value);
+              refused.edited("description");
+            }}
             placeholder="Optional"
           />
+          {refused.errorLine("description")}
         </div>
+        {refused.failures}
         <div>
           <Button type="submit" disabled={!dirty || save.isPending}>
             {save.isPending ? "Saving…" : "Save"}
@@ -530,15 +558,36 @@ export function ReferencesSection({ slug }: { slug: string }) {
   const dirty = prefixDraft !== null && (prefixDraft || null) !== current;
   useDirtySource(() => dirty || linkPrefix !== "" || linkTemplate !== "");
 
-  const prefixInput = useComposedInput(draft, setPrefixDraft, (raw) =>
-    raw.toUpperCase().trim(),
+  const formatRefused = useRefusedSave({
+    fields: ["prefix"],
+    about: { validation_failed: "prefix" },
+  });
+  const linkRefused = useRefusedSave({
+    fields: ["prefix", "url_template"],
+    about: { validation_failed: "prefix" },
+  });
+  const prefixInput = useComposedInput(
+    draft,
+    (next) => {
+      setPrefixDraft(next);
+      formatRefused.edited("prefix");
+    },
+    (raw) => raw.toUpperCase().trim(),
   );
-  const linkPrefixInput = useComposedInput(linkPrefix, setLinkPrefix, (raw) =>
-    raw.trim(),
+  const linkPrefixInput = useComposedInput(
+    linkPrefix,
+    (next) => {
+      setLinkPrefix(next);
+      linkRefused.edited("prefix");
+    },
+    (raw) => raw.trim(),
   );
   const linkTemplateInput = useComposedInput(
     linkTemplate,
-    setLinkTemplate,
+    (next) => {
+      setLinkTemplate(next);
+      linkRefused.edited("url_template");
+    },
     (raw) => raw.trim(),
   );
 
@@ -552,6 +601,7 @@ export function ReferencesSection({ slug }: { slug: string }) {
       prefix: string | null;
       draft: string;
     }) => api.setReferenceFormat(vars.slug, { prefix: vars.prefix }),
+    onMutate: formatRefused.sending,
     onSuccess: (saved, vars) => {
       // Before the field goes back to showing it, as the project's name does.
       queryClient.setQueryData(referenceConfigQuery(vars.slug).queryKey, saved);
@@ -559,8 +609,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
       invalidate(vars.slug);
       toast.success("Reference format updated");
     },
-    onError: (error) =>
-      toastFailure("Couldn't change the reference format", error),
+    onError: (error, _vars, sent) =>
+      formatRefused.refuse(sent, "Couldn't change the reference format", error),
   });
   const autolinkAdded = useAnsweredSave(
     () => ({ prefix: linkPrefix, urlTemplate: linkTemplate }),
@@ -575,12 +625,17 @@ export function ReferencesSection({ slug }: { slug: string }) {
         prefix: vars.prefix,
         url_template: vars.urlTemplate,
       }),
+    onMutate: linkRefused.sending,
     onSuccess: (_data, { slug, prefix, urlTemplate }) => {
       autolinkAdded({ prefix, urlTemplate });
       invalidate(slug);
     },
-    onError: (error, vars) =>
-      toastFailure(`Couldn't add the autolink ${vars.prefix}`, error),
+    onError: (error, vars, sent) =>
+      linkRefused.refuse(
+        sent,
+        `Couldn't add the autolink ${vars.prefix}`,
+        error,
+      ),
   });
   const restoreAutolink = useMutation({
     mutationFn: (vars: { slug: string; prefix: string; urlTemplate: string }) =>
@@ -633,10 +688,10 @@ export function ReferencesSection({ slug }: { slug: string }) {
               <Input
                 {...prefixInput}
                 {...VERBATIM_FIELD}
+                {...formatRefused.control("prefix", "ref-format-rules")}
                 autoCapitalize="characters"
                 placeholder="#"
                 aria-label="Issue reference format"
-                aria-describedby="ref-format-rules"
                 className="todou-code w-32"
               />
               <span
@@ -652,6 +707,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
             <FieldDescription id="ref-format-rules">
               Capital letters, digits and _, up to 20; empty uses #.
             </FieldDescription>
+            {formatRefused.errorLine("prefix")}
+            {formatRefused.failures}
           </form>
         ) : (
           <p className="todou-code" data-testid="ref-format-preview">
@@ -720,10 +777,16 @@ export function ReferencesSection({ slug }: { slug: string }) {
               id="autolink-prefix"
               {...linkPrefixInput}
               {...VERBATIM_FIELD}
+              {...linkRefused.control("prefix")}
               autoCapitalize="none"
               placeholder="#"
               className="todou-code sm:col-start-1 sm:row-start-2"
             />
+            {/* Across the row: a sentence does not fit the field's own width. */}
+            {linkRefused.errorLine(
+              "prefix",
+              "sm:col-span-3 sm:col-start-1 sm:row-start-4",
+            )}
             <Label
               htmlFor="autolink-template"
               className="mt-3 sm:col-start-2 sm:row-start-1 sm:mt-0"
@@ -734,9 +797,12 @@ export function ReferencesSection({ slug }: { slug: string }) {
               id="autolink-template"
               {...linkTemplateInput}
               {...VERBATIM_FIELD}
+              {...linkRefused.control(
+                "url_template",
+                "autolink-template-rules",
+              )}
               autoCapitalize="none"
               placeholder="https://tracker.example/issues/<num>"
-              aria-describedby="autolink-template-rules"
               className="todou-code sm:col-start-2 sm:row-start-2"
             />
             <FieldDescription
@@ -745,6 +811,15 @@ export function ReferencesSection({ slug }: { slug: string }) {
             >
               Put {"<num>"} where the number after the prefix goes.
             </FieldDescription>
+            {linkRefused.errorLine(
+              "url_template",
+              "sm:col-start-2 sm:row-start-5",
+            )}
+            {linkRefused.failures && (
+              <div className="sm:col-span-3 sm:col-start-1 sm:row-start-6">
+                {linkRefused.failures}
+              </div>
+            )}
             <Button
               type="submit"
               variant="outline"
@@ -898,15 +973,7 @@ export function MembersSection({ slug }: { slug: string }) {
       {iAmAdmin && addingPerson && (
         <AddPersonForm
           busy={addPerson.isPending}
-          error={addPerson.error?.message ?? null}
-          onEdit={() => {
-            // Not while the add is on its way: that would lose its answer.
-            if (addPerson.isError) addPerson.reset();
-          }}
-          onClose={() => {
-            addPerson.reset();
-            setAddingPerson(false);
-          }}
+          onClose={() => setAddingPerson(false)}
           onAdd={(login, role) => addPerson.mutateAsync({ slug, login, role })}
         />
       )}
@@ -1155,23 +1222,22 @@ function RoleCell({
  */
 function AddPersonForm({
   busy,
-  error,
   onAdd,
-  onEdit,
   onClose,
 }: {
   busy: boolean;
-  /** The server's refusal of the last Add. */
-  error: string | null;
   /** Settles once the write does; the form closes only if it succeeded. */
   onAdd: (login: string, role: MemberRole) => Promise<unknown>;
-  onEdit: () => void;
   onClose: () => void;
 }) {
   const [login, setLogin] = useState("");
   const [role, setRole] = useState<MemberRole>("reporter");
   useDirtySource(() => login.trim() !== "");
   const added = useAnsweredSave(() => ({ login: login.trim(), role }), onClose);
+  const refused = useRefusedSave({
+    fields: ["login"],
+    about: { conflict: "login", not_found: "login" },
+  });
   // Who the login names, shown before Add (T-677): this is the one user
   // picker whose result is otherwise invisible until it has been written.
   const [settled, setSettled] = useState("");
@@ -1193,7 +1259,7 @@ function AddPersonForm({
     login,
     (next) => {
       setLogin(next);
-      onEdit();
+      refused.edited("login");
     },
     (raw) => raw.trim().toLowerCase(),
   );
@@ -1207,10 +1273,11 @@ function AddPersonForm({
           e.preventDefault();
           if (!login.trim()) return;
           const sent = { login: login.trim(), role };
+          const sending = refused.sending();
           onAdd(sent.login, sent.role).then(
             () => added(sent),
-            // Said under the field, from the caller's `error`.
-            () => {},
+            (reason) =>
+              refused.refuse(sending, `Couldn't add ${sent.login}`, reason),
           );
         }}
       >
@@ -1219,11 +1286,10 @@ function AddPersonForm({
           <Input
             {...loginInput}
             {...VERBATIM_FIELD}
+            {...refused.control("login")}
             autoCapitalize="none"
             placeholder="their exact login"
             aria-label="login to add"
-            aria-invalid={error !== null}
-            aria-describedby={error !== null ? "add-person-error" : undefined}
             className="w-56"
             autoFocus
           />
@@ -1251,11 +1317,8 @@ function AddPersonForm({
             <UserOption user={found.data} />
           </div>
         )}
-        {error !== null && (
-          <FieldError id="add-person-error" role="alert">
-            {error}
-          </FieldError>
-        )}
+        {refused.errorLine("login")}
+        {refused.failures}
       </form>
     </Frame>
   );
@@ -1364,6 +1427,11 @@ export function LabelsSection({ slug }: { slug: string }) {
     () => (open === null ? null : draft),
     () => setOpen(null),
   );
+  const refused = useRefusedSave({
+    fields: ["name"],
+    about: { conflict: "name" },
+    form: open,
+  });
   const create = useMutation({
     mutationFn: (vars: {
       slug: string;
@@ -1371,12 +1439,17 @@ export function LabelsSection({ slug }: { slug: string }) {
       draft: LabelDraft;
       row: number;
     }) => api.createLabel(vars.slug, vars.input),
+    onMutate: refused.sending,
     onSuccess: (created, vars) => {
       if (!saved(vars.draft) && vars.row === newRow.current) setMade(created);
       invalidate(vars.slug);
     },
-    onError: (error, vars) =>
-      toastFailure(`Couldn't create the label ${vars.input.name}`, error),
+    onError: (error, vars, sent) =>
+      refused.refuse(
+        sent,
+        `Couldn't create the label ${vars.input.name}`,
+        error,
+      ),
   });
   const update = useMutation({
     mutationFn: (vars: {
@@ -1386,6 +1459,7 @@ export function LabelsSection({ slug }: { slug: string }) {
       input: LabelUpdateInput;
       draft: LabelDraft;
     }) => api.updateLabel(vars.slug, vars.id, vars.input),
+    onMutate: refused.sending,
     onSuccess: (updated, vars) => {
       if (!saved(vars.draft)) {
         setMade((now) => (now?.id === updated.id ? updated : now));
@@ -1394,8 +1468,8 @@ export function LabelsSection({ slug }: { slug: string }) {
       // Issue rows and board cards embed label names and colours.
       queryClient.invalidateQueries({ queryKey: ["issues", vars.slug] });
     },
-    onError: (error, vars) =>
-      toastFailure(`Couldn't save the label ${vars.name}`, error),
+    onError: (error, vars, sent) =>
+      refused.refuse(sent, `Couldn't save the label ${vars.name}`, error),
   });
   const remove = useMutation({
     mutationFn: (vars: { slug: string; id: number; name: string }) =>
@@ -1494,6 +1568,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                       setColor(next);
                       setColorPicked(true);
                     }}
+                    refused={refused}
                     submitLabel={made === null ? "Create" : "Save"}
                     canSubmit={trimmed !== "" && (made === null || edited)}
                     pending={create.isPending || update.isPending}
@@ -1580,6 +1655,7 @@ export function LabelsSection({ slug }: { slug: string }) {
                         color={color}
                         onName={setName}
                         onColor={setColor}
+                        refused={refused}
                         submitLabel="Save"
                         canSubmit={trimmed !== "" && (renamed || recolored)}
                         pending={update.isPending}
@@ -1633,6 +1709,7 @@ function LabelEditor({
   color,
   onName,
   onColor,
+  refused,
   submitLabel,
   canSubmit,
   pending,
@@ -1644,6 +1721,7 @@ function LabelEditor({
   color: string;
   onName: (name: string) => void;
   onColor: (color: string) => void;
+  refused: RefusedSave<"name">;
   submitLabel: string;
   canSubmit: boolean;
   pending: boolean;
@@ -1666,12 +1744,17 @@ function LabelEditor({
         <Label htmlFor="label-editor-name">Name</Label>
         <Input
           id="label-editor-name"
+          {...refused.control("name")}
           value={name}
-          onChange={(e) => onName(e.target.value)}
+          onChange={(e) => {
+            onName(e.target.value);
+            refused.edited("name");
+          }}
           placeholder="area:web"
           autoComplete="off"
           autoFocus
         />
+        {refused.errorLine("name")}
       </div>
       <div className="todou-setting-row-editor-field grid content-start">
         <div className="todou-setting-row-editor-label">Color</div>
@@ -1684,6 +1767,9 @@ function LabelEditor({
           aria-label={`Color of ${name.trim() || "new label"}`}
         />
       </div>
+      {refused.failures && (
+        <div className="@xl:col-span-2">{refused.failures}</div>
+      )}
       <div className="todou-setting-row-editor-foot flex items-center @xl:col-span-2">
         {onDelete && (
           <Button

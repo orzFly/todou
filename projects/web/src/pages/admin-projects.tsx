@@ -29,7 +29,7 @@ import {
 } from "@/api/queries.ts";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
-import { toastFailure } from "@/lib/failure-toast.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** The three choices the page offers; the setting stores them as two fields. */
 type Who = "everyone" | "limited" | "admins";
@@ -81,9 +81,11 @@ function ProjectCreationForm() {
     draft.who !== stored.who || draft.per_user_limit !== stored.per_user_limit;
   useDirtySource(() => dirty);
 
+  const refused = useRefusedSave({ fields: [] });
   const save = useMutation({
     mutationFn: (input: ProjectCreationSettings) =>
       api.putProjectCreationSettings(input),
+    onMutate: refused.sending,
     onSuccess: (saved) => {
       queryClient.setQueryData(projectCreationSettingsQuery.queryKey, saved);
       void queryClient.invalidateQueries({
@@ -94,8 +96,8 @@ function ProjectCreationForm() {
       });
       toast.success("Project creation updated");
     },
-    onError: (error) =>
-      toastFailure("Couldn't save who can create projects", error),
+    onError: (error, _input, sent) =>
+      refused.refuse(sent, "Couldn't save who can create projects", error),
   });
 
   return (
@@ -151,6 +153,7 @@ function ProjectCreationForm() {
           </div>
         </RadioGroup>
       </section>
+      {refused.failures}
       <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
         Save
       </Button>

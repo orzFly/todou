@@ -283,7 +283,7 @@ describe("who can create projects (T-660)", () => {
     fireEvent.click(saveButton());
 
     expect(
-      await screen.findByText("Couldn't save who can create projects"),
+      await screen.findByText("Couldn't save who can create projects."),
     ).toBeTruthy();
     expect(screen.getByText("the server said no")).toBeTruthy();
     expect(isChecked(radio(/^Everyone, up to/))).toBe(true);

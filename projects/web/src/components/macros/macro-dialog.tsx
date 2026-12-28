@@ -31,6 +31,7 @@ import {
   type MarkdownEditorHandle,
 } from "@/components/shared/markdown-editor.tsx";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** Whose list a macro is saved to. */
 export type MacroOwner =
@@ -152,6 +153,11 @@ function MacroForm({
     where,
   });
   const saved = useAnsweredSave(read, onDone);
+  const refused = useRefusedSave({
+    fields: ["name", "project_id", "title", "body"],
+    // A shared one has no Where to say it under.
+    about: owner.personal ? { validation_failed: "project_id" } : {},
+  });
   // What the form opened with, and after that what was last saved in it.
   const [opened] = useState(read);
   const base = useRef(opened);
@@ -175,6 +181,7 @@ function MacroForm({
         : undefined;
     const project_id =
       where === ALL ? null : Number(where.slice("project:".length));
+    const sending = refused.sending();
     try {
       const answer = await (sharedIn !== undefined
         ? stored === undefined
@@ -198,8 +205,8 @@ function MacroForm({
       if (saved(sent)) return;
       setStored(answer);
       base.current = sent;
-    } catch {
-      // The mutation's own toast said why; the form stays as typed.
+    } catch (error) {
+      refused.refuse(sending, "Couldn't save the macro", error);
     }
   };
 
@@ -211,23 +218,30 @@ function MacroForm({
         void save();
       }}
     >
-      <Field label="Name">
+      <Field label="Name" error={refused.error("name")}>
         <Input
+          ref={refused.box("name")}
           value={name}
           maxLength={MACRO_NAME_MAX}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            refused.edited("name");
+          }}
           required
         />
       </Field>
       {owner.personal && (
-        <Field label="Where">
+        <Field label="Where" error={refused.error("project_id")}>
           <Select
             value={where}
-            onValueChange={setWhere}
+            onValueChange={(next) => {
+              setWhere(next);
+              refused.edited("project_id");
+            }}
             // A shared macro cannot become a personal one.
             disabled={stored !== undefined && !stored.personal}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger ref={refused.box("project_id")} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -247,15 +261,21 @@ function MacroForm({
         </Field>
       )}
       {kind === "issue" && (
-        <Field label="Title">
+        <Field label="Title" error={refused.error("title")}>
           <Input
+            ref={refused.box("title")}
             value={heading}
             maxLength={MACRO_TITLE_MAX}
-            onChange={(event) => setHeading(event.target.value)}
+            onChange={(event) => {
+              setHeading(event.target.value);
+              refused.edited("title");
+            }}
           />
         </Field>
       )}
-      <Field label="Text">
+      {/* No `box`: the editor takes no description, so the words are said as
+          they appear instead. */}
+      <Field label="Text" error={refused.error("body")}>
         {(control) => (
           <div id={control.id}>
             <MarkdownEditor
@@ -263,13 +283,17 @@ function MacroForm({
               ownerManagedDirty
               initialValue={body}
               ariaLabel="Text"
-              onChange={setBody}
+              onChange={(next) => {
+                setBody(next);
+                refused.edited("body");
+              }}
               onSubmit={() => void save()}
               className="max-h-[40dvh] min-h-24"
             />
           </div>
         )}
       </Field>
+      {refused.failures}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel

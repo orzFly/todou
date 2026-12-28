@@ -61,6 +61,7 @@ import {
   setPlainTextEditor,
   usePlainTextEditor,
 } from "@/lib/plain-text-editor.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /** The signed-in user's own profile. Agents are edited via /settings/agents. */
 export function ProfileSettingsPage() {
@@ -76,13 +77,19 @@ export function ProfileSettingsPage() {
     queryClient.invalidateQueries();
   };
 
+  const refused = useRefusedSave({
+    fields: ["display_name", "login"],
+    about: { conflict: "login" },
+  });
   const save = useMutation({
     mutationFn: (input: MeUpdateInput) => api.updateMe(input),
+    onMutate: refused.sending,
     onSuccess: (updated) => {
       applyUpdate(updated);
       toast.success("Profile updated");
     },
-    onError: (error) => toastFailure("Couldn't update your profile", error),
+    onError: (error, _input, sent) =>
+      refused.refuse(sent, "Couldn't update your profile", error),
   });
   const upload = useMutation({
     mutationFn: (file: File) => api.uploadMyAvatar(file),
@@ -134,11 +141,16 @@ export function ProfileSettingsPage() {
           <Label htmlFor="profile-display">Display name</Label>
           <Input
             id="profile-display"
+            {...refused.control("display_name")}
             value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
+            onChange={(e) => {
+              setDisplayName(e.target.value);
+              refused.edited("display_name");
+            }}
             maxLength={200}
             required
           />
+          {refused.errorLine("display_name")}
         </div>
         <div className="space-y-2">
           <div className="todou-profile-settings-label-line flex items-center">
@@ -150,17 +162,22 @@ export function ProfileSettingsPage() {
           </div>
           <Input
             id="profile-login"
+            {...refused.control("login", "profile-login-rule")}
             value={login}
-            onChange={(e) => setLogin(e.target.value)}
+            onChange={(e) => {
+              setLogin(e.target.value);
+              refused.edited("login");
+            }}
             pattern={LOGIN_PATTERN}
             maxLength={64}
             required
-            aria-describedby="profile-login-rule"
           />
           <FieldDescription id="profile-login-rule">
             Lowercase letters, digits and dashes, not all digits.
           </FieldDescription>
+          {refused.errorLine("login")}
         </div>
+        {refused.failures}
         <Button type="submit" size="sm" disabled={!dirty || save.isPending}>
           Save changes
         </Button>

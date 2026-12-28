@@ -80,7 +80,6 @@ export function TokensSettingsPage() {
       setCreated(result);
       invalidate();
     },
-    onError: (error) => toastFailure("Couldn't create the token", error),
   });
   const revoke = useMutation({
     mutationFn: (token: TokenListItem) =>
@@ -106,8 +105,6 @@ export function TokensSettingsPage() {
       queryClient.invalidateQueries({ queryKey: myTokensQuery.queryKey });
       toast(`Changed the scopes of ${token.name}`);
     },
-    onError: (error, { token }) =>
-      toastFailure(`Couldn't change the scopes of ${token.name}`, error),
   });
 
   return (

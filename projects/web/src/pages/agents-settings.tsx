@@ -38,7 +38,7 @@ import {
   AgentProjectsSummary,
 } from "@/components/shared/agent-projects.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
-import { toastFailure } from "@/lib/failure-toast.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 type AgentSegment = "active" | "deactivated";
 
@@ -156,9 +156,15 @@ function CreateAgentDialog() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
+  const refused = useRefusedSave({
+    fields: ["login", "display_name"],
+    about: { conflict: "login" },
+    form: open ? "new" : null,
+  });
   const create = useMutation({
     mutationFn: () =>
       api.createAgent({ login, display_name: displayName || login }),
+    onMutate: refused.sending,
     onSuccess: (agent) => {
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       setOpen(false);
@@ -169,7 +175,8 @@ function CreateAgentDialog() {
         params: { login: agent.login },
       });
     },
-    onError: (error) => toastFailure("Couldn't create the agent", error),
+    onError: (error, _vars, sent) =>
+      refused.refuse(sent, "Couldn't create the agent", error),
   });
 
   return (
@@ -194,26 +201,37 @@ function CreateAgentDialog() {
             <Label htmlFor="agent-login">Login</Label>
             <Input
               id="agent-login"
+              {...refused.control("login")}
               // The answer leaves for the new agent's page, and nothing typed
               // until then would go along (T-1126).
               readOnly={create.isPending}
               value={login}
-              onChange={(e) => setLogin(e.target.value)}
+              onChange={(e) => {
+                setLogin(e.target.value);
+                refused.edited("login");
+              }}
               placeholder="review-bot"
               pattern="[a-z0-9][a-z0-9-]*"
               required
             />
+            {refused.errorLine("login")}
           </div>
           <div className="space-y-2">
             <Label htmlFor="agent-display">Display name</Label>
             <Input
               id="agent-display"
+              {...refused.control("display_name")}
               readOnly={create.isPending}
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                refused.edited("display_name");
+              }}
               placeholder="Review Bot"
             />
+            {refused.errorLine("display_name")}
           </div>
+          {refused.failures}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline">

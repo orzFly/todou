@@ -102,7 +102,8 @@ export function usePrefetchMacros(slug: string): () => void {
 /**
  * Every write to the reader's own macros and to a project's shared ones.
  * Each mutation names the list it changes in its variables, so a pending
- * one that outlives a route change still refreshes the right one.
+ * one that outlives a route change still refreshes the right one. A refused
+ * save is the form's to say, which has it from the promise.
  */
 export function useMacroMutations() {
   const queryClient = useQueryClient();
@@ -117,13 +118,11 @@ export function useMacroMutations() {
     mutationFn: (vars: { input: MyMacroCreateInput }) =>
       api.createMyMacro(vars.input),
     onSuccess: () => invalidate(null),
-    onError: failure("Couldn't save the macro"),
   });
   const updateMine = useMutation({
     mutationFn: (vars: { id: number; input: MyMacroUpdateInput }) =>
       api.updateMyMacro(vars.id, vars.input),
     onSuccess: () => invalidate(null),
-    onError: failure("Couldn't save the macro"),
   });
   const deleteMine = useMutation({
     mutationFn: (vars: { id: number }) => api.deleteMyMacro(vars.id),
@@ -153,7 +152,6 @@ export function useMacroMutations() {
     mutationFn: (vars: { slug: string; input: ProjectMacroCreateInput }) =>
       api.createProjectMacro(vars.slug, vars.input),
     onSuccess: (_data, vars) => invalidate(vars.slug),
-    onError: failure("Couldn't save the macro"),
   });
   const updateShared = useMutation({
     mutationFn: (vars: {
@@ -162,7 +160,6 @@ export function useMacroMutations() {
       input: ProjectMacroUpdateInput;
     }) => api.updateProjectMacro(vars.slug, vars.id, vars.input),
     onSuccess: (_data, vars) => invalidate(vars.slug),
-    onError: failure("Couldn't save the macro"),
   });
   const deleteShared = useMutation({
     mutationFn: (vars: { slug: string; id: number }) =>

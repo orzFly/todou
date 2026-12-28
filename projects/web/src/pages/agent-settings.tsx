@@ -49,6 +49,7 @@ import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { useAccountAt } from "@/lib/use-account-at.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 /**
  * One agent's own page (T-704): its projects, its tokens and switching it
@@ -242,6 +243,11 @@ function EditAgentDialog({
     () => (open ? { login, displayName } : null),
     () => setOpen(false),
   );
+  const refused = useRefusedSave({
+    fields: ["login", "display_name"],
+    about: { conflict: "login" },
+    form: open ? agent.id : null,
+  });
   const save = useMutation({
     mutationFn: (sent: { login: string; displayName: string }) => {
       const patch: AgentUpdateInput = {};
@@ -251,6 +257,7 @@ function EditAgentDialog({
       }
       return api.updateAgent(agent.id, patch);
     },
+    onMutate: refused.sending,
     onSuccess: (updated, sent) => {
       // The page finds the agent by its login, so the new one is in the list
       // before the address follows it.
@@ -262,8 +269,8 @@ function EditAgentDialog({
       toast.success("Agent profile updated.");
       if (updated.login !== agent.login) onRenamed(updated.login);
     },
-    onError: (error) =>
-      toastFailure("Couldn't update the agent profile", error),
+    onError: (error, _vars, sent) =>
+      refused.refuse(sent, "Couldn't update the agent profile", error),
   });
   const upload = useMutation({
     mutationFn: (file: File) => api.uploadAgentAvatar(agent.id, file),
@@ -333,23 +340,34 @@ function EditAgentDialog({
               <Label htmlFor="agent-edit-login">Login</Label>
               <Input
                 id="agent-edit-login"
+                {...refused.control("login")}
                 value={login}
-                onChange={(e) => setLogin(e.target.value)}
+                onChange={(e) => {
+                  setLogin(e.target.value);
+                  refused.edited("login");
+                }}
                 pattern="[a-z0-9][a-z0-9-]*"
                 maxLength={64}
                 required
               />
+              {refused.errorLine("login")}
             </div>
             <div className="space-y-2">
               <Label htmlFor="agent-edit-display">Display name</Label>
               <Input
                 id="agent-edit-display"
+                {...refused.control("display_name")}
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  refused.edited("display_name");
+                }}
                 maxLength={200}
                 required
               />
+              {refused.errorLine("display_name")}
             </div>
+            {refused.failures}
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline">
@@ -403,7 +421,6 @@ export function AgentTokensSection({ agent }: { agent: Agent }) {
       setCreated({ token, holder: agent.login });
       invalidate();
     },
-    onError: (error) => toastFailure("Couldn't create the token", error),
   });
   const revoke = useMutation({
     mutationFn: (token: { id: number; name: string }) =>

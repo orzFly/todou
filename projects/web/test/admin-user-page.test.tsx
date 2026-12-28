@@ -304,18 +304,15 @@ describe("the Sign-in group (T-909)", () => {
     await heading();
     fireEvent.click(screen.getByRole("button", { name: "Add…" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "Subject" }), {
-      target: { value: "cloud-42" },
-    });
+    const subject = within(dialog).getByRole("textbox", { name: "Subject" });
+    fireEvent.change(subject, { target: { value: "cloud-42" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     expect(
-      await within(dialog).findByText("Couldn't add the sign-in."),
-    ).toBeTruthy();
-    expect(
-      within(dialog).getByText(
+      await within(dialog).findByText(
         'cloud subject "cloud-42" already belongs to "bob"; remove it there first',
       ),
     ).toBeTruthy();
+    expect(subject.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("dialog")).toBe(dialog);
   });
 

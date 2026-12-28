@@ -13,6 +13,7 @@ import {
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { UserPicker } from "@/components/shared/user-picker.tsx";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 export type IssueTokenInput = {
   name: string;
@@ -39,7 +40,7 @@ export function IssueTokenForm({
   pending: boolean;
   /**
    * Settles once the write does; the form clears only if it succeeded, and
-   * holds nothing typed since.
+   * holds nothing typed since. A refusal is the form's to say.
    */
   onIssue: (input: IssueTokenInput) => Promise<unknown>;
 }) {
@@ -61,6 +62,7 @@ export function IssueTokenForm({
       setScopes([]);
     },
   );
+  const refused = useRefusedSave({ fields: ["name"] });
   // Picking which tokens are listed moves the address and leaves the form.
   useDirtySource(
     () => name.trim() !== "",
@@ -75,6 +77,7 @@ export function IssueTokenForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
+        const sent = refused.sending();
         onIssue({
           name,
           expires_at: expiresAtFrom(expiry),
@@ -82,8 +85,7 @@ export function IssueTokenForm({
           agent,
         }).then(
           () => issued(draft),
-          // The caller's onError has said why; the draft stays for a retry.
-          () => {},
+          (error) => refused.refuse(sent, "Couldn't create the token", error),
         );
       }}
     >
@@ -123,11 +125,16 @@ export function IssueTokenForm({
           <Label htmlFor={`${id}-name`}>Name</Label>
           <Input
             id={`${id}-name`}
+            {...refused.control("name")}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              refused.edited("name");
+            }}
             placeholder="e.g. cli, ci"
             required
           />
+          {refused.errorLine("name")}
         </div>
         <div className="space-y-2">
           <Label asChild>
@@ -138,6 +145,8 @@ export function IssueTokenForm({
       </div>
 
       {scoped && <ScopeChecklist value={scopes} onChange={setScopes} />}
+
+      {refused.failures}
 
       <Button type="submit" disabled={pending}>
         Issue token
