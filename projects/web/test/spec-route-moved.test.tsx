@@ -67,8 +67,9 @@ const SPEC: SpecInfo = {
 const FILES = { version: 1, files: [{ path: "design.md", body: "Alpha.\n" }] };
 const REF_CONFIG = { format: { prefix: "T", history: [] }, autolinks: [] };
 
-/** Marks the router boundary above the project layer. */
+/** Marks the boundary above the project layer, which nothing is to reach. */
 const ABOVE = "handled above the project layer";
+const FAILED = "Couldn't load this page";
 const SPEC_MISS = "This spec does not exist, or you do not have access to it";
 
 type Reply = [status: number, body: unknown];
@@ -307,7 +308,7 @@ describe("an old spec deep link (T-245)", () => {
     ).toBeNull();
   });
 
-  it("sends anything else up to the router's own boundary", async () => {
+  it("says a read failed some other way, and not that there is no spec (T-1247)", async () => {
     stubFetch({
       ...specServed("a", 1),
       "/api/projects/a/issues/1/spec": [
@@ -317,20 +318,20 @@ describe("an old spec deep link (T-245)", () => {
     });
     renderAt("/projects/a/issues/1/spec");
 
-    // Same rule as ProjectRouteError: an error this boundary has no answer
-    // for is not ours to dress up as an empty state.
-    expect(await screen.findByText(ABOVE)).toBeTruthy();
+    await screen.findByText(FAILED);
+    expect(screen.queryByText(ABOVE)).toBeNull();
     expect(screen.queryByText(SPEC_MISS)).toBeNull();
   });
 
-  it("lets a programming TypeError from the files reader reach the outer boundary", async () => {
+  it("does not call a programming TypeError from the files reader a failed read of the spec", async () => {
     stubFetch(specServed("a", 1));
     vi.spyOn(api, "getSpecFiles").mockRejectedValue(
       new TypeError("Cannot read properties of undefined (reading 'version')"),
     );
     renderAt("/projects/a/issues/1/spec");
 
-    expect(await screen.findByText(ABOVE)).toBeTruthy();
+    await screen.findByText(FAILED);
+    expect(screen.queryByText(ABOVE)).toBeNull();
     expect(screen.queryByText("Couldn't load this spec")).toBeNull();
   });
 });
@@ -377,7 +378,7 @@ describe("a spec address for a card that is not there (T-876)", () => {
     expect(screen.queryByText(/does not exist/)).toBeNull();
   });
 
-  it("sends a failed read of the card up to the router's own boundary", async () => {
+  it("says a read of the card failed, and not that it is not there", async () => {
     stubFetch({
       ...specServed("a", 1),
       "/api/projects/a/issues/1/spec": NOT_FOUND,
@@ -390,7 +391,8 @@ describe("a spec address for a card that is not there (T-876)", () => {
 
     // Without the card the page cannot tell which of its two answers is true,
     // and guessing "no spec yet" is the guess this card was filed against.
-    expect(await screen.findByText(ABOVE)).toBeTruthy();
+    await screen.findByText(FAILED);
+    expect(screen.queryByText(ABOVE)).toBeNull();
     expect(screen.queryByText(NO_SPEC)).toBeNull();
     expect(screen.queryByText(/does not exist/)).toBeNull();
   });

@@ -2,6 +2,7 @@ import { Button } from "@orz/ui/components/button";
 import { EmptyState } from "@orz/ui/components/empty-state";
 import { useQuery } from "@tanstack/react-query";
 import {
+  type ErrorComponentProps,
   Link,
   Outlet,
   useMatches,
@@ -9,11 +10,11 @@ import {
   useParams,
   useRouterState,
 } from "@tanstack/react-router";
-import { clsx } from "clsx";
 import { FolderXIcon } from "lucide-react";
 import { useEffect } from "react";
 import { projectQuery } from "@/api/queries.ts";
 import { useRecordProjectVisit } from "@/api/useProjectOrder.ts";
+import { PageFailure, useNoticeMargin } from "@/components/page-failure.tsx";
 import { PageTitle } from "@/components/shared/page-title.tsx";
 import { statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
@@ -44,10 +45,9 @@ export function ProjectLayout() {
     throwOnError: (error, query) => {
       // A warm-state failure (data still cached) is no reason to throw: the
       // page can keep rendering the last good answer while refetches fail,
-      // and throwing here would replace the whole shell — the guard and
-      // every draft under this layout with it — via ProjectRouteError's
-      // non-404 rethrow. The check below is the cold-start question only:
-      // has this query ever answered?
+      // and throwing here would replace it, and every draft under this
+      // layout, with ProjectRouteError. The check below is the cold-start
+      // question only: has this query ever answered?
       if (query.state.data !== undefined) return false;
       return statusOf(error) !== 404 || !childOwnsMiss;
     },
@@ -76,17 +76,15 @@ export function ProjectLayout() {
 
 /**
  * A slug that resolves to nothing — never used, or retired and since taken
- * by a project this viewer cannot read. Anything else is not ours to
- * explain, so it goes back up to the router's own error boundary.
+ * by a project this viewer cannot read — or a project that could not be read.
  */
-export function ProjectRouteError({ error }: { error: Error }) {
-  // A page that fills the viewport takes `<main>` without the shell's padding
-  // (T-914). This stands in for the page, and is no surface to the edges.
-  const fills = useMatches({
-    select: (matches) => matches.some((m) => m.staticData.fillsViewport),
-  });
-  if (statusOf(error) !== 404) throw error;
-  return <ProjectMissing className={clsx(fills && "mx-4 mt-3")} />;
+export function ProjectRouteError({
+  error,
+  reset,
+}: ErrorComponentProps<Error>) {
+  const margin = useNoticeMargin();
+  if (statusOf(error) === 404) return <ProjectMissing className={margin} />;
+  return <PageFailure error={error} reset={reset} className={margin} />;
 }
 
 export function ProjectMissing({ className }: { className?: string }) {

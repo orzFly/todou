@@ -249,13 +249,18 @@ describe("a missing project's collection in the pane (T-985)", () => {
     await missingInThePane();
   });
 
-  // Last in the file: the app's one router stays where this leaves it through
-  // the next test's navigation.
-  it("leaves a read that failed some other way to the router, as on a narrow window", async () => {
-    await open("/projects/nope", { project: "hang", reads: "500" });
-    await screen.findByText("Something went wrong!");
-    expect(document.body.textContent).not.toContain(
-      "This project does not exist",
-    );
-  });
+  it.each(["/projects/nope", "/projects/nope/board"])(
+    "%s says a read failed some other way, in the pane and under the header (T-1247)",
+    async (url) => {
+      await open(url, { project: "hang", reads: "500" });
+      await waitFor(() => {
+        within(column() as HTMLElement).getByText("Couldn't load this page");
+      });
+      within(column() as HTMLElement).getByRole("button", { name: "Retry" });
+      expect(document.querySelector("header")).not.toBeNull();
+      expect(document.body.textContent).not.toContain(
+        "This project does not exist",
+      );
+    },
+  );
 });

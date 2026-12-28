@@ -52,7 +52,7 @@ const ISSUE_B2 = { number: 2, title: "The card, at its new address" };
 
 const PROJECT_MISS_TEXT =
   "This project does not exist, or you do not have access to it";
-/** Marks the boundary the project layer rethrows to. */
+/** Marks the boundary above the project layer, which nothing is to reach. */
 const ABOVE = "handled above the project layer";
 
 type Reply = [status: number, body: unknown];
@@ -198,7 +198,7 @@ describe("project gate", () => {
     ).toEqual(["All projects", null, null]);
   });
 
-  it("sends a project failure that is not a 404 to the boundary above", async () => {
+  it("says a project failure that is not a 404 itself (T-1247)", async () => {
     stubFetch({
       "/api/me": [200, ME],
       "/api/projects/a": [500, { error: { code: "internal", message: "x" } }],
@@ -206,7 +206,9 @@ describe("project gate", () => {
     });
     renderAt("/projects/a/issues/1");
 
-    expect(await screen.findByText(ABOVE)).toBeTruthy();
+    await screen.findByText("Couldn't load this page");
+    screen.getByRole("button", { name: "Retry" });
+    expect(screen.queryByText(ABOVE)).toBeNull();
     expect(screen.queryByText(PROJECT_MISS_TEXT)).toBeNull();
   });
 

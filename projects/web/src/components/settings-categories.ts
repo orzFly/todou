@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { AuthMode } from "@todou/shared";
+import {
+  type AuthMode,
+  type CapabilityId,
+  can,
+  type MemberRole,
+} from "@todou/shared";
 import {
   BotIcon,
   CircleDotIcon,
@@ -110,7 +115,27 @@ export const ADMIN_SETTINGS: readonly SettingsCategory[] = [
   },
 ];
 
-export function projectSettings(slug: string): SettingsCategory[] {
+interface ProjectSettingsCategory extends SettingsCategory {
+  /** The read its page is nothing without. Absent: every member's. */
+  cap?: CapabilityId;
+}
+
+/**
+ * A project's settings, less the pages `role` may not read (T-1247): a guest
+ * is refused the member list, the chart roles a status is shown with and the
+ * shared macros. `undefined` is "not known yet" and lists them all, as the
+ * project's tabs do.
+ */
+export function projectSettings(
+  slug: string,
+  role: MemberRole | null | undefined,
+): SettingsCategory[] {
+  return projectCategories(slug).filter(
+    ({ cap }) => cap === undefined || role === undefined || can(role, cap),
+  );
+}
+
+function projectCategories(slug: string): ProjectSettingsCategory[] {
   const params = { slug };
   return [
     {
@@ -127,6 +152,7 @@ export function projectSettings(slug: string): SettingsCategory[] {
       icon: UsersIcon,
       group: "Access",
       exact: false,
+      cap: "member.list",
     },
     {
       to: "/projects/$slug/settings/statuses",
@@ -135,6 +161,7 @@ export function projectSettings(slug: string): SettingsCategory[] {
       icon: CircleDotIcon,
       group: "Issues",
       exact: false,
+      cap: "insights.read",
     },
     {
       to: "/projects/$slug/settings/labels",
@@ -151,6 +178,7 @@ export function projectSettings(slug: string): SettingsCategory[] {
       icon: ZapIcon,
       group: "Issues",
       exact: false,
+      cap: "macro.list",
     },
     {
       to: "/projects/$slug/settings/references",

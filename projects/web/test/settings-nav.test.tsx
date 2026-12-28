@@ -16,9 +16,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { AuthMode } from "@todou/shared";
+import { type AuthMode, MEMBER_ROLES } from "@todou/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { authModeQuery } from "../src/api/queries.ts";
+import { projectSettings } from "../src/components/settings-categories.ts";
 import { AdminLayout } from "../src/pages/admin-layout.tsx";
 import { ProjectSettingsLayout } from "../src/pages/project-settings.tsx";
 import { UserSettingsLayout } from "../src/pages/user-settings-layout.tsx";
@@ -148,6 +149,27 @@ const marked = (links: HTMLElement[]) =>
   links
     .filter((a) => a.hasAttribute("aria-current"))
     .map((a) => [a.textContent, a.getAttribute("aria-current")]);
+
+describe("a project's categories by role (T-1247)", () => {
+  const labels = (role: Parameters<typeof projectSettings>[1]) =>
+    projectSettings("p", role).map(({ label }) => label);
+  const every = PROJECT.map(([label]) => label);
+
+  it("leaves out the pages a guest is refused", () => {
+    expect(labels("guest")).toEqual(["General", "Labels", "References"]);
+  });
+
+  it.each(MEMBER_ROLES.filter((role) => role !== "guest"))(
+    "lists them all to a %s",
+    (role) => {
+      expect(labels(role)).toEqual(every);
+    },
+  );
+
+  it("lists them all while the role is not known", () => {
+    expect(labels(undefined)).toEqual(every);
+  });
+});
 
 describe("settings categories are links (T-557)", () => {
   for (const [label, items] of [

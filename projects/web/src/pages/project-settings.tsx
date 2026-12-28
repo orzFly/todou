@@ -61,6 +61,7 @@ import {
 import { referenceConfigQuery } from "@/api/references.ts";
 import { userQuery } from "@/api/users.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
+import { PageRefused } from "@/components/page-failure.tsx";
 import { RolePicker } from "@/components/settings/role-picker.tsx";
 import { StatusesSection } from "@/components/settings/statuses-section.tsx";
 import { projectSettings } from "@/components/settings-categories.ts";
@@ -77,6 +78,7 @@ import { useComposedInput, VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
+import { useNavCurrent } from "@/lib/nav-current.ts";
 import { cappedRole } from "@/lib/roles.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
@@ -110,13 +112,23 @@ function Group({
   );
 }
 
-/** Everything under /projects/$slug/settings, one category per route (T-557). */
+/**
+ * Everything under /projects/$slug/settings, one category per route (T-557).
+ * A category left out for this reader's role is refused at its address as
+ * well: a guest's shared macros read as none at all, not as none to see.
+ */
 export function ProjectSettingsLayout() {
   const slug = useSettingsSlug();
-  const categories = useMemo(() => projectSettings(slug), [slug]);
+  const current = useNavCurrent();
+  const role = useQuery(projectQuery(slug)).data?.viewer_role;
+  const every = useMemo(() => projectSettings(slug, undefined), [slug]);
+  const shown = useMemo(() => projectSettings(slug, role), [slug, role]);
+  const here = every.find((category) => current(category) !== false);
+  const refused =
+    here !== undefined && !shown.some((category) => category.to === here.to);
   return (
-    <SettingsLayout label="Project settings" categories={categories}>
-      <Outlet />
+    <SettingsLayout label="Project settings" categories={shown}>
+      {refused ? <PageRefused /> : <Outlet />}
     </SettingsLayout>
   );
 }

@@ -37,6 +37,7 @@ import { searchPageSchema } from "@/api/search.ts";
 import { userSearchParams, userSearchSchema } from "@/api/users.ts";
 import { BrandIcons } from "@/components/brand-icons.tsx";
 import { ConnectionBanner } from "@/components/connection-banner.tsx";
+import { RouteFailure } from "@/components/page-failure.tsx";
 import {
   PagePending,
   type PageSkeletonKind,
@@ -864,6 +865,7 @@ const routeTree = rootRoute.addChildren([
  */
 export const router = createRouter({
   routeTree,
+  defaultErrorComponent: RouteFailure,
   defaultViewTransition: cardTransitions(),
 });
 

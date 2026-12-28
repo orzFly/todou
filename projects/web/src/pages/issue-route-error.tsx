@@ -20,6 +20,7 @@ import {
 import { api } from "@/api/queries.ts";
 import { useRefPrefix } from "@/api/references.ts";
 import { MissingIssueError, SpecReadError } from "@/api/spec.ts";
+import { PageFailure, WaysOut } from "@/components/page-failure.tsx";
 import {
   CARD_ROUTE,
   SPEC_ROUTE,
@@ -28,6 +29,7 @@ import {
 import { PageTitle } from "@/components/shared/page-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { useReportSettled } from "@/lib/card-transition.ts";
+import { statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
@@ -49,12 +51,12 @@ function useReportShown() {
  * would make every one of those links dead the moment a card is tidied into
  * another project.
  */
-export function IssueRouteError({ error }: { error: Error }) {
+export function IssueRouteError({ error, reset }: ErrorComponentProps<Error>) {
   useReportShown();
   if (error instanceof MovedError) return <FollowMove error={error} />;
   if (error instanceof GoneError) return <MovedAwayPage error={error} />;
-  if ((error as { status?: number }).status !== 404) throw error;
-  return <MissingIssue />;
+  if (statusOf(error) === 404) return <MissingIssue />;
+  return <PageFailure error={error} reset={reset} />;
 }
 
 /**
@@ -79,26 +81,7 @@ function MissingIssue() {
           {named} does not exist, or you do not have access to it
         </PageTitle>
       }
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          {slug !== undefined && (
-            <Button asChild size="sm">
-              <Link
-                to="/projects/$slug"
-                params={{ slug }}
-                activeOptions={NOT_CURRENT}
-              >
-                Issues
-              </Link>
-            </Button>
-          )}
-          <Button asChild size="sm" variant="outline">
-            <Link to="/projects" activeOptions={NOT_CURRENT}>
-              All projects
-            </Link>
-          </Button>
-        </div>
-      }
+      action={<WaysOut slug={slug} />}
     />
   );
 }
@@ -180,10 +163,8 @@ export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
   if (error instanceof SpecReadError) {
     return <SpecReadFailure error={error} reset={reset} />;
   }
-  if (error && typeof error === "object" && "status" in error) {
-    if (error.status !== 404) throw error;
-  } else {
-    throw error;
+  if (statusOf(error) !== 404) {
+    return <PageFailure error={error} reset={reset} />;
   }
   return (
     <Empty

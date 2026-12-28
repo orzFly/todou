@@ -6,7 +6,11 @@ import {
 } from "@orz/ui/components/skeleton";
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { useQuery } from "@tanstack/react-query";
-import { CatchBoundary, useRouter } from "@tanstack/react-router";
+import {
+  CatchBoundary,
+  type ErrorComponentProps,
+  useRouter,
+} from "@tanstack/react-router";
 import { clsx } from "clsx";
 import {
   type ReactNode,
@@ -23,6 +27,7 @@ import { HomeSidebar } from "@/components/home/home-sidebar.tsx";
 import { PlacesSheet } from "@/components/home/places-sheet.tsx";
 import { InboxPanel } from "@/components/inbox/inbox-panel.tsx";
 import { placeAboveLines } from "@/components/issue/above-line.ts";
+import { PageFailure } from "@/components/page-failure.tsx";
 import {
   InboxSkeleton,
   listSkeletonKind,
@@ -455,24 +460,26 @@ function rowOpen(root: HTMLElement): HTMLElement | null {
 const LIST_MARGIN = "mt-3";
 const BOARD_MARGIN = "mx-4 mt-3";
 
-function missingFrom(className: string) {
-  return function Missing({ error }: { error: Error }) {
-    if (statusOf(error) !== 404) throw error;
-    return <ProjectMissing className={className} />;
+function failureIn(className: string) {
+  return function Failure({ error, reset }: ErrorComponentProps<Error>) {
+    if (statusOf(error) === 404)
+      return <ProjectMissing className={className} />;
+    return <PageFailure error={error} reset={reset} className={className} />;
   };
 }
 
 // Module-level: `CatchBoundary` uses these as an element type, so a function
 // made during render would remount the page it draws on every re-render.
-const MissingFromList = missingFrom(LIST_MARGIN);
-const MissingFromBoard = missingFrom(BOARD_MARGIN);
+const ListFailure = failureIn(LIST_MARGIN);
+const BoardFailure = failureIn(BOARD_MARGIN);
 
 /**
- * A missing project, answered in the pane (T-985): the pane sits outside the
- * project route's error boundary, and that route answers in `<main>`, hidden
- * while a collection is browsed. Both answers count, whichever lands first:
- * the project's cold 404, which also stands in for the trash's own read
- * failure, and a read's 404 thrown ahead of it, which only the boundary sees.
+ * A missing project, and one whose collection could not be read, answered in
+ * the pane (T-985, T-1247): the pane sits outside the project route's error
+ * boundary, and that route answers in `<main>`, hidden while a collection is
+ * browsed. For a missing one both answers count, whichever lands first: the
+ * project's cold 404, which also stands in for the trash's own read failure,
+ * and a read's 404 thrown ahead of it, which only the boundary sees.
  */
 function ProjectCollection({
   slug,
@@ -492,7 +499,7 @@ function ProjectCollection({
   return (
     <CatchBoundary
       getResetKey={() => slug}
-      errorComponent={board ? MissingFromBoard : MissingFromList}
+      errorComponent={board ? BoardFailure : ListFailure}
     >
       {children}
     </CatchBoundary>
