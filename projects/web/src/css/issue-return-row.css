@@ -4,6 +4,7 @@
        as its last lines go by, and what the timeline pins stands under. */
     .todou-issue-header,
     .todou-timeline,
+    .todou-issue-return-row-edge,
     .todou-issue-return-row {
       --title-mirror: 2.5rem;
     }
@@ -12,6 +13,13 @@
     }
     .todou-issue-return-row[data-state="shown"] {
       @apply bg-background;
+    }
+
+    .todou-issue-return-row-edge {
+      @apply transition-[opacity,visibility] duration-150;
+    }
+    .todou-issue-return-row-edge[data-state="hidden"] {
+      @apply invisible opacity-0;
     }
 
     /* The mirror of the heading, a press on which scrolls to the top. */

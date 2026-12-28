@@ -18,6 +18,7 @@ import { ArrowDownIcon, MessagesSquareIcon } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -75,7 +76,7 @@ import {
   useKeepReading,
 } from "@/components/timeline/use-keep-reading.ts";
 import { useQuestionLanding } from "@/components/timeline/use-question-landing.ts";
-import { useStandIns } from "@/components/timeline/use-stand-ins.ts";
+import { useRunHeads } from "@/components/timeline/use-run-heads.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
@@ -162,6 +163,7 @@ export function Timeline({
   pendingComments,
   sent = 0,
   viewer = null,
+  titleEdge,
 }: {
   slug: string;
   issueNumber: number;
@@ -169,6 +171,8 @@ export function Timeline({
   /** The composer's submissions so far; each one lands on the end. */
   sent?: number;
   viewer?: Viewer | null;
+  /** Where the page fades out under the pinned title (`IssueReturnRow`). */
+  titleEdge?: RefObject<HTMLElement | null>;
 }) {
   // The page hands over a fresh object every render; held by value here so
   // the memoized comments see the same viewer from one fill to the next.
@@ -421,7 +425,7 @@ export function Timeline({
     return () => clearTimeout(id);
   }, [fillIndex]);
   useKeepReading(listRef, fillIndex > 0);
-  useStandIns(listRef);
+  useRunHeads(listRef, titleEdge);
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
     // revealBlock has already moved the viewport. Do not wait for a native
     // scroll event before restoring the ordinary follow-bottom policy.
@@ -884,7 +888,7 @@ export function Timeline({
         <div
           ref={listRef}
           // What a strip stands over lands clear of it.
-          className="todou-timeline relative grid grid-cols-[minmax(0,1fr)] [overflow-anchor:none] [&_[data-run-headed]_[id^=comment-]]:scroll-mt-9 [&_[data-run-headed]_[id^=event-]]:scroll-mt-9"
+          className="todou-timeline relative grid grid-cols-[minmax(0,1fr)] [overflow-anchor:none] [&_[data-run-headed]_[id^=comment-]]:scroll-mt-15 [&_[data-run-headed]_[id^=event-]]:scroll-mt-15"
           style={
             {
               "--row-top": `${headerHeight}px`,

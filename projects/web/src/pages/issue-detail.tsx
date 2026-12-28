@@ -207,6 +207,7 @@ function IssueDetail() {
   // Reserve clearance for the title mirror and composer when jumping to a
   // timeline anchor, including before the mirror becomes visible (T-299).
   const rowRef = useRef<HTMLDivElement>(null);
+  const titleEdge = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   // The shell's header first: the insets count only what they are given.
   const header = useShellHeader();
@@ -322,6 +323,7 @@ function IssueDetail() {
                   issue={issue.data}
                   watchTarget={titleRef}
                   rowRef={rowRef}
+                  edgeRef={titleEdge}
                   backTo={backTo}
                   close={
                     withCollection === null ? undefined : (
@@ -439,6 +441,7 @@ function IssueDetail() {
                     pendingComments={composer.pending.filter((p) => !p.failed)}
                     sent={composer.sent}
                     viewer={viewer}
+                    titleEdge={titleEdge}
                   />
                   {/* Out of flow, so it adds no gap, yet it sits where the dock's
                   own slot begins. Above the dock rather than inside or below

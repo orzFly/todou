@@ -1,5 +1,11 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
-import { fireEvent, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type {
   AgentContext,
   TimelineComment,
@@ -9,9 +15,13 @@ import type {
   UserRef,
 } from "@todou/shared";
 import { DEFAULT_REFERENCE_CONFIG } from "@todou/shared";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Timeline } from "../src/components/timeline/timeline.tsx";
-import { standing } from "../src/components/timeline/use-stand-ins.ts";
+import {
+  standing,
+  useRunHeads,
+} from "../src/components/timeline/use-run-heads.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /**
@@ -365,5 +375,95 @@ describe("the strips that are past where they start", () => {
     expect(at(89, 299, 509)).toBe(1);
     // Long gone by, each stands at the foot of its run.
     expect(at(-900, -600, -300, -100, 150)).toBe(4);
+  });
+});
+
+describe("the fade under what is pinned", () => {
+  const LINE = 90;
+  const LONG = 200;
+  /** Two runs, 300px and 520px down the page, the second of a comment's. */
+  const TOPS = [300, 520];
+  let down = 0;
+
+  function Page() {
+    const list = useRef<HTMLDivElement>(null);
+    const title = useRef<HTMLDivElement>(null);
+    useRunHeads(list, title);
+    return (
+      <>
+        <div ref={title} data-testid="title" data-at={LINE} />
+        <div ref={list}>
+          {TOPS.map((top, i) => (
+            <div
+              key={top}
+              data-run-head=""
+              data-stand-in={i === 1 ? "" : undefined}
+              data-top={top}
+            >
+              <div data-strip={top}>
+                <span />
+                <div data-testid={`strip-${i}`} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
+
+  const open = () => {
+    down = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const { at, top, strip } = (this as HTMLElement).dataset;
+        if (at !== undefined) return new DOMRect(0, Number(at), 100, 0);
+        if (top !== undefined)
+          return new DOMRect(0, Number(top) - down, 100, LONG);
+        const own = Number(strip ?? 0) - down;
+        return new DOMRect(
+          0,
+          Math.min(Math.max(own, LINE), own + LONG - 32),
+          100,
+          32,
+        );
+      },
+    );
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => {
+      run();
+      return 1;
+    });
+    const view = render(<Page />);
+    const strength = (id: string) => Number(view.getByTestId(id).style.opacity);
+    return {
+      to: (y: number) => {
+        down = y;
+        act(() => {
+          window.dispatchEvent(new Event("scroll"));
+        });
+        return ["title", "strip-0", "strip-1"].map(strength);
+      },
+    };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("comes with what goes under a strip, and is none where nothing does", () => {
+    const page = open();
+    // The first strip at its place, right under the title: nothing under it.
+    expect(page.to(300 - LINE)).toEqual([1, 0, 0]);
+    expect(page.to(300 - LINE + 5)).toEqual([1, 0.25, 0]);
+    expect(page.to(300 - LINE + 20)).toEqual([1, 1, 0]);
+    expect(page.to(300 - LINE + 90)).toEqual([1, 1, 0]);
+    expect(page.to(0)).toEqual([1, 0, 0]);
+  });
+
+  it("leaves a card's own head as it is while the strip takes its place", () => {
+    const page = open();
+    const near = (by: number) => page.to(520 - LINE - by);
+    expect(near(40)[0]).toBe(1);
+    expect(near(10)[0]).toBe(0.5);
+    // At one place, neither is over the name.
+    expect(near(0)).toEqual([0, 1, 0]);
+    expect(near(-1)).toEqual([1, 1, 0.05]);
+    expect(near(-20)).toEqual([1, 1, 1]);
   });
 });

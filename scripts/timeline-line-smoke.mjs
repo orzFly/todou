@@ -12,7 +12,9 @@
  * one place, so that nothing jumps, and the strip stays to the end of the run;
  * and what the keyboard goes back to is not under it. The box round a row that
  * an address names has 8px after the time, as before a face, and moves nothing
- * (T-1184).
+ * (T-1184). The page fades out under the title and the strips little by
+ * little, not over a head that is being taken over, and not at all where
+ * nothing has gone under (T-1198).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -231,8 +233,10 @@ async function clearOfTheStrip(page, at) {
       while (!head.hasAttribute("data-run-head")) head = head.previousSibling;
       return {
         top: Math.round(comment.getBoundingClientRect().top),
+        // To the foot of the fade that hangs from it.
         strip: Math.round(
-          head.firstElementChild.getBoundingClientRect().bottom,
+          head.firstElementChild.lastElementChild.getBoundingClientRect()
+            .bottom,
         ),
         taller: comment.offsetHeight > innerHeight,
       };
@@ -404,6 +408,72 @@ async function handsOver(page) {
   };
 }
 
+/** How strong the fades are as a card's own head goes by, a pixel at a time. */
+async function fades(page) {
+  const saw = await evaluate(page, async () => {
+    const drawn = () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+    const title = document.querySelector(".todou-issue-return-row-edge > *");
+    const strength = (edge) => {
+      const style = getComputedStyle(edge);
+      return style.visibility === "hidden" || style.backgroundImage === "none"
+        ? 0
+        : Number(style.opacity);
+    };
+    const all = [...document.querySelectorAll("[data-pinned-edge]")];
+    scrollTo(0, 0);
+    await new Promise((done) => setTimeout(done, 400));
+    const atTheTop = all.filter((edge) => strength(edge) > 0).length;
+    const unit = [...document.querySelectorAll('[data-run-mark="card"]')].find(
+      (el) => el.querySelector(".todou-comment-head"),
+    );
+    let head = unit;
+    while (!head.hasAttribute("data-run-head")) head = head.previousSibling;
+    const strip = head.firstElementChild.lastElementChild;
+    const by = () =>
+      head.getBoundingClientRect().top - title.getBoundingClientRect().top;
+    // Twice, as the header of a phone goes on the way down.
+    for (let i = 0; i < 2; i++) {
+      scrollBy(0, by() - 40);
+      await new Promise((done) => setTimeout(done, 400));
+    }
+    const far = strength(title);
+    let before = far;
+    let step = 0;
+    for (let i = 0; i < 120 && !head.hasAttribute("data-standing"); i++) {
+      const was = strength(title);
+      scrollBy(0, 1);
+      await drawn();
+      if (head.hasAttribute("data-standing")) break;
+      before = strength(title);
+      step = Math.max(step, Math.abs(before - was));
+    }
+    const after = strength(strip);
+    scrollBy(0, 24);
+    await drawn();
+    return {
+      atTheTop,
+      far,
+      before,
+      after,
+      step: Math.round(step * 100) / 100,
+      whole: strength(strip),
+    };
+  });
+  return {
+    ok:
+      saw.atTheTop === 0 &&
+      saw.far === 1 &&
+      saw.before <= 0.1 &&
+      saw.after <= 0.1 &&
+      saw.step <= 0.12 &&
+      saw.whole === 1,
+    saw,
+  };
+}
+
 /**
  * The focus sent to a link that lies under the strip, where the browser takes
  * it for one in plain view: it only knows of what is pinned to the window.
@@ -429,7 +499,9 @@ async function focusIsClear(page) {
     return {
       under,
       link: Math.round(top()),
-      strip: Math.round(strip().bottom),
+      strip: Math.round(
+        head.firstElementChild.lastElementChild.getBoundingClientRect().bottom,
+      ),
     };
   });
   return { ok: saw.under && saw.link >= saw.strip, saw };
@@ -492,6 +564,20 @@ const CASES = [
         },
         "always-there": {
           css: ".todou-timeline-run[data-stand-in] > .todou-timeline-run-ground { visibility: visible !important }",
+        },
+      },
+    },
+    {
+      name: `fades-${name}`,
+      place,
+      path: card,
+      run: fades,
+      faults: {
+        "whole-from-the-first": {
+          css: ".todou-pinned-edge { opacity: 1 !important }",
+        },
+        "cut-off": {
+          css: ".todou-pinned-edge { background-image: none !important }",
         },
       },
     },

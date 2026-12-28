@@ -5,9 +5,10 @@ import {
 } from "@orz/ui/components/timestamp";
 import { createContext, memo, useContext } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
+import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Author } from "@/components/timeline/runs.ts";
-import { STAND_IN } from "@/components/timeline/use-stand-ins.ts";
+import { STAND_IN } from "@/components/timeline/use-run-heads.ts";
 
 /**
  * What an item of a run says of when it happened: the day is said over it, but
@@ -36,7 +37,7 @@ export function RunTime({ at, place }: { at: string; place: RunPlace | null }) {
  *
  * A run that starts with a comment has a head already, in that comment's card.
  * There it stands in for that one, from when it goes under the title
- * (`useStandIns`), and is out of sight until then.
+ * (`useRunHeads`), and is out of sight until then.
  *
  * Laid over the rows of the timeline's grid that the run takes. Not a box
  * around them: a run gains and loses items as comments are hidden and more of
@@ -84,6 +85,7 @@ export const RunHead = memo(function RunHead({
             )}
           </span>
         </div>
+        <PinnedEdge padded />
       </div>
     </div>
   );

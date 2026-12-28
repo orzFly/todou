@@ -148,6 +148,7 @@
   }
   .todou-issue-header,
   .todou-timeline,
+  .todou-issue-return-row-edge,
   .todou-issue-return-row {
     --title-mirror: 42px;
   }

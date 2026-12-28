@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
+import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import {
   CompactIssueIdentity,
   IssueReturnLink,
@@ -46,6 +47,7 @@ export function IssueReturnRow({
   controls,
   close,
   backTo = null,
+  edgeRef,
 }: {
   slug: string;
   issue: Issue;
@@ -78,6 +80,8 @@ export function IssueReturnRow({
   close?: ReactNode;
   /** Where the mirror's back control goes, as the heading's (T-936). */
   backTo?: Collection | null;
+  /** The fade under the row, whose strength the timeline has a say in. */
+  edgeRef?: RefObject<HTMLDivElement | null>;
 }) {
   const headerHeight = useHeaderHeight();
   const carriesBack = useMediaQuery(SM_UP) && close === undefined;
@@ -98,7 +102,7 @@ export function IssueReturnRow({
   }, [spentAt, watchTarget]);
 
   const state = shown ? "shown" : "hidden";
-  return (
+  const row = (
     // Zero-height at every width since T-461 moved the back control out: with
     // nothing left that is visible before the heading scrolls, a reserved row
     // was 2.5rem of blank pushing the card down on arrival.
@@ -192,5 +196,20 @@ export function IssueReturnRow({
         )}
       </div>
     </div>
+  );
+  return (
+    <>
+      {row}
+      {/* Not in the row, which stands over all else that is pinned: a strip
+          under the title lies over this, and has a fade of its own. */}
+      <div
+        data-header-follow=""
+        data-state={state}
+        className="todou-issue-return-row-edge sticky top-[calc(var(--row-top)+var(--title-mirror)+var(--orz-vv-top,0px)-var(--orz-header-hide,0px))] z-5 -mx-px h-0"
+        style={{ "--row-top": `${headerHeight}px` } as CSSProperties}
+      >
+        <PinnedEdge edgeRef={edgeRef} />
+      </div>
+    </>
   );
 }
