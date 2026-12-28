@@ -146,6 +146,10 @@ export function batchRoutes(getApp: () => Dispatcher) {
       return run;
     };
     if (wantsEventStream(c.req.header("accept"))) {
+      c.set("compressEventStream", true);
+      // nginx keeps an item until its buffer fills or the next one comes,
+      // unless the answer itself says not to.
+      c.header("X-Accel-Buffering", "no");
       return streamSSE(c, async (stream) => {
         // Every sub-request is already in flight here; the loop only decides
         // when each settled result is written, so an item finishing early is

@@ -31,6 +31,12 @@ export type AppEnv = {
     agentContext: AgentContext | null;
     /** Set by the upload-route body limiters; the API-wide one stands down. */
     bodyLimitScoped?: true;
+    /**
+     * Set by a route whose event stream is to be compressed, frame by frame.
+     * For one that ends by itself: on the change feed every idle connection
+     * would keep an encoder's memory for as long as it stays open.
+     */
+    compressEventStream?: true;
   };
 };
 

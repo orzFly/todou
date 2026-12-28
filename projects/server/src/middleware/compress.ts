@@ -39,9 +39,20 @@ function selectEncoding(header: string | undefined): Encoding | undefined {
   return best?.encoding;
 }
 
-function makeEncoder(encoding: Encoding, sizeHint: number | undefined) {
-  if (encoding === "gzip") return createGzip();
+/**
+ * An encoder holds what it is given until its window fills. A `flushed` one
+ * lets each chunk go as it is written, for a stream read while it is sent.
+ */
+function makeEncoder(
+  encoding: Encoding,
+  sizeHint: number | undefined,
+  flushed: boolean,
+) {
+  if (encoding === "gzip") {
+    return createGzip(flushed ? { flush: constants.Z_SYNC_FLUSH } : {});
+  }
   return createBrotliCompress({
+    ...(flushed ? { flush: constants.BROTLI_OPERATION_FLUSH } : {}),
     params: {
       [constants.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY,
       ...(sizeHint === undefined
@@ -100,23 +111,28 @@ export function compressMiddleware() {
   return createMiddleware<AppEnv>(async (c, next) => {
     await next();
     const res = c.res;
+    const eventStream = c.get("compressEventStream") === true;
     if (
       c.req.method === "HEAD" ||
       !res.body ||
       // Content-Range offsets refer to the uncompressed representation.
       res.status === 206 ||
       res.headers.has("Content-Encoding") ||
-      res.headers.has("Transfer-Encoding")
+      // hono's streamSSE declares it on every event stream.
+      (res.headers.has("Transfer-Encoding") && !eventStream)
     ) {
       return;
     }
     const type = res.headers.get("Content-Type");
-    // The regex also rejects text/event-stream, but SSE deserves its own
-    // line of defence: an encoder holds frames until its window fills, so a
-    // compressed event stream stops being real-time — silently, and only in
-    // production traffic. Keep this guard even if the filter below changes.
-    if (!type || /^text\/event-stream\b/i.test(type)) return;
-    if (!COMPRESSIBLE_CONTENT_TYPE_REGEX.test(type)) return;
+    if (!type) return;
+    if (!eventStream) {
+      // The regex also rejects text/event-stream, but SSE deserves its own
+      // line of defence: an encoder holds frames until its window fills, so a
+      // compressed event stream stops being real-time — silently, and only in
+      // production traffic. Keep this guard even if the filter below changes.
+      if (/^text\/event-stream\b/i.test(type)) return;
+      if (!COMPRESSIBLE_CONTENT_TYPE_REGEX.test(type)) return;
+    }
     const cacheControl = res.headers.get("Cache-Control");
     if (cacheControl && cacheControlNoTransformRegExp.test(cacheControl)) {
       return;
@@ -139,7 +155,9 @@ export function compressMiddleware() {
     const declared = res.headers.get("Content-Length");
     const size = declared === null ? undefined : Number(declared);
     let body = res.body;
-    if (size === undefined) {
+    // An event stream has no size gate: its first frames would wait for the
+    // peek to fill.
+    if (size === undefined && !eventStream) {
       const peeked = await peekBody(body);
       if (peeked.small) {
         // Too small to be worth encoding; the original stream is consumed,
@@ -148,11 +166,11 @@ export function compressMiddleware() {
         return;
       }
       body = peeked.rest;
-    } else if (size < THRESHOLD_BYTES) {
+    } else if (size !== undefined && size < THRESHOLD_BYTES) {
       return;
     }
 
-    const encoder = makeEncoder(encoding, size);
+    const encoder = makeEncoder(encoding, size, eventStream);
     // pipeline (not .pipe) so a source error tears the encoder down instead
     // of leaving the response stream hanging; the error itself resurfaces
     // through the web stream below.
