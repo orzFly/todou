@@ -12,7 +12,8 @@
  * comment back in its box, there after a reload as well. A page read
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
- * comment is written in, nor anything on what that box suggests.
+ * comment is written in, nor anything on what that box suggests, and the box
+ * is clear of the bar along the foot of a phone held sideways.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -874,6 +875,69 @@ for (const [name, card, viewport, under, lines] of [
     },
   });
 }
+
+/**
+ * A phone held sideways has a bar along its foot, over the page: the box ends
+ * above it, folded and open, on ground of the page's own down to the edge
+ * (T-1256).
+ */
+const HOME_BAR = 21;
+CASES.push({
+  name: "box-clear-of-the-home-bar",
+  path: (at) => `${HOME}/issues/${at.long}`,
+  viewport: { ...PHONE, width: 844, height: 390 },
+  touch: true,
+  ready: "[aria-label='Write a comment']",
+  run: async (page) => {
+    await page.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { bottom: HOME_BAR },
+    });
+    await until(
+      page,
+      () => document.documentElement.scrollHeight > innerHeight * 2,
+      "a page to scroll",
+    );
+    await evaluate(page, () => scrollTo(0, 600));
+    await sleep(600);
+    const look = () => {
+      const foot = (of) =>
+        Math.round(
+          innerHeight -
+            document.querySelector(of).getBoundingClientRect().bottom,
+        );
+      return {
+        box: foot(".todou-composer"),
+        ground: foot(".todou-issue-dock"),
+      };
+    };
+    const folded = await evaluate(page, look);
+    // With a finger: a focus given by a script goes to the end of the page.
+    const at = await evaluate(page, () => {
+      const { left, top, height } = document
+        .querySelector(".todou-issue-dock [contenteditable=true]")
+        .getBoundingClientRect();
+      return { x: left + 60, y: top + height / 2 };
+    });
+    for (const [type, touchPoints] of [
+      ["touchStart", [at]],
+      ["touchEnd", []],
+    ])
+      await page.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await sleep(600);
+    const open = await evaluate(page, look);
+    return {
+      ok: [folded, open].every(
+        ({ box, ground }) => box >= HOME_BAR && ground === 0,
+      ),
+      saw: { folded, open },
+    };
+  },
+  faults: {
+    "to-the-window's-foot": {
+      css: ".todou-issue-dock{--dock-foot:0px!important}",
+    },
+  },
+});
 
 /**
  * The newer version's toast has room under the last lines of an old one, and

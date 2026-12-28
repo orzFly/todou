@@ -1007,7 +1007,7 @@
     border: 0;
     box-shadow: none;
     margin-left: 0;
-    padding: 10px 0 12px;
+    padding: 10px 0 max(12px, var(--dock-foot, 0px));
     background: linear-gradient(180deg, transparent, var(--wash) 10px);
   }
   /* beside a list the page is as white as the list is */

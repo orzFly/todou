@@ -1,7 +1,8 @@
 @layer components {
   @layer default {
     .todou-spec-composer {
-      @apply bg-background pt-2 pb-3;
+      /* Clear of the bar along the foot of a phone's screen (T-1256). */
+      @apply bg-background pt-2 pb-[max(--spacing(3),env(safe-area-inset-bottom,0px))];
     }
     .todou-spec-composer-icon {
       @apply size-3.5;

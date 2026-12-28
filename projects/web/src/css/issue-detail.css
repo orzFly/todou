@@ -110,7 +110,13 @@
        the end of the timeline as ordinary content, and keeps the room below
        it. */
     .todou-issue-dock {
-      @apply bg-background pt-3 pb-4 has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:pb-4;
+      @apply bg-background pt-3 pb-[max(--spacing(4),var(--dock-foot))] has-[[data-collapsed]]:pt-2 has-[[data-collapsed]]:pb-[max(--spacing(2),var(--dock-foot))] max-sm:has-[[data-collapsed]]:pb-4;
+      /* The bar along the foot of a phone's screen, which a phone held
+         sideways lays over the page (T-1256). Under a keyboard it is not. */
+      --dock-foot: calc(
+        env(safe-area-inset-bottom, 0px) -
+        var(--orz-vv-bottom, 0px)
+      );
       /* Over the grooves of the timeline too, which start this much before the
          column does. */
       @apply -ml-0.5 pl-0.5;
