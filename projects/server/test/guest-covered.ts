@@ -113,6 +113,7 @@ export const GUEST_COVERED: Record<string, string[]> = {
     "reads of the card and everything hanging off it",
     "block edges and timeline lines naming them",
   ],
+  "services/unread-groups.ts#inInboxFor": ["reading one tab of the inbox"],
   "services/unread-groups.ts#markMatchingRead": [
     "what is unread in a status, and reading all of it",
   ],

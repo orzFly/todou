@@ -598,6 +598,31 @@ describe("the guest role", () => {
       await seat(P, oneId, "guest");
     });
 
+    cover("reading one tab of the inbox", async () => {
+      // The cards it read, which the way back from it names.
+      const readMentions = async () => {
+        await comment(A.number, admin(), "@guest-one, on another card");
+        await comment(G.number, admin(), "@guest-one, on your card");
+        const res = await send("PUT", "/me/read", one, {
+          projects: [P],
+          matching: { inbox: "mentions" },
+        });
+        expect(res.status).toBe(200);
+        const { at } = JSON.parse(
+          Buffer.from((await json(res)).undo, "base64url").toString(),
+        ) as { at: [number, string, number[]][] };
+        return at.flatMap(([, , cards]) => cards);
+      };
+      const own = (
+        await json(await get(`/projects/${P}/issues/${G.number}`, one))
+      ).id as number;
+      expect(await readMentions()).toEqual([own]);
+      // Both were there to be read, by somebody who may see both.
+      await seat(P, oneId, "reader");
+      expect(await readMentions()).toHaveLength(2);
+      await seat(P, oneId, "guest");
+    });
+
     cover("mutes, and marking everything read", async () => {
       // A mute left over from before the seat became a guest's.
       await seat(P, lurkerId, "reader");
