@@ -18,7 +18,9 @@
  * not cut the tails off the letters of its name (T-1213). A reference to a
  * card is blue in a text alone: in a row of the timeline and beside it the
  * words are in the page's own ink, and all of them can be read at rest, under
- * a pointer and held down (T-1223).
+ * a pointer and held down (T-1223). The time and the menu in the first line of
+ * a comment that follows another can be pressed wherever they are, whatever
+ * the comment opens with (T-1230).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -35,6 +37,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { crc32, deflateSync } from "node:zlib";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 
@@ -545,6 +548,35 @@ async function namesAreWhole(page) {
   };
 }
 
+/** What each comment opens with, and what is over its time and its menu. */
+async function cornerIsOnTop(page) {
+  const saw = await evaluate(page, async () => {
+    const under = {};
+    const corners = [...document.querySelectorAll(".todou-comment-corner")];
+    for (const corner of corners) {
+      corner.scrollIntoView({ block: "center", behavior: "instant" });
+      await new Promise((done) => setTimeout(done, 150));
+      const words = corner.parentElement.innerText.slice(-20).trim();
+      for (const el of corner.querySelectorAll("a, button")) {
+        const box = el.getBoundingClientRect();
+        for (let i = 0; i < 25; i++) {
+          const hit = document.elementFromPoint(
+            box.left + (box.width * ((i % 5) + 0.5)) / 5,
+            box.top + (box.height * (Math.floor(i / 5) + 0.5)) / 5,
+          );
+          if (!corner.contains(hit))
+            under[words || "a picture"] = `${hit?.tagName}.${hit?.className}`;
+        }
+      }
+    }
+    return { corners: corners.length, under };
+  });
+  return {
+    ok: saw.corners === OPENINGS.length && Object.keys(saw.under).length === 0,
+    saw,
+  };
+}
+
 /** Where the card with references has one, by whether it stands in a text. */
 const REFERENCES = {
   "text: a card": ".todou-issue-description a[data-ref-chip]",
@@ -657,6 +689,41 @@ async function inkByPlace(page) {
       );
   }
   return { ok, saw };
+}
+
+/** What has to do with the first line, each in a comment of its own. */
+const OPENINGS = [
+  () => "Words.",
+  (picture) => `![picture](${picture})`,
+  () => "> Quoted words",
+  (picture) => `> ![picture](${picture})`,
+  () => "> [!NOTE]\n> A note",
+  () => "- a list",
+  () => "```\ncode\n```",
+  () => "| a | table |\n| --- | --- |\n| of | words |",
+];
+
+/** A grey picture as wide as the text on any window here. */
+function png(width, height) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8;
+  const rows = Buffer.alloc((width + 1) * height, 128);
+  for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0;
+  return Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
@@ -784,6 +851,18 @@ const CASES = [
       },
     },
   ]),
+  ...["desk", "phone", "luna"].map((name) => ({
+    name: `corner-is-on-top-${name}`,
+    place: PLACES[name],
+    path: (at) => `/projects/${SLUG}/issues/${at.opens}`,
+    units: OPENINGS.length,
+    run: cornerIsOnTop,
+    faults: {
+      "a-float-like-any": {
+        css: ".todou-comment-corner { position: static !important }",
+      },
+    },
+  })),
   ...Object.entries(LOOKS).map(([name, theme]) => ({
     name: `seen-on-${name}`,
     place: { ...PLACES.desk, theme },
@@ -931,10 +1010,29 @@ async function seed(stack) {
   await person("PATCH", other, {
     body: `After #${named.number}, as #${back.number}#comment-${again.id} says.`,
   });
+  const opens = await make("What a comment opens with", "");
+  const file = new FormData();
+  file.append(
+    "file",
+    new File([png(1200, 200)], "p.png", { type: "image/png" }),
+  );
+  file.append("issue_number", String(opens.number));
+  const uploaded = await fetch(
+    `${stack.serverUrl}/api/projects/${SLUG}/attachments`,
+    { method: "POST", headers: { cookie }, body: file },
+  );
+  if (!uploaded.ok) throw new Error(`the picture: ${uploaded.status}`);
+  const { url } = await uploaded.json();
+  for (const body of OPENINGS) {
+    await person("POST", `/projects/${SLUG}/issues/${opens.number}/comments`, {
+      body: body(url),
+    });
+  }
   return {
     cookie,
     at: {
       card: number,
+      opens: opens.number,
       tall: tall.id,
       act: act.id,
       refers: refers.number,

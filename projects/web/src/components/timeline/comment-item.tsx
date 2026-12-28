@@ -494,9 +494,11 @@ function PlainCommentItem({
         {nameless ? (
           // In the first line of the words rather than on one of its own; an
           // editor is a box, and would stand beside it down its whole height.
+          // Over the words, or a picture and a quote, which are placed, are
+          // drawn on it and take its presses (T-1230).
           <div
             className={clsx(
-              "todou-comment-corner flex items-center",
+              "todou-comment-corner relative z-1 flex items-center",
               editing ? "justify-end" : "float-right",
             )}
             data-testid="comment-corner"
