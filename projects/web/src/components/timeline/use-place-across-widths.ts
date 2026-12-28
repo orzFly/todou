@@ -1,27 +1,44 @@
 import { isHoldingTarget, usableViewport } from "@orz/ui/hooks/scroll-insets";
 import { type RefObject, useEffect } from "react";
 
-/** What the reader does first, after which no hold of the page's has it. */
-const INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+/**
+ * What the reader does first, after which no hold of the page's has it, and
+ * without which a scroll is not theirs just after the page got another width.
+ */
+const INPUTS = [
+  "wheel",
+  "touchstart",
+  "touchmove",
+  "pointerdown",
+  "keydown",
+] as const;
 
-/** A box at the reading line, and where the line runs through it. */
-type Part = {
-  el: Element;
-  /** How far under the line it begins, or null where the line runs through it. */
-  under: number | null;
-  /** How much of its height is over the line then. */
-  over: number;
-};
+/**
+ * For how long after the last change of the window a scroll that nobody made is
+ * the browser's. 0.4 s after an iPhone Duo was folded shut, with nothing else
+ * changing, Safari put the page half as far down as it was.
+ */
+const SETTLING_MS = 1000;
+
+/**
+ * A box at the reading line, and where the line is in it: how far over its top,
+ * how much of its height is over the line, or, in the room under all that is in
+ * it, which is as high at any width, how far over its bottom.
+ */
+type Part = { el: Element } & (
+  | { under: number }
+  | { over: number }
+  | { left: number }
+);
 
 /** The boxes the reading line runs through or stands on, a unit's first. */
 export type ReadingPlace = Part[];
 
-const partAt = (el: Element, line: number): Part => {
-  const { top, height } = el.getBoundingClientRect();
-  return top >= line
-    ? { el, under: top - line, over: 0 }
-    : { el, under: null, over: (line - top) / height };
-};
+/** Whether it has words of its own, and so is folded into lines as one. */
+const isText = (el: Element) =>
+  [...el.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim(),
+  );
 
 /** The first of `from` and those after it that ends below `line`. */
 function firstBelow(from: Element | null, line: number): Element | null {
@@ -59,10 +76,21 @@ export function readingPlace(
   }
   const place: ReadingPlace = [];
   while (el !== null) {
-    const part = partAt(el, line);
-    place.push(part);
-    // What begins under the line is all there is to say.
-    el = part.under === null ? firstBelow(el.firstElementChild, line) : null;
+    const { top, height, bottom } = el.getBoundingClientRect();
+    if (top >= line) {
+      place.push({ el, under: top - line });
+      break;
+    }
+    const inner: Element | null = isText(el)
+      ? null
+      : firstBelow(el.firstElementChild, line);
+    const isFoot = inner === null && !isText(el) && el.childElementCount > 0;
+    place.push(
+      isFoot
+        ? { el, left: bottom - line }
+        : { el, over: (line - top) / height },
+    );
+    el = inner;
   }
   return place;
 }
@@ -70,12 +98,14 @@ export function readingPlace(
 /** How far the window has to go for the reader to be at `place` again. */
 export function wayBack(place: ReadingPlace): number {
   const { top: line } = usableViewport();
-  for (const { el, under, over } of place.toReversed()) {
+  for (const part of place.toReversed()) {
     // Drawn anew for the other width, or not drawn in it.
-    if (!el.isConnected) continue;
-    const { top, height } = el.getBoundingClientRect();
+    if (!part.el.isConnected) continue;
+    const { top, height, bottom } = part.el.getBoundingClientRect();
     if (height === 0) continue;
-    return under === null ? top + over * height - line : top - line - under;
+    if ("under" in part) return top - line - part.under;
+    if ("left" in part) return bottom - line - part.left;
+    return top + part.over * height - line;
   }
   return 0;
 }
@@ -89,7 +119,8 @@ export function wayBack(place: ReadingPlace): number {
  *
  * The place is the one the reader scrolled to, through as many widths as there
  * are until they scroll again, so the way back ends where it began. At the end
- * they stay at the end.
+ * they stay at the end. A scroll of the browser's own while the window settles
+ * is not one of theirs, and is taken back.
  *
  * `drawn`: the list is there, and not what stands in for it.
  */
@@ -108,16 +139,30 @@ export function usePlaceAcrossWidths(
     let width = list.getBoundingClientRect().width;
     /** Where the last way back left the window: its scroll is not the reader's. */
     let put: number | null = null;
+    /** Until when a scroll without an input before it is not the reader's. */
+    let settling = 0;
     let touched = false;
     let frame = 0;
+    const isPut = () => put !== null && Math.abs(window.scrollY - put) < 1;
     const pick = () => {
       frame = 0;
       // Another width is here, and the observer has yet to be told.
       if (!touched || list.getBoundingClientRect().width !== width) return;
-      if (put !== null && Math.abs(window.scrollY - put) < 1) return;
+      if (isPut()) return;
       put = null;
       place = readingPlace(list, place?.[0]?.el);
       end = atEnd();
+    };
+    const goBack = (to: ReadingPlace) => {
+      if (end) {
+        const root = document.documentElement;
+        window.scrollTo(0, root.scrollHeight - root.clientHeight);
+      } else {
+        const by = wayBack(to);
+        // Less than a scroll step only shakes the page (T-690).
+        if (Math.abs(by) >= 1) window.scrollBy(0, by);
+      }
+      put = window.scrollY;
     };
     const observer = new ResizeObserver(() => {
       const now = list.getBoundingClientRect().width;
@@ -125,15 +170,8 @@ export function usePlaceAcrossWidths(
       if (now === 0 || now === width) return;
       width = now;
       if (place === null || isHoldingTarget()) return;
-      if (end) {
-        const root = document.documentElement;
-        window.scrollTo(0, root.scrollHeight - root.clientHeight);
-      } else {
-        const by = wayBack(place);
-        // Less than a scroll step only shakes the page (T-690).
-        if (Math.abs(by) >= 1) window.scrollBy(0, by);
-      }
-      put = window.scrollY;
+      settling = performance.now() + SETTLING_MS;
+      goBack(place);
     });
     observer.observe(list);
     const controller = new AbortController();
@@ -144,6 +182,7 @@ export function usePlaceAcrossWidths(
       window.addEventListener(
         type,
         () => {
+          settling = 0;
           if (touched) return;
           touched = true;
           later();
@@ -151,10 +190,23 @@ export function usePlaceAcrossWidths(
         { capture: true, passive: true, signal: controller.signal },
       );
     }
-    window.addEventListener("scroll", later, {
-      passive: true,
-      signal: controller.signal,
-    });
+    window.addEventListener(
+      "resize",
+      () => {
+        // Its height goes on changing after its width is there.
+        const now = performance.now();
+        if (now < settling) settling = now + SETTLING_MS;
+      },
+      { signal: controller.signal },
+    );
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (performance.now() >= settling || place === null) later();
+        else if (!isPut() && !isHoldingTarget()) goBack(place);
+      },
+      { passive: true, signal: controller.signal },
+    );
     return () => {
       if (frame !== 0) cancelAnimationFrame(frame);
       observer.disconnect();

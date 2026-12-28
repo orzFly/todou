@@ -10,7 +10,8 @@
  *   read, the spec's opens the review and the question's opens the question.
  * - it does not slide the page sideways (T-1259), pushed across a search.
  * - it folds the phone open and shut in the middle of a long card, and the
- *   reader is still at the line they were at (T-1243), or at the end.
+ *   reader is still at the line they were at (T-1243), or at the end. Also
+ *   where the browser scrolls by itself afterwards, as Safari does.
  *
  * Every case runs once as the page is, and once more for its fault, which has
  * to turn it red. Chromium's own touch, not iOS's.
@@ -275,11 +276,16 @@ const reading = (page) =>
 const FOLDED = { ...PHONE, width: 382, height: 850 };
 const OPEN = { ...PHONE, width: 790, height: 850 };
 
-/** Reads a long card on `FOLDED`, at `share` of it, and folds it open and shut. */
-const folds = (share) => async (page, cards) => {
+/**
+ * Reads a long card on `FOLDED`, at `share` of it, and folds it open and shut.
+ * `astray`: 0.4 s after each, the window is half as far down, by nobody's hand.
+ */
+const folds = (share, astray) => async (page, cards) => {
   const fold = async (viewport) => {
     await page.send("Emulation.setDeviceMetricsOverride", viewport);
-    await sleep(700);
+    await sleep(400);
+    if (astray) await evaluate(page, () => window.scrollTo(0, scrollY / 2));
+    await sleep(300);
   };
   await fold(FOLDED);
   await page.navigate(
@@ -375,6 +381,16 @@ const CASES = LOOKS.flatMap((look) => [
     long: true,
     run: folds(0.55),
     fault: { script: DEAF },
+  },
+  {
+    name: `folds-and-the-browser-scrolls-${look}`,
+    look,
+    long: true,
+    run: folds(0.55, true),
+    // As if the reader had their hand on it all the time.
+    fault: {
+      script: 'setInterval(()=>dispatchEvent(new Event("wheel")),20);',
+    },
   },
   {
     name: `folds-at-the-end-${look}`,
