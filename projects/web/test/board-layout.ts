@@ -110,7 +110,9 @@ function viewportOf(element: Element): HTMLElement | null {
  *
  * Returns the undo; nothing here is a spy, so call it yourself. Its `resize`
  * gives one drawn card another height and has the observer report it at once,
- * before anything has rendered again (T-860).
+ * before anything has rendered again (T-860). Its `cover` stands a card in the
+ * board's place, under which nothing of it is laid out and everything measures
+ * 0, or takes it away; the observers report both at once (T-1152).
  */
 export function layOutCards({
   cardHeight,
@@ -118,9 +120,13 @@ export function layOutCards({
 }: {
   cardHeight: number;
   top?: number;
-}): (() => void) & { resize: (card: HTMLElement, height: number) => void } {
-  const height = boardViewport.height;
+}): (() => void) & {
+  resize: (card: HTMLElement, height: number) => void;
+  cover: (covered: boolean) => void;
+} {
+  const { width, height } = boardViewport;
   boardViewport.height = 600;
+  let covered = false;
   const element = Element.prototype;
   const html = HTMLElement.prototype;
   const offsetHeight = Object.getOwnPropertyDescriptor(html, "offsetHeight");
@@ -167,12 +173,13 @@ export function layOutCards({
     );
   };
   const observers = new WeakMap<Element, (row: Element) => void>();
+  const watched = new Map<Element, Set<() => void>>();
 
   Object.defineProperty(html, "offsetHeight", {
     configurable: true,
     get(this: HTMLElement) {
       if (this.hasAttribute("data-index") && viewportOf(this) !== null) {
-        return heightOf(this);
+        return covered ? 0 : heightOf(this);
       }
       return offsetHeight?.get?.call(this) ?? 0;
     },
@@ -212,9 +219,10 @@ export function layOutCards({
     if (to !== undefined) this.scrollTop = to;
   } as Element["scrollTo"];
   element.getBoundingClientRect = function (this: Element) {
-    if (isBoardViewport(this)) return new DOMRect(0, top, 288, 600);
     const viewport = viewportOf(this);
-    if (viewport === null) return measure.call(this);
+    if (viewport === null && !isBoardViewport(this)) return measure.call(this);
+    if (covered) return new DOMRect(0, 0, 0, 0);
+    if (viewport === null) return new DOMRect(0, top, 288, 600);
     if (this === listOf(viewport)) {
       return new DOMRect(
         PADDING,
@@ -250,12 +258,22 @@ export function layOutCards({
     }
     override observe(target: Element, options?: ResizeObserverOptions) {
       super.observe(target, options);
+      if (isBoardViewport(target)) {
+        const reports = watched.get(target) ?? new Set();
+        watched.set(
+          target,
+          reports.add(() => this.#report([], this)),
+        );
+      }
       if (!target.hasAttribute("data-index") || viewportOf(target) === null) {
         return;
       }
       const report = (row: Element) => {
         if (!row.isConnected) return;
-        const size = { blockSize: heightOf(row), inlineSize: 272 };
+        const size = {
+          blockSize: covered ? 0 : heightOf(row),
+          inlineSize: covered ? 0 : 272,
+        };
         const entry = {
           target: row,
           borderBoxSize: [size],
@@ -266,6 +284,7 @@ export function layOutCards({
         this.#report([entry], this);
       };
       observers.set(target, report);
+      watched.set(target, new Set([() => report(target)]));
       setTimeout(() => report(target), 0);
     }
   };
@@ -277,7 +296,17 @@ export function layOutCards({
     report(card);
   };
 
+  const cover = (now: boolean) => {
+    covered = now;
+    boardViewport.width = now ? 0 : width;
+    boardViewport.height = now ? 0 : 600;
+    for (const [target, reports] of [...watched]) {
+      if (target.isConnected) for (const report of reports) report();
+    }
+  };
+
   const undo = () => {
+    boardViewport.width = width;
     boardViewport.height = height;
     window.ResizeObserver = Observer;
     element.getBoundingClientRect = measure;
@@ -292,5 +321,5 @@ export function layOutCards({
       else Object.defineProperty(target, name, descriptor);
     }
   };
-  return Object.assign(undo, { resize });
+  return Object.assign(undo, { resize, cover });
 }

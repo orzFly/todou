@@ -468,6 +468,53 @@ describe("a board column draws only the cards near its viewport (T-840)", () => 
   });
 });
 
+describe("a board under a card that stands in its place (T-1152)", () => {
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+
+  /** Each card drawn, and where it stands below the viewport's top edge. */
+  const places = (board: ReturnType<typeof mountBoard>) =>
+    board.drawn().map((n) => [n, board.offsetOf(n)]);
+
+  it("has its cards drawn where they were once the card is gone", async () => {
+    undoLayout();
+    const layout = layOutCards({ cardHeight: 100 });
+    undoLayout = layout;
+    const board = mountBoard(300);
+    await screen.findByRole("link", { name: "card 1" });
+    await scrollTo(board.viewport(), 40 * 107);
+    await settle();
+    const before = places(board);
+    expect(before.length).toBeGreaterThan(5);
+
+    act(() => layout.cover(true));
+    await settle();
+    expect(board.drawn()).toEqual(before.map(([n]) => n));
+
+    act(() => layout.cover(false));
+    expect(places(board)).toEqual(before);
+    await settle();
+    expect(places(board)).toEqual(before);
+  });
+
+  it("starts its cards at the column's top when it was mounted under the card", async () => {
+    undoLayout();
+    const layout = layOutCards({ cardHeight: 67 });
+    undoLayout = layout;
+    layout.cover(true);
+    const board = mountBoard(300);
+    await waitFor(() => expect(board.viewport()).not.toBeNull());
+    await settle();
+
+    act(() => layout.cover(false));
+    expect(board.drawn()).toContain(1);
+    expect(board.offsetOf(1)).toBe(6);
+    expect(board.offsetOf(2)).toBe(6 + ROW);
+  });
+});
+
 describe("a dragged card leaves its column's rows (T-888)", () => {
   let undoColumns: () => void = () => undefined;
   beforeEach(() => {

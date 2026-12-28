@@ -63,6 +63,12 @@ window less the scrollbar's gutter):
                 and the board at 1600, scrolled 200px across, are the same
                 element and scrolled where they were. Escape leaves the card
                 where it is.
+  board-cards   At 1600, alpha's column of the board scrolled 300px, a card
+                opened from it and closed by its arrow, and another opened,
+                reloaded and left by Back: every card in sight of the column
+                stands within a pixel of where it did, with its first card as
+                far below the column's top, and no frame that draws the
+                column draws it without a card.
   slide         At 900 and 1440 from the list and at 1800 from the board, a
                 card alone slides in over the collection and back out: its
                 group stacked over the collection's and the sidebar's and
@@ -278,6 +284,8 @@ one at index 0 rather than a history one entry long.
   fault-questions-read-again    one-switch: the question landing reads the
                                 questions again rather than taking the
                                 opening's.
+  fault-board-measured-undrawn  board-cards: a column takes its sizes while
+                                the board is mounted and not drawn.
   fault-row-kept-on-close       pinned-row: the inbox keeps the open card's
                                 row once no card is open.
   fault-pin-no-fallback         pinned-row: a card closing keeps no row in
@@ -2393,6 +2401,148 @@ async function checkClose(context, fixture, { scripts = [] } = {}) {
     } finally {
       await page.close();
     }
+  }
+  return { failures, measured };
+}
+
+/**
+ * Run in the page: the cards in sight of the board's fullest column, each
+ * with its top, and how far below the start of what the column scrolls its
+ * first card stands, where that one is drawn.
+ */
+function boardCards(selector) {
+  const columns = [...document.querySelectorAll(selector)];
+  const column = columns.sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+  if (!column || column.clientHeight === 0) return null;
+  const box = column.getBoundingClientRect();
+  const cards = [...column.querySelectorAll("[data-return-id]")].map((card) => {
+    const { top, bottom } = card.getBoundingClientRect();
+    return {
+      id: card.dataset.returnId,
+      index: card.dataset.index,
+      top,
+      bottom,
+    };
+  });
+  const first = cards.find(({ index }) => index === "0");
+  return {
+    seen: cards
+      .filter(({ top, bottom }) => bottom > box.top && top < box.bottom)
+      .map(({ id, top }) => [id, Math.round(top * 10) / 10]),
+    start: first ? Math.round(first.top - box.top + column.scrollTop) : null,
+    scrolled: column.scrollTop,
+  };
+}
+
+/** Run in the page: count the frames drawn with a column that holds no card. */
+function watchEmptyColumns(selector) {
+  window.__columns = { drawn: 0, empty: 0 };
+  const { port1, port2 } = new MessageChannel();
+  // Read once the frame is painted: what a frame's own callbacks still put in
+  // place is not something the reader saw missing.
+  port1.onmessage = () => {
+    const full = [...document.querySelectorAll(selector)].filter(
+      (column) => column.clientHeight > 0 && column.scrollHeight > 200,
+    );
+    const tall = full.filter((c) => c.scrollHeight > c.clientHeight);
+    if (tall.length > 0) {
+      window.__columns.drawn += 1;
+      if (tall.some((c) => c.querySelector("[data-return-id]") === null)) {
+        window.__columns.empty += 1;
+      }
+    }
+    requestAnimationFrame(() => port2.postMessage(0));
+  };
+  requestAnimationFrame(() => port2.postMessage(0));
+}
+
+/**
+ * The board under a card in its place is mounted and not drawn, and measures
+ * 0 there (T-1152): its cards come back drawn, on the first frame, and where
+ * they were, whether they were there before the card or were first mounted
+ * under it, as after a reload on the card.
+ */
+async function checkBoardCards(context, fixture, { rewrites = [] } = {}) {
+  const width = 1600;
+  const path = "/projects/alpha/board";
+  const column = "[data-pane-collection=board] ul.todou-board-cards";
+  const failures = [];
+  const measured = {};
+  const page = await openPage(context, fixture, width, path, { rewrites });
+  const coverage = (what) => ({ failures: [what], coverage: true, measured });
+  try {
+    await collectionReady(page);
+    await sleep(400);
+    await evaluate(
+      page,
+      (selector) => {
+        const columns = [...document.querySelectorAll(selector)];
+        columns.sort((a, b) => b.scrollHeight - a.scrollHeight)[0].scrollTop =
+          300;
+      },
+      column,
+    );
+    await sleep(500);
+    const before = await evaluate(page, boardCards, column);
+    measured.before = before;
+    if (before.scrolled < 300) return coverage("too-short-to-scroll");
+    // Scrolled this little, the first card is still drawn above the edge.
+    if (before.start === null) return coverage("no-first-card");
+    for (const way of ["arrow", "reload"]) {
+      const row = await evaluate(
+        page,
+        visibleRow,
+        '[data-pane-collection="board"]',
+        1,
+      );
+      if (!row) return coverage(`${way}:no-row`);
+      await click(page, row);
+      await cardReady(page, `${way}: the card page`);
+      await transitionsOver(page);
+      await sleep(600);
+      if (way === "reload") {
+        await reload(page);
+        await cardReady(page, `${way}: the card page again`);
+        await sleep(600);
+      }
+      if ((await evaluate(page, boardCards, column)) !== null) {
+        return coverage(`${way}:board-drawn-under-the-card`);
+      }
+      await evaluate(page, watchEmptyColumns, column);
+      if (way === "arrow") {
+        const center = await until(page, "the arrow back", linkInView, BACK);
+        await click(page, center);
+      } else await evaluate(page, () => history.back());
+      await until(
+        page,
+        `${way}: the board again`,
+        (p) => location.pathname === p,
+        path,
+      );
+      await transitionsOver(page);
+      await sleep(800);
+      const after = await evaluate(page, boardCards, column);
+      const frames = await evaluate(page, () => window.__columns);
+      measured[way] = { after, frames };
+      if (frames.drawn === 0) return coverage(`${way}:no-frame-seen`);
+      if (frames.empty > 0)
+        failures.push(`${way}:empty-${frames.empty}-frames`);
+      const at = new Map(after?.seen);
+      const moved = before.seen.filter(
+        ([id, y]) => !(Math.abs(at.get(id) - y) <= TOLERANCE),
+      );
+      if (moved.length > 0) {
+        const [id, y] = moved[0];
+        failures.push(
+          `${way}:${moved.length}-moved-${id}-${y}-to-${at.get(id)}`,
+        );
+      }
+      if (after?.start !== before.start) {
+        failures.push(`${way}:starts-at-${after?.start}-not-${before.start}`);
+      }
+    }
+  } finally {
+    await page.close();
   }
   return { failures, measured };
 }
@@ -5709,6 +5859,10 @@ async function main() {
       );
       record("close", await guard(() => checkClose(context, fixture)));
       record(
+        "board-cards",
+        await guard(() => checkBoardCards(context, fixture)),
+      );
+      record(
         "slide",
         await guard(() =>
           checkSlide(context, fixture, { artifactDir: stack.dir }),
@@ -6052,6 +6206,15 @@ async function main() {
             module: "use-question-landing.ts",
             from: "openingQuestions(slug, issueNumber) ??",
             to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-board-measured-undrawn",
+          await rewritten(checkBoardCards, {
+            module: "board.tsx",
+            from: "scroller !== null && scroller.clientWidth > 0",
+            to: "scroller !== null",
           }),
           { fault: true },
         );

@@ -34,6 +34,8 @@ import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
   defaultRangeExtractor,
+  measureElement,
+  observeElementRect,
   type Range,
   useVirtualizer,
   type VirtualItem,
@@ -66,6 +68,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   boardColumnQuery,
   boardCountsQuery,
@@ -972,6 +975,28 @@ const CARD_GAP = 7;
 
 type ColumnVirtualizer = Virtualizer<HTMLElement, Element>;
 
+/**
+ * Whether the column is drawn. Under a card that stands in its place the
+ * board is mounted and not drawn (T-965), and everything in it measures 0.
+ * Taken for sizes, those zeros unmounted the column's cards, and drew it
+ * empty at first when the card closed, then moving as each card was measured
+ * again; after a reload on the card its cards stayed the column's padding too
+ * high (T-1152). So a column not drawn keeps the sizes it has.
+ */
+const isDrawn = (scroller: Element | null): boolean =>
+  scroller !== null && scroller.clientWidth > 0;
+
+const observeDrawnRect: typeof observeElementRect = (instance, cb) =>
+  observeElementRect(instance, (rect) => {
+    if (isDrawn(instance.scrollElement)) cb(rect);
+  });
+
+const measureDrawnCard: typeof measureElement = (element, entry, instance) =>
+  isDrawn(instance.scrollElement)
+    ? measureElement(element, entry, instance)
+    : (instance.measurementsCache[instance.indexFromElement(element)]?.size ??
+      CARD_ESTIMATE);
+
 /** A row's key: a card's id, or the one place a drag opens. */
 const keyOf = (row: BoardRow | undefined, index: number): string | number =>
   row === undefined ? index : row.type === "card" ? row.id : "place";
@@ -1112,6 +1137,8 @@ function useCardWindow({
     scrollMargin: margin.scroll,
     scrollPaddingStart: margin.padding,
     rangeExtractor,
+    observeElementRect: observeDrawnRect,
+    measureElement: measureDrawnCard,
   });
   // Kept as the very array the virtualizer handed out: it returns that same
   // array until a size, the range or an option changes, so a different one
@@ -1149,12 +1176,14 @@ function useCardWindow({
     }
   }, [rows, virtualizer, viewport]);
   const hasRows = rows.length > 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies(hasRows): the list mounts with the first row, and only then is there anything to measure.
-  // biome-ignore lint/correctness/useExhaustiveDependencies(failureShown): the notice above the rows is what moves them.
-  useLayoutEffect(() => {
+  /** The rows' start could not be measured, the column not being drawn. */
+  const marginOwed = useRef(false);
+  const measureMargin = useCallback(() => {
     const at = list.current;
     const scroller = viewport.current;
     if (at === null || scroller === null) return;
+    marginOwed.current = !isDrawn(scroller);
+    if (marginOwed.current) return;
     const scroll = Math.round(
       at.getBoundingClientRect().top -
         scroller.getBoundingClientRect().top +
@@ -1167,7 +1196,21 @@ function useCardWindow({
         ? now
         : { scroll, padding },
     );
-  }, [hasRows, failureShown, viewport]);
+  }, [viewport]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(hasRows): the list mounts with the first row, and only then is there anything to measure.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(failureShown): the notice above the rows is what moves them.
+  useLayoutEffect(measureMargin, [hasRows, failureShown, measureMargin]);
+  // Drawn at last, before the browser paints it: the cards come in on the
+  // first frame of the column rather than on the one after.
+  useLayoutEffect(() => {
+    const scroller = viewport.current;
+    if (scroller === null) return;
+    const observer = new ResizeObserver(() => {
+      if (marginOwed.current) flushSync(measureMargin);
+    });
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [viewport, measureMargin]);
   const onCardFocus = useCallback((id: string) => setFocusedId(id), []);
   const onCardBlur = useCallback(
     (id: string) =>
