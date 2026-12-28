@@ -263,9 +263,9 @@ describe("annotation highlights across a ref chip (T-164)", () => {
     expect(chip?.textContent).toContain("目标议题 161");
   });
 
-  it("gives an unbreakable bullet the whole-node highlight", async () => {
-    // The continuation indent stretches the source span past the rendered
-    // value, so the pieces cannot be measured — all of it, or none.
+  it("marks a bullet that wraps up to where the anchor ends", async () => {
+    // The indent of its second line is in the source and not in what is drawn;
+    // each line is measured on its own (T-1171).
     const { container } = await renderSpec({
       body: `- 第一条 bullet 提到 ${REF(161)}，\n  并且换到第二行继续写。\n- 第二条。\n`,
       annotations: [anchored("comment", 1, 3, 2, 5)],
@@ -276,7 +276,7 @@ describe("annotation highlights across a ref chip (T-164)", () => {
     expect(chip?.closest("mark.spec-mark-comment")).not.toBeNull();
     const marked = texts(container, "li mark.spec-mark-comment").join("");
     expect(marked).toContain("第一条 bullet 提到");
-    expect(marked).toContain("并且换到第二行继续写。");
+    expect(marked).toMatch(/并且换$/);
     // The bullet below was never in the anchor's range.
     expect(container.querySelectorAll("li")[1]?.textContent).toBe("第二条。");
   });
