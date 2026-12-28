@@ -18,6 +18,9 @@
  *   bar-in-use    A drag over the words of a spec's bar, and typing in the
  *                 search's, leave the page where it is: the room kept clear of
  *                 the fade is over the bar itself.
+ *   covers        Where the system draws in its own colours and takes gradients
+ *                 away, not a pixel of the header and the bar changes as the
+ *                 page goes by under them (T-1208).
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -424,6 +427,58 @@ async function barInUse(page, { of }) {
   };
 }
 
+/** The header and the bar in the system's colours, at two places of the page. */
+async function covers(page) {
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  const at = await evaluate(page, async () => {
+    const { edges, scrollBy } = window.smoke;
+    await scrollBy(300);
+    // Of a spec's own bar one number does change: which edit is in the window.
+    for (const count of document.querySelectorAll(".todou-spec-toolbar-count"))
+      count.style.visibility = "hidden";
+    const { left, right, bottom } = edges()[0];
+    return { x: left, width: right - left, height: bottom - 1 };
+  });
+  const shot = async () => {
+    await sleep(400);
+    // A clip is of the page, wherever the window is on it.
+    const y = await evaluate(page, () => scrollY);
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+      clip: { ...at, y, scale: 1 },
+      captureBeyondViewport: false,
+    });
+    return data;
+  };
+  const before = await shot();
+  // Not by a row's height, which would put one title where another was.
+  await evaluate(page, () => window.smoke.scrollBy(37));
+  const changed = await evaluate(
+    page,
+    async (...shots) => {
+      const [one, other] = await Promise.all(
+        shots.map(async (src) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${src}`;
+          await image.decode();
+          const { width, height } = image;
+          const g = new OffscreenCanvas(width, height).getContext("2d");
+          g.drawImage(image, 0, 0);
+          return new Uint32Array(
+            g.getImageData(0, 0, width, height).data.buffer,
+          );
+        }),
+      );
+      return one.reduce((n, pixel, i) => n + Number(pixel !== other[i]), 0);
+    },
+    before,
+    await shot(),
+  );
+  return { ok: changed === 0, saw: { changed, ...at } };
+}
+
 const FADES = {
   "whole-from-the-first": {
     css: ".todou-pinned-edge { opacity: 1 !important }",
@@ -510,6 +565,22 @@ const CASES = [
     faults: {
       "no-room-for-it": {
         css: "html { scroll-padding: 0 !important } a, button { scroll-margin: 0 !important }",
+      },
+    },
+  })),
+  ...[
+    ["list", "desk"],
+    ["list", "luna"],
+    ["search", "luna"],
+    ["spec", "luna"],
+  ].map(([of, on]) => ({
+    name: `covers-${of}-${on}`,
+    of,
+    on,
+    run: covers,
+    faults: {
+      "gradients-alone": {
+        css: "@media (forced-colors: active) { .orz-masthead, [class*='-bar'], .todou-spec-toolbar { background-color: transparent !important } }",
       },
     },
   })),

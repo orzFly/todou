@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import postcss from "postcss";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { sheetFiles } from "./look-css.ts";
+import { type TodouLook, todouLook } from "./todou-look.ts";
 
 /**
  * In Windows' high contrast mode a page has neither grounds nor shadows, and
@@ -60,5 +63,215 @@ describe("what todou draws keeps its edges without colours (T-1085)", () => {
       drawn.filter(({ edged }) => !edged).map(({ selector }) => selector),
     );
     expect(Object.keys(EXEMPT).filter((s) => !bare.has(s))).toEqual([]);
+  });
+});
+
+/**
+ * Nor has it gradients, and a bar whose ground is one alone has none there:
+ * the rows that scroll under it showed through between its words (T-1208). So
+ * whatever is pinned over the page needs a colour under its picture, in every
+ * look.
+ *
+ * What it cannot see: a system that keeps a gradient or drops a colour, a part
+ * that orz pins and is not written here, and whether the ground is as large as
+ * what is on it.
+ */
+const SKINS = join(process.cwd(), "src/skins");
+
+/** The skin's sheets in the order its `skin.css` has them. */
+const skinSheet = (skin: string) =>
+  [
+    ...readFileSync(join(SKINS, skin, "skin.css"), "utf8").matchAll(
+      /@import "(.+?)";/g,
+    ),
+  ]
+    .map(([, file]) => readFileSync(join(SKINS, skin, file), "utf8"))
+    .join("\n");
+
+const PANE = "orz-pane orz-pane--edge-none";
+/** Each pinned box by the name it is found under, with the part that is its ground. */
+const PINNED: Record<string, { html: string; ground: string }> = {
+  "components/shell.tsx": {
+    html: `<header class="orz-masthead"></header>`,
+    ground: ".orz-masthead",
+  },
+  "components/layout/app-pane.tsx": {
+    html: `<div class="orz-pane-group"><div class="${PANE} orz-pane--variant-sidebar"></div></div>`,
+    ground: ".orz-pane",
+  },
+  "todou-issue-list-bar": {
+    html: `<div class="todou-issue-list"><div class="todou-issue-list-bar"></div></div>`,
+    ground: ".todou-issue-list-bar",
+  },
+  "todou-issue-list-head": {
+    html: `<div class="todou-issue-list-head"><div class="todou-issue-list-head-ground"></div></div>`,
+    ground: ".todou-issue-list-head-ground",
+  },
+  "todou-search-bar": {
+    html: `<div class="todou-search-bar"></div>`,
+    ground: ".todou-search-bar",
+  },
+  "components/issue/issue-return-row.tsx": {
+    html: `<div class="todou-sticky-cap"><div class="todou-issue-return-row" data-state="shown"></div></div>`,
+    ground: ".todou-issue-return-row",
+  },
+  "todou-timeline-run-ground": {
+    html: `<div class="todou-timeline-run"><div class="todou-timeline-run-ground"></div></div>`,
+    ground: ".todou-timeline-run-ground",
+  },
+  "todou-issue-dock": {
+    html: `<div class="${PANE} todou-issue-dock"></div>`,
+    ground: ".todou-issue-dock",
+  },
+  "todou-issue-dock beside a list": {
+    html: `<div class="todou-page"><div class="todou-app-pane"></div><div class="${PANE} todou-issue-dock"></div></div>`,
+    ground: ".todou-issue-dock",
+  },
+  "todou-spec-toolbar": {
+    html: `<div class="${PANE} orz-pane--variant-toolbar todou-spec-toolbar"></div>`,
+    ground: ".todou-spec-toolbar",
+  },
+  "todou-spec-file-head": {
+    html: `<div class="orz-card todou-spec-file"><div class="orz-card-header todou-spec-file-head"></div></div>`,
+    ground: ".todou-spec-file-head",
+  },
+  "todou-spec-composer": {
+    html: `<div class="todou-spec-composer"></div>`,
+    ground: ".todou-spec-composer",
+  },
+  "todou-activity-calendar-corner": {
+    html: `<span class="todou-activity-calendar-corner"></span>`,
+    ground: ".todou-activity-calendar-corner",
+  },
+  "todou-activity-calendar-label": {
+    html: `<span class="todou-activity-calendar-label todou-activity-calendar-label--kind-weekday"></span>`,
+    ground: ".todou-activity-calendar-label",
+  },
+  "orz's selection action": {
+    html: `<div class="${PANE} orz-selection-action"></div>`,
+    ground: ".orz-selection-action",
+  },
+  "orz's sheet": {
+    html: `<div class="orz-sheet-content"></div>`,
+    ground: ".orz-sheet-content",
+  },
+  "orz's dialog": {
+    html: `<div class="orz-dialog-content"></div>`,
+    ground: ".orz-dialog-content",
+  },
+};
+
+/** What a skin pins of itself, and draws no ground for in the default look. */
+const PINNED_BY_A_SKIN: typeof PINNED = {
+  ".orz-dialog-title:not([data-in-bar])": {
+    html: `<div class="orz-dialog-content"><h2 class="orz-dialog-title"></h2></div>`,
+    ground: ".orz-dialog-title",
+  },
+  ".todou-page-main nav:has(> .orz-tree)::before": {
+    html: `<main class="todou-page-main"><nav><div class="orz-tree"></div></nav></main>`,
+    ground: "nav::before",
+  },
+};
+
+/** Pinned, and nothing to read is on a ground of its own. */
+const GROUNDLESS: Record<string, string> = {
+  "components/timeline/timeline.tsx": "no height, and a button in it",
+  "components/issue/heading-control.tsx": "a button and nothing else",
+  "todou-composer-opener-layer": "a button and nothing else",
+  "todou-issue-return-row-edge": "no height, and a line in it",
+  "todou-page-corner": "no height, and a line in it",
+  "pages/spec-view.tsx": "the files in a column of their own, and a line",
+  "pages/issue-detail.tsx": "the details in a column of their own",
+  "todou-settings-layout-sidebar": "in a column of its own",
+  "pages/profile-settings.tsx": "a preview in a column of its own",
+  "components/spec/passages.tsx": "nothing to see, a stop for the keyboard",
+  ".orz-dialog-content > .orz-dialog-close": "a button on the title's ground",
+};
+
+/** Every tag that is pinned: its first class of ours, or the file it is in. */
+const pinnedTags = (): string[] => {
+  const src = join(process.cwd(), "src");
+  const found = new Set<string>();
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".tsx")) continue;
+    for (const [, words] of readFileSync(join(src, file), "utf8")
+      .replace(/^\s*(?:\/\/|\*|\/\*|\{\/\*).*$/gm, "")
+      .matchAll(/"((?:[^"\n]*[\s:])?(?:sticky|fixed)\s[^"\n]*)"/g)) {
+      found.add(/\btodou-[\w-]+/.exec(words)?.[0] ?? file);
+    }
+  }
+  return [...found].sort();
+};
+
+describe("what is pinned has a ground without pictures (T-1208)", () => {
+  const skins = readdirSync(SKINS);
+  const looks = new Map<string, TodouLook>();
+  /** Variables that hold a gradient, which `todouLook` takes for a colour. */
+  const pictures = new Set(
+    skins.flatMap((skin) =>
+      [...skinSheet(skin).matchAll(/(--[\w-]+):\s*[\w-]*gradient\(/g)].map(
+        ([, name]) => name,
+      ),
+    ),
+  );
+  beforeAll(async () => {
+    const orz = ["@orz/ui/css/all.css"];
+    looks.set("the default look", await todouLook({ orz }));
+    for (const skin of skins) {
+      looks.set(skin, await todouLook({ orz, extra: skinSheet(skin) }));
+    }
+  });
+
+  const groundOf = (
+    look: string,
+    { html, ground }: (typeof PINNED)[string],
+  ) => {
+    const page = document.createElement("div");
+    page.innerHTML = html;
+    const [, selector, pseudo] = /^(.*?)(::[\w-]+)?$/.exec(ground) ?? [];
+    const part = page.querySelector(selector);
+    if (part === null) throw new Error(`${ground} is not in ${html}`);
+    return (looks.get(look) as TodouLook).on(
+      part,
+      { forcedColors: true, container: 1280 },
+      pseudo,
+    )["background-color"];
+  };
+  const bare = (look: string, boxes: typeof PINNED) =>
+    Object.entries(boxes)
+      .map(([name, box]) => [name, groundOf(look, box)])
+      .filter(
+        ([, ground = "transparent"]) =>
+          /^(?:transparent|none|inherit|initial)$/.test(ground) ||
+          pictures.has(/^var\((--[\w-]+)/.exec(ground)?.[1] ?? ""),
+      )
+      .map(([name]) => name);
+
+  it("under every part in the default look", () => {
+    expect(bare("the default look", PINNED)).toEqual([]);
+  });
+
+  it.each(skins)("under every part in %s", (skin) => {
+    expect(bare(skin, { ...PINNED, ...PINNED_BY_A_SKIN })).toEqual([]);
+  });
+
+  it("asks about every tag that is pinned", () => {
+    const tags = pinnedTags();
+    expect(tags.length).toBeGreaterThan(15);
+    expect(
+      tags.filter((tag) => !(tag in PINNED) && !(tag in GROUNDLESS)),
+    ).toEqual([]);
+  });
+
+  it.each(skins)("asks about all that %s pins", (skin) => {
+    const pins: string[] = [];
+    postcss.parse(skinSheet(skin)).walkDecls("position", (node) => {
+      if (!/^(?:sticky|fixed)$/.test(node.value)) return;
+      const { selector } = node.parent as postcss.Rule;
+      pins.push(selector.replace(/\s+/g, " "));
+    });
+    expect(
+      pins.filter((pin) => !(pin in PINNED_BY_A_SKIN) && !(pin in GROUNDLESS)),
+    ).toEqual([]);
   });
 });

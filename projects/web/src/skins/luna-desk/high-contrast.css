@@ -1,0 +1,70 @@
+/* Where a system draws in its own few colours it takes every gradient away,
+   and with it the whole ground of a bar whose ground is one: what scrolls
+   under the bar showed through between its words. Each selector in here is that
+   of the rule it stands in for, so that it weighs the same, and this sheet
+   comes last. `forced-colors.guard.test.ts` asks for a ground under all that is
+   pinned. */
+@layer components {
+  @media (forced-colors: active) {
+    .orz-masthead,
+    .todou-masthead-unread,
+    .orz-pane--variant-sidebar,
+    .orz-sticky-title-bar,
+    .todou-issue-list-bar,
+    .todou-board-bar,
+    .orz-selection-bar[data-selecting],
+    .orz-pane.orz-selection-action,
+    .orz-table-head,
+    .orz-table-head:last-child,
+    .todou-issue-return-row[data-state="shown"],
+    .todou-issue-dock,
+    .todou-page:has(.todou-app-pane) .todou-issue-dock,
+    .todou-spec-toolbar,
+    .todou-spec-toolbar:not([data-loading]),
+    .todou-page-main nav:has(> .orz-tree)::before,
+    .orz-card-header.todou-spec-file-head,
+    .orz-dialog-title:not([data-in-bar]) {
+      background-color: Canvas;
+    }
+    /* A border's gradient, which these are drawn with from one side of the
+       window to the other, Chromium leaves and Firefox takes away as well. */
+    :root {
+      --titlebar: linear-gradient(
+        Canvas calc(100% - 1px),
+        CanvasText calc(100% - 1px)
+      );
+      --caption: linear-gradient(Canvas 0 0);
+    }
+    .orz-card.todou-issue-trash-banner {
+      border-image-source: var(--titlebar);
+    }
+    /* The room for the title bar is a border, which a system draws in black
+       where it was see-through. The picture is for Chromium, whose title bar
+       has a line that the colour would cover. */
+    aside.orz-pane:has(> .todou-issue-sidebar),
+    .todou-page-main:has(.todou-issue-trash-banner)
+      aside.orz-pane:has(> .todou-issue-sidebar) {
+      border-color: Canvas;
+      border-image: linear-gradient(transparent 0 0) 1;
+    }
+    /* An icon that has a colour of its own keeps it: white, where the blue or
+       the red under it is gone. */
+    :is(
+        .orz-dropdown-menu-item,
+        .orz-dropdown-menu-checkbox-item,
+        .orz-dropdown-menu-radio-item,
+        .orz-dropdown-menu-sub-trigger,
+        .orz-select-item,
+        .orz-filter-menu-row
+      )[data-highlighted] svg:not(.orz-checkbox-mark svg),
+    .orz-tree-row[data-current] :is(.orz-tree-chevron, .orz-tree-count, svg),
+    :is(
+        .orz-dialog-close,
+        .orz-dialog-title-bar [aria-label="Close"]
+      ).orz-button
+      svg,
+    .orz-window-title-bar .orz-button--variant-ghost svg {
+      color: inherit;
+    }
+  }
+}
