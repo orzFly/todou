@@ -104,6 +104,9 @@
        it. */
     .todou-issue-dock {
       @apply bg-background pt-3 pb-4 has-[[data-collapsed]]:py-2 max-sm:has-[[data-collapsed]]:pb-4;
+      /* Over the grooves of the timeline too, which start this much before the
+         column does. */
+      @apply -ml-0.5 pl-0.5;
     }
   }
 }

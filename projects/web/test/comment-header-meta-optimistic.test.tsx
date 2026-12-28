@@ -259,13 +259,17 @@ describe("an optimistic comment's header (T-435)", () => {
     expect(new Set(ids).size).toBe(2);
     expect(Math.min(...ids)).toBeLessThan(-1);
 
-    for (const row of pending) {
+    for (const [i, row] of pending.entries()) {
       expect(row.textContent).toContain("sending…");
       // The creation time is there, localised and machine-readable…
       const time = row.querySelector("time");
       expect(time?.getAttribute("datetime")).toBeTruthy();
+      // The second follows on from the first, whose head says the day (T-1161).
       expect(time?.textContent).toBe(
-        formatTimestamp(time?.getAttribute("datetime") as string),
+        formatTimestamp(
+          time?.getAttribute("datetime") as string,
+          i === 0 ? "datetime" : "time",
+        ),
       );
       // …and nothing that would pretend the comment already has an address.
       expect(row.textContent).not.toContain("#comment-");

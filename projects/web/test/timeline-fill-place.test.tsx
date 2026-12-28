@@ -95,6 +95,8 @@ async function open() {
   const listOf = () =>
     document.querySelector<HTMLElement>("[data-testid=timeline-scroll]");
   const heightOf = (child: Element) => {
+    // Laid over the units of its run, not among them.
+    if (child.hasAttribute("data-run-head")) return 0;
     if (child.hasAttribute("data-unfilled")) return PLACEHOLDER;
     if (child.classList.contains("h-0")) return 0;
     const id = child

@@ -38,6 +38,10 @@ import {
   rendersAsList,
 } from "@/components/timeline/group-events.ts";
 import {
+  underSentence,
+  useRunPlace,
+} from "@/components/timeline/timeline-run.tsx";
+import {
   type EventEntities,
   type ResolvedUser,
   resolveLabel,
@@ -78,9 +82,6 @@ function GroupToggle({
     </Button>
   );
 }
-
-/** What a group holds starts where the avatar over it does, at every width. */
-const UNDER_AVATAR = "ml-6.5 max-sm:ml-5.5 md:ml-10";
 
 type ListRow = {
   key: string | number;
@@ -413,6 +414,7 @@ function ListGroup({
    */
   rows: ListRow[];
 }) {
+  const place = useRunPlace();
   const first = events[0];
   if (!first) return null;
 
@@ -433,7 +435,7 @@ function ListGroup({
       >
         {headline}
       </EventHeadRow>
-      <ul className={clsx("todou-event-group-list", UNDER_AVATAR)}>
+      <ul className={clsx("todou-event-group-list", underSentence(place))}>
         {rows.map((row) => (
           <li
             key={row.key}
@@ -830,6 +832,7 @@ function CollapsedGroup({
   issueNumber: number;
   anchorEventId?: number;
 }) {
+  const place = useRunPlace();
   const [open, setOpen] = useState(false);
   const anchorInside =
     anchorEventId !== undefined &&
@@ -875,7 +878,7 @@ function CollapsedGroup({
         {summary.node}
       </EventHeadRow>
       {open && (
-        <div className={clsx("todou-event-group-run", UNDER_AVATAR)}>
+        <div className={clsx("todou-event-group-run", underSentence(place))}>
           {events.map((event) => (
             <EventRow
               key={event.id}

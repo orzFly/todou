@@ -7,7 +7,7 @@ import type { MemberRole, TimelineComment } from "@todou/shared";
 import { can, canOver, isAction, isHidden } from "@todou/shared";
 import { clsx } from "clsx";
 import { EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { memo, useRef, useState } from "react";
+import { memo, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
@@ -21,6 +21,7 @@ import {
   useStagedFiles,
 } from "@/components/issue/staged-files.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
+import { CardLink } from "@/components/shared/card-link.tsx";
 import {
   COMMENT_BODY,
   COMMENT_CARD_HEADER,
@@ -29,6 +30,7 @@ import {
   CommentHeaderIdentity,
   CommentHeaderLine,
   CommentHeaderMeta,
+  useCommentNamed,
 } from "@/components/shared/comment-header-meta.tsx";
 import { ImageTextContext } from "@/components/shared/external-image.tsx";
 import {
@@ -36,6 +38,7 @@ import {
   type MarkdownEditorHandle,
 } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
+import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { RevisionHistory } from "@/components/shared/revision-history.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import { ActionItem } from "@/components/timeline/action-item.tsx";
@@ -46,6 +49,7 @@ import {
 import { QuestionsCard } from "@/components/timeline/questions-card.tsx";
 import { useQuoteTarget } from "@/components/timeline/quote-reply.tsx";
 import { SpecCommentAnchorCard } from "@/components/timeline/spec-comment-card.tsx";
+import { RunTime, useRunPlace } from "@/components/timeline/timeline-run.tsx";
 import { useDiscardGuard } from "@/components/timeline/use-discard-guard.tsx";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
@@ -215,6 +219,46 @@ function hideConfirmation(asks: HideSettles): {
   };
 }
 
+/**
+ * What a comment in a run shows only while it is pointed at (T-1161): its
+ * `#comment-N`, and the pencil. Over the card's upper edge, in the room
+ * between it and what stands above: in the corner they would take a third of
+ * the first line from the words, or cover it.
+ */
+function CommentReach({
+  slug,
+  issueNumber,
+  commentId,
+  children,
+}: {
+  slug: string;
+  issueNumber: number;
+  commentId: number;
+  children: ReactNode;
+}) {
+  const returnState = useReturnLinkState();
+  const anchor = commentAnchor(commentId);
+  const named = useCommentNamed(slug, issueNumber, commentId);
+  return (
+    <div
+      className="todou-comment-reach absolute -top-3.5 right-2 z-1 flex items-center max-md:hidden"
+      data-named={named ? "" : undefined}
+      data-testid="comment-reach"
+    >
+      <CardLink
+        slug={slug}
+        number={issueNumber}
+        hash={anchor}
+        // The timeline lands on it: useTimelineAnchor.
+        hashScrollIntoView={false}
+        state={returnState}
+        className="todou-comment-reach-id select-all"
+      >{`#${anchor}`}</CardLink>
+      {children}
+    </div>
+  );
+}
+
 function PlainCommentItem({
   slug,
   issueNumber,
@@ -233,6 +277,10 @@ function PlainCommentItem({
   const quoteRef = useQuoteTarget(comment.body, bodyRef);
   // One still being sent has an id of this page's own making.
   const images = useCommentImages(slug, issueNumber, pending ? null : comment);
+  const place = useRunPlace();
+  const returnState = useReturnLinkState();
+  // The head of the run says who wrote it (T-1161).
+  const nameless = place !== null && !place.lead;
   const editor = useRef<MarkdownEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
@@ -311,156 +359,208 @@ function PlainCommentItem({
     });
   }
 
+  const edited = comment.edited_at && (
+    <RevisionHistory
+      label="comment"
+      editedAt={comment.edited_at}
+      filename="comment.md"
+      queryKey={["revisions", slug, issueNumber, "comment", comment.id]}
+      fetchRevisions={() =>
+        api.getCommentRevisions(slug, issueNumber, comment.id)
+      }
+    />
+  );
+  const sending = pending && (
+    <span className="todou-note todou-note--size-ui-sm">sending…</span>
+  );
+  // Both a mark and the way back: a reader who got here through a Reveal
+  // sees at once that this one is put away, and the same button restores it
+  // for everybody. Unreadable without the capability, but still shown — the
+  // mark is the point, and it is not a secret.
+  const unhide = isHidden(comment) && (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      aria-label="unhide comment"
+      disabled={!canHideComment(viewer) || setHidden.isPending}
+      onClick={() => setHidden.mutate({ ...target, hidden: false })}
+    >
+      <EyeOffIcon />
+    </Button>
+  );
+  const pencil = mayEdit && (
+    // Folded into the menu below the breakpoint, where it would cost the
+    // author's line the room the time needs (T-696).
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      aria-label="edit comment"
+      className="max-sm:hidden"
+      onClick={toggleEditor}
+    >
+      <PencilIcon />
+    </Button>
+  );
+  const menu = (
+    <EntryActionsMenu
+      slug={slug}
+      issueNumber={issueNumber}
+      commentId={comment.id}
+      body={comment.body}
+      bodyRef={bodyRef}
+      label="comment actions"
+      triggerRef={menuTrigger}
+      edit={
+        mayEdit
+          ? {
+              open: openEditor,
+              focus: () => editor.current?.focus(),
+              always: nameless,
+            }
+          : undefined
+      }
+    >
+      {mayHide || mayDelete ? (
+        <>
+          {mayHide && (
+            <DropdownMenuItem
+              onSelect={() => {
+                if (settles === null) {
+                  setHidden.mutate({
+                    ...target,
+                    hidden: true,
+                    undoable: true,
+                  });
+                  return;
+                }
+                setHideAsks(settles);
+                setConfirmingHide(true);
+              }}
+            >
+              <EyeOffIcon />
+              {settles === null ? "Hide comment" : "Hide comment…"}
+            </DropdownMenuItem>
+          )}
+          {mayDelete && (
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setConfirmingDelete(true)}
+            >
+              <Trash2Icon />
+              Delete comment…
+            </DropdownMenuItem>
+          )}
+        </>
+      ) : null}
+    </EntryActionsMenu>
+  );
+
   return (
     <article
       // Anchor target for #comment-<id> permalinks; pending comments have
       // no server id yet, so they never claim an anchor.
       id={pending ? undefined : commentAnchor(comment.id)}
-      className={clsx(COMMENT_SURFACE, "todou-card-gutter")}
+      className={clsx(
+        COMMENT_SURFACE,
+        "todou-card-gutter",
+        nameless && "relative",
+      )}
       data-comment-id={comment.id}
       data-pending={pending ? "" : undefined}
+      data-run={place === null ? undefined : nameless ? "rest" : "lead"}
     >
-      <Card>
-        <CardHeader className={COMMENT_CARD_HEADER}>
-          <CommentHeaderLine>
-            <CommentHeaderIdentity>
-              <UserChip user={comment.author} />
-              {/* The pill the event row and the revision list draw, drawn the
+      {nameless && !pending && (
+        <CommentReach
+          slug={slug}
+          issueNumber={issueNumber}
+          commentId={comment.id}
+        >
+          {pencil}
+        </CommentReach>
+      )}
+      <Card className={nameless && !editing ? "flow-root" : undefined}>
+        {nameless ? (
+          // In the first line of the words rather than on one of its own; an
+          // editor is a box, and would stand beside it down its whole height.
+          <div
+            className={clsx(
+              "todou-comment-corner flex items-center",
+              editing ? "justify-end" : "float-right",
+            )}
+            data-testid="comment-corner"
+          >
+            {edited}
+            {pending ? (
+              <RunTime at={comment.created_at} place={place} />
+            ) : (
+              <CardLink
+                slug={slug}
+                number={issueNumber}
+                hash={commentAnchor(comment.id)}
+                hashScrollIntoView={false}
+                state={returnState}
+                className="todou-comment-corner-time whitespace-nowrap"
+              >
+                <RunTime at={comment.created_at} place={place} />
+              </CardLink>
+            )}
+            {sending}
+            {!pending && (
+              <span className="todou-comment-actions flex shrink-0 items-center">
+                {unhide}
+                {menu}
+              </span>
+            )}
+          </div>
+        ) : (
+          <CardHeader className={COMMENT_CARD_HEADER}>
+            <CommentHeaderLine>
+              <CommentHeaderIdentity>
+                <UserChip user={comment.author} face={place === null} />
+                {/* The pill the event row and the revision list draw, drawn the
                 same way here. T-435 put the model name on the header's
                 baseline instead, and a name on a baseline inside a box of
                 fixed height is a name that moves against its own pill: it sat
                 1px below the pill's top edge and 4.72px above its bottom one,
                 where the other two rows hold it centred. The text decides
                 where its box goes, never the other way round (T-487). */}
-              <AgentContextBadge
-                context={comment.agent_context}
-                className="self-center"
-              />
-              {comment.edited_at && (
-                <RevisionHistory
-                  label="comment"
-                  editedAt={comment.edited_at}
-                  filename="comment.md"
-                  queryKey={[
-                    "revisions",
-                    slug,
-                    issueNumber,
-                    "comment",
-                    comment.id,
-                  ]}
-                  fetchRevisions={() =>
-                    api.getCommentRevisions(slug, issueNumber, comment.id)
-                  }
+                <AgentContextBadge
+                  context={comment.agent_context}
+                  className="self-center"
+                />
+                {edited}
+              </CommentHeaderIdentity>
+              {pending ? (
+                <CommentHeaderMeta
+                  unlinked
+                  className="todou-comment-meta--at-end"
+                  createdAt={comment.created_at}
+                />
+              ) : (
+                <CommentHeaderMeta
+                  className="todou-comment-meta--at-end"
+                  slug={slug}
+                  issueNumber={issueNumber}
+                  commentId={comment.id}
+                  createdAt={comment.created_at}
                 />
               )}
-            </CommentHeaderIdentity>
-            {pending ? (
-              <CommentHeaderMeta
-                unlinked
-                className="todou-comment-meta--at-end"
-                createdAt={comment.created_at}
-              />
-            ) : (
-              <CommentHeaderMeta
-                className="todou-comment-meta--at-end"
-                slug={slug}
-                issueNumber={issueNumber}
-                commentId={comment.id}
-                createdAt={comment.created_at}
-              />
-            )}
-            {pending && (
-              <span className="todou-note todou-note--size-ui-sm">
-                sending…
-              </span>
-            )}
-          </CommentHeaderLine>
-          {!pending && (
-            <div
-              className={clsx(
-                "todou-comment-actions flex shrink-0 self-center items-center",
-                COMMENT_HEADER_ACTION,
-              )}
-            >
-              {/* Both a mark and the way back: a reader who got here through
-                a Reveal sees at once that this one is put away, and the
-                same button restores it for everybody. Unreadable without
-                the capability, but still shown — the mark is the point,
-                and it is not a secret. */}
-              {isHidden(comment) && (
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="unhide comment"
-                  disabled={!canHideComment(viewer) || setHidden.isPending}
-                  onClick={() => setHidden.mutate({ ...target, hidden: false })}
-                >
-                  <EyeOffIcon />
-                </Button>
-              )}
-              {mayEdit && (
-                // Folded into the menu below the breakpoint, where it would
-                // cost the author's line the room the time needs (T-696).
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="edit comment"
-                  className="max-sm:hidden"
-                  onClick={toggleEditor}
-                >
-                  <PencilIcon />
-                </Button>
-              )}
-              <EntryActionsMenu
-                slug={slug}
-                issueNumber={issueNumber}
-                commentId={comment.id}
-                body={comment.body}
-                bodyRef={bodyRef}
-                label="comment actions"
-                triggerRef={menuTrigger}
-                edit={
-                  mayEdit
-                    ? { open: openEditor, focus: () => editor.current?.focus() }
-                    : undefined
-                }
+              {sending}
+            </CommentHeaderLine>
+            {!pending && (
+              <div
+                className={clsx(
+                  "todou-comment-actions flex shrink-0 self-center items-center",
+                  COMMENT_HEADER_ACTION,
+                )}
               >
-                {mayHide || mayDelete ? (
-                  <>
-                    {mayHide && (
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          if (settles === null) {
-                            setHidden.mutate({
-                              ...target,
-                              hidden: true,
-                              undoable: true,
-                            });
-                            return;
-                          }
-                          setHideAsks(settles);
-                          setConfirmingHide(true);
-                        }}
-                      >
-                        <EyeOffIcon />
-                        {settles === null ? "Hide comment" : "Hide comment…"}
-                      </DropdownMenuItem>
-                    )}
-                    {mayDelete && (
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setConfirmingDelete(true)}
-                      >
-                        <Trash2Icon />
-                        Delete comment…
-                      </DropdownMenuItem>
-                    )}
-                  </>
-                ) : null}
-              </EntryActionsMenu>
-            </div>
-          )}
-        </CardHeader>
+                {unhide}
+                {pencil}
+                {menu}
+              </div>
+            )}
+          </CardHeader>
+        )}
         <CardContent className={COMMENT_BODY}>
           {/* Spec anchors render ABOVE the body: they are the context the
             comment is about (GitHub review-comment layout, T-23). */}

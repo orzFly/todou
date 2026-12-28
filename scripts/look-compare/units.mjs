@@ -93,6 +93,7 @@ export const UNITS = {
         "action-item",
         "timeline",
         "timeline-rule",
+        "timeline-run",
         "fold-block",
         "reveal-all-eye",
         "spec-version-card",

@@ -137,6 +137,7 @@
     margin-left: 0;
   }
   .todou-issue-header,
+  .todou-timeline,
   .todou-issue-return-row {
     --title-mirror: 42px;
   }
@@ -250,6 +251,30 @@
   }
   .todou-timeline-unit {
     padding-bottom: 8px;
+  }
+  .todou-timeline {
+    --run-gap: 12px;
+  }
+  .todou-timeline > .todou-timeline-unit:not([data-run-goes-on]) {
+    padding-bottom: var(--run-gap);
+  }
+  /* who did what stands under it: the head a comment has, over the whole run */
+  .todou-timeline-run-strip {
+    padding: 0 8px 0 7px;
+    border: 1px solid var(--rule);
+    border-radius: 6px 6px 0 0;
+    background: var(--caption-idle);
+  }
+  .todou-timeline-run-strip .todou-user-chip-name {
+    font-weight: 700;
+    color: var(--navy);
+  }
+  /* on the words' first line, which starts 9px down */
+  .todou-comment-corner {
+    margin: 7px 5px 0 12px;
+  }
+  .todou-comment-corner .orz-button--variant-ghost svg {
+    color: var(--b-deep);
   }
   .orz-card.todou-issue-description {
     border: 0;
@@ -926,6 +951,7 @@
   .todou-issue-dock {
     border: 0;
     box-shadow: none;
+    margin-left: 0;
     padding: 10px 0 12px;
     background: linear-gradient(180deg, transparent, var(--wash) 10px);
   }

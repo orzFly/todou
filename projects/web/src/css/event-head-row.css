@@ -16,6 +16,14 @@
     .todou-event-head-row-beside::before {
       @apply sm:content-["\200b"];
     }
+    /* In a run a row is a flex box on a phone too. */
+    .todou-event-head-row[data-run="rest"] {
+      @apply gap-2;
+    }
+    .todou-event-head-row[data-run="rest"]
+      > .todou-event-head-row-beside::before {
+      @apply content-["\200b"];
+    }
 
     /* From `sm` up, where it is a flex box: what a space is wide, and air
        between the faces of two lines. */
@@ -45,6 +53,10 @@
        a size larger than the words around it. */
     .todou-event-head-row-name {
       @apply text-ui font-medium text-foreground;
+    }
+    /* A run's author, whom a comment's head would name as heavily. */
+    .todou-user-chip--faceless .todou-event-head-row-name {
+      @apply font-semibold;
     }
   }
 }

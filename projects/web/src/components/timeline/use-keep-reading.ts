@@ -11,13 +11,15 @@ type ReadingAnchor = { el: Element; top: number };
  *
  * None when the timeline is off screen: the reader is in the description, and
  * a unit thousands of pixels below them would drag them down with it (T-977).
- * A placeholder is gone once its unit is revealed; a unit still behind one,
- * and the sticky New messages row, have no height to hold on to (T-690).
+ * A placeholder is gone once its unit is revealed, and a unit still behind one
+ * has no height to hold on to (T-690). The head of a run lies over units, and
+ * starts where the first of them does, which may be far above the reader.
  */
 export function readingAnchor(list: HTMLElement): ReadingAnchor | null {
   const usable = usableViewport();
   for (const child of list.children) {
     if (child.hasAttribute("data-unfilled")) continue;
+    if (child.hasAttribute("data-run-head")) continue;
     const box = child.getBoundingClientRect();
     if (box.height === 0 || box.bottom <= usable.top) continue;
     // Every later unit sits lower still.

@@ -384,6 +384,7 @@ describe("a look that keeps the sidebar beside a card (T-1075)", () => {
     contentMaxWidth: Number.POSITIVE_INFINITY,
     cardKeepsSidebar: true,
     nativeScrollbars: false,
+    cardGutter: true,
   };
   const under = (routeId: string, from: string | undefined, width: number) =>
     layoutOf({

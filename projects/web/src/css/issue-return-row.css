@@ -1,8 +1,9 @@
 @layer components {
   @layer default {
     /* The mirror's height, which the heading's own controls stand level with
-       as its last lines go by. */
+       as its last lines go by, and what the timeline pins stands under. */
     .todou-issue-header,
+    .todou-timeline,
     .todou-issue-return-row {
       --title-mirror: 2.5rem;
     }

@@ -215,6 +215,25 @@ export function CommentHeaderMeta(
   return <LinkedMeta {...props} box={box} />;
 }
 
+/** Whether the address names this comment. */
+export function useCommentNamed(
+  slug: string,
+  issueNumber: number,
+  commentId: number,
+): boolean {
+  const anchor = commentAnchor(commentId);
+  // Read off the address rather than off the timeline's landing: CSS
+  // `:target` would do it for free, but the router moves between hashes
+  // with pushState, which `:target` never sees. The selector returns a
+  // boolean, so a header re-renders when its own answer flips and not on
+  // every navigation.
+  return useRouterState({
+    select: (s) =>
+      s.location.hash === anchor &&
+      s.location.pathname === `/projects/${slug}/issues/${issueNumber}`,
+  });
+}
+
 function LinkedMeta({
   slug,
   issueNumber,
@@ -230,16 +249,7 @@ function LinkedMeta({
 }) {
   const returnState = useReturnLinkState();
   const anchor = commentAnchor(commentId);
-  // Read off the address rather than off the timeline's landing: CSS
-  // `:target` would do it for free, but the router moves between hashes
-  // with pushState, which `:target` never sees. The selector returns a
-  // boolean, so a header re-renders when its own answer flips and not on
-  // every navigation.
-  const named = useRouterState({
-    select: (s) =>
-      s.location.hash === anchor &&
-      s.location.pathname === `/projects/${slug}/issues/${issueNumber}`,
-  });
+  const named = useCommentNamed(slug, issueNumber, commentId);
   return (
     <CardLink
       slug={slug}

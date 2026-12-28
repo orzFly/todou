@@ -15,11 +15,17 @@
     .todou-user-chip--named {
       @apply relative ps-5 text-ui;
     }
+    .todou-user-chip--faceless {
+      @apply ps-0;
+    }
     .todou-user-chip-face {
       @apply absolute inset-y-0 start-0 flex items-center;
     }
     .todou-user-chip-name {
       @apply ml-1.5 text-ui;
+    }
+    .todou-user-chip--faceless .todou-user-chip-name {
+      @apply ml-0;
     }
     /* For a screen reader and the clipboard, to which a margin is nothing. With
        the line height of the words beside it, it would hang below them, and

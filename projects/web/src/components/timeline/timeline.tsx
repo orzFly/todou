@@ -1,6 +1,10 @@
 import { Button } from "@orz/ui/components/button";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
+  formatTimestamp,
+  useTimestampOptions,
+} from "@orz/ui/components/timestamp";
+import {
   isHoldingTarget,
   landAtBottom,
   useOwnHold,
@@ -9,8 +13,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import type { TimelineComment, TimelineItem } from "@todou/shared";
 import { enumValue, isAction, settlementsByComment } from "@todou/shared";
+import { clsx } from "clsx";
 import { ArrowDownIcon, MessagesSquareIcon } from "lucide-react";
 import {
+  type CSSProperties,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -47,8 +54,16 @@ import {
 } from "@/components/timeline/group-events.ts";
 import { HiddenBlock } from "@/components/timeline/hidden-block.tsx";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
+import { type RunUnit, runsOf, shownAt } from "@/components/timeline/runs.ts";
 import { SpecVersionCard } from "@/components/timeline/spec-version-card.tsx";
 import { TimelineSettlementsProvider } from "@/components/timeline/timeline-answers.tsx";
+import {
+  RunHead,
+  type RunPlace,
+  RunPlaceContext,
+  runPlace,
+  useRunForm,
+} from "@/components/timeline/timeline-run.tsx";
 import { useCardPlace } from "@/components/timeline/use-card-place.ts";
 import {
   readingAnchor,
@@ -60,6 +75,7 @@ import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts"
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
+import { useHeaderHeight } from "@/lib/use-header-height.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
 /** Units the first render draws, counted up from the bottom (T-602). */
@@ -67,13 +83,23 @@ const FIRST_PASS_UNITS = 6;
 /** The longest idle period browsers grant, for where there are none. */
 const IDLE_BUDGET_MS = 50;
 
-/**
- * A filled unit still behind its placeholder: laid out at full width, so
- * nothing inside it has to measure itself again when it is revealed, yet
- * taking no height.
- */
-const unitClass = (behind?: boolean) =>
-  behind ? "invisible h-0 overflow-clip" : "todou-timeline-unit";
+/** A unit's place among the units that share its head (T-1161). */
+type InRun = { place: RunPlace | null; starts: boolean; ends: boolean };
+
+const ALONE: InRun = { place: null, starts: false, ends: false };
+
+/** What the box round a unit says of its run, for the room after it. */
+const unitBox = ({ starts, ends, place }: InRun, behind?: boolean) => ({
+  // A filled unit still behind its placeholder: laid out at full width, so
+  // nothing inside it has to measure itself again when it is revealed, yet
+  // taking no height.
+  className: behind
+    ? "invisible h-0 overflow-clip"
+    : // Over the groove its run's head draws, which stands before it.
+      "todou-timeline-unit relative",
+  "data-run-starts": starts ? "" : undefined,
+  "data-run-goes-on": place !== null && !ends ? "" : undefined,
+});
 
 /** Null while the skeleton or a whole-timeline failure stands in for the list. */
 function endOnScreen(list: HTMLElement | null): boolean | null {
@@ -165,6 +191,10 @@ export function Timeline({
   // reader can still see, or leave one split under nothing at all.
   const gap = remaining > 0;
 
+  const form = useRunForm();
+  const headerHeight = useHeaderHeight();
+  // For the day an item is on, in the zone its time is written in.
+  const timestamps = useTimestampOptions();
   const { isRevealed, reveal, reportHidden } = useRevealedRuns();
   // Block folds the reader has opened (T-598), by host event id. Local
   // state is enough: the component is keyed per card, so it starts empty on
@@ -560,37 +590,39 @@ export function Timeline({
     head.fetchNextPage({ cancelRefetch: false });
   }, [head.fetchNextPage]);
 
-  const renderItem = (item: TimelineItem, behind?: boolean) => {
+  const renderItem = (item: TimelineItem, run: InRun, behind?: boolean) => {
     const type = enumValue(item.type, "timeline item type");
     return (
       <div
         key={`${type}-${item.id}`}
         data-unit={`${type}-${item.id}`}
-        className={unitClass(behind)}
+        {...unitBox(run, behind)}
       >
-        {item.type === "comment" ? (
-          <CommentItem
-            slug={slug}
-            issueNumber={issueNumber}
-            comment={item}
-            viewer={stableViewer}
-          />
-        ) : item.type === "event" ? (
-          <>
-            <EventRow event={item} slug={slug} issueNumber={issueNumber} />
-            {item.event_type === "spec_pushed" && (
-              <SpecVersionCard
-                slug={slug}
-                issueNumber={issueNumber}
-                payload={item.payload}
-              />
-            )}
-          </>
-        ) : (
-          <div className="todou-timeline-unknown todou-card-gutter">
-            {`Unknown timeline item: ${type}`}
-          </div>
-        )}
+        <RunPlaceContext value={run.place}>
+          {item.type === "comment" ? (
+            <CommentItem
+              slug={slug}
+              issueNumber={issueNumber}
+              comment={item}
+              viewer={stableViewer}
+            />
+          ) : item.type === "event" ? (
+            <>
+              <EventRow event={item} slug={slug} issueNumber={issueNumber} />
+              {item.event_type === "spec_pushed" && (
+                <SpecVersionCard
+                  slug={slug}
+                  issueNumber={issueNumber}
+                  payload={item.payload}
+                />
+              )}
+            </>
+          ) : (
+            <div className="todou-timeline-unknown todou-card-gutter">
+              {`Unknown timeline item: ${type}`}
+            </div>
+          )}
+        </RunPlaceContext>
       </div>
     );
   };
@@ -604,8 +636,8 @@ export function Timeline({
   // Shaped as what fills it: a comment's frame for a comment, a row for
   // everything drawn as one — an event, a merged run, a folded run of hidden
   // comments, a `/me` line.
-  const placeholder = (unit: RenderUnit, key: string) => (
-    <div key={key} className="todou-timeline-unit" data-unfilled>
+  const placeholder = (unit: RenderUnit, key: string, run: InRun) => (
+    <div key={key} {...unitBox(run)} data-unfilled>
       {unit.kind === "item" &&
       unit.item.type === "comment" &&
       !isAction(unit.item) ? (
@@ -615,21 +647,26 @@ export function Timeline({
       )}
     </div>
   );
-  const renderUnit = (unit: RenderUnit) => {
+  const renderUnit = (unit: RenderUnit, run: InRun): ReactNode[] => {
     const key = unitKey(unit);
-    if (unfilled.has(key)) return placeholder(unit, key);
-    if (!curtained.has(key)) return renderContent(unit, key);
+    if (unfilled.has(key)) return [placeholder(unit, key, run)];
+    if (!curtained.has(key)) return [renderContent(unit, key, run)];
     // The unit keeps its own key, so revealing it does not remount it.
     return [
-      placeholder(unit, `${key}-placeholder`),
-      renderContent(unit, key, true),
+      placeholder(unit, `${key}-placeholder`, run),
+      renderContent(unit, key, run, true),
     ];
   };
-  const renderContent = (unit: RenderUnit, key: string, behind?: boolean) => {
-    if (unit.kind === "item") return renderItem(unit.item, behind);
+  const renderContent = (
+    unit: RenderUnit,
+    key: string,
+    run: InRun,
+    behind?: boolean,
+  ) => {
+    if (unit.kind === "item") return renderItem(unit.item, run, behind);
     if (unit.kind === "hidden") {
       return (
-        <div key={key} data-unit={key} className={unitClass(behind)}>
+        <div key={key} data-unit={key} {...unitBox(run, behind)}>
           <HiddenBlock
             count={unit.comments.length}
             onReveal={() => reveal(key)}
@@ -638,22 +675,86 @@ export function Timeline({
       );
     }
     return (
-      <div key={key} data-unit={key} className={unitClass(behind)}>
-        <EventGroup
-          family={unit.family}
-          events={unit.events}
-          slug={slug}
-          issueNumber={issueNumber}
-          anchorEventId={anchorEventId}
-          folded={unit.folded}
-          undoneBy={unit.undoneBy}
-          onToggleFold={() => {
-            const { folded } = unit;
-            if (folded) toggleFolds([...folded.hosts.keys()], !folded.expanded);
-          }}
-        />
+      <div key={key} data-unit={key} {...unitBox(run, behind)}>
+        <RunPlaceContext value={run.place}>
+          <EventGroup
+            family={unit.family}
+            events={unit.events}
+            slug={slug}
+            issueNumber={issueNumber}
+            anchorEventId={anchorEventId}
+            folded={unit.folded}
+            undoneBy={unit.undoneBy}
+            onToggleFold={() => {
+              const { folded } = unit;
+              if (folded)
+                toggleFolds([...folded.hosts.keys()], !folded.expanded);
+            }}
+          />
+        </RunPlaceContext>
       </div>
     );
+  };
+
+  // The timeline is a grid of one column, a row to each thing in it, so that
+  // the head of a run can lie over the rows the run takes and every unit is
+  // still a child of the list (T-1161). `RunHead` says why.
+  const cells: ReactNode[] = [];
+  let line = 1;
+  const put = (cell: ReactNode) => {
+    cells.push(cell);
+    line += 1;
+  };
+  const day = (at: string) => formatTimestamp(at, "date", timestamps);
+  const putRuns = (units: readonly RunUnit[]) => {
+    for (const { author, units: items, from, to } of runsOf(units)) {
+      const first = line;
+      const headAt = cells.push(null) - 1;
+      let shown = "";
+      items.forEach((unit, i) => {
+        const at = shownAt(unit) ?? "";
+        const lead = form === "groove" && i === 0;
+        // The head says the day, until midnight goes by.
+        const dated = lead || (i > 0 && day(at) !== day(shown));
+        shown = at;
+        const run: InRun =
+          author === null
+            ? ALONE
+            : {
+                place: runPlace(form, lead, dated),
+                starts: i === 0,
+                ends: i === items.length - 1,
+              };
+        if (unit.kind !== "pending") {
+          for (const cell of renderUnit(unit, run)) put(cell);
+          return;
+        }
+        put(
+          <div key={`pending-${unit.key}`} {...unitBox(run)}>
+            <RunPlaceContext value={run.place}>
+              <CommentItem
+                slug={slug}
+                issueNumber={issueNumber}
+                comment={unit.comment}
+                pending
+              />
+            </RunPlaceContext>
+          </div>,
+        );
+      });
+      const opens = items[0];
+      if (author === null || opens === undefined) continue;
+      cells[headAt] = (
+        <RunHead
+          key={`run-${opens.kind === "pending" ? `pending-${opens.key}` : unitKey(opens)}`}
+          form={form}
+          author={author}
+          from={from}
+          to={to}
+          rows={`${first} / ${line}`}
+        />
+      );
+    }
   };
 
   if (replace) {
@@ -670,59 +771,80 @@ export function Timeline({
   }
   if (!hasContent) return <TimelineSkeleton />;
 
+  if (questionLanding.error) {
+    put(
+      <LoadFailure
+        key="question-landing"
+        message={
+          questionLanding.error === "unavailable"
+            ? "This question is no longer available."
+            : "Couldn't locate questions."
+        }
+        onRetry={questionLanding.retry}
+        detail={questionLanding.detail}
+        retrying={questionLanding.retrying}
+        className="mb-3"
+      />,
+    );
+  }
+  if (notice) {
+    put(
+      <RefreshFailure
+        key="refresh-failure"
+        what="the timeline"
+        detail={notice}
+        onRetry={retryFailed}
+        retrying={tail.isFetching || head.isFetching}
+        className="mb-3"
+      />,
+    );
+  }
+  if (headEnabled && head.isPending) put(<TimelineSkeleton key="head" />);
+  const pending = pendingComments.map(
+    ({ key, comment }): RunUnit => ({ kind: "pending", key, comment }),
+  );
+  // What the fold block stands for is not known, so no run goes across it.
+  if (gap) {
+    putRuns(unitsAbove);
+    put(
+      <div key="fold" ref={blockRef} className="todou-timeline-unit">
+        <FoldBlock
+          remaining={remaining}
+          loading={head.isFetchingNextPage}
+          onLoadMore={onLoadMore}
+        />
+      </div>,
+    );
+    putRuns([...unitsBelow, ...pending]);
+  } else {
+    putRuns([...unitsAbove, ...unitsBelow, ...pending]);
+  }
+
   return (
     // Native scroll anchoring would fight the manual insert compensation
     // above, adjusting the viewport a second time for the same insertion.
     <TimelineSettlementsProvider settlements={settlements}>
-      <div
-        ref={listRef}
-        className="[overflow-anchor:none]"
-        data-testid="timeline-scroll"
-      >
-        {questionLanding.error && (
-          <LoadFailure
-            message={
-              questionLanding.error === "unavailable"
-                ? "This question is no longer available."
-                : "Couldn't locate questions."
-            }
-            onRetry={questionLanding.retry}
-            detail={questionLanding.detail}
-            retrying={questionLanding.retrying}
-            className="mb-3"
-          />
-        )}
-        {notice && (
-          <RefreshFailure
-            what="the timeline"
-            detail={notice}
-            onRetry={retryFailed}
-            retrying={tail.isFetching || head.isFetching}
-            className="mb-3"
-          />
-        )}
-        {headEnabled && head.isPending && <TimelineSkeleton />}
-        {unitsAbove.flatMap(renderUnit)}
-        {gap && (
-          <div ref={blockRef} className="todou-timeline-unit">
-            <FoldBlock
-              remaining={remaining}
-              loading={head.isFetchingNextPage}
-              onLoadMore={onLoadMore}
-            />
-          </div>
-        )}
-        {unitsBelow.flatMap(renderUnit)}
-        {pendingComments.map((pending) => (
-          <div key={`pending-${pending.key}`} className="todou-timeline-unit">
-            <CommentItem
-              slug={slug}
-              issueNumber={issueNumber}
-              comment={pending.comment}
-              pending
-            />
-          </div>
-        ))}
+      <div>
+        <div
+          ref={listRef}
+          className={clsx(
+            "todou-timeline relative grid grid-cols-[minmax(0,1fr)] [overflow-anchor:none]",
+            // Clear of the strip that stands over what they are in.
+            form === "strip" &&
+              "[&_[id^=comment-]]:scroll-mt-9 [&_[id^=event-]]:scroll-mt-9",
+          )}
+          data-form={form}
+          style={
+            {
+              "--row-top": `${headerHeight}px`,
+              // Said outright: a head finds its run by these lines.
+              gridTemplateRows: `repeat(${line - 1}, auto)`,
+            } as CSSProperties
+          }
+          data-testid="timeline-scroll"
+        >
+          {cells}
+        </div>
         {newBelow && (
           <div className="sticky bottom-36 z-10 flex h-0 items-end justify-center">
             <Button

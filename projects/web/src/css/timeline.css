@@ -1,9 +1,24 @@
 @layer components {
   @layer default {
+    /* What a run is parted from the next by, which its head stops short of. */
+    .todou-timeline {
+      --run-gap: --spacing(3.5);
+    }
+    .todou-timeline[data-form="strip"] {
+      --run-gap: --spacing(4.5);
+    }
     /* Everything the timeline stacks: a comment, an event, a group of them, a
-       run of hidden comments, a placeholder, the fold. */
+       run of hidden comments, a placeholder, the fold. What one author did in
+       a run stands closer. */
     .todou-timeline-unit {
-      @apply pb-3;
+      padding-bottom: var(--run-gap, --spacing(3));
+    }
+    .todou-timeline-unit[data-run-goes-on] {
+      @apply pb-1.5;
+    }
+    /* The strip lies over the first of them. */
+    .todou-timeline[data-form="strip"] > .todou-timeline-unit[data-run-starts] {
+      @apply pt-9.5;
     }
 
     /* An item of a kind only a newer server knows. */
@@ -37,6 +52,14 @@
       .todou-event-head-row-icon,
       .todou-action-item-icon {
         @apply w-8 pl-1.75;
+      }
+      /* The author's avatar has the icon's place, in the groove beside. */
+      :is(.todou-event-head-row, .todou-action-item)[data-run="lead"] {
+        @apply pl-10;
+      }
+      [data-run="lead"] > .todou-event-head-row-icon,
+      [data-run="lead"] .todou-action-item-icon {
+        @apply w-auto pl-0;
       }
       .todou-issue-return-row {
         @apply pl-12;

@@ -2,7 +2,6 @@ import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
 import { DropdownMenuItem } from "@orz/ui/components/dropdown-menu";
 import { Textarea } from "@orz/ui/components/textarea";
-import { Timestamp } from "@orz/ui/components/timestamp";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { actionTextProblem, isHidden } from "@todou/shared";
 import { clsx } from "clsx";
@@ -34,6 +33,7 @@ import {
 } from "@/components/timeline/comment-item.tsx";
 import { EVENT_ACTOR_NAME } from "@/components/timeline/event-head-row.tsx";
 import { useQuoteRow } from "@/components/timeline/quote-reply.tsx";
+import { RunTime, useRunPlace } from "@/components/timeline/timeline-run.tsx";
 import { inlineActionSource } from "@/lib/action-text.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
@@ -43,10 +43,7 @@ import {
 } from "@/lib/timeline-time.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 
-const TIME = clsx(
-  "todou-action-item-time shrink-0 whitespace-nowrap sm:order-last",
-  TIMELINE_TIME_NARROW,
-);
+const TIME = "todou-action-item-time shrink-0 whitespace-nowrap";
 
 /**
  * A `/me` line (T-575): one sentence that starts with its author's name, laid
@@ -103,7 +100,30 @@ export function ActionItem({
     save.mutate({ ...target, body, typed: body });
   };
 
-  const time = <Timestamp value={comment.created_at} />;
+  // In a run (T-1161) the row is an event's: the first one beside a groove
+  // names the author and has its icon after the name, any other is the icon
+  // and the sentence, and a grid at every width.
+  const place = useRunPlace();
+  const lead = place?.lead === true;
+  const nameless = place !== null && !lead;
+  const time = <RunTime at={comment.created_at} place={place} />;
+  const timeClass = clsx(
+    TIME,
+    nameless ? "order-last" : ["sm:order-last", TIMELINE_TIME_NARROW],
+  );
+  const icon = (
+    <span
+      className={clsx(
+        "todou-action-item-icon inline-flex shrink-0 align-middle",
+        !lead &&
+          (nameless
+            ? "items-center self-start"
+            : "sm:items-center sm:self-start"),
+      )}
+    >
+      <AsteriskIcon className="todou-event-icon" />
+    </span>
+  );
 
   // Below sm, EventRow's inline flow element for element. From sm up an event
   // is one truncated line, but an action is a sentence somebody wrote, up to
@@ -120,26 +140,42 @@ export function ActionItem({
       data-comment-id={comment.id}
       data-comment-kind="action"
       data-pending={pending ? "" : undefined}
+      data-run={place === null ? undefined : lead ? "lead" : "rest"}
       className={clsx(
-        "todou-action-item sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-baseline",
-        TIMELINE_ROW_NARROW,
+        "todou-action-item",
+        lead
+          ? "grid grid-cols-[minmax(0,1fr)_auto] items-baseline"
+          : nameless
+            ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline"
+            : [
+                "sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-baseline",
+                TIMELINE_ROW_NARROW,
+              ],
       )}
     >
-      <span className="todou-action-item-icon inline-flex shrink-0 align-middle sm:items-center sm:self-start">
-        <AsteriskIcon className="todou-event-icon" />
-      </span>{" "}
-      <div className="max-sm:inline">
-        {/* A space plus these margins comes to the gap-2 an event row puts
-            between the same three, within half a pixel. */}
-        <span className="sm:me-1">
-          <UserChip user={comment.author} nameClassName={EVENT_ACTOR_NAME} />
-        </span>{" "}
-        <AgentContextBadge
-          context={comment.agent_context}
-          // A pixel taller than the line it sits in, so without the margins
-          // the first line of a wrapped sentence came out taller than the rest.
-          className="align-middle sm:-my-1 sm:me-1"
-        />{" "}
+      {!lead && <>{icon} </>}
+      <div className={clsx(!nameless && "max-sm:inline")}>
+        {!nameless && (
+          <>
+            {/* A space plus these margins comes to the gap-2 an event row puts
+                between the same three, within half a pixel. */}
+            <span className="sm:me-1">
+              <UserChip
+                user={comment.author}
+                nameClassName={EVENT_ACTOR_NAME}
+                face={place === null}
+              />
+            </span>{" "}
+            <AgentContextBadge
+              context={comment.agent_context}
+              // A pixel taller than the line it sits in, so without the margins
+              // the first line of a wrapped sentence came out taller than the
+              // rest.
+              className="align-middle sm:-my-1 sm:me-1"
+            />{" "}
+            {lead && <>{icon} </>}
+          </>
+        )}
         {editing ? (
           // A block, so it starts under the name and spans the column the
           // sentence wraps in: a 500-character line has to be readable while
@@ -228,10 +264,17 @@ export function ActionItem({
       {/* The time is last on a wide row, where every event's time lines up
           against the right edge, so the `…` sits before it there; below sm
           an event's time runs on from its sentence, and the `…` follows. */}
-      <span className="todou-action-item-meta max-sm:contents sm:flex sm:items-baseline">
+      <span
+        className={clsx(
+          "todou-action-item-meta",
+          place === null
+            ? "max-sm:contents sm:flex sm:items-baseline"
+            : "flex items-baseline",
+        )}
+      >
         {pending ? (
           <>
-            <span className={TIME}>{time}</span>{" "}
+            <span className={timeClass}>{time}</span>{" "}
             <span className="todou-action-item-sending">sending…</span>
           </>
         ) : (
@@ -242,7 +285,7 @@ export function ActionItem({
               hash={commentAnchor(comment.id)}
               hashScrollIntoView={false}
               state={returnState}
-              className={TIME}
+              className={timeClass}
             >
               {time}
             </CardLink>{" "}
@@ -256,7 +299,12 @@ export function ActionItem({
               triggerRef={menuTrigger}
               // Inline, a middle-aligned box one line tall still pokes out of
               // the line box; the negative margin keeps it from counting.
-              triggerClassName="todou-action-item-menu -my-1 align-middle sm:my-0 sm:self-center"
+              triggerClassName={clsx(
+                "todou-action-item-menu",
+                place === null
+                  ? "-my-1 align-middle sm:my-0 sm:self-center"
+                  : "self-center",
+              )}
               onCloseAutoFocus={(e) => {
                 if (!openingEditor.current) return;
                 openingEditor.current = false;

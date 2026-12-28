@@ -52,6 +52,7 @@ function probe() {
       innerHeight - (Number.parseFloat(style.scrollPaddingBottom) || 0);
     for (const child of list?.children ?? []) {
       if (child.hasAttribute("data-unfilled")) continue;
+      if (child.hasAttribute("data-run-head")) continue;
       const box = child.getBoundingClientRect();
       if (box.height > 0 && box.bottom > top && box.top < bottom) return child;
     }

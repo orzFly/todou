@@ -107,8 +107,10 @@ export function EntryActionsMenu({
    * for a reader who may not edit. `focus` runs once the menu has closed:
    * the editor mounts while the menu still holds the focus, so its own
    * `autoFocus` loses to the menu's, and the trigger must not take it next.
+   * `always` for an entry with no pencil in sight to repeat: in a run it
+   * comes out only under a pointer (T-1161).
    */
-  edit?: { open: () => void; focus: () => void };
+  edit?: { open: () => void; focus: () => void; always?: boolean };
   /** Capability-gated entries; omit them and the rule goes too. */
   children?: ReactNode;
 }) {
@@ -193,7 +195,7 @@ export function EntryActionsMenu({
       >
         {edit && (
           <DropdownMenuItem
-            className="sm:hidden"
+            className={edit.always ? undefined : "sm:hidden"}
             onSelect={() => {
               editing.current = true;
               edit.open();

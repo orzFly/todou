@@ -1,8 +1,10 @@
 import type {
+  AgentContext,
   IssueEventType,
   TimelineComment,
   TimelineEvent,
   TimelineItem,
+  UserRef,
 } from "@todou/shared";
 import { enumLookup, isHidden } from "@todou/shared";
 import { type Fold, foldTimeline } from "@/components/timeline/fold-events.ts";
@@ -170,9 +172,12 @@ export function runKey(event: TimelineEvent, family: MergeFamily): string {
  * never merges with an agent write that omitted model/session.
  */
 export function groupKey(event: TimelineEvent): string {
-  const ctx = event.agent_context;
+  return authorKey(event.actor, event.agent_context);
+}
+
+export function authorKey(user: UserRef, ctx: AgentContext | null): string {
   return [
-    event.actor.id,
+    user.id,
     ctx?.agent ?? "",
     ctx?.model ?? "",
     ctx?.session_id ?? "",

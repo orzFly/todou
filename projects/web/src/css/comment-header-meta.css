@@ -40,6 +40,11 @@
     .todou-comment-head {
       @apply min-h-10 items-baseline gap-2 py-1.25 pr-2 pl-4 text-ui;
     }
+    /* Beside a groove the name is level with the avatar at the groove's top,
+       which is the card's (T-1161). */
+    .todou-comment[data-run="lead"] .todou-comment-head {
+      @apply min-h-8.5 py-0;
+    }
     .todou-comment-head .todou-user-chip-name {
       @apply text-ui font-semibold text-foreground;
     }
