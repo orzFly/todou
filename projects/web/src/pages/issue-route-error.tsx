@@ -29,7 +29,7 @@ import {
 import { PageTitle } from "@/components/shared/page-title.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { useReportSettled } from "@/lib/card-transition.ts";
-import { statusOf } from "@/lib/http-status.ts";
+import { isMissing } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
@@ -55,7 +55,7 @@ export function IssueRouteError({ error, reset }: ErrorComponentProps<Error>) {
   useReportShown();
   if (error instanceof MovedError) return <FollowMove error={error} />;
   if (error instanceof GoneError) return <MovedAwayPage error={error} />;
-  if (statusOf(error) === 404) return <MissingIssue />;
+  if (isMissing(error)) return <MissingIssue />;
   return <PageFailure error={error} reset={reset} />;
 }
 
@@ -163,9 +163,7 @@ export function SpecRouteError({ error, reset }: ErrorComponentProps<Error>) {
   if (error instanceof SpecReadError) {
     return <SpecReadFailure error={error} reset={reset} />;
   }
-  if (statusOf(error) !== 404) {
-    return <PageFailure error={error} reset={reset} />;
-  }
+  if (!isMissing(error)) return <PageFailure error={error} reset={reset} />;
   return (
     <Empty
       icon={FileQuestionIcon}

@@ -77,6 +77,7 @@ import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
 import { useKeptFocus } from "@/lib/focus-keeper.ts";
 import {
   coversCollection,
+  drawnMatches,
   type Layout,
   useCardCollection,
   useLayout,
@@ -149,7 +150,8 @@ export function AppShell({
   // The page is a sidebar of its own and its paper, window-wide (T-1085).
   // Below `md` it has no sidebar, and is a page as any other.
   const bringsSidebar = useMatches({
-    select: (matches) => matches.some((m) => m.staticData.ownSidebar),
+    select: (matches) =>
+      drawnMatches(matches).some((m) => m.staticData.ownSidebar),
   });
   const chromeless = useMatches({
     select: (matches) => matches.some((m) => m.staticData.chromeless),

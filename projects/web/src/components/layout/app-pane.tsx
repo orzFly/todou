@@ -41,7 +41,7 @@ import {
   useWaitingListSearch,
 } from "@/lib/collection-view.ts";
 import { useColumnScrollbar } from "@/lib/column-scrollbar.ts";
-import { statusOf } from "@/lib/http-status.ts";
+import { isMissing } from "@/lib/http-status.ts";
 import {
   type Collection,
   coversCollection,
@@ -462,8 +462,7 @@ const BOARD_MARGIN = "mx-4 mt-3";
 
 function failureIn(className: string) {
   return function Failure({ error, reset }: ErrorComponentProps<Error>) {
-    if (statusOf(error) === 404)
-      return <ProjectMissing className={className} />;
+    if (isMissing(error)) return <ProjectMissing className={className} />;
     return <PageFailure error={error} reset={reset} className={className} />;
   };
 }
@@ -493,7 +492,7 @@ function ProjectCollection({
   // `ProjectLayout`'s own condition for throwing a 404, so the pane and the
   // route call the project missing at the same moment.
   const project = useQuery(projectQuery(slug));
-  if (project.data === undefined && statusOf(project.error) === 404) {
+  if (project.data === undefined && isMissing(project.error)) {
     return <ProjectMissing className={board ? BOARD_MARGIN : LIST_MARGIN} />;
   }
   return (

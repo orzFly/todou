@@ -1,4 +1,4 @@
-import { useRouterState } from "@tanstack/react-router";
+import { isNotFound, useRouterState } from "@tanstack/react-router";
 import { useMemo, useSyncExternalStore } from "react";
 import {
   CARD_ROUTE_ID,
@@ -21,6 +21,18 @@ import {
 } from "@/lib/skin-shell.ts";
 
 /**
+ * The matches drawn. A route can answer "not found" for one under it, as the
+ * root does for `/admin` to anyone but an instance admin (T-660), and the
+ * page it refused to show stays among the matches after it.
+ */
+export function drawnMatches<M extends { error?: unknown }>(
+  matches: readonly M[],
+): readonly M[] {
+  const end = matches.findIndex((match) => isNotFound(match.error));
+  return end === -1 ? matches : matches.slice(0, end + 1);
+}
+
+/**
  * Where the shell puts the sidebar, the collection and the card (T-936).
  *
  * The collections are the inbox, a project's list and its board. Above
@@ -33,6 +45,9 @@ import {
  */
 
 export const HOME_ROUTE = "/authed/";
+/** An address no route has stops at the root (T-1248). */
+export const UNKNOWN_ROUTE = "__root__";
+export const PROJECT_ROUTE = "/authed/projects/$slug";
 export const MUTED_ROUTE = "/authed/inbox/muted";
 export const PROJECTS_ROUTE = "/authed/projects";
 export const LIST_ROUTE = "/authed/projects/$slug/";
@@ -92,11 +107,14 @@ export function tierOf(width: number, shell: SkinShell = DEFAULT_SHELL): Tier {
 /**
  * The pages that stand beside the sidebar and hold no collection of their
  * own: Muted, All projects, a person's page, and every page a project's header
- * leads to besides its list and board (T-936, T-973, T-1186). A card is not
- * one of them, nor its spec: whether those do is a matter of room.
+ * leads to besides its list and board (T-936, T-973, T-1186), and an address
+ * no page has, in a project or out of one. A card is not one of them, nor its
+ * spec: whether those do is a matter of room.
  */
 function besideSidebar(routeId: string): boolean {
   return (
+    routeId === UNKNOWN_ROUTE ||
+    routeId === PROJECT_ROUTE ||
     routeId === MUTED_ROUTE ||
     routeId === PROJECTS_ROUTE ||
     routeId === USER_ROUTE ||
@@ -378,7 +396,7 @@ export function useLayout(): Layout {
   // router that leaves the screen where it is re-renders nothing here.
   const key = useRouterState({
     select: (state) => {
-      const deepest = state.matches.at(-1);
+      const deepest = drawnMatches(state.matches).at(-1);
       if (deepest === undefined) return "";
       const slug = (deepest.params as { slug?: string }).slug ?? "";
       const from = isCardRoute(deepest.routeId)

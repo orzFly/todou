@@ -10,6 +10,18 @@ export function statusOf(error: unknown): number | undefined {
 }
 
 /**
+ * Whether a page's read found nothing at its address. The server answers 422
+ * and not 404 where the address could name nothing in the first place, a slug
+ * in capitals or `/issues/abc` (T-1248), and a reader has the same to do about
+ * either. Only for a read that sends nothing but its address: a search too
+ * long to run is a 422 as well.
+ */
+export function isMissing(error: unknown): boolean {
+  const status = statusOf(error);
+  return status === 404 || status === 422;
+}
+
+/**
  * Classifies read failures by whether cached content is still safe to show.
  * A refused request makes that cache known-stale, while session loss belongs
  * to AuthedLayout so page-level reads stay silent.

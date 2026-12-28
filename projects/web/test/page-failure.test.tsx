@@ -7,113 +7,13 @@ import {
 } from "@testing-library/react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { clearReturnMemory } from "../src/lib/return-view-history.ts";
-import { router } from "../src/router.tsx";
-import {
-  renderOnTheAppRouter,
-  restoreAppRouterPage,
-  teardownAppRouter,
-} from "./app-router.tsx";
-import { testQueryClient } from "./render.tsx";
+import { openPage as open, servePages as serve } from "./app-pages.tsx";
+import { restoreAppRouterPage, teardownAppRouter } from "./app-router.tsx";
 
 /**
  * A page that cannot be shown, on the app's own routes (T-1247): the page
  * gives way to a notice, and the header stays, with everything it leads to.
  */
-
-const PROJECT = {
-  id: 1,
-  slug: "p",
-  name: "Potato field",
-  description: "",
-  former_slugs: [],
-  created_at: "2026-01-01T00:00:00Z",
-};
-
-/** The server as `role` finds it; `broken` decides what it cannot answer. */
-function serve(role: string, broken: (path: string) => boolean = () => false) {
-  const refused = role === "guest" ? 403 : 200;
-  const table: Record<string, [status: number, body: unknown]> = {
-    "/me": [
-      200,
-      {
-        id: 9,
-        login: "newcomer",
-        display_name: "Newcomer",
-        kind: "human",
-        avatar_url: null,
-        owner: null,
-        email: null,
-        is_instance_admin: role === "operator",
-        created_at: "2026-01-01T00:00:00Z",
-      },
-    ],
-    "/auth/mode": [200, { mode: "local" }],
-    "/me/prefs": [200, {}],
-    "/me/mutes": [200, { issues: [], projects: [] }],
-    "/me/inbox": [200, { items: [], truncated: false, unread_counts: {} }],
-    "/me/tokens": [200, []],
-    "/me/macros": [200, []],
-    "/agents": [200, []],
-    "/admin/users": [200, []],
-    "/projects": [200, [{ ...PROJECT, viewer_role: role }]],
-    "/projects/p": [200, { ...PROJECT, viewer_role: role }],
-    "/projects/p/statuses": [200, []],
-    "/projects/p/labels": [200, []],
-    "/projects/p/members": [refused, []],
-    "/projects/p/access-denials": [refused, []],
-    "/projects/p/insights/settings": [refused, { roles: [] }],
-    "/projects/p/macros": [refused, []],
-  };
-  const asked: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
-      const raw = input instanceof Request ? input.url : String(input);
-      const path = new URL(raw, "http://localhost").pathname.replace(
-        /^\/api/,
-        "",
-      );
-      asked.push(path);
-      const [status, body] = broken(path)
-        ? [500, null]
-        : (table[path] ?? [404, null]);
-      const error =
-        status === 200
-          ? body
-          : { error: { code: "failed", message: `${status} at ${path}` } };
-      return new Response(JSON.stringify(error), {
-        status,
-        headers: { "content-type": "application/json" },
-      });
-    }),
-  );
-  return asked;
-}
-
-class NoopResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-
-/**
- * Each at a hash of its own: the app's one router takes a navigation to the
- * address the last test left it at for no navigation at all.
- */
-let opened = 0;
-async function open(url: string) {
-  opened++;
-  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
-  void router
-    .navigate({
-      href: `${url}#test-${opened}`,
-      replace: true,
-      ignoreBlocker: true,
-    })
-    .catch(() => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  renderOnTheAppRouter(testQueryClient());
-}
 
 const header = () => document.querySelector("header") as HTMLElement;
 const REFUSED = "You do not have access to this page";

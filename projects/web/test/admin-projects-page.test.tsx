@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { AdminProject, Me, ProjectCreationSettings } from "@todou/shared";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -182,15 +183,19 @@ describe("/admin (T-660)", () => {
   });
 
   it("looks to anyone else like an address that does not exist", async () => {
+    const drawn = async (container: HTMLElement) => {
+      await within(container).findByRole("heading", {
+        name: "This page does not exist, or you do not have access to it",
+      });
+      await waitFor(() => expect(router.state.status).toBe("idle"));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      // Each mount counts its ids on from the last one's.
+      return container.innerHTML.replace(/\b(?:radix-)?_r_\w+_/g, "id");
+    };
     serve({ me: member });
     const unknown = mountAt("/no-such-page", member);
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/no-such-page"),
-    );
-    await waitFor(() => expect(router.state.status).toBe("idle"));
-    const expected = unknown.container.innerHTML;
-    // Something was drawn, or two blank pages would compare equal.
-    expect(unknown.container.textContent).not.toBe("");
+    const expected = await drawn(unknown.container);
+    expect(router.state.location.pathname).toBe("/no-such-page");
     const expectedTitle = document.title;
     cleanup();
     queryClient.clear();
@@ -199,11 +204,8 @@ describe("/admin (T-660)", () => {
 
     const requests = serve({ me: member });
     const view = mountAt("/admin/projects", member);
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/admin/projects"),
-    );
-    await waitFor(() => expect(router.state.status).toBe("idle"));
-    expect(view.container.innerHTML).toBe(expected);
+    expect(await drawn(view.container)).toBe(expected);
+    expect(router.state.location.pathname).toBe("/admin/projects");
     await waitFor(() => expect(document.title).not.toBe(""));
     expect(document.title).toBe(expectedTitle);
     expect(requests.filter((r) => r.path.startsWith("/api/admin/"))).toEqual(

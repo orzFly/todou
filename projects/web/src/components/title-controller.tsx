@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { isNotFound, useRouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { formatRef } from "@todou/shared";
 import { useEffect } from "react";
 import { attachmentQuery } from "@/api/attachments.ts";
@@ -11,6 +11,7 @@ import { userQuery } from "@/api/users.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { SITE_NAME, useBranding } from "@/lib/branding.ts";
+import { drawnMatches } from "@/lib/layout.ts";
 import { readStagedTab } from "@/lib/staged-preview.ts";
 
 /** `undefined` marks a part whose query has not settled yet. */
@@ -19,6 +20,7 @@ export type TitleParts = {
   site?: string;
   /** The slug when the project itself could not be loaded. */
   projectName: string | undefined;
+  /** Missing where the address holds no number a card could have. */
   issueNumber?: number;
   /** Null when the issue could not be loaded: the tab names it by its ref. */
   issueTitle: string | null | undefined;
@@ -107,9 +109,13 @@ export function titleFor(
     case "/authed/projects/$slug/issues/new":
       return whole`New issue · ${ctx.projectName}`;
     case "/authed/projects/$slug/issues/$number":
-      return whole`${issueLabel} · ${ctx.projectName}`;
+      return ctx.issueNumber === undefined
+        ? ctx.projectName
+        : whole`${issueLabel} · ${ctx.projectName}`;
     case "/authed/projects/$slug/issues/$number/spec":
-      return whole`${ref} spec · ${ctx.projectName}`;
+      return ctx.issueNumber === undefined
+        ? ctx.projectName
+        : whole`${ref} spec · ${ctx.projectName}`;
     case "/authed/projects/$slug/attachments/$id":
       return ctx.filename === null
         ? site
@@ -174,14 +180,8 @@ function settled<T>(query: { isLoading: boolean }, value: T): T | undefined {
  * changes once per page.
  */
 export function TitleController() {
-  // A route that answered "not found" (`/admin` to anyone but an instance
-  // admin, T-660) leaves the page it refused to show in the matches, and the
-  // tab would be named after it.
   const match = useRouterState({
-    select: (s) =>
-      s.matches.some((m) => isNotFound(m.error))
-        ? undefined
-        : s.matches[s.matches.length - 1],
+    select: (s) => drawnMatches(s.matches).at(-1),
   });
   const {
     slug,
@@ -198,7 +198,11 @@ export function TitleController() {
     id?: string;
     name?: string;
   };
-  const issueNumber = numberParam ? Number(numberParam) : undefined;
+  // Only what could be a card's number: the tab would name `/issues/abc` by
+  // "#NaN" (T-1248).
+  const asNumber = Number(numberParam);
+  const issueNumber =
+    Number.isSafeInteger(asNumber) && asNumber > 0 ? asNumber : undefined;
   const hash = useRouterState({ select: (s) => s.location.hash });
 
   const project = useQuery({
@@ -207,8 +211,7 @@ export function TitleController() {
   });
   const issue = useQuery({
     ...issueQuery(slug ?? "", issueNumber ?? 0),
-    enabled:
-      slug != null && issueNumber != null && Number.isFinite(issueNumber),
+    enabled: slug != null && issueNumber != null,
   });
   // Named from the account rather than the address: `/users/12` reads the
   // same account as the `/users/<login>` it replaces itself with, so the

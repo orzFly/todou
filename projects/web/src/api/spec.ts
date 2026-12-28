@@ -13,6 +13,7 @@ import {
 } from "@todou/shared";
 import { issueQuery } from "@/api/issues.ts";
 import { api, meQuery } from "@/api/queries.ts";
+import { isMissing } from "@/lib/http-status.ts";
 import {
   computeVersionStats,
   type SpecFileStat,
@@ -76,7 +77,7 @@ export const specQuery = (slug: string, issueNumber: number) =>
       try {
         return await api.getSpec(slug, issueNumber);
       } catch (error) {
-        if (!(error instanceof TodouError && error.status === 404)) throw error;
+        if (!(error instanceof TodouError && isMissing(error))) throw error;
       }
       // `/spec` answers the same 404 for a card with no spec and for no card
       // at all (T-876), so the card itself is asked. Through the cache: the
@@ -88,7 +89,7 @@ export const specQuery = (slug: string, issueNumber: number) =>
           retry: false,
         });
       } catch (error) {
-        if (error instanceof TodouError && error.status === 404) {
+        if (error instanceof TodouError && isMissing(error)) {
           throw new MissingIssueError(error);
         }
         throw error;

@@ -16,7 +16,7 @@ import { projectQuery } from "@/api/queries.ts";
 import { useRecordProjectVisit } from "@/api/useProjectOrder.ts";
 import { PageFailure, useNoticeMargin } from "@/components/page-failure.tsx";
 import { PageTitle } from "@/components/shared/page-title.tsx";
-import { statusOf } from "@/lib/http-status.ts";
+import { isMissing, statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 
 // No project-name heading here: the shell's breadcrumb already carries it
@@ -83,7 +83,7 @@ export function ProjectRouteError({
   reset,
 }: ErrorComponentProps<Error>) {
   const margin = useNoticeMargin();
-  if (statusOf(error) === 404) return <ProjectMissing className={margin} />;
+  if (isMissing(error)) return <ProjectMissing className={margin} />;
   return <PageFailure error={error} reset={reset} className={margin} />;
 }
 

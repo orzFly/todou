@@ -8,11 +8,11 @@ import {
   useMatches,
   useParams,
 } from "@tanstack/react-router";
-import { FileWarningIcon, LockIcon } from "lucide-react";
+import { FileQuestionIcon, FileWarningIcon, LockIcon } from "lucide-react";
 import { useEffect } from "react";
 import { meQuery } from "@/api/queries.ts";
 import { PageTitle } from "@/components/shared/page-title.tsx";
-import { statusOf } from "@/lib/http-status.ts";
+import { isMissing, statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 
 /**
@@ -32,16 +32,39 @@ export function useNoticeMargin(): string | undefined {
  * a failure takes the page and nothing round it: the header stays, and the
  * categories beside a page of settings (T-1247).
  *
- * Under a project a 404 goes up to the project's own boundary, which knows
- * whether it is the project that is not there.
+ * Under a project a read that found nothing goes up to the project's own
+ * boundary, which knows whether it is the project that is not there.
  */
 export function RouteFailure({ error, reset }: ErrorComponentProps<Error>) {
   const margin = useNoticeMargin();
   const { slug } = useParams({ strict: false });
-  const status = statusOf(error);
-  if (status === 404 && slug !== undefined) throw error;
-  if (status === 403) return <PageRefused className={margin} />;
+  if (isMissing(error)) {
+    if (slug !== undefined) throw error;
+    return <PageMissing className={margin} />;
+  }
+  if (statusOf(error) === 403) return <PageRefused className={margin} />;
   return <PageFailure error={error} reset={reset} className={margin} />;
+}
+
+/**
+ * An address nothing answers to, or not to this reader: `/admin` says the same
+ * to whoever does not administer the instance (T-660).
+ */
+export function PageMissing({ className }: { className?: string }) {
+  const { slug } = useParams({ strict: false });
+  return (
+    <EmptyState
+      className={className}
+      orientation="vertical"
+      icon={FileQuestionIcon}
+      title={
+        <PageTitle>
+          This page does not exist, or you do not have access to it
+        </PageTitle>
+      }
+      action={<WaysOut slug={slug} />}
+    />
+  );
 }
 
 /** The page is there, and this reader may not read what it shows. */

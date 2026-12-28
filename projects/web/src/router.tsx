@@ -26,7 +26,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { ServerOffIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   boardSearchSchema,
   issueSearchSchema,
@@ -37,7 +37,7 @@ import { searchPageSchema } from "@/api/search.ts";
 import { userSearchParams, userSearchSchema } from "@/api/users.ts";
 import { BrandIcons } from "@/components/brand-icons.tsx";
 import { ConnectionBanner } from "@/components/connection-banner.tsx";
-import { RouteFailure } from "@/components/page-failure.tsx";
+import { PageMissing, RouteFailure } from "@/components/page-failure.tsx";
 import {
   PagePending,
   type PageSkeletonKind,
@@ -110,6 +110,14 @@ import { UserProfilePage } from "@/pages/user-profile.tsx";
 import { UserSettingsLayout } from "@/pages/user-settings-layout.tsx";
 
 const rootRoute = createRootRoute({
+  // An address no route has, and `/admin` to whoever may not see it. The
+  // shell is `authed`'s, which such an address never reaches, so it is drawn
+  // here (T-1248).
+  notFoundComponent: () => (
+    <AuthedLayout>
+      <PageMissing />
+    </AuthedLayout>
+  ),
   component: () => (
     <>
       <TitleController />
@@ -120,6 +128,14 @@ const rootRoute = createRootRoute({
     </>
   ),
 });
+
+/**
+ * For a route with pages of its own: an address under it that no page has is
+ * answered where the page would stand, with the rest of the route around it.
+ * The router looks for the nearest route that says so itself; one default for
+ * them all would leave every such address to the root.
+ */
+const answersUnder = { notFoundComponent: () => <PageMissing /> };
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -144,7 +160,7 @@ const authedRoute = createRoute({
   component: AuthedLayout,
 });
 
-function AuthedLayout() {
+function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   // The 15s retry interval is what retires the warm-state banner without
   // user action: meQuery only refetches on window focus otherwise, so the
   // banner would outlive the outage by minutes. 401 is excluded — a dead
@@ -231,9 +247,7 @@ function AuthedLayout() {
     const here = window.location.pathname + window.location.search;
     return (
       <>
-        <AppShell me={me.data}>
-          <Outlet />
-        </AppShell>
+        <AppShell me={me.data}>{children}</AppShell>
         <Dialog
           open={!sessionLoss.announced}
           onOpenChange={(open) => {
@@ -307,7 +321,7 @@ function AuthedLayout() {
           a visitor without a session can take the page's 401 first — long
           enough to flash that route's errorComponent before <Navigate> sends
           them to /login. The cost is that first-paint fetching stays serial. */}
-      {me.isPending ? <PagePending /> : <Outlet />}
+      {me.isPending ? <PagePending /> : children}
     </AppShell>
   );
 }
@@ -349,6 +363,7 @@ const projectRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/projects/$slug",
   component: ProjectLayout,
+  ...answersUnder,
   errorComponent: ProjectRouteError,
   // A move between two projects' copies of one route changes only a param,
   // and the router keeps the page mounted across that: every input the page
@@ -505,6 +520,7 @@ const projectSettingsRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "settings",
   component: ProjectSettingsLayout,
+  ...answersUnder,
   staticData: { pageSkeleton: "sections", backControl: "projects" },
 });
 
@@ -641,6 +657,7 @@ const userSettingsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/settings",
   component: UserSettingsLayout,
+  ...answersUnder,
   staticData: { pageSkeleton: "sections", ownSidebar: true },
 });
 
@@ -713,14 +730,13 @@ const adminRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/admin",
   component: AdminLayout,
+  ...answersUnder,
   staticData: { pageSkeleton: "sections", ownSidebar: true },
-  // In `beforeLoad` rather than in the component: no route here has a
-  // `notFoundComponent`, so a `notFound()` thrown while rendering has no
-  // boundary to land on. Aimed at the root, because that is where an address
-  // the router does not know ends up; left to bubble, it would be drawn
-  // inside the shell, unlike any unknown address. An account that cannot be
-  // read is left to `AuthedLayout`, which already knows what a 401 or an
-  // outage means.
+  // In `beforeLoad` rather than in the component, so none of the page's own
+  // reads go out. Aimed at the root, because that is where an address the
+  // router does not know ends up, and this is to look like one. An account
+  // that cannot be read is left to `AuthedLayout`, which already knows what a
+  // 401 or an outage means.
   //
   // The module's client is the one `main.tsx` provides, so this reads the
   // cache the page renders from; a test that visits /admin mounts it too.
