@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { todouLook } from "./todou-look.ts";
 
-const look = await todouLook({ orz: ["checkbox"] });
+const look = await todouLook({ orz: ["checkbox", "list"] });
 
 // The head's padding is 12px, its box 16px wide, and 8px and 3px follow: the
 // 39px that a row's words are moved in by.

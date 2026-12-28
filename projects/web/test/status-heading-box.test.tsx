@@ -11,7 +11,7 @@ import {
 } from "./palette-colors.ts";
 import { todouLook } from "./todou-look.ts";
 
-const look = await todouLook({ orz: ["checkbox", "board"] });
+const look = await todouLook({ orz: ["checkbox", "board", "list"] });
 
 /** The box a status heads a list's group with, or a board column's. */
 function boxOf(apart: boolean, around = ""): Element {

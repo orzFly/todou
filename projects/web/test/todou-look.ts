@@ -516,26 +516,30 @@ export async function todouLook({
     return rules;
   };
 
-  /** What wins, and the rules it came from. */
+  /**
+   * What wins, and the rules it came from. A condition of one of `from` is
+   * looked up in `all`: it may ask for what others set.
+   */
   const winners = (
     from: ReadRule[],
     subject: Subject,
     pseudoElement: string | null,
     asked: Media,
+    all: ReadRule[] = from,
   ): { look: Look; by: Set<ReadRule> } => {
     const media = {
       ...asked,
       container: widths(container, asked.container),
     };
     const inherited = (name: string): string | null => {
-      const setting = from.filter(({ declarations }) =>
+      const setting = all.filter(({ declarations }) =>
         declarations.some(({ prop }) => prop === name),
       );
       if (setting.length === 0) {
         throw new Error(`a rule asks for ${name}, which nothing here sets`);
       }
       for (let up = subject.parent; up !== null; up = up.parent) {
-        const value = winners(setting, up, null, media).look[name];
+        const value = winners(setting, up, null, media, all).look[name];
         if (value !== undefined && value !== "inherit") return value;
       }
       return null;

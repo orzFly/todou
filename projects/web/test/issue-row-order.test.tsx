@@ -403,7 +403,7 @@ describe("IssueRows (T-1085)", () => {
     const list = colored.row.closest(".todou-issue-rows") as HTMLElement;
     expect(list.style.getPropertyValue("--todou-status")).toBe("#8844cc");
     const drawn = look.on(list);
-    expect(drawn["background-color"]).toBe("var(--todou-group-floor)");
+    expect(drawn["--orz-color-floor"]).toBe("var(--todou-group-floor)");
     expect(drawn["--todou-group-floor"]).toContain("var(--todou-status) 12%");
     expect(
       look.of(".dark .todou-issue-rows[data-colored]")["--todou-group-floor"],

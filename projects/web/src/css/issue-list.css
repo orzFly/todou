@@ -20,15 +20,15 @@
     /* The square box that pins a group's head: paper, which shows at the
        head's round corners in place of the rows that pass behind them
        (T-167). It lies over the groove's whole top, lip and all, and past its
-       end over the open row's point: 12px out of the groove, and its shade.
+       end over the open row's point: 5px out of the groove, and its shade.
        That part is a shadow, for the box's own edge shows as a line on the
        paper where a zoom puts it between two pixels. Its last 2px are left to
        the groove, whose floor is the same: the edge of an open row is drawn
        round the row, and the first of a group has it there (T-1160). */
     .todou-issue-list-head {
       @apply -mx-lip bg-background;
-      box-shadow: 16px 0 0 0 var(--orz-background);
-      clip-path: inset(-2px -16px 2px -2px);
+      box-shadow: 10px 0 0 0 var(--orz-background);
+      clip-path: inset(-2px -10px 2px -2px);
     }
     @media (forced-colors: active) {
       .todou-issue-list-head {

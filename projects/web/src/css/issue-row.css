@@ -2,16 +2,16 @@
   @layer default {
     /* The floor of a group's groove, in a little of its status's colour. The
        shares are the ones orz mixes into a board column's floor. The colour is
-       the floor's alone, not what a groove is in here: a row steps back into
-       that while a card is open, and in the dark a label's chip is mixed into
-       it, so every group's rows look alike whichever holds the open one. */
+       the floor's alone, which shows in the open row's box as well, not what a
+       groove is in here: in the dark a label's chip is mixed into that, and
+       every group's are to look alike. */
     .todou-issue-rows[data-colored] {
       --todou-group-floor: color-mix(
         in oklab,
         var(--todou-status) 12%,
         var(--orz-muted)
       );
-      background-color: var(--todou-group-floor);
+      --orz-color-floor: var(--todou-group-floor);
     }
     .dark .todou-issue-rows[data-colored] {
       --todou-group-floor: color-mix(
