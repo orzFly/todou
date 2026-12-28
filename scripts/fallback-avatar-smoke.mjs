@@ -434,14 +434,15 @@ async function main() {
         await evaluate(list, () => {
           window.__notReloaded = true;
         });
-        // `APPEARANCE` waits on no avatar, so the radios may still be loading.
+        // `APPEARANCE` waits on no avatar, so the radios may still be loading,
+        // and are there but switched off until the account's settings are read.
         const radioDeadline = Date.now() + 15_000;
         const radioAt = () =>
           evaluate(
             profile,
             (id) => {
               const radio = document.getElementById(id);
-              if (!radio) return null;
+              if (!radio || radio.disabled) return null;
               radio.scrollIntoView({ block: "center" });
               const box = radio.getBoundingClientRect();
               return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

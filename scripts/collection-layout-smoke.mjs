@@ -4188,30 +4188,37 @@ async function postReply(page, text) {
  * Where a `#comment-` address put its comment, against what is pinned over it
  * and the comment box under it, and the strip between them the page declares
  * through the root's scroll-padding, which `useScrollInsets` writes from those
- * same layers and orz's `revealBlock` centres a block in.
+ * same layers and orz's `revealBlock` centres a block in, and through the
+ * comment's own scroll-margin.
  */
 function landing(id) {
   const header = document
     .querySelector("header")
     .getBoundingClientRect().bottom;
   const bar = document.querySelector('[data-testid="issue-return-row"]');
-  const pinned = bar
-    ? Math.max(header, bar.getBoundingClientRect().bottom)
-    : header;
+  const target = document.getElementById(`comment-${id}`);
+  // Where the head of a run is a strip, it stands under the title over every
+  // comment of the run (T-1161).
+  const head = target
+    .closest('[data-form="strip"]')
+    ?.querySelector("[data-run-head] > [data-header-follow]");
+  const pinned =
+    (bar ? Math.max(header, bar.getBoundingClientRect().bottom) : header) +
+    (head ? head.getBoundingClientRect().height : 0);
   const follow = document.querySelector("main [data-vv-follow]");
   const root = getComputedStyle(document.documentElement);
   // `auto` where nothing is written, which is no inset.
   const inset = (value) => Number.parseFloat(value) || 0;
-  const comment = document
-    .getElementById(`comment-${id}`)
-    .getBoundingClientRect();
+  const comment = target.getBoundingClientRect();
   return {
     top: comment.top,
     bottom: comment.bottom,
     pinned,
     composer: follow ? follow.getBoundingClientRect().top : innerHeight,
     strip: {
-      top: inset(root.scrollPaddingTop),
+      top:
+        inset(root.scrollPaddingTop) +
+        inset(getComputedStyle(target).scrollMarginTop),
       bottom: innerHeight - inset(root.scrollPaddingBottom),
     },
     scrollY,
