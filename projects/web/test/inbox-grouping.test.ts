@@ -1,6 +1,6 @@
 import type { InboxItem, MemberRole } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { groupInboxItems } from "../src/api/inbox.ts";
+import { groupInboxItems, inboxGroups } from "../src/api/inbox.ts";
 import { matchesTab } from "../src/components/inbox/inbox-panel.tsx";
 
 function makeItem(
@@ -57,6 +57,45 @@ function makeItem(
     ...overrides,
   };
 }
+
+describe("inboxGroups (T-1193)", () => {
+  const numbersOf = (items: InboxItem[]) =>
+    inboxGroups(items).flatMap((group) => group.items.map((i) => i.number));
+  const role = (viewer_role: MemberRole) => ({
+    project: { id: 1, slug: "a", name: "a", viewer_role },
+  });
+
+  it("puts what waits on the reader first, by its answer or its review", () => {
+    expect(
+      numbersOf([
+        makeItem("a", 1),
+        makeItem("a", 2, { open_questions: 1 }),
+        makeItem("a", 3, { mentions_you: true }),
+        makeItem("a", 4, { pending_spec_review: true }),
+      ]),
+    ).toEqual([2, 4, 1, 3]);
+  });
+
+  it("does not where it has reminded, is closed, or waits on somebody else", () => {
+    const closed = makeItem("a", 1).status;
+    expect(
+      numbersOf([
+        makeItem("a", 1),
+        makeItem("a", 2, { open_questions: 1, questions_reminded: true }),
+        makeItem("a", 3, {
+          pending_spec_review: true,
+          spec_review_reminded: true,
+        }),
+        makeItem("a", 4, {
+          open_questions: 1,
+          status: { ...closed, category: "closed" },
+        }),
+        makeItem("a", 5, { open_questions: 1, ...role("guest") }),
+        makeItem("a", 6, { open_questions: 1, ...role("writer") }),
+      ]),
+    ).toEqual([6, 1, 2, 3, 4, 5]);
+  });
+});
 
 describe("groupInboxItems", () => {
   it("returns nothing for an empty inbox", () => {

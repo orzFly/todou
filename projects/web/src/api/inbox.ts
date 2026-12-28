@@ -9,6 +9,7 @@ import {
   type InboxReason,
   isInboxFor,
   type UnreadTotal,
+  waitsOnReader,
 } from "@todou/shared";
 import { useEffect } from "react";
 import { whenLetGo } from "@/api/held-lists.ts";
@@ -130,6 +131,23 @@ export function groupInboxItems(items: InboxItem[]): InboxGroup[] {
   }
   return [...groups.values()];
 }
+
+/**
+ * The same groups as they are drawn: in each, what waits on the reader comes
+ * before the rest (T-1193). The groups themselves, and the rows on either side
+ * of that line, stay in the order they came.
+ */
+export const inboxGroups = (
+  items: InboxItem[],
+  waits: (item: InboxItem) => boolean = waitsOnReader,
+): InboxGroup[] =>
+  groupInboxItems(items).map(({ project, items: rows }) => ({
+    project,
+    items: [
+      ...rows.filter((row) => waits(row)),
+      ...rows.filter((row) => !waits(row)),
+    ],
+  }));
 
 /** Exact per-project row counts, even when the payload is trimmed. */
 export function unreadCounts(

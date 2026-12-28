@@ -571,6 +571,32 @@ describe("the guest role", () => {
         // The mention on A would have put A here for anyone else named.
         expect(numbersOf(mine), path).toEqual([G.number]);
       }
+      // What waits for an answer is sent past the limit (T-1193): on a card
+      // they cannot see it is not theirs to have, whatever the limit.
+      const asked = await send(
+        "POST",
+        `/projects/${P}/issues/${A.number}/comments`,
+        admin(),
+        {
+          body: "Which way?",
+          component: {
+            type: "questions",
+            questions: [
+              { question: "Which?", options: [{ label: "a" }, { label: "b" }] },
+            ],
+          },
+        },
+      );
+      expect(asked.status).toBe(201);
+      const first = await json(await get("/me/inbox?limit=1", one));
+      expect(
+        numbersOf(
+          first.items.filter(
+            (i: { project: { slug: string } }) => i.project.slug === P,
+          ),
+        ),
+      ).toEqual([G.number]);
+      expect(first.unread_counts[P]).toBe(1);
     });
 
     cover("what is unread in a status, and reading all of it", async () => {

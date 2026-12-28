@@ -9,7 +9,9 @@ const inboxRoute = createRoute({
   summary:
     "Cross-project attention list: unread foreign activity, specs " +
     "awaiting my review, open questions. Sorted by last_activity_at " +
-    "descending; `limit` applies per project to `items` only, not `unread_counts`.",
+    "descending; `limit` applies per project to `items` only, not " +
+    "`unread_counts`, and never leaves out a card that waits for my answer " +
+    "or my review.",
   request: { query: InboxQuery },
   responses: {
     200: {

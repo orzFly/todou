@@ -27,3 +27,13 @@ export function isInboxFor(item: InboxItem, reason: InboxReason): boolean {
       );
   }
 }
+
+/**
+ * Whether the card waits on the reader, for an answer or for a review: such
+ * cards come first in each project of their inbox, and the server sends every
+ * one of them (T-1193). Not once it is closed, whose questions wait on nobody
+ * (T-111).
+ */
+export const waitsOnReader = (item: InboxItem): boolean =>
+  item.status.category !== "closed" &&
+  (isInboxFor(item, "specs") || isInboxFor(item, "questions"));

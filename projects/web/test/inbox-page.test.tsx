@@ -520,9 +520,9 @@ describe("InboxPage", () => {
         [
           [
             "/projects/b",
-            ["issue 9", "issue 7", "issue 5", "issue 3", "issue 1"],
+            ["issue 7", "issue 3", "issue 9", "issue 5", "issue 1"],
           ],
-          ["/projects/a", ["issue 8", "issue 6", "issue 4", "issue 2"]],
+          ["/projects/a", ["issue 6", "issue 4", "issue 8", "issue 2"]],
         ],
       ],
     ] as const) {
@@ -550,9 +550,9 @@ describe("InboxPage", () => {
       expect(visibleGroups(view.container)).toEqual([
         [
           "/projects/b",
-          ["issue 9", "issue 7", "issue 5", "issue 3", "issue 1"],
+          ["issue 7", "issue 3", "issue 9", "issue 5", "issue 1"],
         ],
-        ["/projects/a", ["issue 8", "issue 6", "issue 4", "issue 2"]],
+        ["/projects/a", ["issue 6", "issue 4", "issue 8", "issue 2"]],
       ]);
       expect(
         view.getByRole("button", { name: "All" }).getAttribute("aria-pressed"),

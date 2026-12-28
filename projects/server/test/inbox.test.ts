@@ -488,6 +488,53 @@ describe("cross-project inbox T-97", () => {
     await markRead(PB, b);
   });
 
+  it("sends what waits on the reader past the limit, and the newest of the rest (T-1193)", async () => {
+    const asked = await createIssue(PB, "asked long ago");
+    await ask(PB, asked, bob.headers, "Which?");
+    await settle();
+    const pushed = await createIssue(PB, "pushed long ago");
+    await pushSpec(PB, pushed, bob.headers);
+    const news: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      await settle();
+      const n = await createIssue(PB, `news ${i}`);
+      await comment(PB, n, bob.headers, "news");
+      news.unshift(n);
+    }
+    const cut = async (limit: number) => {
+      const page = await items(`?limit=${limit}&projects=${PB}`);
+      return {
+        rows: page.items.map((i: { number: number }) => i.number),
+        truncated: page.truncated,
+        // What the page cannot say itself, it says of a project cut short.
+        told: PB in page.unread_comments_by_reason,
+        count: page.unread_counts[PB],
+      };
+    };
+    const short = { truncated: true, told: true, count: 5 };
+    expect(await cut(3)).toEqual({
+      ...short,
+      rows: [news[0], pushed, asked],
+    });
+    expect(await cut(1)).toEqual({ ...short, rows: [pushed, asked] });
+    expect(await cut(5)).toEqual({
+      truncated: false,
+      told: false,
+      count: 5,
+      rows: [...news, pushed, asked],
+    });
+    // Over the limit by what waits alone, and nothing left out.
+    for (const n of news) await markRead(PB, n);
+    expect(await cut(1)).toEqual({
+      truncated: false,
+      told: false,
+      count: 2,
+      rows: [pushed, asked],
+    });
+    for (const n of [asked, pushed]) await setStatus(PB, n, "closed");
+    for (const n of [asked, pushed]) await markRead(PB, n);
+  });
+
   it("counts before the per-project limit and derives truncation from counts", async () => {
     const nums: number[] = [];
     for (let i = 0; i < 3; i++) {

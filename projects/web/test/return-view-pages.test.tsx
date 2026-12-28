@@ -2259,7 +2259,8 @@ describe("the inbox tab carried by its URL", () => {
     await settle(200);
 
     expect(selectedTab(view)).toBe("All");
-    expect(rowIds(view.container)).toEqual(["41", "42"]);
+    // Its spec waits for a review, so 42 is before what is newer (T-1193).
+    expect(rowIds(view.container)).toEqual(["42", "41"]);
   });
 
   it("stays on the tab the reader picked when the rows refresh underneath", async () => {

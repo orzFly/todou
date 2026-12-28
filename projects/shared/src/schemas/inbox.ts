@@ -28,7 +28,11 @@ export const INBOX_REASONS = [
 ] as const;
 export type InboxReason = (typeof INBOX_REASONS)[number];
 
-/** Query of GET /me/inbox. `limit` is per project, not global. */
+/**
+ * Query of GET /me/inbox. `limit` is per project, not global. What waits on
+ * the caller (`waitsOnReader`) is sent whatever the limit, and takes of its
+ * room (T-1193).
+ */
 export const InboxQuery = lazySchema(() =>
   z.object({
     /** Comma-separated slugs; omitted = every project the caller can read. */
@@ -97,7 +101,7 @@ export type InboxItem = z.infer<typeof InboxItem>;
 export const InboxPage = lazySchema(() =>
   z.object({
     items: z.array(InboxItem),
-    /** True when any project hit the per-project limit. */
+    /** True when `limit` left out rows of any project. */
     truncated: z.boolean(),
     /**
      * Number of inbox rows per project slug before `limit` trims `items`.

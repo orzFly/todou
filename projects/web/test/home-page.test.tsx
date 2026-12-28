@@ -879,7 +879,7 @@ describe("the inbox beside an open card (T-904)", () => {
         page({ alpha: 2 }, [rows[0], read, rows[2]] as InboxPage["items"]),
       );
     });
-    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+    expect(rowTitles()).toEqual(["alpha 2", "alpha 1", "alpha 3"]);
     const row = screen
       .getByRole("link", { name: "alpha 2" })
       .closest("li") as HTMLElement;
@@ -1040,7 +1040,8 @@ describe("the open card's kept row goes on updating with the inbox (T-930)", () 
       home,
       page({ alpha: 2 }, [rows[0], rows[2]] as InboxPage["items"]),
     );
-    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+    // Answered and approved, and still where it stood among what waits.
+    expect(rowTitles()).toEqual(["alpha 2", "alpha 1", "alpha 3"]);
     const row = rowOf("alpha 2");
     expect(row.hasAttribute("data-current")).toBe(true);
     expect(within(row).queryByRole("link", { name: /question/ })).toBeNull();
@@ -1074,6 +1075,81 @@ describe("the open card's kept row goes on updating with the inbox (T-930)", () 
     expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
     expect(rowOf("alpha 2").textContent).toContain("Todo");
     expect(rowOf("alpha 2").textContent).not.toContain("Shipped");
+  });
+});
+
+describe("what waits on the reader comes first in each project (T-1193)", () => {
+  const day = (n: number) =>
+    `2026-01-${String(n).padStart(2, "0")}T00:00:00.000Z`;
+  const asked = { open_questions: 1 };
+  const pushed = {
+    pending_spec_review: true,
+    spec_version: 1,
+    spec_review_status: "unreviewed",
+  } as const;
+  const at = (n: number) => ({ last_activity_at: day(n) });
+  const all = {
+    news9: inboxItem("alpha", 9, at(9)),
+    beta: inboxItem("beta", 1, { ...at(8), ...asked }),
+    asked7: inboxItem("alpha", 7, { ...at(7), ...asked }),
+    news6: inboxItem("alpha", 6, at(6)),
+    spec5: inboxItem("alpha", 5, { ...at(5), ...pushed }),
+    asked4: inboxItem("alpha", 4, { ...at(4), ...asked }),
+  };
+  const counts = { alpha: 5, beta: 1 };
+  const serve = (
+    { client, getInbox }: ReturnType<typeof renderHome>,
+    items: InboxPage["items"],
+  ) =>
+    act(async () => {
+      const next = page(counts, items);
+      getInbox.mockResolvedValue(next);
+      client.setQueryData(["inbox"], next);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  const home = () =>
+    renderHome({
+      projects: [project("alpha"), project("beta")],
+      inbox: page(counts, Object.values(all)),
+    });
+
+  it("newest first on either side of the line, and the projects as they were", async () => {
+    home();
+    await screen.findByRole("link", { name: "alpha 9" });
+    expect(rowTitles()).toEqual([
+      "alpha 7",
+      "alpha 5",
+      "alpha 4",
+      "alpha 9",
+      "alpha 6",
+      "beta 1",
+    ]);
+  });
+
+  it("leaves the open card's row where it stood once it is dealt with", async () => {
+    const here = home();
+    await openRow(here.router, "alpha 5");
+    const stood = rowTitles();
+    // Reviewed: the inbox has it no longer.
+    const { spec5, ...rest } = all;
+    await serve(here, Object.values(rest));
+    expect(rowTitles()).toEqual(stood);
+    // Or has it still, for what was said since, and as the newest of all.
+    const said = { ...spec5, pending_spec_review: false, ...at(10) };
+    await serve(here, [said, ...Object.values(rest)]);
+    expect(rowTitles()).toEqual(stood);
+    // The next one opened, it goes where it belongs.
+    await openRow(here.router, "alpha 7");
+    await waitFor(() =>
+      expect(rowTitles()).toEqual([
+        "alpha 7",
+        "alpha 4",
+        "alpha 5",
+        "alpha 9",
+        "alpha 6",
+        "beta 1",
+      ]),
+    );
   });
 });
 
@@ -1354,7 +1430,7 @@ describe("a kept row in a status that reminds once (T-1001)", () => {
       home.client.setQueryData(["inbox"], read);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(rowTitles()).toEqual(["alpha 1", "alpha 2", "alpha 3"]);
+    expect(rowTitles()).toEqual(["alpha 2", "alpha 1", "alpha 3"]);
     expect(partOf(specOf(), "badge").variant).toBe("secondary");
     expect(partOf(specOf(), "badge").intent).toBeUndefined();
 

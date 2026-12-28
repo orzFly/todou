@@ -25,6 +25,7 @@ import {
   type Status,
   type UnreadTotal,
   type Watcher,
+  waitsOnReader,
 } from "@todou/shared";
 import { CheckCheckIcon, InboxIcon } from "lucide-react";
 import {
@@ -39,9 +40,9 @@ import {
 } from "react";
 import { INBOX_LISTS } from "@/api/held-lists.ts";
 import {
-  groupInboxItems,
   type InboxGroup,
   inboxCards,
+  inboxGroups,
   inboxQuery,
   inboxUnread,
   useInboxRowsDrawn,
@@ -229,8 +230,12 @@ function heldIndex(
 
 type Held = {
   item: InboxItem;
-  /** The row above it when it was last in the list; `null` at the top. */
+  /** Its last activity as its card was opened, which is where it stands. */
+  at: string;
+  /** The row above it when it last stood there; `null` at the top. */
   after: InboxItem | null;
+  /** It has waited on the reader while its card was open. */
+  waited: boolean;
   tab: InboxTab;
   /**
    * A Mark read covering the row was clicked while the inbox held the write
@@ -249,12 +254,15 @@ type Held = {
  * closing the card, opening another, changing the tab, or a Mark read that
  * covers it lets it go. The server no longer has it, so once kept past its
  * card nothing the reader does to the inbox could clear it. A row that still
- * has a reason to be here (a question, a spec) is in the list anyway and is
- * drawn as the list has it.
+ * has a reason to be here (a question, a spec) is drawn as the list has it.
  *
  * Only the row is kept (T-930). It stands where the inbox would put it if it
  * still had it, so the projects and rows around it go on moving as the inbox
  * does, and it is drawn as the card now is.
+ *
+ * Either way it stands where it stood as its card was opened (T-1193): an
+ * answer or a review is news of the card, and would take it and its project
+ * to the top under the reader, or down from among the cards that wait.
  */
 function useHeldRow(
   items: InboxItem[] | undefined,
@@ -268,6 +276,8 @@ function useHeldRow(
   updatedAt: () => number,
 ): {
   rows: InboxItem[] | undefined;
+  /** A row that stands among those that wait, the one kept there included. */
+  waits: (item: InboxItem) => boolean;
   /** Let the row go with the sweep's write, or only if it is the named project's. */
   release: (slug?: string) => void;
 } {
@@ -286,9 +296,19 @@ function useHeldRow(
     const index = items.findIndex((item) => isCard(item, current));
     const found = items[index];
     if (found !== undefined) {
-      const after = items[index - 1] ?? null;
-      if (next === null || next.item !== found || next.after !== after) {
-        next = { item: found, after, tab };
+      const at = next?.at ?? found.last_activity_at;
+      const after =
+        next === null || found.last_activity_at === at
+          ? (items[index - 1] ?? null)
+          : next.after;
+      const waited = next?.waited || waitsOnReader(found);
+      if (
+        next === null ||
+        next.item !== found ||
+        next.after !== after ||
+        next.waited !== waited
+      ) {
+        next = { item: found, at, after, waited, tab };
       }
     }
   }
@@ -314,12 +334,18 @@ function useHeldRow(
     [kept, card, project],
   );
   const after = next?.after ?? null;
+  const at = next?.at;
   const rows = useMemo(() => {
-    if (items === undefined || read === null) return items;
-    if (items.some((item) => isCard(item, cardOf(read)))) return items;
-    const at = heldIndex(items, read.last_activity_at, after);
-    return [...items.slice(0, at), read, ...items.slice(at)];
-  }, [items, read, after]);
+    if (items === undefined || read === null || at === undefined) return items;
+    const here = items.find((item) => isCard(item, cardOf(read)));
+    if (here?.last_activity_at === at) return items;
+    const others = items.filter((item) => item !== here);
+    const index = heldIndex(others, at, after);
+    return [...others.slice(0, index), here ?? read, ...others.slice(index)];
+  }, [items, read, at, after]);
+  const waited = next?.waited ? cardOf(next.item) : null;
+  const waits = (item: InboxItem) =>
+    waitsOnReader(item) || (waited !== null && isCard(item, waited));
   const release = useCallback(
     (slug?: string) => {
       const sweptAt = updatedAt();
@@ -331,7 +357,7 @@ function useHeldRow(
     },
     [updatedAt],
   );
-  return { rows, release };
+  return { rows, waits, release };
 }
 
 /**
@@ -373,7 +399,8 @@ function useSweptPlace(
 
 /**
  * The cross-project inbox (T-97): everything that needs my attention,
- * grouped by project (design decision on the card), newest group first.
+ * grouped by project (design decision on the card), newest group first, and
+ * in each what waits on the reader before the rest (T-1193).
  *
  * On its own it is the home page on a narrow window, scrolled with the
  * window. In the shell's pane (`pane`) it scrolls in its own column, and
@@ -408,12 +435,11 @@ export function InboxPanel({
     () => data?.items.filter((item) => matchesTab(item, tab)),
     [data, tab],
   );
-  const { rows: shown, release } = useHeldRow(
-    filtered,
-    current,
-    tab,
-    () => inbox.dataUpdatedAt,
-  );
+  const {
+    rows: shown,
+    waits,
+    release,
+  } = useHeldRow(filtered, current, tab, () => inbox.dataUpdatedAt);
   // A tab's Mark read reads the cards that are in it and no others (T-1177);
   // All's reads everything, what the inbox does not list included.
   const reason = tab === "all" ? undefined : tab;
@@ -557,7 +583,7 @@ export function InboxPanel({
   }
   if (!hasContent || shown === undefined) return <InboxSkeleton />;
 
-  const groups = groupInboxItems(shown);
+  const groups = inboxGroups(shown, waits);
   const emptyTab = EMPTY_TABS.find((each) => each.tab === tab);
 
   return frame(

@@ -10,6 +10,7 @@ import {
   type MemberRole,
   type MePrefs,
   type MuteReason,
+  waitsOnReader,
 } from "@todou/shared";
 import {
   and,
@@ -639,7 +640,14 @@ export async function groupInbox(
       0,
     );
     if (unreadComments > 0) projectComments.set(project.slug, unreadComments);
-    if (slice.length > limit) {
+    slice.sort((a, b) => b.at.getTime() - a.at.getTime());
+    // What waits on the reader is sent however old it is: left out, nothing
+    // on the page would say that somebody is waiting (T-1193). The newest of
+    // the rest have the room that is left.
+    let room = limit - slice.filter(({ item }) => waitsOnReader(item)).length;
+    const sent = slice.filter(({ item }) => waitsOnReader(item) || room-- > 0);
+    items.push(...sent.map((s) => s.item));
+    if (sent.length < slice.length) {
       byReason.set(
         project.slug,
         Object.fromEntries(
@@ -654,8 +662,6 @@ export async function groupInbox(
         ),
       );
     }
-    slice.sort((a, b) => b.at.getTime() - a.at.getTime());
-    items.push(...slice.slice(0, limit).map((s) => s.item));
   }
   return {
     items,
@@ -898,6 +904,6 @@ export async function getInbox(
           : [...counts.keys()].map((slug) => [slug, asOf]),
       ),
     ),
-    truncated: [...counts.values()].some((n) => n > query.limit),
+    truncated: slices.some((slice) => slice.byReason.size > 0),
   };
 }

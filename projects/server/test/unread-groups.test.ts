@@ -406,8 +406,11 @@ describe.each(PLACEMENTS)("a group's unread, T-1140 (%s)", (placement) => {
 
     it("counts by reason what a page of the inbox leaves out, and reads that too", async () => {
       const cards = await four();
+      // The two that wait for an answer are sent whatever the limit (T-1193).
       const page = await inbox("&limit=1");
-      expect(page.items).toHaveLength(1);
+      expect(
+        page.items.map((item: { number: number }) => item.number).sort(),
+      ).toEqual([cards.asked, cards.askedToo].sort());
       expect(page.unread_comments_by_reason).toEqual({
         [slug]: { mentions: 1, comments: 7, specs: 0, questions: 3 },
       });
