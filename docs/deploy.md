@@ -539,7 +539,8 @@ loginctl show-user todou | grep Linger           # expect Linger=yes
 
 Every request is answered on one thread, and with PGlite the database runs on
 it too. Every hour in which there were requests, the server logs how busy that
-thread was and which kinds of request took the most of it:
+thread was and which kinds of request took the most of it. When it is stopped it
+logs the same of the time since, unless that is less than a minute:
 
 ```bash
 journalctl --user -u todou | grep 'load:'

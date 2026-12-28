@@ -150,4 +150,75 @@ describe("the line of what the server was busy with (T-1174)", () => {
     vi.advanceTimersByTime(60 * 60_000);
     expect(log).toHaveBeenCalledTimes(1);
   });
+
+  describe("when the server stops", () => {
+    /** Goes on by hand: three quarters of it busy. */
+    let ran: number;
+    let log: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      ran = 0;
+      const at = (ms: number) => ({
+        active: ms * 0.75,
+        idle: ms * 0.25,
+        utilization: 0.75,
+      });
+      vi.spyOn(performance, "eventLoopUtilization").mockImplementation(
+        (now, since) =>
+          now && since
+            ? at(now.active + now.idle - since.active - since.idle)
+            : at(ran),
+      );
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      log = vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    it("writes what it has counted by then", async () => {
+      const stop = startLoadLog();
+      await t.app.request("/api/auth/mode");
+      ran = 7 * 60_000;
+      stop();
+      expect(log.mock.calls).toEqual([
+        [
+          expect.stringMatching(
+            /^load: last 7\.0 min, main thread 75% busy \| GET \/api\/auth\/mode 1 requests 0\.0 s$/,
+          ),
+        ],
+      ]);
+    });
+
+    it("writes nothing of less than a minute", async () => {
+      const stop = startLoadLog();
+      await t.app.request("/api/auth/mode");
+      ran = 59_999;
+      stop();
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it("writes only what came after the last line", async () => {
+      const stop = startLoadLog();
+      await t.app.request("/api/auth/mode");
+      ran = 60 * 60_000;
+      vi.advanceTimersByTime(60 * 60_000);
+      await t.app.request("/api/cli");
+      await t.app.request("/api/cli");
+      ran += 5 * 60_000;
+      stop();
+      expect(log.mock.calls).toEqual([
+        [expect.stringMatching(/^load: last 60\.0 min, .*\/mode 1 requests/)],
+        [
+          expect.stringMatching(
+            /^load: last 5\.0 min, .* busy \| GET \/api\/cli 2 requests \S+ s$/,
+          ),
+        ],
+      ]);
+    });
+
+    it("writes nothing where nobody asked for anything", () => {
+      const stop = startLoadLog();
+      ran = 7 * 60_000;
+      stop();
+      expect(log).not.toHaveBeenCalled();
+    });
+  });
 });

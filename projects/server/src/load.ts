@@ -8,9 +8,9 @@ import type { AppEnv } from "./auth/middleware.ts";
  *
  * All of it shares one thread with PGlite, so one heavy kind of request, or
  * very many of a light one, slows everybody down, and from the outside they
- * look the same. A line in the log every hour tells them apart. It names
- * routes by their pattern, so nothing in it says who asked, for which project
- * or card, or what was in it.
+ * look the same. A line in the log every hour, and when the server stops, tells
+ * them apart. It names routes by their pattern, so nothing in it says who
+ * asked, for which project or card, or what was in it.
  */
 type Kind = { requests: number; databaseMs: number };
 
@@ -18,6 +18,8 @@ const kinds = new Map<string, Kind>();
 const current = new AsyncLocalStorage<Kind>();
 
 const INTERVAL_MS = 60 * 60 * 1000;
+/** What a server that stops has counted for less than this is not written. */
+const SHORTEST_MS = 60 * 1000;
 /** Kinds named in a line. */
 const NAMED = 8;
 
@@ -96,15 +98,25 @@ export function takeLoadLine(busy: {
   return line;
 }
 
-/** Returns a stop function, as `startHousekeeping` does. */
+/**
+ * Returns a stop function, as `startHousekeeping` does. It writes what has been
+ * counted since the last line: a server deployed more than once an hour would
+ * otherwise never write one.
+ */
 export function startLoadLog(intervalMs: number = INTERVAL_MS): () => void {
   let since = performance.eventLoopUtilization();
-  const timer = setInterval(() => {
+  const write = (shortestMs: number) => {
     const now = performance.eventLoopUtilization();
-    const line = takeLoadLine(performance.eventLoopUtilization(now, since));
+    const busy = performance.eventLoopUtilization(now, since);
+    if (busy.active + busy.idle < shortestMs) return;
     since = now;
+    const line = takeLoadLine(busy);
     if (line !== null) console.log(line);
-  }, intervalMs);
+  };
+  const timer = setInterval(() => write(0), intervalMs);
   timer.unref();
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    write(SHORTEST_MS);
+  };
 }
