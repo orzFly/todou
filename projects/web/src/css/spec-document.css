@@ -122,8 +122,10 @@
     }
     /* Where the words or the lines typed to say where are: the words painted
        by name, a block whole. The colour is that of a selection, which this
-       stands in for while the focus is in the field. */
-    ::highlight(spec-passage) {
+       stands in for while the focus is in the field. In the document alone: a
+       highlight the root has as well restyles the whole page at every view
+       transition (T-1197). */
+    .todou-spec-document ::highlight(spec-passage) {
       background-color: var(--orz-selection);
       color: var(--orz-selection-foreground);
     }
