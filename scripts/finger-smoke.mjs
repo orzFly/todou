@@ -6,6 +6,8 @@
  * - it leaves nothing lit behind it (T-1241). A phone goes on matching
  *   `:hover` on what was last touched, which is forced here on a row of the
  *   list, a card of the board and a hit of the search: each looks as at rest.
+ * - it reaches the marks of an inbox row (T-1242): the count marks the card
+ *   read, the spec's opens the review and the question's opens the question.
  *
  * Every case runs once as the page is, and once more for its fault, which has
  * to turn it red. Chromium's own touch, not iOS's.
@@ -33,6 +35,14 @@ const { values: args } = parseArgs({
 });
 
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
+
+const touch = (page, type, ...touchPoints) =>
+  page.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+async function tap(page, { x, y }) {
+  await touch(page, "touchStart", { x, y });
+  await touch(page, "touchEnd");
+}
 
 /** The part once it has stood still for a while, its middle and its box. */
 async function still(page, selector) {
@@ -133,10 +143,62 @@ const letsGo =
     return { ok: rest.length > 3 && lit.length === 0, saw: lit.slice(0, 2) };
   };
 
+/** Taps a mark in the inbox row of the card, and says what came of it. */
+const reaches = (mark) => async (page, cards) => {
+  await page.navigate(cards.web);
+  const { number, find, came } = MARKS[mark](cards);
+  const row = `.todou-issue-row:has(a.todou-issue-row-title[href*="/${cards.slug}/issues/${number}"])`;
+  const at = await still(page, `${row} ${find}`);
+  // A card asked something opens on its question by its title as well.
+  const mine = await evaluate(
+    page,
+    ({ x, y }, mark) => document.elementFromPoint(x, y)?.closest(mark) !== null,
+    at,
+    find,
+  );
+  await tap(page, at);
+  const saw = await evaluate(
+    page,
+    async (row) => {
+      for (const end = performance.now() + 4000; performance.now() < end; ) {
+        const now = `${location.pathname}${location.hash}`;
+        const unread = document.querySelector(
+          `${row} .todou-mark-read-button:not([aria-hidden])`,
+        );
+        if (now !== "/" || unread === null) return { now, unread: false };
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      return { now: location.pathname, unread: true };
+    },
+    row,
+  );
+  return { ok: mine && came(saw), saw: { ...saw, mine } };
+};
+
+const MARKS = {
+  count: ({ asked }) => ({
+    number: asked,
+    find: ".todou-mark-read-button",
+    came: ({ now, unread }) => now === "/" && !unread,
+  }),
+  spec: ({ slug, pushed }) => ({
+    number: pushed,
+    find: 'a[href*="/spec"]',
+    came: ({ now }) => now === `/projects/${slug}/issues/${pushed}/spec`,
+  }),
+  question: ({ slug, asked }) => ({
+    number: asked,
+    find: '.todou-issue-row-cluster a[href*="#"]',
+    came: ({ now }) => now.startsWith(`/projects/${slug}/issues/${asked}#`),
+  }),
+};
+
 const list = (slug) => `/projects/${slug}`;
 const board = (slug) => `/projects/${slug}/board`;
 const search = (slug) => `/projects/${slug}/search?q=potatoes`;
 const LOOKS = ["default", "luna-desk"];
+const UNDER =
+  ".todou-issue-row-title{position:relative;z-index:1}.todou-issue-row-cluster{z-index:0!important}";
 
 /** `run` says whether the case holds, and what it saw. */
 const CASES = LOOKS.flatMap((look) => [
@@ -149,6 +211,12 @@ const CASES = LOOKS.flatMap((look) => [
     look,
     run: letsGo(path, selector),
     fault: {},
+  })),
+  ...Object.keys(MARKS).map((mark) => ({
+    name: `reaches-the-${mark}-${look}`,
+    look,
+    run: reaches(mark),
+    fault: { css: UNDER },
   })),
 ]);
 

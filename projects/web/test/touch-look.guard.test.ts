@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss, { type AtRule, type Container, type Rule } from "postcss";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { sheetFiles, splitTop } from "./look-css.ts";
+import { type TodouLook, todouLook } from "./todou-look.ts";
 
 /**
  * What a stylesheet of ours does under a finger, which nobody sees on a desk.
@@ -112,5 +113,70 @@ describe("a finger leaves nothing lit behind it (T-1241)", () => {
         left(css).map((selector) => `${file} ${selector}`),
       ),
     ).toEqual([]);
+  });
+});
+
+const looks = new Map<string, TodouLook>();
+beforeAll(async () => {
+  looks.set("the default look", await todouLook());
+  for (const skin of readdirSync(SKINS)) {
+    const extra = skinSheets
+      .filter(([file]) => file.startsWith(`skins/${skin}/`))
+      .map(([, css]) => css.replace(/^@import .*$/gm, ""))
+      .join("\n");
+    looks.set(skin, await todouLook({ extra }));
+  }
+});
+
+/** What a skin lifts or places for a finger alone, and why nothing is under it. */
+const LIFTED: Record<string, string> = {
+  ".todou-issue-row-title": "its marks are lifted higher, as below",
+  ".todou-issue-row-cluster": "over the title it floats in",
+};
+
+/**
+ * What a skin puts on a layer of its own under a finger alone is over whatever
+ * else is there, and nobody at a desk presses it: a row's title was over the
+ * row's marks, and each of them opened the card (T-1242).
+ *
+ * What it cannot see: a layer that a skin has under a mouse as well.
+ */
+describe("a finger reaches what it is put on (T-1242)", () => {
+  it("in a row, whose marks float in its title's box", () => {
+    const page = document.createElement("div");
+    page.innerHTML = `<ul class="todou-issue-rows"><li class="orz-list-item orz-list-item--variant-listbox todou-issue-row"><div class="todou-issue-row-band"><div class="todou-issue-row-line"><span class="todou-issue-row-cluster"></span><a class="todou-issue-row-title"></a></div></div></li></ul>`;
+    const [marks, title] = [".todou-issue-row-cluster", "a"].map(
+      (part) => page.querySelector(part) as Element,
+    );
+    for (const [name, look] of looks) {
+      const layer = (part: Element) => {
+        const said = look.on(part, { touch: true, container: 390 });
+        return (said.position ?? "static") === "static"
+          ? 0
+          : Number(said["z-index"] ?? 0);
+      };
+      // The marks come first in the document: level with it, they are under it.
+      expect(
+        layer(title) === 0 || layer(marks) > layer(title),
+        `${name}: marks at ${layer(marks)}, title at ${layer(title)}`,
+      ).toBe(true);
+    }
+  });
+
+  it("asks about everything a skin lifts for a finger", () => {
+    const lifted = new Set<string>();
+    for (const [, css] of skinSheets) {
+      postcss.parse(css).walkDecls(/^(?:z-index|position)$/, (node) => {
+        const rule = node.parent as Rule;
+        if (
+          mediaOf(rule).some((query) =>
+            /(?<!not)\((?:pointer:coarse|hover:none)\)/.test(query),
+          )
+        ) {
+          lifted.add(flat(rule.selector));
+        }
+      });
+    }
+    expect([...lifted].sort()).toEqual(Object.keys(LIFTED).sort());
   });
 });

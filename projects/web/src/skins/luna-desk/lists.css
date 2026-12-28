@@ -357,12 +357,18 @@
       line-height: 18px;
     }
   }
-  /* a finger's room, taken from the line under it and from the head above */
+  /* a finger's room, taken from the line under it and from the head above. The
+     marks float in the title's own box, and lie over it: under it, each of them
+     opened the card (T-1242). */
   @media (pointer: coarse) {
     .todou-issue-row-title {
       position: relative;
       z-index: 1;
       padding-block: 3px;
+    }
+    .todou-issue-row-cluster {
+      position: relative;
+      z-index: 2;
     }
     .todou-issue-row-byline:not(:empty) {
       margin-top: 1px;
