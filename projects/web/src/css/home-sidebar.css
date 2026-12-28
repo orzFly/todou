@@ -28,7 +28,13 @@
   }
 
   @layer context {
+    /* Quiet by its ink, as in the project switcher, and by its picture. Faded
+       whole, the words fell under 4.5:1 in most light themes (T-1166). */
     .todou-home-sidebar-place[data-never-visited]:not([data-current]) {
+      @apply text-muted-foreground hover:text-foreground;
+    }
+    .todou-home-sidebar-place[data-never-visited]:not([data-current])
+      .orz-avatar {
       @apply opacity-60;
     }
     /* On the shell the counts stand back; the one on the header's button is

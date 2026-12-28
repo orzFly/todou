@@ -12,6 +12,24 @@
     .todou-spec-version-card-total {
       @apply font-semibold;
     }
+    /* On the lid a version that waits for the reader has, whose tint takes the
+       two inks under 4.5:1 on most light themes (T-1166). */
+    .orz-card--intent-warning
+      .todou-spec-version-card-total.diff-addition-text {
+      color: color-mix(
+        in oklab,
+        var(--orz-diff-addition-ink) 60%,
+        var(--orz-foreground)
+      );
+    }
+    .orz-card--intent-warning
+      .todou-spec-version-card-total.diff-deletion-text {
+      color: color-mix(
+        in oklab,
+        var(--orz-diff-deletion-ink) 60%,
+        var(--orz-foreground)
+      );
+    }
 
     .todou-spec-version-card-path {
       @apply font-mono;

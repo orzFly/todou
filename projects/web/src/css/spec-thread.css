@@ -26,7 +26,7 @@
     /* The lines it was about, kept once they have no place of their own: as
        source in a comment, as words in a draft. */
     .todou-spec-thread-quote {
-      @apply rounded-chip bg-tone-1 px-2 py-1 text-ui-sm text-muted-foreground;
+      @apply rounded-chip bg-tone-1 px-2 py-1 text-ui-sm text-muted-foreground [--orz-muted-foreground:var(--orz-muted-foreground-raised)];
     }
     .todou-spec-thread:not([data-draft]) .todou-spec-thread-quote {
       @apply font-mono;
@@ -49,8 +49,12 @@
       @apply py-0;
     }
     /* Beside the ones that still wait. Where one stands on its own lines it is
-       as clear as any other. */
+       as clear as any other. By its ink and its picture: its head is in the
+       quiet ink as it is, which has no room to be faded (T-1166). */
     .todou-spec-thread-card .todou-spec-thread[data-resolved] {
+      @apply text-muted-foreground;
+    }
+    .todou-spec-thread-card .todou-spec-thread[data-resolved] .orz-avatar {
       @apply opacity-70;
     }
     .todou-spec-thread-button {

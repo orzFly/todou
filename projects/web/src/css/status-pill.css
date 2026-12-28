@@ -45,7 +45,7 @@
         [data-revealed],
         :focus-visible
       ) {
-      @apply opacity-55 in-data-selecting:opacity-100;
+      @apply opacity-90 in-data-selecting:opacity-100;
     }
   }
 }

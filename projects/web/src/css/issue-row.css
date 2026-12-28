@@ -149,9 +149,10 @@
       @apply size-6;
     }
 
-    /* As quiet as the head's until it is wanted. */
+    /* As quiet as the head's until it is wanted, and no quieter: at 87% its
+       edge is under 3:1 in some light themes (T-1166). */
     .todou-issue-row-select {
-      @apply opacity-55 in-data-current:opacity-100 in-data-selecting:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100;
+      @apply opacity-90 in-data-current:opacity-100 in-data-selecting:opacity-100 focus-visible:opacity-100 data-[state=checked]:opacity-100;
     }
     @media (hover: hover) {
       .todou-issue-row:hover .todou-issue-row-select {

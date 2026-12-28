@@ -469,7 +469,7 @@
   }
   /* there to be seen in a list, waiting for the pointer on a card */
   .todou-issue-row .todou-meta-edit {
-    opacity: 0.4;
+    opacity: 0.6;
   }
   .todou-meta-edit > svg {
     width: 14px;
@@ -477,7 +477,7 @@
   }
   @media (hover: none) {
     .todou-meta-edit {
-      opacity: 0.4;
+      opacity: 0.6;
     }
   }
   :is(.todou-issue-row, .orz-board-card):is(

@@ -12,12 +12,12 @@ it("stands a list's boxes in one column, and what follows them in the next (T-11
   );
   expect(look.of(head)).toMatchObject(look.words("mr-0.75"));
   expect(look.of(`${head}[data-state=unchecked]`)).toMatchObject(
-    look.words("opacity-55"),
+    look.words("opacity-90"),
   );
   expect(
     look.of(".todou-issue-row .todou-issue-row-select-area"),
   ).toMatchObject(look.words("start-0 ps-3"));
   expect(look.of(".todou-issue-row .todou-issue-row-select")).toMatchObject(
-    look.words("opacity-55"),
+    look.words("opacity-90"),
   );
 });

@@ -443,8 +443,9 @@ describe("home beside the pane (T-904, T-936)", () => {
     expect(projectOrder()).toEqual(["busy", "newer-never", "old-never"]);
     const look = await todouLook();
     const drawn = (slug: string) => look.on(projectLink(slug) as HTMLElement);
-    expect(drawn("busy").opacity).toBeUndefined();
-    expect(drawn("old-never")).toMatchObject(look.words("opacity-60"));
+    const quiet = look.words("text-muted-foreground");
+    expect(drawn("busy")).not.toMatchObject(quiet);
+    expect(drawn("old-never")).toMatchObject(quiet);
   });
 
   it("floats a project born days ago up by its creation, with no badge (T-87)", async () => {
