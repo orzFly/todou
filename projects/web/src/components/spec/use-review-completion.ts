@@ -6,11 +6,11 @@ import {
   type SpecReviewVerdict,
 } from "@todou/shared";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { toast } from "sonner";
 import { meQuery } from "@/api/queries.ts";
 import { invalidateSpecState, specQuery } from "@/api/spec.ts";
 import { prepareSpecReviewTarget } from "@/api/spec-review-target.ts";
 import { CARD_ROUTE, useCardSearch } from "@/components/shared/card-link.tsx";
+import { useSayDone } from "@/components/shared/next-waiting.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
@@ -44,6 +44,7 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
   const router = useRouter({ warn: false });
   const returnState = useReturnLinkState();
   const cardSearch = useCardSearch();
+  const sayDone = useSayDone(slug, issueNumber);
   const owner = useMemo(
     () => ({ mounted: false, generation: 0, slug, issueNumber }),
     [slug, issueNumber],
@@ -63,6 +64,7 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
       returnState?: ReturnLinkState;
     }): ReviewCompletion => {
       const generation = ++owner.generation;
+      const say = sayDone({ reviewed: true });
       const pathname = router?.state.location.pathname;
       const viewerId = queryClient.getQueryData(meQuery.queryKey)?.id;
       const specKey = specQuery(slug, issueNumber).queryKey;
@@ -130,7 +132,7 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
             // Consumer UI cleanup cannot turn a committed POST into a failure.
             settled = false;
           }
-          toast.success(`${label} spec v${result.version}`);
+          say(`${label} spec v${result.version}`, { alone: true });
           if (
             !settled ||
             !router ||
@@ -153,6 +155,15 @@ export function useReviewCompletion(slug: string, issueNumber: number) {
         },
       };
     },
-    [cardSearch, issueNumber, owner, queryClient, returnState, router, slug],
+    [
+      cardSearch,
+      issueNumber,
+      owner,
+      queryClient,
+      returnState,
+      router,
+      sayDone,
+      slug,
+    ],
   );
 }

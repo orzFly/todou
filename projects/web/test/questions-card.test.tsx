@@ -8,16 +8,18 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { QuestionsComponent } from "@todou/shared";
+import type { InboxPage, QuestionsComponent } from "@todou/shared";
 import { Window as HappyWindow } from "happy-dom";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { inboxQuery } from "../src/api/inbox.ts";
 import { OpenQuestionsContext } from "../src/components/timeline/open-questions.tsx";
 import { QuestionsCard } from "../src/components/timeline/questions-card.tsx";
 import { questionsDraftKey, readDraft, writeDraft } from "../src/lib/drafts.ts";
 import { cmPressKey, cmSetValue } from "./cm.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { partOf } from "./orz-part.ts";
-import { renderWithProviders } from "./render.tsx";
+import { renderWithProviders, testQueryClient } from "./render.tsx";
 import { todouLook } from "./todou-look.ts";
 
 // A fence in an answer reaches the real pierre CodeView through MarkdownView,
@@ -499,6 +501,49 @@ describe("QuestionsCard (unanswered)", () => {
         { key: "scope", selected: [0, 1], declined: false },
       ],
     });
+  });
+
+  it("says how many were answered only with another card to go on to (T-1189)", async () => {
+    const said = vi.spyOn(toast, "success").mockReturnValue("");
+    const answerAll = async (inbox: InboxPage) => {
+      const posts = stubFetch();
+      const client = testQueryClient();
+      client.setQueryData(inboxQuery.queryKey, inbox);
+      const view = renderWithProviders(
+        <QuestionsCard
+          slug="p"
+          issueNumber={19}
+          commentId={42}
+          component={component}
+          canAnswer
+        />,
+        client,
+      );
+      await view.findByText("Awaiting your answer");
+      fireEvent.click(optionButton(view, "Inline"));
+      fireEvent.click(optionButton(view, "dev"));
+      fireEvent.click(submitButton(view));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      await act(() => new Promise((done) => setTimeout(done, 20)));
+      view.unmount();
+    };
+    const page = (...numbers: number[]) =>
+      ({
+        items: numbers.map((number) => ({
+          number,
+          title: `card ${number}`,
+          status: { category: "open" },
+          open_questions: 2,
+          project: { slug: "p", ref_prefix: "T" },
+        })),
+      }) as InboxPage;
+
+    await answerAll(page(19));
+    expect(said).not.toHaveBeenCalled();
+    await answerAll(page(19, 20));
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(said.mock.calls[0]?.[0]).toBe("Answered 2 questions");
+    said.mockRestore();
   });
 
   it("lets the option rows be selected for copying", async () => {

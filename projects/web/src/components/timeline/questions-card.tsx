@@ -64,6 +64,7 @@ import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import { ImageTextContext } from "@/components/shared/external-image.tsx";
 import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
+import { useSayDone } from "@/components/shared/next-waiting.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { useOpenQuestions } from "@/components/timeline/open-questions.tsx";
@@ -551,12 +552,19 @@ function AnswerForm({
   );
   const queryClient = useQueryClient();
   const target: Target = { slug, issueNumber, commentId };
+  const sayDone = useSayDone(slug, issueNumber);
   const submit = useMutation({
     mutationFn: (vars: SubmitVars) =>
       api.submitAnswers(vars.slug, vars.issueNumber, vars.commentId, {
         answers: vars.answers,
       }),
-    onSuccess: (result, vars) => {
+    onMutate: ({ answers }) => sayDone({ answered: answers.length }),
+    onSuccess: (result, vars, say) => {
+      const count = vars.answers.length;
+      // The card says it by itself, so only with a card to go on to.
+      say(`Answered ${count} ${count === 1 ? "question" : "questions"}`, {
+        alone: false,
+      });
       if (vars.commentId === commentId) kept.drop();
       else dropDraft(questionsDraftKey(vars.commentId));
       const record = answerRecordOf(result);

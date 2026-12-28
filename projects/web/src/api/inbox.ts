@@ -149,6 +149,49 @@ export const inboxGroups = (
     ],
   }));
 
+/** Every card that waits on the reader, in the order the inbox shows them. */
+export const waitingCards = (page: InboxPage | undefined): InboxItem[] =>
+  inboxGroups(page?.items ?? [])
+    .flatMap((group) => group.items)
+    .filter((item) => waitsOnReader(item));
+
+/** What the reader did on a card: answered so many questions, or reviewed. */
+export type DealtWith = { answered: number } | { reviewed: true };
+
+/**
+ * The card that waits on the reader after one they have dealt with (T-1189):
+ * the next one down the inbox as it stood when they did (`before`), from its
+ * end the first again, and only one that still waits. None while the card
+ * itself waits on them for something else.
+ */
+export function nextWaiting(
+  before: readonly InboxItem[],
+  now: readonly InboxItem[],
+  card: { slug: string; number: number },
+  did: DealtWith,
+): InboxItem | null {
+  const same = (one: { slug: string; number: number }) => (item: InboxItem) =>
+    item.project.slug === one.slug && item.number === one.number;
+  const at = before.findIndex(same(card));
+  const own = before[at];
+  if (own !== undefined) {
+    const still =
+      "answered" in did
+        ? own.open_questions > did.answered || isInboxFor(own, "specs")
+        : isInboxFor(own, "questions");
+    if (still) return null;
+  }
+  const others = now.filter((item) => !same(card)(item));
+  for (const { project, number } of [
+    ...before.slice(at + 1),
+    ...before.slice(0, Math.max(at, 0)),
+  ]) {
+    const found = others.find(same({ slug: project.slug, number }));
+    if (found !== undefined) return found;
+  }
+  return others[0] ?? null;
+}
+
 /** Exact per-project row counts, even when the payload is trimmed. */
 export function unreadCounts(
   page: InboxPage | undefined,
