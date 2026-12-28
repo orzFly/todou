@@ -118,6 +118,9 @@ async function approve(page) {
 
 /** The toast and the link in it, once they stand still. */
 async function toast(page, wait = 2_000) {
+  // A toast comes up where the last one stood and then moves off the Comment
+  // button of the page it is on, so one look does not say where to press.
+  let before = null;
   for (const end = Date.now() + wait; ; await sleep(60)) {
     const saw = await evaluate(page, () => {
       const toast = document.querySelector("[data-sonner-toast]");
@@ -163,7 +166,9 @@ async function toast(page, wait = 2_000) {
         orz,
       };
     });
-    if (saw?.seen || Date.now() > end) return saw;
+    const still = before !== null && saw?.x === before.x && saw.y === before.y;
+    if ((saw?.seen && still) || Date.now() > end) return saw;
+    before = saw;
   }
 }
 
