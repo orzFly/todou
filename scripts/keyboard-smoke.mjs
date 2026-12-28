@@ -195,26 +195,27 @@ const CASES = [
     viewport: NARROW,
     // A finger's buttons are the wide ones.
     touch: true,
-    ready: '[aria-label="Remove the block clear line"]',
+    // The counts are a read of their own, which the rows do not wait for.
+    ready:
+      'ul:has([aria-label="Remove the block clear line"]) .todou-setting-row-count',
     run: async (page) => {
       const saw = await evaluate(page, () => ({
         page: document.documentElement.scrollWidth,
         window: document.documentElement.clientWidth,
-        // A name with its row's count written across it.
-        over: [...document.querySelectorAll(".todou-setting-row-count")]
-          .map((count) => {
-            const name =
-              count.parentElement.querySelector(".todou-status-pill");
-            const [a, b] = [name, count].map((el) =>
-              el.getBoundingClientRect(),
-            );
-            return a.right > b.left && a.bottom > b.top && a.top < b.bottom
-              ? name.innerText
-              : null;
-          })
-          .filter(Boolean),
+        // A name with its row's count beside it is cut to a few letters: it
+        // stops at its line since T-1251, and no longer runs under the count.
+        cut: [
+          ...document.querySelectorAll(
+            ".todou-setting-row--list-status .todou-status-pill > :last-child",
+          ),
+        ]
+          .filter((name) => name.scrollWidth > name.clientWidth + 1)
+          .map(
+            (name) =>
+              `${name.innerText}: ${name.clientWidth} of ${name.scrollWidth}`,
+          ),
       }));
-      return { ok: saw.page <= saw.window && saw.over.length === 0, saw };
+      return { ok: saw.page <= saw.window && saw.cut.length === 0, saw };
     },
     faults: {
       "count-beside-the-name": {
