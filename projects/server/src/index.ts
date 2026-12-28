@@ -15,6 +15,7 @@ import {
 import { DbRouter } from "./db/router.ts";
 import { projects } from "./db/system-schema.ts";
 import { describeTrustedProxies, trustedProxyWarnings } from "./http/proxy.ts";
+import { startLoadLog } from "./load.ts";
 import { relabelAttachments } from "./services/attachment-relabel.ts";
 import { authModeWarnings } from "./services/auth-mode.ts";
 import { endCredentials, listLiveCredentials } from "./services/credentials.ts";
@@ -101,11 +102,13 @@ class ServeCommand extends ConfiguredCommand {
     await runStartupChores(context);
     const backfill = runDimensionBackfill(context);
     const stopHousekeeping = startHousekeeping(context);
+    const stopLoadLog = startLoadLog();
 
     await new Promise<void>((resolve) => {
       const beginShutdown = () => {
         this.context.stdout.write("shutting down…\n");
         stopHousekeeping();
+        stopLoadLog();
         // SSE streams end at the app layer (they never finish on their
         // own, and close() waits for every open connection); their clients
         // are told to reconnect — to the restarted process — by the

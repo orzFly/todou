@@ -5,6 +5,7 @@ import {
   type Results,
   type Transaction,
 } from "@electric-sql/pglite";
+import { spentInDatabase } from "../load.ts";
 
 type Messages = Awaited<ReturnType<PGlite["execProtocolStream"]>>;
 type Field = { name: string; dataTypeID: number };
@@ -107,22 +108,35 @@ export class QuickPGlite extends PGlite {
     options?: QueryOptions,
   ): Promise<Results<T>> {
     return this._runExclusiveQuery(async () => {
-      // Set in a transaction it would go with it, if that is taken back.
-      if (!this.#planning && !this.isInTransaction()) {
-        await this.#send([
-          serialize.query("set plan_cache_mode = force_custom_plan"),
-        ]);
-        this.#planning = true;
+      const began = performance.now();
+      try {
+        return await this.#runNow<T>(text, params, options);
+      } finally {
+        spentInDatabase(performance.now() - began);
       }
-      const known = this.#known.get(text);
-      const results =
-        known === undefined
-          ? await this.#first(text, params)
-          : await this.#again(text, known, params);
-      if (CHANGES_TYPES.test(text)) this.#forgetAll();
-      if (!this.isInTransaction()) await this.syncToFs();
-      return read<T>(results.messages, results.fields, this.parsers, options);
     });
+  }
+
+  async #runNow<T>(
+    text: string,
+    params: unknown[],
+    options?: QueryOptions,
+  ): Promise<Results<T>> {
+    // Set in a transaction it would go with it, if that is taken back.
+    if (!this.#planning && !this.isInTransaction()) {
+      await this.#send([
+        serialize.query("set plan_cache_mode = force_custom_plan"),
+      ]);
+      this.#planning = true;
+    }
+    const known = this.#known.get(text);
+    const results =
+      known === undefined
+        ? await this.#first(text, params)
+        : await this.#again(text, known, params);
+    if (CHANGES_TYPES.test(text)) this.#forgetAll();
+    if (!this.isInTransaction()) await this.syncToFs();
+    return read<T>(results.messages, results.fields, this.parsers, options);
   }
 
   /** Asks for the types first, since the values are written out by them. */

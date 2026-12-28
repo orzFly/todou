@@ -535,6 +535,23 @@ curl -sS  http://localhost:8637/api/nope         # JSON error, never HTML
 loginctl show-user todou | grep Linger           # expect Linger=yes
 ```
 
+## When it is slow
+
+Every request is answered on one thread, and with PGlite the database runs on
+it too. Every hour in which there were requests, the server logs how busy that
+thread was and which kinds of request took the most of it:
+
+```bash
+journalctl --user -u todou | grep 'load:'
+# load: last 60.0 min, main thread 31% busy | GET /api/projects/:slug/search 310 requests 2.1 min | …
+```
+
+The time is what a kind of request spent in the database. An open event stream
+(`GET /api/events`) goes on taking time after the hour it was opened in, so it
+can be there with `0 requests`. PostgreSQL, and project databases in workers of
+their own, are not on that thread and take no time in this count; what is left
+is ordered by the number of requests. Requests are named by their route: no project, card or account is in the line.
+
 ## Behind a reverse proxy
 
 Forward everything on one origin to `:8637` — do not split `/api` from the

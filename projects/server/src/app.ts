@@ -7,6 +7,7 @@ import { type AppEnv, authMiddleware } from "./auth/middleware.ts";
 import type { AppContext } from "./bootstrap.ts";
 import { registerErrorHandler } from "./error-handler.ts";
 import { requestHostname } from "./http/proxy.ts";
+import { countLoad } from "./load.ts";
 import { agentContextMiddleware } from "./middleware/agent-context.ts";
 import {
   avatarBodyLimit,
@@ -122,6 +123,7 @@ function mountWebApp(app: OpenAPIHono<AppEnv>, root: string): void {
 
 export function createApp(ctx: AppContext) {
   const app = new OpenAPIHono<AppEnv>({ defaultHook });
+  app.use("*", countLoad());
   app.use("*", async (c, next) => {
     c.set("appCtx", ctx);
     await next();
