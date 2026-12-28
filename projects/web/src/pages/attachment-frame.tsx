@@ -240,33 +240,34 @@ function FramedFile({
   const open = network?.on ?? false;
   return (
     <>
-      {/* Below `sm` the path takes the first line whole and the sentence
+      {/* Below `md` the path takes the first line whole and the sentence
       and then the commands wrap under it; nothing is hidden at any width, and only
-      the card's title and, after it, the file name give up room. */}
+      the card's title and, after it, the file name give up room. The site's
+      name and the project's have a most they take (T-1260). */}
       <header className="todou-attachment-frame-bar flex flex-wrap items-center">
         <nav
           aria-label="Breadcrumb"
-          className="todou-attachment-frame-path flex min-w-0 flex-1 items-center max-sm:basis-full"
+          className="todou-attachment-frame-path flex min-w-0 flex-1 items-center max-md:basis-full"
         >
           <Link
             to="/"
             activeOptions={NOT_CURRENT}
             className={clsx(
               CRUMB,
-              "todou-attachment-frame-brand flex shrink-0 items-center",
+              "todou-attachment-frame-brand flex max-w-1/4 shrink-0 items-center",
             )}
           >
             <span aria-hidden>
               <SiteLogo coarse={LOGO_16} />
             </span>
-            {siteName}
+            <span className="min-w-0 truncate">{siteName}</span>
           </Link>
           <Separator />
           <Link
             to="/projects/$slug"
             params={{ slug }}
             activeOptions={NOT_CURRENT}
-            className={clsx(CRUMB, "shrink-0")}
+            className={clsx(CRUMB, "max-w-2/5 shrink-0 truncate")}
           >
             {project.data?.name ?? slug}
           </Link>

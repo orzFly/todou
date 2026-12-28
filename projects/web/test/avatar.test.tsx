@@ -128,8 +128,9 @@ describe("UserChip names (T-149)", () => {
     expect(root?.querySelector(".overflow-x-clip")).toBeNull();
   });
 
-  // A second name beside the first still shares the truncating box: making
-  // that box a block put `@login` on a line of its own the first time.
+  // A second name beside the first still shares a box with it: making that box
+  // a block put `@login` on a line of its own the first time. The name alone
+  // is cut in it, down to nothing before the login loses a letter (T-1260).
   it("keeps the login on the name's line (T-486)", async () => {
     const { findByText } = renderWithProviders(
       <UserChip user={human} showLogin />,
@@ -137,7 +138,11 @@ describe("UserChip names (T-149)", () => {
     const name = await findByText("Spud Farmer");
     const login = await findByText("@spud");
     expect(name.parentElement).toBe(login.parentElement);
-    expect(name.parentElement?.className).toContain("overflow-x-clip");
+    expect(name.parentElement?.className).toContain("flex");
+    for (const rule of ["min-w-0", "overflow-x-clip", "text-ellipsis"]) {
+      expect(name.className).toContain(rule);
+    }
+    expect(login.className).toContain("shrink-0");
   });
 });
 

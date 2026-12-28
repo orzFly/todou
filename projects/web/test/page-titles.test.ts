@@ -231,9 +231,12 @@ describe("page titles (T-760)", () => {
         ),
       )
       .flatMap(({ file, text }) =>
-        [...text.matchAll(/(?<=["\s])max-w-(?!full\b)[\w[\].-]+/g)].map(
-          ([width]) => `${file} ${width}`,
-        ),
+        // A share of the row a thing stands in is no width of the page's.
+        [
+          ...text.matchAll(
+            /(?<=["\s])max-w-(?!full\b|\d+\/\d+|\[calc\(100%)[\w[\].-]+/g,
+          ),
+        ].map(([width]) => `${file} ${width}`),
       );
     expect(widths).toEqual([]);
   });

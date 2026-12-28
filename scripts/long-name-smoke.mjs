@@ -7,7 +7,7 @@
  * which the account's no longer takes the room of (T-1178), and two form fields
  * holding a picked name, Generate for on the New token form and Project in the
  * move dialog (T-919), and the lists of names a page is made of (T-1250,
- * T-1251).
+ * T-1251, T-1260).
  * Usage: node scripts/long-name-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -56,8 +56,8 @@ edge), and the document must not scroll sideways. Each has its own required
 red: the field's grid put back to the implicit auto column it had before.
 
 Pages made of names, each at its limit: the page must not scroll sideways, paint
-nothing past the window, and leave the row's own buttons to be pressed. Each has
-a red of its own: a stylesheet that draws the names as they were.
+nothing past the window, leave the row's own buttons to be pressed and a few
+letters of what stands beside the long name. Each has a red of its own: a stylesheet that draws the names as they were.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -150,6 +150,8 @@ async function seed(stack) {
     tokensUrl: `${stack.webUrl}/settings/tokens`,
     macrosUrl: `${stack.webUrl}/projects/${slug}/settings/macros`,
     statusesUrl: `${stack.webUrl}/projects/${slug}/settings/statuses`,
+    membersUrl: `${stack.webUrl}/projects/${slug}/settings/members`,
+    adminUrl: `${stack.webUrl}/admin/projects`,
     pinnedUrl: `${stack.webUrl}/projects/${slug}/issues/${pinned.number}`,
   };
 }
@@ -196,6 +198,30 @@ const pagesOfNames = (fixture) => [
       "document-scroll-overflow",
       "pinned-title-gone",
       "pinned-details-cut",
+    ],
+  },
+  {
+    name: "admin-projects",
+    url: fixture.adminUrl,
+    needs: [".todou-account-row--list-project"],
+    viewports: [ONE_ROW, VIEWPORT],
+    legible: [".todou-account-row--list-project .todou-account-row-name"],
+    // As wide as a name of sixty letters: a longer one took a line of its own.
+    before:
+      ".todou-account-row-note--place-end { max-width: none; width: calc(100% - 6rem) }",
+    requiredRed: [
+      ".todou-account-row--list-project .todou-account-row-name-gone",
+    ],
+  },
+  {
+    name: "members",
+    url: fixture.membersUrl,
+    needs: [".todou-setting-row--list-member"],
+    legible: [".todou-setting-row--list-member .todou-user-chip-login"],
+    before:
+      ".todou-user-chip--named > :has(> .todou-user-chip-login) { display: block; overflow-x: clip } .todou-user-chip-name { overflow: visible }",
+    requiredRed: [
+      ".todou-setting-row--list-member .todou-user-chip-login-gone",
     ],
   },
 ];
@@ -540,7 +566,7 @@ async function main() {
       }
 
       for (const page of pagesOfNames(fixture)) {
-        const { surfaces = [], pressable = [], needs } = page;
+        const { surfaces = [], pressable = [], legible = [], needs } = page;
         const measure = async (viewport, faultCss = "") => {
           const tab = await openPage(
             context,
@@ -553,6 +579,7 @@ async function main() {
             return await evaluate(tab, probeLongNameOverflow, {
               surfaces,
               pressable,
+              legible,
               faultCss,
               expectPressure: false,
             });

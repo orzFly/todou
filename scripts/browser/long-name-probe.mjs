@@ -17,8 +17,9 @@
  * of the title beside a long status, and by its Details button (T-1251).
  *
  * Any other page is graded by the document not scrolling sideways, by nothing
- * painted past the window, and by the controls it names in `pressable`, which a
- * name drawn over them would take the press from.
+ * painted past the window, by the controls it names in `pressable`, which a
+ * name drawn over them would take the press from, and by the words it names in
+ * `legible`, which another name's length may shorten and not push out.
  *
  * What counts as "off screen" is the painted box, not the layout box. A chip
  * that ellipsises still has a full-width name span inside it; that span's
@@ -42,6 +43,8 @@ export async function probeLongNameOverflow(options = {}) {
     surfaces: graded = ["account-button", "event-author"],
     // Selectors of controls that have to be there, whole and uncovered.
     pressable = [],
+    // Selectors of words, of each of which a few letters have to be left.
+    legible = [],
     // A stylesheet that puts a row back to how it was drawn before its fix.
     faultCss = "",
   } = options;
@@ -248,6 +251,21 @@ export async function probeLongNameOverflow(options = {}) {
       );
       if (hit === null || !control.contains(hit)) {
         failures.push(`${selector}-covered`);
+        break;
+      }
+    }
+  }
+
+  for (const selector of legible) {
+    const words = [...document.querySelectorAll(selector)];
+    if (words.length === 0) coverageErrors.push(`${selector}-not-rendered`);
+    for (const word of words) {
+      const { left, right } = painted(word);
+      const range = document.createRange();
+      range.selectNodeContents(word);
+      const full = range.getBoundingClientRect().width;
+      if (Math.min(right, viewport) - left < Math.min(full, 48) - 0.5) {
+        failures.push(`${selector}-gone`);
         break;
       }
     }

@@ -195,7 +195,7 @@ export function MutedIssueRow({ issue }: { issue: MutedIssue }) {
             {!refLeads && ref}
           </div>
           <div className="todou-muted-row-note flex flex-wrap">
-            <span>{issue.project.name}</span>
+            <span className="max-w-full truncate">{issue.project.name}</span>
             <span>{muteLabelOf(issue.mode)}</span>
             <Timestamp value={issue.muted_at} />
           </div>

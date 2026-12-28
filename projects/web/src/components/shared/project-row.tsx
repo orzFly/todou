@@ -66,13 +66,13 @@ export function ProjectRow({
       </span>
       {note}
       {slugSegment && (
-        <span className="todou-project-row-slug shrink-0">
+        <span className="todou-project-row-slug max-w-1/2 shrink-0 truncate">
           <MatchHighlight text={project.slug} range={match.range} />
         </span>
       )}
       <span
         data-slot="project-spelling"
-        className="todou-project-row-spelling ml-auto shrink-0"
+        className="todou-project-row-spelling ml-auto max-w-1/2 shrink-0 truncate"
       >
         {markToken ? (
           <MatchHighlight text={token} range={match.range} />

@@ -1385,7 +1385,7 @@ export function AccessDenialsSection({ slug }: { slug: string }) {
           {denials.data.map((denial: AccessDenial) => (
             <ListItem key={denial.user.id} asChild>
               <li className="todou-setting-row todou-setting-row--list-denial flex items-center">
-                <span className="todou-setting-row-body grid min-w-0 flex-1">
+                <span className="todou-setting-row-body grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
                   <UserChip user={denial.user} showLogin />
                   <span className="todou-setting-row-note flex flex-wrap items-center">
                     Declined by <UserChip user={denial.denied_by} /> ·{" "}

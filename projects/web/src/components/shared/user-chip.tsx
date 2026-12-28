@@ -225,8 +225,24 @@ export function UserChip({
         // so the chip fell back to its bottom edge and, where it sits in a
         // sentence (the event row below `sm`), carried the name 5px above the
         // words beside it (T-574). The ellipsis only ever needed this axis.
-        <span className="block overflow-x-clip text-ellipsis">
-          <span className={clsx("todou-user-chip-name", nameClassName)}>
+        //
+        // With the login after it, the name alone gives way: the login is what
+        // tells apart two people of one long name, and used to be the first
+        // thing the clip took (T-1260).
+        <span
+          className={
+            showLogin
+              ? "flex items-baseline"
+              : "block overflow-x-clip text-ellipsis"
+          }
+        >
+          <span
+            className={clsx(
+              "todou-user-chip-name",
+              showLogin && "min-w-0 overflow-x-clip text-ellipsis",
+              nameClassName,
+            )}
+          >
             {displayNameOf(user)}
           </span>
           {/* A screen reader and the clipboard take the text alone, where a
@@ -236,7 +252,7 @@ export function UserChip({
           {showLogin && (
             <>
               <span className="todou-user-chip-space"> </span>
-              <span className="todou-user-chip-login ml-1.5">
+              <span className="todou-user-chip-login ml-1.5 max-w-1/2 shrink-0 overflow-x-clip text-ellipsis">
                 @{user.login}
               </span>
             </>

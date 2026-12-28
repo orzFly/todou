@@ -155,7 +155,7 @@ export function ActivityCardList({
             </h3>
             <GroupCount count={selection.total} />
           </CardHeader>
-          <CardContent className="grid gap-2">
+          <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-2">
             {selection.items.length === 0 ? (
               !busy && (
                 <EmptyState

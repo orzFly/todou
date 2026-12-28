@@ -215,11 +215,14 @@ function AdminProjectRow({ project }: { project: AdminProject }) {
             <span className="todou-account-row-name truncate">
               {project.name}
             </span>
-            <span className="todou-account-row-note shrink-0">
+            <span className="todou-account-row-note max-w-1/2 shrink-0 truncate">
               {project.slug}
             </span>
           </span>
-          <span className="todou-account-row-note todou-account-row-note--place-end flex min-w-0 items-center">
+          {/* Beside the project, half the row at the most, so that whose it is
+              does not push out what it is (T-1260); under it, all of the line
+              but the arrow's end. */}
+          <span className="todou-account-row-note todou-account-row-note--place-end flex min-w-0 max-w-[calc(100%-1.75rem)] items-center @md:max-w-1/2">
             {project.created_by === null ? (
               <span>—</span>
             ) : (
