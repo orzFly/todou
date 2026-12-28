@@ -395,6 +395,12 @@
     padding-left: 0;
     list-style: none;
   }
+  /* an ordinary item among them: its dot over their boxes, its words in line
+     with theirs */
+  .orz-markdown ul.contains-task-list > li:not(.task-list-item) {
+    margin-left: 21px;
+    list-style: disc;
+  }
   /* a line of words, with its box hanging before it */
   .orz-markdown li.task-list-item {
     display: block;

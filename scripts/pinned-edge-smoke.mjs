@@ -18,6 +18,9 @@
  *   bar-in-use    A drag over the words of a spec's bar, and typing in the
  *                 search's, leave the page where it is: the room kept clear of
  *                 the fade is over the bar itself.
+ *   under-the-bar  And so does a drag over the words right under a spec's,
+ *                 which the fade is drawn over: the room is for a jump, and
+ *                 not for a press.
  *   covers        Where the system draws in its own colours and takes gradients
  *                 away, not a pixel of the header and the bar changes as the
  *                 page goes by under them (T-1208).
@@ -364,6 +367,59 @@ async function stopsClear(page) {
   }
   const least = Math.min(...stops);
   return { ok: stops.length > 8 && least >= -1, saw: { least, stops } };
+}
+
+/**
+ * The words right under the bar, dragged over with the mouse. Not the search's:
+ * all of a hit there is its link.
+ */
+async function underTheBar(page) {
+  const at = await evaluate(page, async () => {
+    const { scrollBy } = window.smoke;
+    await scrollBy(700);
+    const bar = document.querySelector(".todou-spec-toolbar");
+    // To a line whose middle is in the fade, a pixel at a time.
+    for (let i = 0; i < 200; i++, await scrollBy(1)) {
+      const under = bar.getBoundingClientRect().bottom;
+      const words = document.createTreeWalker(
+        document.querySelector(".todou-spec-document"),
+        NodeFilter.SHOW_TEXT,
+      );
+      while (words.nextNode()) {
+        // A link would be dragged itself, with nothing selected.
+        if (words.currentNode.parentElement.closest("a")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        const { x, y, width, height } = range.getBoundingClientRect();
+        const middle = y + height / 2;
+        if (width > 90 && middle > under + 9 && middle < under + 13)
+          return { x: x + 4, y: middle, under: middle - under };
+      }
+    }
+    return null;
+  });
+  if (at === null) return { ok: false, saw: "no line of words in the fade" };
+  const mouse = (type, by, buttons) =>
+    page.send("Input.dispatchMouseEvent", {
+      type,
+      x: at.x + by,
+      y: at.y,
+      button: "left",
+      buttons,
+      clickCount: 1,
+    });
+  const where = () => evaluate(page, () => Math.round(scrollY));
+  const from = await where();
+  await mouse("mousePressed", 0, 1);
+  for (let i = 1; i <= 9; i++) {
+    await mouse("mouseMoved", i * 9, 1);
+    await sleep(60);
+  }
+  await sleep(300);
+  const to = await where();
+  const selected = await evaluate(page, () => getSelection().toString().length);
+  await mouse("mouseReleased", 81, 0);
+  return { ok: from === to && selected > 5, saw: { from, to, selected, at } };
 }
 
 /** The bar of a page that is scrolled: its words dragged over, or typed in. */
@@ -745,6 +801,18 @@ const CASES = [
     faults: {
       "the-colour-alone": {
         css: ".todou-status-pill { gap: 0 !important; font-size: 0 !important }",
+      },
+    },
+  },
+  {
+    name: "under-the-bar-spec",
+    of: "spec",
+    on: "desk",
+    run: underTheBar,
+    faults: {
+      // As it was with the fade told as a bar of its own (UI-719).
+      "the-room-stays": {
+        css: "html { scroll-padding-top: 160px !important }",
       },
     },
   },

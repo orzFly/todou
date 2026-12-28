@@ -64,7 +64,7 @@ import { CardLink, SpecLink } from "@/components/shared/card-link.tsx";
 import { IssueRef } from "@/components/shared/issue-ref.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { PageHead } from "@/components/shared/page-head.tsx";
-import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
+import { PINNED_EDGE, PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import {
   useRegisterReturnArea,
@@ -214,9 +214,10 @@ export function SearchResults({
   useRegisterReturnLane(null);
   const header = useShellHeader();
   // What Tab brings up the page was hidden behind the bar (T-1200).
-  const edgeRef = useRef<HTMLDivElement>(null);
   const pinned = useMediaQuery(SM_UP);
-  useScrollInsets({ top: pinned ? [header, boxRowRef, edgeRef] : [header] });
+  useScrollInsets({
+    top: pinned ? [header, { ref: boxRowRef, gap: PINNED_EDGE }] : [header],
+  });
   // The shell header, plus the query box's row once it pins (T-454).
   // Measured when it is asked for rather than carried in state: an anchor
   // captured against an inset of 0 restores a whole strip out (T-407).
@@ -260,7 +261,7 @@ export function SearchResults({
           invalid={failed}
           describedBy={diagnostics.length > 0 ? diagnosticsId : undefined}
         />
-        <PinnedEdge edgeRef={edgeRef} className="max-sm:hidden" />
+        <PinnedEdge className="max-sm:hidden" />
       </div>
 
       {diagnostics.length > 0 && (

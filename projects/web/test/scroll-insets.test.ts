@@ -256,11 +256,14 @@ describe("useScrollInsets (T-299)", () => {
     expect(insets().bottom).toBe("93px");
 
     // A press outside every overlay leaves them all counted: a drag from the
-    // page down onto the composer is what the inset is there to scroll.
+    // page down onto the composer is what the inset is there to scroll. To
+    // their edges and no further: what a jump keeps clear past the title bar
+    // is text that may be selected.
     const outside = view.getByText("elsewhere");
     fireEvent.pointerDown(outside, { pointerType: "mouse" });
-    expect(insets()).toEqual({ top: "48px", bottom: "93px" });
+    expect(insets()).toEqual({ top: "40px", bottom: "93px" });
     fireEvent.pointerUp(outside, { pointerType: "mouse" });
+    expect(insets()).toEqual({ top: "48px", bottom: "93px" });
 
     // Dragging a selection starts a drag and drop instead, and Chromium and
     // Firefox end the press with a pointercancel.

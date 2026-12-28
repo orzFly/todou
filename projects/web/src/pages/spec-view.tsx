@@ -91,7 +91,7 @@ import {
   CommentHeaderMeta,
 } from "@/components/shared/comment-header-meta.tsx";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
-import { PinnedEdge } from "@/components/shared/pinned-edge.tsx";
+import { PINNED_EDGE, PinnedEdge } from "@/components/shared/pinned-edge.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import {
   CollectionCloseLink,
@@ -546,10 +546,9 @@ function SpecViewBody({
   // closed, and what Tab brought to the window's foot lay under it whole.
   const [newerCover, setNewerCover] = useState(0);
   const newerCoverRef = useRef<HTMLDivElement>(null);
-  const edgeRef = useRef<HTMLDivElement>(null);
   usePinnedEdges(contentRef);
   useScrollInsets({
-    top: [header, toolbarRef, edgeRef],
+    top: [header, { ref: toolbarRef, gap: PINNED_EDGE }],
     bottom: [composerRef, newerCoverRef],
   });
 
@@ -1474,7 +1473,7 @@ function SpecViewBody({
             style={{ top: belowHeader(stickyTop) }}
             className="sticky z-25 -mx-px mb-0 h-0"
           >
-            <PinnedEdge edgeRef={edgeRef} />
+            <PinnedEdge />
           </div>
           {sourceDiff && baseline !== null ? (
             <SpecDiff
