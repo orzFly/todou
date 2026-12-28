@@ -360,7 +360,7 @@ export class UpgradeCommand extends Command<CliContext> {
       ctx.serverSource === "dir-config" && ctx.dirConfig !== null
         ? {
             path: ctx.dirConfig.path,
-            shown: displayPath(ctx.dirConfig.path, this.context.cwd),
+            shown: await displayPath(ctx.dirConfig.path, this.context.cwd),
             only: ctx.serverOnlyInDirConfig,
           }
         : null;

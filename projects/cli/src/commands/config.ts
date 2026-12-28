@@ -222,10 +222,10 @@ export async function buildConfigReport(input: {
   };
 }
 
-export function serverSourceLabel(
+export async function serverSourceLabel(
   report: ConfigReport,
   cwd: string,
-): string | null {
+): Promise<string | null> {
   switch (report.context.server_source) {
     case "flag":
       return "--server";
@@ -233,7 +233,7 @@ export function serverSourceLabel(
       return "TODOU_SERVER";
     case "dir-config":
       return report.dir_config
-        ? `directory config ${displayPath(report.dir_config.path, cwd)}`
+        ? `directory config ${await displayPath(report.dir_config.path, cwd)}`
         : "directory config";
     case "binding":
       return report.git_remote
@@ -246,7 +246,10 @@ export function serverSourceLabel(
   }
 }
 
-function projectSourceLabel(report: ConfigReport, cwd: string): string | null {
+async function projectSourceLabel(
+  report: ConfigReport,
+  cwd: string,
+): Promise<string | null> {
   switch (report.context.project_source) {
     case "flag":
       return "--project";
@@ -254,7 +257,7 @@ function projectSourceLabel(report: ConfigReport, cwd: string): string | null {
       return "TODOU_PROJECT";
     case "dir-config":
       return report.dir_config
-        ? `directory config ${displayPath(report.dir_config.path, cwd)}`
+        ? `directory config ${await displayPath(report.dir_config.path, cwd)}`
         : "directory config";
     case "binding":
       return report.git_remote
@@ -336,7 +339,7 @@ function serversBlock(report: ConfigReport): string[] {
   ];
 }
 
-function bindingsBlock(report: ConfigReport, cwd: string): string[] {
+function bindingsBlock(report: ConfigReport, env: Env): string[] {
   if (report.bindings.length === 0) return ["bindings: none"];
   return [
     "bindings:",
@@ -346,7 +349,7 @@ function bindingsBlock(report: ConfigReport, cwd: string): string[] {
       const source =
         binding.source === report.config_path
           ? ""
-          : ` · from ${displayPath(binding.source, cwd)}`;
+          : ` · from ${tildePath(binding.source, env)}`;
       return (
         `${binding.active ? "*" : " "} ${binding.remote} → ${binding.server}` +
         ` · project ${binding.project}${source}`
@@ -355,16 +358,18 @@ function bindingsBlock(report: ConfigReport, cwd: string): string[] {
   ];
 }
 
-export function renderConfigReport(
+export async function renderConfigReport(
   report: ConfigReport,
   cwd: string,
   env: Env,
-): string {
+): Promise<string> {
   const lines = [
     `todou ${report.version}`,
     ...userConfigLines(report, env),
     `directory config: ${
-      report.dir_config ? displayPath(report.dir_config.path, cwd) : "none"
+      report.dir_config
+        ? await displayPath(report.dir_config.path, cwd)
+        : "none"
     }`,
     "",
     "context:",
@@ -373,7 +378,7 @@ export function renderConfigReport(
         ? "none (pass --server, set TODOU_SERVER, or run `todou login <origin>`)"
         : withSource(
             report.context.server,
-            serverSourceLabel(report, cwd),
+            await serverSourceLabel(report, cwd),
             // Printed on the line that answers "why is my server this one",
             // so a --server that silently became another base — by alias
             // or by name — is visible rather than mysterious.
@@ -388,7 +393,10 @@ export function renderConfigReport(
     `  project: ${
       report.context.project === null
         ? "none"
-        : withSource(report.context.project, projectSourceLabel(report, cwd))
+        : withSource(
+            report.context.project,
+            await projectSourceLabel(report, cwd),
+          )
     }`,
     "",
     ...serversBlock(report),
@@ -399,7 +407,7 @@ export function renderConfigReport(
   if (report.git_remote !== null && !report.bindings.some((b) => b.active)) {
     lines.push("", `git remote: ${report.git_remote} (no binding)`);
   }
-  lines.push("", ...bindingsBlock(report, cwd));
+  lines.push("", ...bindingsBlock(report, env));
   // The name a config once defined and nothing resolves anymore — the
   // exact state this report exists to describe, and the command a failed
   // one points at. Stated, not fatal.
@@ -510,7 +518,7 @@ export class ConfigShowCommand extends Command<CliContext> {
       });
       const text = this.json
         ? printableJson(report, 2)
-        : renderConfigReport(report, this.context.cwd, env);
+        : await renderConfigReport(report, this.context.cwd, env);
       writeText(this.context.stdout, text);
       return 0;
     } catch (error) {

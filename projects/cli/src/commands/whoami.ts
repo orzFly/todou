@@ -46,7 +46,7 @@ export class WhoamiCommand extends ApiCommand {
         this.ctx.projectSource === "env"
           ? "TODOU_PROJECT"
           : this.ctx.projectSource === "dir-config" && this.ctx.dirConfig
-            ? `directory config ${displayPath(this.ctx.dirConfig.path, this.context.cwd)}`
+            ? `directory config ${await displayPath(this.ctx.dirConfig.path, this.context.cwd)}`
             : this.ctx.projectSource === "binding"
               ? `git binding ${this.ctx.remoteUrl}`
               : null;

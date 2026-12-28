@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -834,7 +835,7 @@ instead_of = ["https://public.todou.example"]
       const r = await upgradeIn(only, ["--check", "--json"], routes);
       expect(JSON.parse(r.stdout).server).toEqual({
         origin: OTHER,
-        dir_config: only.file,
+        dir_config: realpathSync(only.file),
         only_dir_config: true,
         version: V_AHEAD,
       });
@@ -845,7 +846,7 @@ instead_of = ["https://public.todou.example"]
       });
       expect(JSON.parse(q.stdout).server).toEqual({
         origin: HOME_SERVER,
-        dir_config: both.file,
+        dir_config: realpathSync(both.file),
         only_dir_config: false,
         version: V_AHEAD,
       });

@@ -12,7 +12,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { ConfigReport } from "../src/commands/config.ts";
 import type { CliConfig } from "../src/config.ts";
 import { configPath, saveCliConfig } from "../src/config.ts";
-import { displayPath } from "../src/dir-config.ts";
 import { runCli } from "./harness.ts";
 
 /**
@@ -556,7 +555,7 @@ describe("config show with names and fragments (T-366)", () => {
     const { human, report } = await show({ env, cwd });
 
     expect(human).toContain(
-      `* ${remote} → https://staging.example · project from-frag · from ${displayPath(fragment, cwd)}`,
+      `* ${remote} → https://staging.example · project from-frag · from ${fragment}`,
     );
     expect(report.bindings).toEqual([
       {
@@ -700,7 +699,7 @@ describe("config show fragment fidelity (T-366 review)", () => {
     const { human, report } = await show({ env, cwd });
 
     expect(human).toContain(
-      `  ${remote} → https://todou.example · project from-frag · from ${displayPath(fragment, cwd)}`,
+      `  ${remote} → https://todou.example · project from-frag · from ${fragment}`,
     );
     expect(human).toContain(
       `* ${remote} → https://todou.example · project from-own`,

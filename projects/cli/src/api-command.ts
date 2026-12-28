@@ -269,7 +269,7 @@ export abstract class ApiCommand extends Command<CliContext> {
         throw unknownServerError(this.ctx.server, buildNameTable(this.config));
       }
       const dirFile = this.ctx.dirConfig
-        ? displayPath(this.ctx.dirConfig.path, this.context.cwd)
+        ? await displayPath(this.ctx.dirConfig.path, this.context.cwd)
         : "a directory config";
       if (this.ctx.tokenSource === "env-token-withheld") {
         throw new CliError(

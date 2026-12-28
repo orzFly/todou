@@ -290,7 +290,7 @@ async function accountLines(input: DoctorInput): Promise<string[]> {
       ctx,
       env: input.env,
     });
-    const source = serverSourceLabel(report, input.cwd);
+    const source = await serverSourceLabel(report, input.cwd);
     const server = report.context.server;
     const active = report.servers.find((s) => s.active);
     return [

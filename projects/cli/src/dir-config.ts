@@ -22,9 +22,16 @@ export const DIR_CONFIG_NAMES = [
   ".todou.toml",
 ] as const;
 
-/** A config path as the user should read it: relative to cwd, "./"-anchored. */
-export function displayPath(path: string, cwd: string): string {
-  const rel = relative(cwd, path);
+/**
+ * A config path as the user should read it: relative to cwd, "./"-anchored.
+ *
+ * `path` comes from the walk below or was resolved the same way, so `cwd` has
+ * to lose its links too, or the answer climbs to the root and back down
+ * (T-1221). Unix hands a process its cwd already resolved; Windows keeps the
+ * junction it was entered through.
+ */
+export async function displayPath(path: string, cwd: string): Promise<string> {
+  const rel = relative(await realpathOr(cwd), path);
   return rel.startsWith("..") ? rel : `./${rel}`;
 }
 
@@ -107,7 +114,8 @@ async function parseDirConfig(path: string): Promise<Omit<DirConfig, "path">> {
   };
 }
 
-async function realpathOr(path: string): Promise<string> {
+/** `path` with its links resolved, or as given when it cannot be. */
+export async function realpathOr(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch {

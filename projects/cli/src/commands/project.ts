@@ -20,6 +20,7 @@ import {
   DIR_CONFIG_NAMES,
   discoverDirConfig,
   displayPath,
+  realpathOr,
 } from "../dir-config.ts";
 import { CliError, reportError } from "../errors.ts";
 import { inline, makePainter, plural, table, writeText } from "../format.ts";
@@ -45,10 +46,11 @@ async function readOrUndefined(path: string): Promise<string | undefined> {
  * Where a directory config for `cwd` belongs: the repository root when
  * inside one — "link" binds the whole unit, and the discovery walk stops
  * at the root, so a file deeper down would cover only a corner of it —
- * and cwd itself otherwise.
+ * and cwd itself otherwise. Resolved, because it is compared with the path
+ * the walk answers, and the walk resolves (T-1221).
  */
 async function linkTarget(cwd: string): Promise<string> {
-  return (await gitToplevel(cwd)) ?? cwd;
+  return realpathOr((await gitToplevel(cwd)) ?? cwd);
 }
 
 const [CONFIG_VARIANT, PLAIN_VARIANT] = DIR_CONFIG_NAMES;
@@ -338,7 +340,7 @@ export class ProjectLinkCommand extends ApiCommand {
         project: slug,
       }),
     );
-    this.note(`linked ${displayPath(file, cwd)} → ${server} · ${slug}`);
+    this.note(`linked ${await displayPath(file, cwd)} → ${server} · ${slug}`);
     this.note(
       "note: this file is not auto-gitignored and carries the server origin — commit or ignore it deliberately",
     );
@@ -353,7 +355,7 @@ export class ProjectLinkCommand extends ApiCommand {
     if (winner?.path !== file) {
       this.note(
         winner
-          ? `note: ${displayPath(winner.path, cwd)} is nearer and takes precedence here`
+          ? `note: ${await displayPath(winner.path, cwd)} is nearer and takes precedence here`
           : "note: this location is never searched, so the file has no effect here",
       );
     }
@@ -404,12 +406,15 @@ export class ProjectUnlinkCommand extends Command<CliContext> {
       const file = files[0];
       if (file !== undefined) {
         await unlink(file);
-        writeText(this.context.stderr, `unlinked ${displayPath(file, cwd)}`);
+        writeText(
+          this.context.stderr,
+          `unlinked ${await displayPath(file, cwd)}`,
+        );
         const rest = files[1];
         if (rest !== undefined) {
           writeText(
             this.context.stderr,
-            `note: ${displayPath(rest, cwd)} remains and takes effect now`,
+            `note: ${await displayPath(rest, cwd)} remains and takes effect now`,
           );
         }
         return 0;
@@ -420,7 +425,7 @@ export class ProjectUnlinkCommand extends Command<CliContext> {
       const governing = await discoverDirConfig(cwd, this.context.env);
       if (governing !== null) {
         throw new CliError(
-          `the directory config in effect here is ${displayPath(governing.path, cwd)}`,
+          `the directory config in effect here is ${await displayPath(governing.path, cwd)}`,
           "unlink only removes the one at the repository root (or cwd outside a repository) — delete that file directly if you mean it",
         );
       }
