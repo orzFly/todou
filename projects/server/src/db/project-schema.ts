@@ -205,6 +205,8 @@ export const issues = pgTable(
     uniqueIndex("issues_project_number_idx").on(t.projectId, t.number),
     index("issues_project_status_idx").on(t.projectId, t.statusId),
     index("issues_project_updated_idx").on(t.projectId, t.updatedAt),
+    // The order a list comes in unless it is asked for another.
+    index("issues_project_created_idx").on(t.projectId, t.createdAt, t.id),
     trigramIndex("issues_title_trgm_idx", t.title),
     trigramIndex("issues_body_trgm_idx", t.body),
   ],
@@ -385,6 +387,13 @@ export const issueEvents = pgTable(
       t.createdAt,
       t.id,
     ),
+    // For the two that are looked for by themselves in all of a reader's
+    // projects: where a card came from (the calendar) and whether it was
+    // unblocked (the inbox). They are one event in a hundred, and all the
+    // others were gone over to find them (T-1174).
+    index("issue_events_rare_idx")
+      .on(t.type, t.projectId, t.issueId, t.id)
+      .where(sql`${t.type} in ('moved_in', 'block_cleared')`),
     agentContextIndex("issue_events_agent_idx", t.agentContext, "agent"),
     agentContextIndex("issue_events_session_idx", t.agentContext, "session_id"),
   ],

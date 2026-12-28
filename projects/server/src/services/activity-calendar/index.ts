@@ -142,7 +142,7 @@ function cardDayRelation(input: {
   authorHidden: SQL;
   bornAt: string;
   cutoff: string;
-  plan: ActivityBucketPlan;
+  plan: Pick<ActivityBucketPlan, "timezone" | "fromDate" | "toDate">;
   moves: LegacyMove[];
 }): SQL {
   const { projectIds, actorId, authorHidden, bornAt, cutoff, plan, moves } =
@@ -216,10 +216,9 @@ function cardDayRelation(input: {
       left join legacy_moves lm on ${verifiedLegacy}
       where i.project_id in (${idList(projectIds)})
         and ${activityLiveCandidatePredicate({ deletedAt: sql`i.deleted_at`, movedAt: sql`i.moved_at` })}
-    ), event_candidates as (
-      select i.id as issue_id, i.project_id, e.created_at as occurred_at, e.type,
-        ${activityEventPredicate({ type: sql`e.type`, payload: sql`e.payload` })} as included,
-        ${activityMalformedEventPredicate({ type: sql`e.type`, payload: sql`e.payload` })} as malformed
+    ), judged_events as materialized (
+      select i.id as issue_id, i.project_id, e.created_at as occurred_at, e.type, e.payload,
+        ${activityEventPredicate({ type: sql`e.type`, payload: sql`e.payload` })} as included
       from live_candidates i join issue_events e on e.issue_id = i.id and e.project_id = i.project_id
       where ${activityActorPredicate(sql`e.actor_id`, actorId)}
         and not ${authorHidden}
@@ -227,6 +226,13 @@ function cardDayRelation(input: {
         and e.created_at >= ${localDateBoundarySql(sql`${plan.fromDate}`, plan.timezone, { earliest: true })}
         and e.created_at < ${localDateBoundarySql(sql`${plan.toDate}`, plan.timezone, { earliest: true })}
         and e.created_at >= ${bornAt}::timestamptz and e.created_at < ${cutoff}::timestamptz
+    ), event_candidates as (
+      -- What counts is well formed, so only the rest is looked over again:
+      -- the looking is most of what a calendar costs.
+      select issue_id, project_id, occurred_at, type, included,
+        case when included then false
+          else ${activityMalformedEventPredicate({ type: sql`type`, payload: sql`payload` })} end as malformed
+      from judged_events
     ), activity_evidence as (
       select issue_id, occurred_at from event_candidates where included
       union all
@@ -265,6 +271,28 @@ function cardDayRelation(input: {
     )`;
 }
 
+/**
+ * The window that is enough to find the cards of one day: that day, and one on
+ * either side of it, since a clock set back across midnight has an hour of the
+ * day before after the day has begun.
+ */
+function aroundDay(
+  plan: ActivityBucketPlan,
+  day: string,
+): Pick<ActivityBucketPlan, "timezone" | "fromDate" | "toDate"> {
+  const at = (days: number) =>
+    new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const from = at(-1);
+  const to = at(2);
+  return {
+    timezone: plan.timezone,
+    fromDate: from > plan.fromDate ? from : plan.fromDate,
+    toDate: to < plan.toDate ? to : plan.toDate,
+  };
+}
+
 async function groupSnapshot(
   ctx: AppContext,
   db: Db,
@@ -282,6 +310,7 @@ async function groupSnapshot(
   counts: Array<{ date: string; count: number }>;
   cards: Candidate[];
 }> {
+  const { plan } = input;
   const ids = group.map((project) => project.id);
   const byId = new Map(group.map((project) => [project.id, project]));
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -332,7 +361,12 @@ async function groupSnapshot(
           input.day === undefined
             ? []
             : rowsFrom(
-                await tx.execute(sql`${relation}
+                await tx.execute(sql`${cardDayRelation({
+                  ...input,
+                  plan: aroundDay(plan, input.day),
+                  projectIds: ids,
+                  moves,
+                })}
         select d.issue_id, i.number, i.title,
           to_char(d.last_active_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as last_active_at,
           json_build_object('id', s.id, 'name', s.name, 'category', s.category,

@@ -27,11 +27,20 @@ export function dateValue(
   return date;
 }
 
+/**
+ * The names each database has been asked for and had. PostgreSQL goes over
+ * every file of its time zones to answer, some thirty milliseconds of it, and
+ * nobody takes a zone away from a database that is running (T-1174).
+ */
+const zonesOf = new WeakMap<Db, Set<string>>();
+
 export async function validatedTimezone(
   db: Db,
   timezone: string,
   validation: CalendarValidation = burnValidation,
 ): Promise<string> {
+  let zones = zonesOf.get(db);
+  if (zones?.has(timezone)) return timezone;
   const result = rowsFrom(
     await db.execute(
       sql`select name from pg_timezone_names where name = ${timezone} limit 1`,
@@ -39,6 +48,11 @@ export async function validatedTimezone(
   );
   if (result.length === 0)
     throw validation(`unknown IANA timezone: ${timezone}`);
+  if (zones === undefined) {
+    zones = new Set();
+    zonesOf.set(db, zones);
+  }
+  zones.add(timezone);
   return timezone;
 }
 

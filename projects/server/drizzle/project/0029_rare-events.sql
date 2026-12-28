@@ -1,0 +1,2 @@
+CREATE INDEX "issue_events_rare_idx" ON "issue_events" USING btree ("type","project_id","issue_id","id") WHERE "issue_events"."type" in ('moved_in', 'block_cleared');--> statement-breakpoint
+CREATE INDEX "issues_project_created_idx" ON "issues" USING btree ("project_id","created_at","id");

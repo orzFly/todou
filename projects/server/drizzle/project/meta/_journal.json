@@ -204,6 +204,13 @@
       "when": 1797926018916,
       "tag": "0028_attachment-dimensions",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798442305836,
+      "tag": "0029_rare-events",
+      "breakpoints": true
     }
   ]
 }

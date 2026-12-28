@@ -61,12 +61,15 @@ export async function buildActivityBuckets(
     await db.execute(sql`
     with dates as (
       select (${first}::date + n)::date as day
-      from generate_series(0, (${next}::date - ${first}::date) - 1) as n
-    ), boundaries as (
+      from generate_series(0, ${next}::date - ${first}::date) as n
+    ), starts as materialized (
       select day,
-        ${localDateBoundarySql(sql`day`, timezone, { earliest: true })} as start_at,
-        ${localDateBoundarySql(sql`day + 1`, timezone, { earliest: true })} as end_at
+        ${localDateBoundarySql(sql`day`, timezone, { earliest: true })} as start_at
       from dates
+    ), boundaries as (
+      -- One day more than was asked for, to end the last one.
+      select day, start_at, lead(start_at) over (order by day) as end_at
+      from starts
     )
     select to_char(day, 'YYYY-MM-DD') as date,
       to_char(start_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
@@ -78,7 +81,7 @@ export async function buildActivityBuckets(
         or day < timezone(${timezone}, ${input.bornAt}::timestamptz)::date then 'not_applicable'
         when day > timezone(${timezone}, ${input.cutoff}::timestamptz)::date then 'future'
         else 'recorded' end as state
-    from boundaries order by day
+    from boundaries where end_at is not null order by day
   `),
   );
   const buckets = rows.map((row): ActivityBucket => {
