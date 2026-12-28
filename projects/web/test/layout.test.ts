@@ -399,6 +399,7 @@ describe("gutterFits (T-1186)", () => {
       cardKeepsSidebar: true,
       nativeScrollbars: true,
       headerInStep: false,
+      brandOnColor: true,
     };
     expect(gutterFits(1485, true, wider)).toBe(false);
     expect(gutterFits(1485, false, wider)).toBe(true);
@@ -414,6 +415,7 @@ describe("a look that keeps the sidebar beside a card (T-1075)", () => {
     cardKeepsSidebar: true,
     nativeScrollbars: false,
     headerInStep: false,
+    brandOnColor: false,
   };
   const under = (routeId: string, from: string | undefined, width: number) =>
     layoutOf({

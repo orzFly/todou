@@ -53,6 +53,15 @@
   @media (min-width: 56rem) {
     .todou-masthead-brand::after {
       content: attr(aria-label);
+      /* An instance's own name can be a long one. */
+      max-width: 11rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      /* Room for the letters' slant and their shadow, which are cut too, and
+         none of it added to the block. */
+      padding: 4px 3px 4px 0;
+      margin-right: -3px;
       font-weight: 700;
       font-style: italic;
       letter-spacing: -0.01em;

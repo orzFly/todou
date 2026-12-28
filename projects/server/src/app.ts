@@ -6,11 +6,13 @@ import { z } from "zod";
 import { type AppEnv, authMiddleware } from "./auth/middleware.ts";
 import type { AppContext } from "./bootstrap.ts";
 import { registerErrorHandler } from "./error-handler.ts";
+import { brandedShell } from "./http/branded-shell.ts";
 import { requestHostname } from "./http/proxy.ts";
 import { countLoad } from "./load.ts";
 import { agentContextMiddleware } from "./middleware/agent-context.ts";
 import {
   avatarBodyLimit,
+  brandLogoBodyLimit,
   jsonBodyLimit,
   uploadBodyLimit,
 } from "./middleware/body-limit.ts";
@@ -28,6 +30,7 @@ import { attachmentRoutes } from "./routes/attachments.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { batchRoutes } from "./routes/batch.ts";
 import { blockRoutes } from "./routes/blocks.ts";
+import { brandingRoutes } from "./routes/branding.ts";
 import {
   cliAuthPublicRoutes,
   cliAuthSessionRoutes,
@@ -105,10 +108,23 @@ const cacheControl = (value: string) =>
 function mountWebApp(app: OpenAPIHono<AppEnv>, root: string): void {
   const files = serveStatic({ root });
 
+  // The shell names the instance (T-1203), so the file itself is sent only
+  // where no instance admin has named it.
+  const plain = serveStatic({ root, path: "index.html" });
+  const shell = createMiddleware<AppEnv>(async (c, next) => {
+    const html = await brandedShell(c.get("appCtx"), root);
+    return html === null ? plain(c, next) : c.html(html);
+  });
+
   // What Vite and its plugins note down about the build, the maps of its class
-  // names among it, lies beside the site and is no part of it.
+  // names among it, lies beside the site and is no part of it. The shell is
+  // left to the last handler, which every other page's address comes to.
   const site = createMiddleware<AppEnv>((c, next) =>
-    c.req.path.startsWith("/.vite/") ? next() : files(c, next),
+    c.req.path.startsWith("/.vite/") ||
+    c.req.path === "/" ||
+    c.req.path === "/index.html"
+      ? next()
+      : files(c, next),
   );
 
   // Vite content-hashes everything here, so it can be cached forever. A miss
@@ -121,7 +137,6 @@ function mountWebApp(app: OpenAPIHono<AppEnv>, root: string): void {
   // The web router uses browser history, so an unmatched path is a deep link
   // and must return the shell for the client to resolve. Under /api it is a
   // genuine miss instead, and has to stay machine-readable, not become HTML.
-  const shell = serveStatic({ root, path: "index.html" });
   app.on(["GET", "HEAD"], "*", (c, next) =>
     isApiPath(c.req.path) ? next() : shell(c, next),
   );
@@ -179,6 +194,7 @@ export function createApp(ctx: AppContext) {
   api.use("/me/avatar", avatarBodyLimit());
   api.use("/agents/:id/avatar", avatarBodyLimit());
   api.use("/projects/:slug/icon", avatarBodyLimit());
+  api.use("/admin/branding/:logo", brandLogoBodyLimit());
   api.use("*", jsonBodyLimit(ctx.config));
   // Order matters: /auth endpoints and the OpenAPI document are registered
   // before the auth guard so they work unauthenticated; everything after
@@ -190,6 +206,8 @@ export function createApp(ctx: AppContext) {
   // Public like /auth/mode: the login page, probes and diagnostics read the
   // version without a session (and the repository is public anyway).
   api.route("/", versionRoutes());
+  // Public because the sign-in page draws it, and so does the tab it is in.
+  api.route("/", brandingRoutes());
   // Public for the same reason: bootstrapping a machine that has no todou
   // credentials yet is exactly what these downloads are for.
   api.route("/", cliDistRoutes(ctx));

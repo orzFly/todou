@@ -43,6 +43,7 @@
 @import "./avatar-editor.css";
 @import "./blocks-section.css";
 @import "./board.css";
+@import "./branding.css";
 @import "./byline.css";
 @import "./chart-frame.css";
 @import "./code.css";
@@ -122,6 +123,7 @@
 @import "./shell.css";
 @import "./sidebar-section.css";
 @import "./sign-in-settings.css";
+@import "./site-logo.css";
 @import "./spec-annotation-hover-card.css";
 @import "./spec-comment-card.css";
 @import "./spec-composer.css";

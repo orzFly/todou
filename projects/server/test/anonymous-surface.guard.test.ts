@@ -26,6 +26,7 @@ const ANONYMOUS = [
   "POST /api/auth/cli/requests",
   "POST /api/auth/cli/requests/:id/poll",
   "GET /api/version",
+  "GET /api/branding/:image",
   "GET /api/cli",
   "GET /api/cli/:name",
   "POST /api/batch",

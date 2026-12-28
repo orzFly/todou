@@ -1,0 +1,19 @@
+@layer components {
+  @layer default {
+    /* An instance's own logo: a square with the whole picture in it, as large
+       as the place it stands in says. */
+    .todou-site-logo {
+      @apply block size-5 object-contain;
+    }
+    /* On white, so that a logo of any colour is seen on any ground. */
+    .todou-site-logo--as-plate {
+      @apply size-6 rounded-control bg-white p-0.5;
+    }
+    /* Its shape, in the colour of the text beside it. */
+    .todou-site-logo--as-tint {
+      background: currentcolor;
+      mask: var(--todou-site-logo) center / contain no-repeat;
+      forced-color-adjust: none;
+    }
+  }
+}

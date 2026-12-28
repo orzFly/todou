@@ -11,6 +11,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react";
 import type { AuthProvider } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
+import { setBranding } from "../src/lib/branding.ts";
 import {
   LoginPage,
   oidcErrorText,
@@ -126,6 +127,42 @@ describe("oidc helpers", () => {
     );
     expect(oidcErrorText("provider_unavailable")).toBe(
       oidcErrorText("never-heard-of-it"),
+    );
+  });
+});
+
+describe("LoginPage of an instance with a name of its own (T-1203)", () => {
+  const none = {
+    name: null,
+    luna: "light-on-white",
+    light: null,
+    dark: null,
+    mono: null,
+  } as const;
+  const open = async () => {
+    const view = renderLogin(clientWithMode("oidc", [HOME, CLOUD]), "/login");
+    await view.findByRole("link", { name: "Sign in with Home SSO" });
+    return view;
+  };
+  afterEach(() => {
+    setBranding(none);
+  });
+
+  it("says todou's by its picture alone", async () => {
+    const view = await open();
+    expect(view.getByRole("heading").textContent).toBe("Sign in to todou");
+    expect(view.getByText("🥔")).toBeTruthy();
+    expect(view.queryByText("todou")).toBeNull();
+  });
+
+  it("shows the logo and the name under it, and says them once", async () => {
+    setBranding({ ...none, name: "Riverside", light: "/api/branding/light" });
+    const view = await open();
+    expect(view.getByRole("heading").textContent).toBe("Sign in to Riverside");
+    const name = view.getByText("Riverside");
+    expect(name.closest("[aria-hidden]")).toBeTruthy();
+    expect(view.container.querySelector("img")?.getAttribute("src")).toBe(
+      "/api/branding/light",
     );
   });
 });

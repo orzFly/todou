@@ -21,6 +21,12 @@
     .todou-auth-page-emoji {
       @apply text-4xl;
     }
+    .todou-auth-page-emoji .todou-site-logo {
+      @apply size-12;
+    }
+    .todou-auth-page-brand {
+      @apply gap-3;
+    }
     .todou-auth-page-title {
       @apply font-heading text-title font-semibold;
     }

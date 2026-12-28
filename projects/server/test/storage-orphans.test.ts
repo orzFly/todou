@@ -106,6 +106,7 @@ describe("isMintedKey", () => {
     expect(isMintedKey(mintedKey())).toBe(true);
     expect(isMintedKey(mintedKey("avatars/"))).toBe(true);
     expect(isMintedKey(mintedKey("project-icons/"))).toBe(true);
+    expect(isMintedKey(mintedKey("branding/"))).toBe(true);
     const k = mintedKey();
     expect(isMintedKey(`zz/zz/${k.slice(6)}`)).toBe(false);
     expect(isMintedKey(`other/${k}`)).toBe(false);

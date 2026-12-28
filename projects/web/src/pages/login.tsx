@@ -8,6 +8,8 @@ import { useEffect, useRef } from "react";
 import { api, authModeQuery } from "@/api/queries.ts";
 import { WindowScrollbar } from "@/components/layout/window-scrollbar.tsx";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
+import { SiteLogo } from "@/components/shared/site-logo.tsx";
+import { SITE_NAME, useBranding } from "@/lib/branding.ts";
 
 /** Only same-site paths may be resumed after login (no open redirects). */
 export function safeRedirect(value: unknown): string | undefined {
@@ -74,6 +76,7 @@ export function LoginPage() {
       ? search.subject
       : null;
   const loggedOut = search.logged_out === true;
+  const brand = useBranding();
   const providers = mode.data?.providers ?? [];
   // With a choice to make, the page waits for it: going straight to one
   // provider would shut the door whenever that one is down.
@@ -135,10 +138,21 @@ export function LoginPage() {
       <WindowScrollbar headless />
       <Card className="w-80">
         <CardContent className="todou-auth-page-body flex flex-col items-center">
-          <h1 className="sr-only">Sign in to todou</h1>
-          <span className="todou-auth-page-emoji" aria-hidden>
-            🥔
-          </span>
+          <h1 className="sr-only">Sign in to {brand.name ?? SITE_NAME}</h1>
+          {/* As the heading has it, so it is not said twice. */}
+          <div
+            className="todou-auth-page-brand flex max-w-full flex-col items-center"
+            aria-hidden
+          >
+            <span className="todou-auth-page-emoji">
+              <SiteLogo />
+            </span>
+            {brand.name !== null && (
+              <span className="todou-auth-page-title max-w-full text-center break-words">
+                {brand.name}
+              </span>
+            )}
+          </div>
           {mode.isError ? (
             <LoadFailure
               orientation="vertical"

@@ -11,4 +11,5 @@ export const LUNA_SHELL: SkinShell = {
   cardKeepsSidebar: true,
   nativeScrollbars: true,
   headerInStep: false,
+  brandOnColor: true,
 };

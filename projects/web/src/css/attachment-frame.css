@@ -20,6 +20,9 @@
     .todou-attachment-frame-brand {
       @apply gap-1.5 font-semibold;
     }
+    .todou-attachment-frame-brand .todou-site-logo {
+      @apply size-4;
+    }
     .todou-attachment-frame-separator {
       @apply text-muted-foreground/50;
     }

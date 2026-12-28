@@ -65,9 +65,11 @@ import {
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ReturnViewProvider } from "@/components/shared/return-context.tsx";
 import { NavBackControl } from "@/components/shared/return-link.tsx";
+import { SiteLogo } from "@/components/shared/site-logo.tsx";
 import { UnsavedChangesGuard } from "@/components/shared/unsaved-guard.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { SpecReviewSessionProvider } from "@/components/spec/spec-review-session-provider.tsx";
+import { SITE_NAME, useSiteName } from "@/lib/branding.ts";
 import { MD_UP, SITE_NAME_UP, SM_UP } from "@/lib/breakpoints.ts";
 import { CollectionMemoryProvider } from "@/lib/collection-view.ts";
 import { ContentWidthProvider, LayoutContext } from "@/lib/content-width.tsx";
@@ -183,6 +185,7 @@ export function AppShell({
   // With the room for it, the site's name stands beside the project's as well,
   // and where there is a sidebar under the header, the one is over it and the
   // other over the page (T-1201).
+  const siteName = useSiteName();
   const { headerInStep, sidebarWidth } = useSkinShell();
   const named = useMediaQuery(SITE_NAME_UP) && headerInStep;
   const inStep = named && ((paneShown && layout.sidebar) || ownSidebar);
@@ -330,14 +333,23 @@ export function AppShell({
                           // first step of a breadcrumb, and the tabs say where
                           // the reader is.
                           activeOptions={{ exact: true, includeSearch: false }}
-                          aria-label="todou"
-                          className="todou-masthead-brand relative flex shrink-0 items-center touch:hit-area"
+                          aria-label={siteName}
+                          title={siteName === SITE_NAME ? undefined : siteName}
+                          className={clsx(
+                            "todou-masthead-brand relative flex items-center touch:hit-area",
+                            // An instance's own name can be a long one, and
+                            // outside every project it is all there is here.
+                            slug == null ? "min-w-0" : "shrink-0",
+                          )}
                         >
-                          <span aria-hidden className="todou-masthead-mark">
-                            🥔
+                          <span
+                            aria-hidden
+                            className="todou-masthead-mark shrink-0"
+                          >
+                            <SiteLogo masthead />
                           </span>
                           {(slug == null || named) && (
-                            <span className="min-w-0 truncate">todou</span>
+                            <span className="min-w-0 truncate">{siteName}</span>
                           )}
                         </Link>
                       </div>

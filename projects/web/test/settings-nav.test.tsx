@@ -49,6 +49,7 @@ const PROJECT = [
 const ADMIN = [
   ["Projects", "/admin/projects"],
   ["Users", "/admin/users"],
+  ["Branding", "/admin/branding"],
 ] as const;
 
 /**

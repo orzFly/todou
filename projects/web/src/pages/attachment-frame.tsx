@@ -20,12 +20,14 @@ import { PagePending } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { NetworkToggle } from "@/components/shared/network-toggle.tsx";
+import { SiteLogo } from "@/components/shared/site-logo.tsx";
 import {
   isAudioOrVideo,
   isPdfType,
   parseAttachmentHref,
   variantHref,
 } from "@/lib/attachment-refs.ts";
+import { useSiteName } from "@/lib/branding.ts";
 import { useHtmlNetwork, withNetwork } from "@/lib/external-content.ts";
 import { statusOf } from "@/lib/http-status.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
@@ -232,6 +234,7 @@ function FramedFile({
   const version = useQuery(versionQuery);
   const src = variantHref(attachment.url, "view");
   const page = !isPdfType(attachment.content_type);
+  const siteName = useSiteName();
   const network = useHtmlNetwork(page ? attachment.url : undefined);
   const open = network?.on ?? false;
   return (
@@ -252,7 +255,10 @@ function FramedFile({
               "todou-attachment-frame-brand flex shrink-0 items-center",
             )}
           >
-            <span aria-hidden>🥔</span>todou
+            <span aria-hidden>
+              <SiteLogo />
+            </span>
+            {siteName}
           </Link>
           <Separator />
           <Link

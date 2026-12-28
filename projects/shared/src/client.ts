@@ -27,6 +27,9 @@ import type {
   Autolink,
   AutolinkCreateInput,
   BlockRef,
+  Branding,
+  BrandingUpdateInput,
+  BrandLogo,
   BulkReadInput,
   BulkReadResult,
   BulkReadUndoInput,
@@ -827,6 +830,20 @@ export class TodouClient {
     this.request<ProjectCreationSettings>("PUT", "/admin/project-creation", {
       json: input,
     });
+  getBranding = () => this.request<Branding>("GET", "/admin/branding");
+  updateBranding = (input: BrandingUpdateInput) =>
+    this.request<Branding>("PATCH", "/admin/branding", { json: input });
+  /** `touch` is the home screen's picture, which a `mono` logo has none of. */
+  putBrandLogo = (logo: BrandLogo, files: { image: File; touch?: File }) => {
+    const form = new FormData();
+    form.set("image", files.image);
+    if (files.touch !== undefined) form.set("touch", files.touch);
+    return this.request<Branding>("PUT", apiPath`/admin/branding/${logo}`, {
+      form,
+    });
+  };
+  deleteBrandLogo = (logo: BrandLogo) =>
+    this.request<Branding>("DELETE", apiPath`/admin/branding/${logo}`);
   getUserProjectLimit = (ref: string | number) =>
     this.request<UserProjectLimit>(
       "GET",

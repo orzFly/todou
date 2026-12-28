@@ -10,12 +10,15 @@ import { referenceConfigQuery, useRefPrefix } from "@/api/references.ts";
 import { userQuery } from "@/api/users.ts";
 import { issueTitleText } from "@/components/shared/issue-title.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
+import { SITE_NAME, useBranding } from "@/lib/branding.ts";
 import { readStagedTab } from "@/lib/staged-preview.ts";
 
 export const FALLBACK = "todou 🥔";
 
 /** `undefined` marks a part whose query has not settled yet. */
 export type TitleParts = {
+  /** The site's own name, where an instance admin gave it one (T-1203). */
+  site?: string;
   /** The slug when the project itself could not be loaded. */
   projectName: string | undefined;
   issueNumber?: number;
@@ -76,12 +79,14 @@ export function titleFor(
         : ctx.user.name === ctx.user.login
           ? `@${ctx.user.login}`
           : `${ctx.user.name} (@${ctx.user.login})`;
+  const site = ctx.site ?? SITE_NAME;
+  const fallback = ctx.site ?? FALLBACK;
   switch (routeId) {
     // Home is the inbox (T-904).
     case "/authed/":
-      return "Inbox · todou";
+      return `Inbox · ${site}`;
     case "/authed/projects":
-      return "Projects · todou";
+      return `Projects · ${site}`;
     case "/authed/projects/$slug/":
       return whole`${ctx.projectName} · issues`;
     case "/authed/projects/$slug/board":
@@ -110,48 +115,50 @@ export function titleFor(
       return whole`${ref} spec · ${ctx.projectName}`;
     case "/authed/projects/$slug/attachments/$id":
       return ctx.filename === null
-        ? FALLBACK
+        ? fallback
         : whole`${ctx.filename} · ${ctx.projectName}`;
     // The shell page's title, which this address gives way to.
     case "/authed/projects/$slug/issues/$number/attachments/$name":
       return whole`${ctx.attachmentName} · ${ctx.projectName}`;
     case "/authed/staged-file":
     case "/authed/mail-part":
-      return ctx.stagedName || FALLBACK;
+      return ctx.stagedName || fallback;
     case "/authed/inbox/muted":
-      return "Muted · todou";
+      return `Muted · ${site}`;
     case "/authed/settings/profile":
-      return "Profile · todou";
+      return `Profile · ${site}`;
     case "/authed/settings/appearance":
-      return "Appearance · todou";
+      return `Appearance · ${site}`;
     case "/authed/settings/inbox":
-      return "Inbox settings · todou";
+      return `Inbox settings · ${site}`;
     case "/authed/settings/macros":
-      return "Macros · todou";
+      return `Macros · ${site}`;
     case "/authed/settings/sign-in":
-      return "Sign-in · todou";
+      return `Sign-in · ${site}`;
     case "/authed/settings/agents":
-      return "Agents · todou";
+      return `Agents · ${site}`;
     case "/authed/settings/agents/$login":
-      return `${ctx.login ?? ""} · Agents · todou`;
+      return `${ctx.login ?? ""} · Agents · ${site}`;
     case "/authed/settings/tokens":
-      return "Personal tokens · todou";
+      return `Personal tokens · ${site}`;
     case "/authed/admin/projects":
-      return "Projects · Administration · todou";
+      return `Projects · Administration · ${site}`;
     case "/authed/admin/users":
-      return "Users · Administration · todou";
+      return `Users · Administration · ${site}`;
+    case "/authed/admin/branding":
+      return `Branding · Administration · ${site}`;
     case "/authed/admin/users/$login":
-      return `${ctx.login ?? ""} · Users · Administration · todou`;
+      return `${ctx.login ?? ""} · Users · Administration · ${site}`;
     case "/authed/users/$ref":
-      return whole`${userLabel} · todou`;
+      return whole`${userLabel} · ${site}`;
     case "/authed/cli-auth":
-      return "CLI auth · todou";
+      return `CLI auth · ${site}`;
     case "/authed/grant-access":
-      return "Access request · todou";
+      return `Access request · ${site}`;
     case "/login":
-      return "Log in · todou";
+      return `Log in · ${site}`;
     default:
-      return FALLBACK;
+      return fallback;
   }
 }
 
@@ -230,7 +237,9 @@ export function TitleController() {
   const prefs = useQuery(prefsQuery);
   const refPrefix = useRefPrefix(slug ?? undefined);
   const refLeads = useRefPlacement("detail") === "before";
+  const brand = useBranding();
   const title = titleFor(match?.routeId, {
+    site: brand.name ?? undefined,
     projectName: settled(project, project.data?.name ?? slug ?? ""),
     issueNumber,
     issueTitle: settled(issue, issue.data ? issueTitleText(issue.data) : null),

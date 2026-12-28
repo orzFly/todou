@@ -83,18 +83,19 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 |---|---|
 | `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it. The same poll redeems the one-time code of a browser login. |
 | `/api/version` | The version, the addresses the deployment declares as its own (`http.public_origin` and `http.usercontent_origin`), the origins in `external_content.trusted_origins`, and whether the image proxy is on |
+| `/api/branding/{image}` | The logo an instance admin gave the instance, as a PNG; 404 while there is none |
 | `/api/cli`, `/api/cli/{name}` | The CLI downloads, where `http.cli_dist_dir` is set |
 | `/api/openapi.json` | The API document |
 | `/api/batch` | Several of the entries above in one request; each one is authenticated separately |
-| Static files | The web client's shell and assets. The shell's Content-Security-Policy names the addresses the client loads from: those above, the image proxy's origin, and the storage bucket where browsers fetch files from it directly |
+| Static files | The web client's shell and assets. The shell carries the name an instance admin gave the instance and the addresses of its logos, where there are any. Its Content-Security-Policy names the addresses the client loads from: those above, the image proxy's origin, and the storage bucket where browsers fetch files from it directly |
 | The user content domain, where `http.usercontent_origin` is set | For a host name that todou signed: a page that links to the card the name belongs to, and a redirect from a file's address to todou. Neither looks the card up, and the name itself already carries the project and the card number. A file's content needs the domain's own session. |
 | The image proxy's host, where `external_content.image_proxy.origin` is set | For an address that todou signed, until it expires: the one image the address names, fetched from its own host. Nothing else. The signature is the credential, and todou gives it only to a reader of a text that contains the image. |
 
 - Any other endpoint that answers an anonymous caller is a vulnerability. In `forward` mode a
   caller that reaches the backend port without passing a trusted proxy is anonymous too.
 - An anonymous visitor learns nothing about this instance beyond its version, the addresses named in
-  the table above, and how to sign in. They cannot learn whether an account, a project or a
-  card exists, or how many accounts there are.
+  the table above, how to sign in, and the name and logos an instance admin gave it. They cannot
+  learn whether an account, a project or a card exists, or how many accounts there are.
 - An anonymous visitor changes no lasting state. What they can leave behind is a CLI login request,
   which expires in 15 minutes and is rate-limited per address, and the temporary state of a sign-in
   in progress.

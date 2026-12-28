@@ -37,6 +37,11 @@ export type SkinShell = {
    * project on the line of the page beside it.
    */
   headerInStep: boolean;
+  /**
+   * Whether the header's brand stands on a colour of its own, where the
+   * instance's logo is put the way its admin chose (T-1203).
+   */
+  brandOnColor: boolean;
 };
 
 export const DEFAULT_SHELL: SkinShell = {
@@ -48,6 +53,7 @@ export const DEFAULT_SHELL: SkinShell = {
   cardKeepsSidebar: true,
   nativeScrollbars: false,
   headerInStep: true,
+  brandOnColor: false,
 };
 
 /** By the name of a theme's skin, which orz writes on the root while it shows. */

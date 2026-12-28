@@ -3,6 +3,9 @@ import {
   AdminProject,
   AdminUser,
   AdminUserUpdateInput,
+  BRAND_LOGOS,
+  Branding,
+  BrandingUpdateInput,
   IdentityBindInput,
   InstanceAdminInput,
   ProjectCreationSettings,
@@ -26,6 +29,12 @@ import {
   setAccountInstanceAdmin,
   unbindAccountIdentity,
 } from "../services/admin-users.ts";
+import {
+  deleteBrandLogo,
+  readBranding,
+  setBrandLogo,
+  updateBranding,
+} from "../services/branding.ts";
 import { deleteAvatar, setAvatar, updateProfile } from "../services/profile.ts";
 import {
   readProjectCreationSettings,
@@ -163,6 +172,59 @@ const putProjectCreationRoute = createRoute({
   },
 });
 
+const brandingResponse = {
+  200: { description: "The branding, as it is now", ...jsonBody(Branding) },
+};
+
+const logoParams = z.object({ logo: z.enum(BRAND_LOGOS) });
+
+const pngPart = z
+  .custom<File>((v: unknown) => v instanceof File, "file required")
+  .openapi({ type: "string", format: "binary" });
+
+const getBrandingRoute = createRoute({
+  method: "get",
+  path: "/branding",
+  summary: "The instance's own name and logos (instance admin)",
+  responses: brandingResponse,
+});
+
+const updateBrandingRoute = createRoute({
+  method: "patch",
+  path: "/branding",
+  summary: "Set the instance's name, or its logo on Luna Desk (instance admin)",
+  request: { body: jsonBody(BrandingUpdateInput) },
+  responses: brandingResponse,
+});
+
+const putBrandLogoRoute = createRoute({
+  method: "put",
+  path: "/branding/{logo}",
+  summary: "Upload one of the instance's logos (instance admin, multipart)",
+  description:
+    "PNG only: `image` is 256 by 256 and `touch`, for a phone's home screen, " +
+    "is 180 by 180. `light` and `dark` take both, `mono` takes `image` alone.",
+  request: {
+    params: logoParams,
+    body: {
+      content: {
+        "multipart/form-data": {
+          schema: z.object({ image: pngPart, touch: pngPart.optional() }),
+        },
+      },
+    },
+  },
+  responses: brandingResponse,
+});
+
+const deleteBrandLogoRoute = createRoute({
+  method: "delete",
+  path: "/branding/{logo}",
+  summary: "Remove one of the instance's logos (instance admin)",
+  request: { params: logoParams },
+  responses: brandingResponse,
+});
+
 const getUserProjectLimitRoute = createRoute({
   method: "get",
   path: "/users/{ref}/project-limit",
@@ -232,6 +294,33 @@ export function adminRoutes() {
     const db = c.get("appCtx").router.system();
     return c.json(
       await writeProjectCreationSettings(db, c.req.valid("json")),
+      200,
+    );
+  });
+
+  app.openapi(getBrandingRoute, async (c) => {
+    return c.json(await readBranding(c.get("appCtx").router.system()), 200);
+  });
+
+  app.openapi(updateBrandingRoute, async (c) => {
+    const db = c.get("appCtx").router.system();
+    return c.json(await updateBranding(db, c.req.valid("json")), 200);
+  });
+
+  app.openapi(putBrandLogoRoute, async (c) => {
+    const { image, touch } = c.req.valid("form");
+    return c.json(
+      await setBrandLogo(c.get("appCtx"), c.req.valid("param").logo, {
+        image,
+        touch,
+      }),
+      200,
+    );
+  });
+
+  app.openapi(deleteBrandLogoRoute, async (c) => {
+    return c.json(
+      await deleteBrandLogo(c.get("appCtx"), c.req.valid("param").logo),
       200,
     );
   });

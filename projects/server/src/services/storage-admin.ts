@@ -11,6 +11,7 @@ import {
 } from "../db/system-schema.ts";
 import { S3Storage } from "../storage/s3.ts";
 import type { StorageBackend, StoredObject } from "../storage/types.ts";
+import { brandBlobKeys } from "./branding.ts";
 
 /** Same margin as `storage gc`'s default: a presigned PUT still in flight
  * when its URL expires gets a day to be completed. */
@@ -19,8 +20,9 @@ export const UPLOAD_GC_MIN_AGE_HOURS = 24;
 export type BlobKey = { key: string; origin: string };
 
 /**
- * Every blob key the deployment knows about: avatars and project icons from
- * the system database plus attachments from every project database. This
+ * Every blob key the deployment knows about: avatars, project icons and the
+ * instance's own logos from the system database plus attachments from every
+ * project database. This
  * enumeration — not a bucket listing — is the source of truth for migration,
  * so the tool scales with the database, never with bucket size.
  */
@@ -34,6 +36,7 @@ export async function enumerateBlobKeys(router: DbRouter): Promise<BlobKey[]> {
   for (const row of avatarRows) {
     if (row.key) keys.push({ key: row.key, origin: `avatar:${row.login}` });
   }
+  keys.push(...(await brandBlobKeys(router.system())));
 
   const projectRows = await router
     .system()
@@ -561,12 +564,12 @@ async function registeredKeys(
 
 /**
  * The key shapes this server mints: `aa/bb/<uuid>` for attachments and
- * upload keys, under `avatars/` or `project-icons/` for those, with the two
- * directories the uuid's first four hex digits. A bucket shared with other
+ * upload keys, under `avatars/`, `project-icons/` or `branding/` for those, with
+ * the two directories the uuid's first four hex digits. A bucket shared with other
  * software keeps every other object out of `storage orphans` by this alone.
  */
 const MINTED_KEY =
-  /^(?:avatars\/|project-icons\/)?([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+  /^(?:avatars\/|project-icons\/|branding\/)?([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 export function isMintedKey(key: string): boolean {
   const match = MINTED_KEY.exec(key);
@@ -574,7 +577,7 @@ export function isMintedKey(key: string): boolean {
 }
 
 /**
- * Every key some database still answers for: avatars, icons and every live
+ * Every key some database still answers for: avatars, icons, logos and every live
  * project's attachments, each live project's upload keys and their
  * attachment copies, and everything `blob_reaps` lists (the reaper's to
  * delete, on its own schedule). Throws when any project database cannot be

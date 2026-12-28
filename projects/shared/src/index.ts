@@ -26,6 +26,7 @@ export * from "./schemas/agent-context.ts";
 export * from "./schemas/attachment.ts";
 export * from "./schemas/auth.ts";
 export * from "./schemas/batch.ts";
+export * from "./schemas/branding.ts";
 export * from "./schemas/cli-auth.ts";
 export * from "./schemas/cli-dist.ts";
 export * from "./schemas/commands.ts";

@@ -1,4 +1,4 @@
-import { AVATAR_MAX_BYTES } from "@todou/shared";
+import { AVATAR_MAX_BYTES, BRAND_IMAGE_MAX_BYTES } from "@todou/shared";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../auth/middleware.ts";
@@ -53,6 +53,14 @@ export function avatarBodyLimit() {
   return scopedLimit(
     AVATAR_MAX_BYTES + MULTIPART_SLACK_BYTES,
     `avatar exceeds the ${AVATAR_MAX_BYTES / MB} MB limit`,
+  );
+}
+
+/** A logo and the home screen's picture of it, sent together. */
+export function brandLogoBodyLimit() {
+  return scopedLimit(
+    2 * BRAND_IMAGE_MAX_BYTES + MULTIPART_SLACK_BYTES,
+    `logo exceeds the ${BRAND_IMAGE_MAX_BYTES / MB} MB limit`,
   );
 }
 

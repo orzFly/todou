@@ -35,6 +35,7 @@ import {
 import { meQuery, queryClient } from "@/api/queries.ts";
 import { searchPageSchema } from "@/api/search.ts";
 import { userSearchParams, userSearchSchema } from "@/api/users.ts";
+import { BrandIcons } from "@/components/brand-icons.tsx";
 import { ConnectionBanner } from "@/components/connection-banner.tsx";
 import {
   PagePending,
@@ -61,6 +62,7 @@ import { readSkinShell } from "@/lib/skin-shell.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
 import { draftOnPage } from "@/lib/use-kept-draft.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
+import { AdminBrandingPage } from "@/pages/admin-branding.tsx";
 import { AdminLayout } from "@/pages/admin-layout.tsx";
 import { AdminProjectsPage } from "@/pages/admin-projects.tsx";
 import { AdminUserPage } from "@/pages/admin-user.tsx";
@@ -110,6 +112,7 @@ const rootRoute = createRootRoute({
   component: () => (
     <>
       <TitleController />
+      <BrandIcons />
       <Outlet />
       {/* sonner hides all but the newest three, and an Undo with them (T-1123). */}
       <Toaster position="bottom-right" visibleToasts={Infinity} />
@@ -744,6 +747,12 @@ const adminProjectsRoute = createRoute({
   component: AdminProjectsPage,
 });
 
+const adminBrandingRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "branding",
+  component: AdminBrandingPage,
+});
+
 const adminUsersRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: "users",
@@ -830,6 +839,7 @@ const routeTree = rootRoute.addChildren([
       adminIndexRoute,
       adminProjectsRoute,
       adminUsersRoute,
+      adminBrandingRoute,
       adminUserRoute,
     ]),
     cliAuthRoute,

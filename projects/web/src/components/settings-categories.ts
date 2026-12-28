@@ -102,6 +102,12 @@ export function useAccountSettings(): readonly SettingsCategory[] {
 export const ADMIN_SETTINGS: readonly SettingsCategory[] = [
   { to: "/admin/projects", label: "Projects", icon: FolderIcon, exact: false },
   { to: "/admin/users", label: "Users", icon: UsersIcon, exact: false },
+  {
+    to: "/admin/branding",
+    label: "Branding",
+    icon: PaletteIcon,
+    exact: false,
+  },
 ];
 
 export function projectSettings(slug: string): SettingsCategory[] {

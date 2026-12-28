@@ -38,6 +38,7 @@ import {
   useTargetSelection,
 } from "@/components/shared/auth-target-picker.tsx";
 import { DeadLink } from "@/components/shared/dead-link.tsx";
+import { SiteLogo } from "@/components/shared/site-logo.tsx";
 import { classifyReadFailure } from "@/lib/http-status.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
@@ -143,7 +144,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
         <CardContent className="todou-auth-page-body flex flex-col">
           <div className="todou-auth-page-head flex flex-col items-center text-center">
             <span className="todou-auth-page-emoji" aria-hidden>
-              🥔
+              <SiteLogo />
             </span>
             <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
             {children}
@@ -194,7 +195,7 @@ export function CliAuthCard({
           {refreshFailure}
           <div className="todou-auth-page-head flex flex-col items-center text-center">
             <span className="todou-auth-page-emoji" aria-hidden>
-              🥔
+              <SiteLogo />
             </span>
             <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
             <p className="todou-auth-page-text todou-auth-page-text--size-sm">
@@ -335,7 +336,7 @@ export function CliAuthCodeCard({
           {refreshFailures}
           <div className="todou-auth-page-head flex flex-col items-center text-center">
             <span className="todou-auth-page-emoji" aria-hidden>
-              🥔
+              <SiteLogo />
             </span>
             <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
             <div className="todou-auth-page-code-group flex flex-col items-center">

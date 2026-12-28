@@ -136,6 +136,15 @@ export const projectCreationSettingsQuery = queryOptions({
   queryFn: () => api.getProjectCreationSettings(),
 });
 
+/**
+ * The instance's own name and logos (T-1203), for the page that changes them;
+ * what everything else draws is what the server wrote into the page.
+ */
+export const adminBrandingQuery = queryOptions({
+  queryKey: ["admin", "branding"],
+  queryFn: () => api.getBranding(),
+});
+
 /** Every account, people and agents (T-909): Administration → Users. */
 export const adminUsersQuery = queryOptions({
   queryKey: ["admin", "users"],

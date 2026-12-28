@@ -1,0 +1,63 @@
+@layer components {
+  @layer default {
+    /* The page that names the instance. Each ground is the one the logo beside
+       it stands on elsewhere, whatever theme the page itself is in, so these
+       are colours and not the theme's. */
+    .todou-branding-ground {
+      @apply h-14 w-18 rounded-surface text-title;
+      box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.08);
+    }
+    .todou-branding-ground--for-light {
+      color: oklch(0.2 0 0);
+      background: oklch(0.94 0.005 110);
+    }
+    .todou-branding-ground--for-dark {
+      color: oklch(0.95 0 0);
+      background: oklch(0.17 0.003 285);
+    }
+    .todou-branding-ground--for-mono {
+      color: oklch(1 0 0);
+      background: oklch(0.531 0.1568 148);
+    }
+    .todou-branding-ground .todou-site-logo {
+      @apply size-9;
+    }
+    .todou-branding-label {
+      @apply text-ui font-medium;
+    }
+
+    .todou-branding-ways {
+      @apply gap-x-6 gap-y-4;
+    }
+    .todou-branding-way {
+      @apply gap-2;
+    }
+    /* Luna Desk's green block, as `skins/luna-desk/shell.css` draws it. */
+    .todou-branding-block {
+      @apply h-10 gap-1.5 pr-5 pl-3 text-title leading-none font-bold italic;
+      color: oklch(1 0 0);
+      text-shadow: 1px 2px 2px oklch(0.365 0.123 148);
+      background: linear-gradient(
+        180deg,
+        oklch(0.445 0.1428 148) 0,
+        oklch(0.775 0.147 148) 3px,
+        oklch(0.595 0.1652 148) 8px,
+        oklch(0.531 0.1568 148) 45%,
+        oklch(0.531 0.1568 148) 70%,
+        oklch(0.595 0.1652 148) calc(100% - 5px),
+        oklch(0.445 0.1428 148) 100%
+      );
+      border-radius: 0 12px 12px 0 / 0 20px 20px 0;
+    }
+    .todou-branding-block--missing {
+      @apply opacity-40;
+    }
+  }
+
+  @layer context {
+    /* The whole of it takes a dropped file, the picture and what is beside. */
+    .todou-branding-logo {
+      @apply gap-x-4 gap-y-2;
+    }
+  }
+}

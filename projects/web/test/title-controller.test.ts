@@ -77,6 +77,17 @@ describe("document title", () => {
     );
   });
 
+  it("calls the site what its instance is called (T-1203)", () => {
+    const named = { ...ctx, site: "Riverside" };
+    expect(titleFor("/authed/", named)).toBe("Inbox · Riverside");
+    expect(titleFor("/login", named)).toBe("Log in · Riverside");
+    expect(titleFor("/nowhere", named)).toBe("Riverside");
+    const todou = pageRouteIds.filter((id) =>
+      titleFor(id, named)?.includes("todou"),
+    );
+    expect(todou).toEqual([]);
+  });
+
   // A route registered without a case lands on the fallback with nothing to
   // say so; T-113 and T-803 were each found by someone reading a browser tab.
   it("leaves no page on the fallback", () => {
