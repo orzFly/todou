@@ -67,7 +67,7 @@ export async function probeLongNameOverflow(options = {}) {
       )
     : null;
   const eventAuthor = document.querySelector(
-    '.todou-timeline-run-strip a[href^="/users/"]',
+    '[id^="event-"] a[href^="/users/"]',
   );
 
   if (faults.accountUnshrinkable && account) {
@@ -85,7 +85,7 @@ export async function probeLongNameOverflow(options = {}) {
   if (faults.chipUncapped) {
     // The chip's percentage cap taken off, which is what let an inline-block
     // author in a sentence grow without bound before T-501; and its giving way
-    // in a row, which is where the author stands now (T-1161).
+    // where the sentence is a row.
     const style = document.createElement("style");
     style.dataset.longNameFault = "chipUncapped";
     style.textContent =

@@ -126,8 +126,7 @@ async function seed(stack) {
   };
 }
 
-// Over what they did in a row, which no longer names them on each (T-1161).
-const EVENT_AUTHOR = '.todou-timeline-run-strip a[href^="/users/"]';
+const EVENT_AUTHOR = '[id^="event-"] a[href^="/users/"]';
 const ISSUE_FOR = 'button[aria-labelledby$="-for-value"]';
 
 /** `needs`: what the case reads beyond the shell header's account chip. */
