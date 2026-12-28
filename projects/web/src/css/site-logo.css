@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
-    /* An instance's own logo: a square with the whole picture in it, as large
-       as the place it stands in says. */
+    /* The instance's own logo or todou's: a square with the whole picture in
+       it, as large as the place it stands in says. */
     .todou-site-logo {
       @apply block size-5 object-contain;
     }
@@ -14,6 +14,19 @@
       background: currentcolor;
       mask: var(--todou-site-logo) center / contain no-repeat;
       forced-color-adjust: none;
+    }
+    /* todou's own as small as an icon: the cut in whole pixels where a screen
+       has no more of them than that. */
+    .todou-site-logo--on-coarse {
+      @apply hidden;
+    }
+    @media (resolution < 1.2dppx) {
+      .todou-site-logo--on-fine {
+        @apply hidden;
+      }
+      .todou-site-logo--on-coarse {
+        @apply block;
+      }
     }
   }
 }

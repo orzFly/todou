@@ -13,8 +13,6 @@ import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { SITE_NAME, useBranding } from "@/lib/branding.ts";
 import { readStagedTab } from "@/lib/staged-preview.ts";
 
-export const FALLBACK = "todou 🥔";
-
 /** `undefined` marks a part whose query has not settled yet. */
 export type TitleParts = {
   /** The site's own name, where an instance admin gave it one (T-1203). */
@@ -80,7 +78,6 @@ export function titleFor(
           ? `@${ctx.user.login}`
           : `${ctx.user.name} (@${ctx.user.login})`;
   const site = ctx.site ?? SITE_NAME;
-  const fallback = ctx.site ?? FALLBACK;
   switch (routeId) {
     // Home is the inbox (T-904).
     case "/authed/":
@@ -115,14 +112,14 @@ export function titleFor(
       return whole`${ref} spec · ${ctx.projectName}`;
     case "/authed/projects/$slug/attachments/$id":
       return ctx.filename === null
-        ? fallback
+        ? site
         : whole`${ctx.filename} · ${ctx.projectName}`;
     // The shell page's title, which this address gives way to.
     case "/authed/projects/$slug/issues/$number/attachments/$name":
       return whole`${ctx.attachmentName} · ${ctx.projectName}`;
     case "/authed/staged-file":
     case "/authed/mail-part":
-      return ctx.stagedName || fallback;
+      return ctx.stagedName || site;
     case "/authed/inbox/muted":
       return `Muted · ${site}`;
     case "/authed/settings/profile":
@@ -158,7 +155,7 @@ export function titleFor(
     case "/login":
       return `Log in · ${site}`;
     default:
-      return fallback;
+      return site;
   }
 }
 

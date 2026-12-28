@@ -6,7 +6,10 @@
  * asked for; that a page is the instance's from its first frame; that the
  * tab's icon goes by the system and the header's by the theme; that each way
  * of standing on Luna Desk's green block looks as its name says; and that all
- * of it goes once the logos are taken away.
+ * of it goes once the logos are taken away. And about todou's own logo, which
+ * an instance without one has (T-1202): that the header has it in the colours
+ * of its ground, in whole pixels on a coarse screen and as it is drawn on a
+ * fine one; and that the icons the page names are there to be had.
  *
  * The web client is built, and served by the server: the dev server writes no
  * branding into its page.
@@ -25,6 +28,13 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import {
+  LOGO,
+  LOGO_20,
+  LOGO_ON_DARK,
+  LOGO_ON_LIGHT,
+  LOGO_ON_LUNA,
+} from "../projects/shared/src/logo.ts";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBuiltStack } from "./lib/browser-stack.mjs";
 
@@ -155,11 +165,16 @@ async function headerLogo(page) {
   await sleep(500);
   const box = await evaluate(page, () => {
     const mark = document.querySelector('header a[href="/"] > span');
-    const drawn = mark.firstElementChild;
-    if (drawn === null) return null;
+    const shown = [...mark.children].filter((el) => el.checkVisibility());
+    const drawn = shown[0];
+    if (drawn === undefined) return null;
     const { left, top, width, height } = drawn.getBoundingClientRect();
     const image = drawn.matches("img") ? drawn : drawn.querySelector("img");
-    return { left, top, width, height, src: image.getAttribute("src") };
+    // todou's own is no picture from an address, and has its square instead.
+    const src =
+      image?.getAttribute("src") ??
+      shown.map((svg) => svg.getAttribute("viewBox")).join();
+    return { left, top, width, height, src };
   });
   if (box === null) return null;
   const { left, top, width, height } = box;
@@ -167,8 +182,18 @@ async function headerLogo(page) {
     [left + width / 2, top + height / 2],
     [left + 1, top + height / 2],
   ]);
-  return { width, src: box.src.replace(/\?.*/, ""), middle, edge };
+  return { left, top, width, src: box.src.replace(/\?.*/, ""), middle, edge };
 }
+
+/** An instance that has neither a name nor a logo. */
+const bare = async ({ call }) => {
+  for (const logo of ["light", "dark", "mono"])
+    await call("DELETE", `/admin/branding/${logo}`);
+  await call("PATCH", "/admin/branding", { name: null });
+};
+
+const styled = (css) =>
+  `addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent=${JSON.stringify(css)};document.head.append(s)});`;
 
 /** `call` is the API as the admin; `asked` is what the other host was asked. */
 const CASES = [
@@ -369,6 +394,127 @@ const CASES = [
         "addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='form label > span{max-width:none!important}';document.head.append(s)});",
     },
   },
+  ...[
+    [
+      "light",
+      LOGO_ON_LIGHT,
+      theme({ ui: { theme: "default", mode: "light" } }),
+    ],
+    ["dark", LOGO_ON_DARK, theme({ ui: { theme: "default", mode: "dark" } })],
+    ["luna-desk", LOGO_ON_LUNA, LUNA],
+  ].map(([ground, inks, look]) => ({
+    name: `todous-own-on-${ground}`,
+    path: "/admin/projects",
+    scripts: [look],
+    before: bare,
+    after: ({ seed }) => seed(),
+    run: async (page) => {
+      if (ground === "luna-desk") {
+        await until(
+          page,
+          () => document.documentElement.dataset.skin === "luna-desk",
+          "Luna Desk",
+        );
+      }
+      const { left, top, width, src } = await headerLogo(page);
+      // One pixel in the middle of each, which only whole pixels fill.
+      const at = {
+        skin: [4, 11],
+        board: [13, 13],
+        tick: [9, 12],
+        line: [12, 15],
+      };
+      const drawn = await colours(
+        page,
+        Object.values(at).map(([x, y]) => [left + x, top + y]),
+      );
+      await page.send("Emulation.setDeviceMetricsOverride", {
+        ...VIEWPORT,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      // A media query is asked again in the next frame, and a page nobody looks
+      // at has none until its picture is taken.
+      await colours(page, []);
+      const fine = await headerLogo(page);
+      const saw = { width, src, drawn, fine: fine.src, fineWidth: fine.width };
+      return {
+        ok:
+          width === 20 &&
+          src === `0 0 ${LOGO_20.size} ${LOGO_20.size}` &&
+          Object.keys(at).every((ink, i) =>
+            near(drawn[i], hex(inks[ink]), 2),
+          ) &&
+          fine.width === 20 &&
+          fine.src === `0 0 ${LOGO.size} ${LOGO.size}`,
+        saw,
+      };
+    },
+    faults: {
+      "off-the-pixels": styled(
+        'header a[href="/"] > span > svg{translate:.5px .5px}',
+      ),
+      "both-at-once": styled(
+        'header a[href="/"] > span > svg{display:block!important}',
+      ),
+      "one-colour": styled('header a[href="/"] path{fill:red}'),
+    },
+  })),
+  ...[
+    ["light", LOGO_ON_LIGHT],
+    ["dark", LOGO_ON_DARK],
+  ].map(([system, inks]) => ({
+    name: `todous-own-icons-in-a-${system}-system`,
+    path: "/admin/projects",
+    system,
+    before: bare,
+    after: ({ seed }) => seed(),
+    run: async (page) => {
+      await headerUp(page);
+      const saw = await evaluate(page, async () => {
+        const icons = [];
+        for (const link of document.querySelectorAll(
+          'link[rel="icon"], link[rel="apple-touch-icon"]',
+        )) {
+          const type = (await fetch(link.href)).headers.get("content-type");
+          const image = new Image();
+          image.src = link.href;
+          const drawn = await image.decode().then(
+            () => true,
+            () => false,
+          );
+          const canvas = new OffscreenCanvas(64, 64);
+          const context = canvas.getContext("2d");
+          if (drawn) context.drawImage(image, 0, 0, 64, 64);
+          icons.push({
+            rel: link.rel,
+            type,
+            drawn,
+            // The potato's cheek, clear of all it holds.
+            skin: [...context.getImageData(12, 40, 1, 1).data],
+          });
+        }
+        return { title: document.title, icons };
+      });
+      const svgs = saw.icons.filter(({ type }) =>
+        type.startsWith("image/svg+xml"),
+      );
+      return {
+        ok:
+          saw.title === "Projects · Administration · todou" &&
+          saw.icons.length === 4 &&
+          saw.icons.every(({ drawn }) => drawn) &&
+          svgs.length === 2 &&
+          svgs.every(({ skin }) => near(skin.slice(0, 3), hex(inks.skin), 4)),
+        saw,
+      };
+    },
+    faults: {
+      "not-there":
+        "new MutationObserver(()=>document.querySelector('link[rel=icon]')?.setAttribute('href','/gone.png')).observe(document,{childList:true,subtree:true});",
+      "the-same-in-both": `new MutationObserver(()=>{for(const i of document.querySelectorAll('link[type="image/svg+xml"]'))i.setAttribute('href','data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M0 0h64v64H0z" fill="#888"/></svg>'))}).observe(document,{childList:true,subtree:true});`,
+    },
+  })),
   {
     name: "todous-own-again-once-they-are-gone",
     path: "/admin/branding",

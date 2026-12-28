@@ -30,6 +30,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { can, type Me, type Project } from "@todou/shared";
+import { LOGO_20 } from "@todou/shared/logo";
 import { clsx } from "clsx";
 import { ShieldIcon } from "lucide-react";
 import {
@@ -346,7 +347,7 @@ export function AppShell({
                             aria-hidden
                             className="todou-masthead-mark shrink-0"
                           >
-                            <SiteLogo masthead />
+                            <SiteLogo masthead coarse={LOGO_20} />
                           </span>
                           {(slug == null || named) && (
                             <span className="min-w-0 truncate">{siteName}</span>

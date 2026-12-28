@@ -107,7 +107,7 @@
       max-width: var(--room);
     }
     .todou-masthead-row--named .todou-masthead-mark {
-      @apply size-5 text-center text-[1rem] leading-5;
+      @apply size-5;
     }
     /* The sidebar's width and the page's own padding past it, less the row's
        and the gap that follows: what comes next is on the page's line. */

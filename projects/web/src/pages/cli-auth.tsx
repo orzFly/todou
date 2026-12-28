@@ -143,7 +143,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
       <Card>
         <CardContent className="todou-auth-page-body flex flex-col">
           <div className="todou-auth-page-head flex flex-col items-center text-center">
-            <span className="todou-auth-page-emoji" aria-hidden>
+            <span className="todou-auth-page-logo" aria-hidden>
               <SiteLogo />
             </span>
             <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
@@ -194,7 +194,7 @@ export function CliAuthCard({
         <CardContent className="todou-auth-page-body flex flex-col">
           {refreshFailure}
           <div className="todou-auth-page-head flex flex-col items-center text-center">
-            <span className="todou-auth-page-emoji" aria-hidden>
+            <span className="todou-auth-page-logo" aria-hidden>
               <SiteLogo />
             </span>
             <h1 className="todou-auth-page-title">Authorize todou CLI</h1>
@@ -335,7 +335,7 @@ export function CliAuthCodeCard({
         <CardContent className="todou-auth-page-body flex flex-col">
           {refreshFailures}
           <div className="todou-auth-page-head flex flex-col items-center text-center">
-            <span className="todou-auth-page-emoji" aria-hidden>
+            <span className="todou-auth-page-logo" aria-hidden>
               <SiteLogo />
             </span>
             <h1 className="todou-auth-page-title">Authorize todou CLI</h1>

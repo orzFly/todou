@@ -20,7 +20,7 @@ afterEach(() => {
 
 const LIST = "/projects/alpha";
 const CARD = "/projects/alpha/issues/1";
-const NAME = "🥔todou";
+const NAME = "[mark]todou";
 
 async function crumbs(url: string, width: number, skin?: string) {
   if (skin !== undefined) document.documentElement.dataset.skin = skin;
@@ -28,8 +28,10 @@ async function crumbs(url: string, width: number, skin?: string) {
   const header = await screen.findByRole("banner");
   await within(header).findByRole("link", { name: "List" });
   const crumb = header.querySelector(".todou-masthead-breadcrumb");
+  const brand = within(header).getByRole("link", { name: "todou" });
+  const mark = brand.querySelector(".todou-site-logo") ? "[mark]" : "";
   return {
-    brand: within(header).getByRole("link", { name: "todou" }).textContent,
+    brand: `${mark}${brand.textContent}`,
     slash: crumb?.querySelector(".todou-masthead-separator") !== null,
     overSidebar: crumb?.querySelector("[data-in-step]") !== null,
     sidebar: screen.queryByRole("navigation", { name: "Home" }) !== null,
@@ -60,7 +62,7 @@ it("comes from 1100px, and under that a project's header has the mark alone", as
   expect(await crumbs(LIST, 1100)).toMatchObject({ brand: NAME, slash: false });
   cleanup();
   expect(await crumbs(LIST, 1099)).toEqual({
-    brand: "🥔",
+    brand: "[mark]",
     slash: true,
     overSidebar: false,
     sidebar: true,
@@ -69,7 +71,7 @@ it("comes from 1100px, and under that a project's header has the mark alone", as
 
 it("is left to a look that has a brand of its own", async () => {
   expect(await crumbs(LIST, 1280, "luna-desk")).toMatchObject({
-    brand: "🥔",
+    brand: "[mark]",
     slash: true,
     overSidebar: false,
   });

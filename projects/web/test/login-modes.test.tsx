@@ -151,7 +151,7 @@ describe("LoginPage of an instance with a name of its own (T-1203)", () => {
   it("says todou's by its picture alone", async () => {
     const view = await open();
     expect(view.getByRole("heading").textContent).toBe("Sign in to todou");
-    expect(view.getByText("🥔")).toBeTruthy();
+    expect(view.container.querySelector("svg.todou-site-logo")).toBeTruthy();
     expect(view.queryByText("todou")).toBeNull();
   });
 

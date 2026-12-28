@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK, titleFor } from "../src/components/title-controller.tsx";
+import { titleFor } from "../src/components/title-controller.tsx";
+import { SITE_NAME } from "../src/lib/branding.ts";
 import { router } from "../src/router.tsx";
 
 const ctx = {
@@ -92,7 +93,7 @@ describe("document title", () => {
   // say so; T-113 and T-803 were each found by someone reading a browser tab.
   it("leaves no page on the fallback", () => {
     const onFallback = pageRouteIds.filter(
-      (id) => titleFor(id, ctx) === FALLBACK,
+      (id) => titleFor(id, ctx) === SITE_NAME,
     );
     expect(onFallback).toEqual([]);
   });

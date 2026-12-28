@@ -4,6 +4,7 @@ import { LoadFailure } from "@orz/ui/components/load-failure";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type AttachmentDetail, formatRef, MovedError } from "@todou/shared";
+import { LOGO_16 } from "@todou/shared/logo";
 import { clsx } from "clsx";
 import {
   DownloadIcon,
@@ -256,7 +257,7 @@ function FramedFile({
             )}
           >
             <span aria-hidden>
-              <SiteLogo />
+              <SiteLogo coarse={LOGO_16} />
             </span>
             {siteName}
           </Link>

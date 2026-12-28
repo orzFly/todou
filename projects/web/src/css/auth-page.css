@@ -18,10 +18,7 @@
     .todou-auth-page--kind-grant .todou-auth-page-head {
       @apply gap-2;
     }
-    .todou-auth-page-emoji {
-      @apply text-4xl;
-    }
-    .todou-auth-page-emoji .todou-site-logo {
+    .todou-auth-page-logo .todou-site-logo {
       @apply size-12;
     }
     .todou-auth-page-brand {

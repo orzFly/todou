@@ -144,7 +144,7 @@ export function LoginPage() {
             className="todou-auth-page-brand flex max-w-full flex-col items-center"
             aria-hidden
           >
-            <span className="todou-auth-page-emoji">
+            <span className="todou-auth-page-logo">
               <SiteLogo />
             </span>
             {brand.name !== null && (

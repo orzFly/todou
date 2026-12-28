@@ -7,6 +7,13 @@ import {
   waitFor,
 } from "@testing-library/react";
 import type { Branding } from "@todou/shared";
+import {
+  LOGO_16,
+  LOGO_20,
+  LOGO_ON_DARK,
+  LOGO_ON_LIGHT,
+  LOGO_ON_LUNA,
+} from "@todou/shared/logo";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrandIcons } from "../src/components/brand-icons.tsx";
 import { LogoPicture, SiteLogo } from "../src/components/shared/site-logo.tsx";
@@ -38,20 +45,53 @@ afterEach(() => {
 const srcOf = (container: HTMLElement) =>
   container.querySelector("img")?.getAttribute("src");
 
+/** The colours todou's own is drawn in, or null where it is not. */
+const inksOf = (container: HTMLElement) => {
+  const own = container.querySelector("svg.todou-site-logo");
+  return own === null
+    ? null
+    : new Set(
+        [...own.querySelectorAll("path")].map((path) =>
+          path.getAttribute(path.hasAttribute("stroke") ? "stroke" : "fill"),
+        ),
+      );
+};
+const inks = (of: object) => new Set(Object.values(of));
+
 function inMode(mode: "light" | "dark", masthead = false) {
   const store = createTodouThemeStore();
   store.setPref({ ui: { theme: store.getThemes()[0]?.id ?? "", mode } });
   return render(
     <ThemeProvider store={store}>
-      <SiteLogo masthead={masthead} />
+      <SiteLogo masthead={masthead} coarse={LOGO_20} />
     </ThemeProvider>,
   ).container;
 }
 
 describe("SiteLogo", () => {
-  it("is todou's own where the instance has none", () => {
+  it("is todou's own where the instance has none, in the theme's colours", async () => {
     expect(getBranding()).toEqual(NONE);
-    expect(inMode("light").textContent).toBe("🥔");
+    expect(inksOf(inMode("light"))).toEqual(inks(LOGO_ON_LIGHT));
+    cleanup();
+    expect(inksOf(inMode("dark"))).toEqual(inks(LOGO_ON_DARK));
+    cleanup();
+    const container = inMode("light", true);
+    expect(inksOf(container)).toEqual(inks(LOGO_ON_LIGHT));
+    document.documentElement.dataset.skin = "luna-desk";
+    await waitFor(() => expect(inksOf(container)).toEqual(inks(LOGO_ON_LUNA)));
+  });
+
+  it("has a second cut only where it is as small as an icon", () => {
+    const boxes = (container: HTMLElement) =>
+      [...container.querySelectorAll("svg")].map((svg) =>
+        svg.getAttribute("viewBox"),
+      );
+    expect(boxes(render(<SiteLogo />).container)).toEqual(["0 0 64 64"]);
+    cleanup();
+    expect(boxes(render(<SiteLogo coarse={LOGO_16} />).container)).toEqual([
+      "0 0 64 64",
+      "0 0 16 16",
+    ]);
   });
 
   it("is the one for the theme on screen", () => {
@@ -66,7 +106,7 @@ describe("SiteLogo", () => {
     act(() => setBranding(ALL));
     expect(srcOf(container)).toBe(LIGHT);
     act(() => setBranding(NONE));
-    expect(container.textContent).toBe("🥔");
+    expect(inksOf(container)).toEqual(inks(LOGO_ON_LIGHT));
   });
 
   it("is put the chosen way in the header of a look with a brand on a colour", async () => {
@@ -90,11 +130,13 @@ describe("SiteLogo", () => {
   it.each(["plain", "plate", "tint"] as const)(
     "gives way to todou's own where a %s picture does not load",
     (as) => {
-      const { container } = render(<LogoPicture logo={{ src: LIGHT, as }} />);
+      const { container } = render(
+        <LogoPicture logo={{ src: LIGHT, as }} inks={LOGO_ON_LUNA} />,
+      );
       const picture = container.querySelector("img");
       if (picture === null) throw new Error("no picture");
       fireEvent.error(picture);
-      expect(container.textContent).toBe("🥔");
+      expect(inksOf(container)).toEqual(inks(LOGO_ON_LUNA));
     },
   );
 });

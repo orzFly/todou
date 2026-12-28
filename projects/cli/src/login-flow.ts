@@ -7,6 +7,7 @@ import {
 import type { AddressInfo } from "node:net";
 import type { Readable, Writable } from "node:stream";
 import { type TodouClient, TodouError } from "@todou/shared";
+import { LOGO, LOGO_ON_LIGHT, logoPaths } from "@todou/shared/logo";
 import { type Clock, systemClock } from "./clock.ts";
 import type { Env } from "./config.ts";
 import { CliError } from "./errors.ts";
@@ -24,7 +25,8 @@ function resultPage(title: string, html: string): string {
   return (
     '<!doctype html><meta charset="utf-8"><title>todou</title>' +
     '<body style="font-family: system-ui; text-align: center; padding-top: 4rem">' +
-    `<h1>🥔 ${title}</h1><p>${html}</p>`
+    `<svg viewBox="0 0 ${LOGO.size} ${LOGO.size}" width="48" height="48" aria-hidden="true">${logoPaths(LOGO, LOGO_ON_LIGHT)}</svg>` +
+    `<h1>${title}</h1><p>${html}</p>`
   );
 }
 

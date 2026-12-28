@@ -19,6 +19,13 @@ import {
   type BrandLogo,
   type BrandLuna,
 } from "@todou/shared";
+import {
+  LOGO_20,
+  LOGO_ON_DARK,
+  LOGO_ON_LIGHT,
+  LOGO_ON_LUNA,
+  type LogoInks,
+} from "@todou/shared/logo";
 import { clsx } from "clsx";
 import { Trash2Icon, UploadIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -46,6 +53,8 @@ type LogoKind = {
   noun: string;
   /** The class of what it stands on here. */
   ground: string;
+  /** todou's own on that ground. */
+  own: LogoInks;
 };
 
 const LOGOS: readonly LogoKind[] = [
@@ -54,18 +63,21 @@ const LOGOS: readonly LogoKind[] = [
     label: "Light",
     noun: "light logo",
     ground: "todou-branding-ground--for-light",
+    own: LOGO_ON_LIGHT,
   },
   {
     logo: "dark",
     label: "Dark",
     noun: "dark logo",
     ground: "todou-branding-ground--for-dark",
+    own: LOGO_ON_DARK,
   },
   {
     logo: "mono",
     label: "Single color",
     noun: "single-color logo",
     ground: "todou-branding-ground--for-mono",
+    own: LOGO_ON_LUNA,
   },
 ];
 
@@ -236,6 +248,8 @@ function LunaWay({
       >
         <LogoPicture
           logo={there ? brandLogoOnLuna({ ...brand, luna }) : null}
+          inks={LOGO_ON_LUNA}
+          coarse={LOGO_20}
         />
         <span className="todou-branding-block-name min-w-0 truncate">
           {name}
@@ -254,6 +268,7 @@ function LogoRow({
   label,
   noun,
   ground,
+  own,
   brand,
   onChanged,
 }: LogoKind & {
@@ -313,7 +328,7 @@ function LogoRow({
           )}
         >
           {(placed !== null || logo !== "mono") && (
-            <LogoPicture logo={placed} />
+            <LogoPicture logo={placed} inks={own} />
           )}
         </span>
         <span className="todou-branding-label w-28">{label}</span>
