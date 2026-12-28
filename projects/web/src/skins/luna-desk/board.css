@@ -97,9 +97,11 @@
     height: 12px;
     color: inherit;
   }
-  .orz-board-column-header .orz-button:hover {
-    border-color: var(--hot-deep);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .orz-board-column-header .orz-button:hover {
+      border-color: var(--hot-deep);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .orz-board-column[data-folded] .orz-board-column-header {
     height: auto;
@@ -137,14 +139,16 @@
   .orz-board-card[data-unread] .orz-board-card-link {
     font-weight: 700;
   }
-  .orz-board-card:hover {
-    border-color: var(--hot-deep);
-    box-shadow:
-      inset 0 0 0 1px var(--hot),
-      inset 0 -2px var(--hot);
-  }
-  .orz-board-card:hover .orz-board-card-link {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-board-card:hover {
+      border-color: var(--hot-deep);
+      box-shadow:
+        inset 0 0 0 1px var(--hot),
+        inset 0 -2px var(--hot);
+    }
+    .orz-board-card:hover .orz-board-card-link {
+      text-decoration: underline;
+    }
   }
   .orz-board-card[data-selected],
   .orz-board-card[data-state="checked"] {

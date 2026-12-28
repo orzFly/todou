@@ -145,7 +145,12 @@
        out, as `outline` takes the style that is set, and orz's chip has set
        none. */
     @media (forced-colors: active) {
-      .todou-rich-chip:is(:hover, :active):not(:focus-visible) {
+      .todou-rich-chip:active:not(:focus-visible) {
+        outline: 1px solid;
+      }
+    }
+    @media (forced-colors: active) and (hover: hover) {
+      .todou-rich-chip:hover:not(:focus-visible) {
         outline: 1px solid;
       }
     }

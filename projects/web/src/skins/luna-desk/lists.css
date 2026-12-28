@@ -83,8 +83,10 @@
     margin-left: -2px;
     color: var(--b);
   }
-  .orz-segmented-control-item:hover {
-    box-shadow: var(--glow-hot);
+  @media (hover: hover) {
+    .orz-segmented-control-item:hover {
+      box-shadow: var(--glow-hot);
+    }
   }
   .orz-segmented-control-item:is(
     [aria-pressed="true"],
@@ -375,25 +377,27 @@
   .todou-issue-row[data-unread] .todou-issue-row-title {
     font-weight: 700;
   }
-  .todou-issue-row:not([data-loading]):hover {
-    color: var(--ink);
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .todou-issue-row:not(
+        [data-loading],
+        [data-selected],
+        [data-current]
+      ):hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
+    .todou-issue-row:hover .todou-issue-row-title {
+      text-decoration: underline;
+    }
   }
-  .todou-issue-row:hover .todou-issue-row-title {
-    text-decoration: underline;
-  }
-  .todou-issue-row[data-selected],
-  .todou-issue-row[data-selected]:hover {
+  .todou-issue-row[data-selected] {
     background: var(--pick);
     box-shadow: inset 0 0 0 1px var(--b);
   }
   /* The one whose card is open beside the list: blue, as the current item is
      in every list here. Its words take their colours from the same names, so
      white is said once; what has a ground of its own has them back below. */
-  .todou-issue-row[data-current],
-  .todou-issue-row[data-current]:not([data-loading]):hover,
-  .todou-issue-row[data-current][data-selected]:hover {
+  .todou-issue-row[data-current] {
     --ink: var(--paper);
     --dim: color-mix(in oklab, var(--paper) 86%, var(--b));
     --b-deep: var(--paper);
@@ -429,14 +433,16 @@
   .todou-issue-row[data-current] .todou-status-pill-dot {
     box-shadow: 0 0 0 1px var(--paper);
   }
-  .todou-issue-row[data-current]
-    :is(
-      .todou-meta-edit,
-      .todou-mark-read-button,
-      .orz-button--variant-ghost
-    ):hover {
-    background: var(--b-lite);
-    border-color: var(--b-glow);
+  @media (hover: hover) {
+    .todou-issue-row[data-current]
+      :is(
+        .todou-meta-edit,
+        .todou-mark-read-button,
+        .orz-button--variant-ghost
+      ):hover {
+      background: var(--b-lite);
+      border-color: var(--b-glow);
+    }
   }
   .todou-issue-row[data-current]
     :is(.todou-mark-read-button, .orz-button--variant-ghost):is(
@@ -492,19 +498,20 @@
       opacity: 0.6;
     }
   }
-  :is(.todou-issue-row, .orz-board-card):is(
-      :hover,
-      :focus-within,
-      [data-current]
-    )
+  :is(.todou-issue-row, .orz-board-card):is(:focus-within, [data-current])
     .todou-meta-edit,
   .todou-meta-edit[aria-expanded="true"] {
     opacity: 1;
   }
-  .todou-meta-edit:hover {
-    background: linear-gradient(180deg, var(--paper), var(--face-lite));
-    border-color: var(--face-edge);
-    box-shadow: var(--glow-hot);
+  @media (hover: hover) {
+    :is(.todou-issue-row, .orz-board-card):hover .todou-meta-edit {
+      opacity: 1;
+    }
+    .todou-meta-edit:hover {
+      background: linear-gradient(180deg, var(--paper), var(--face-lite));
+      border-color: var(--face-edge);
+      box-shadow: var(--glow-hot);
+    }
   }
   .todou-issue-row-assignees {
     gap: 2px;
@@ -669,19 +676,25 @@
       min-width: 0;
       margin-left: 4px;
     }
-    /* a group's head has said the status: the orb that changes it waits for the pointer */
+    /* a group's head has said the status: the orb that changes it waits for
+       the pointer, where there is one */
     .todou-issue-list-head:has(.todou-status-heading)
       + ul
       .todou-issue-row-status {
       grid-area: 1 / 5;
       justify-self: end;
-      opacity: 0;
     }
-    .todou-issue-list-head:has(.todou-status-heading)
-      + ul
-      .todou-issue-row:is(:hover, :focus-within, :has([aria-expanded="true"]))
-      .todou-issue-row-status {
-      opacity: 1;
+    @media (hover: hover) {
+      .todou-issue-list-head:has(.todou-status-heading)
+        + ul
+        .todou-issue-row:not(
+          :hover,
+          :focus-within,
+          :has([aria-expanded="true"])
+        )
+        .todou-issue-row-status {
+        opacity: 0;
+      }
     }
     .todou-issue-list-head:has(.todou-status-heading)
       + ul
@@ -883,11 +896,13 @@
     vertical-align: top;
     white-space: normal;
   }
-  .orz-table--variant-data .orz-table-row:hover .orz-table-cell {
-    background: var(--hot-wash);
-    box-shadow:
-      inset 0 1px var(--hot),
-      inset 0 -1px var(--hot);
+  @media (hover: hover) {
+    .orz-table--variant-data .orz-table-row:hover .orz-table-cell {
+      background: var(--hot-wash);
+      box-shadow:
+        inset 0 1px var(--hot),
+        inset 0 -1px var(--hot);
+    }
   }
   .orz-table .orz-table-row[data-state="selected"] .orz-table-cell {
     background: var(--pick);
@@ -902,8 +917,10 @@
   .orz-table-row-link {
     color: var(--b-deep);
   }
-  .orz-table-row-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-table-row-link:hover {
+      text-decoration: underline;
+    }
   }
   .orz-table-caption {
     padding: 5px 9px;
@@ -933,15 +950,16 @@
   .orz-list-item--variant-collection:not(:first-child) {
     border-top: 1px solid var(--face-dark);
   }
-  :is(
-    .orz-list-item--variant-collection:is(a, button),
-    .orz-list-item--variant-menu
-  ):hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    :is(
+        .orz-list-item--variant-collection:is(a, button),
+        .orz-list-item--variant-menu
+      ):hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .orz-list-item--variant-listbox:not(.todou-issue-row):is(
-    :hover,
     [data-highlighted],
     [data-current]
   ),
@@ -949,6 +967,12 @@
   .orz-list-item--variant-menu:is([data-current], [aria-current="page"]) {
     background: var(--b);
     color: var(--paper);
+  }
+  @media (hover: hover) {
+    .orz-list-item--variant-listbox:not(.todou-issue-row):hover {
+      background: var(--b);
+      color: var(--paper);
+    }
   }
   .orz-list-item:focus-visible {
     outline: 1px dotted currentColor;
@@ -1053,8 +1077,10 @@
     width: 14px;
     height: 14px;
   }
-  .orz-reorder-handle:hover {
-    color: var(--b-deep);
+  @media (hover: hover) {
+    .orz-reorder-handle:hover {
+      color: var(--b-deep);
+    }
   }
   .orz-reorder-buttons {
     display: flex;
@@ -1083,17 +1109,24 @@
     line-height: 18px;
     color: var(--ink);
   }
-  .orz-tree-row:not([data-loading]):hover .orz-tree-label {
-    color: var(--b-deep);
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-tree-row:not([data-loading]):hover .orz-tree-label {
+      color: var(--b-deep);
+      text-decoration: underline;
+    }
   }
   .orz-tree-row:not([data-loading])[data-selected="true"]:not([data-current]) {
     background: var(--pick);
   }
-  .orz-tree-row:not([data-loading])[data-current],
-  .orz-tree-row[data-current]:hover .orz-tree-label {
+  .orz-tree-row:not([data-loading])[data-current] {
     background: var(--b);
     color: var(--paper);
+  }
+  @media (hover: hover) {
+    .orz-tree-row[data-current]:hover .orz-tree-label {
+      background: var(--b);
+      color: var(--paper);
+    }
   }
   .orz-tree-row:is([data-drop-inside], [data-drop-target]) {
     background: var(--pick);
@@ -1192,9 +1225,19 @@
   .orz-tree-row-menu {
     visibility: hidden;
   }
-  .orz-tree-row:is(:hover, :focus-within, [data-current]) .orz-tree-row-menu,
+  .orz-tree-row:is(:focus-within, [data-current]) .orz-tree-row-menu,
   .orz-tree-row-menu[aria-expanded="true"] {
     visibility: visible;
+  }
+  @media (hover: hover) {
+    .orz-tree-row:hover .orz-tree-row-menu {
+      visibility: visible;
+    }
+  }
+  @media (hover: none) {
+    .orz-tree-row-menu {
+      visibility: visible;
+    }
   }
   .orz-tree-drag-image {
     display: flex;

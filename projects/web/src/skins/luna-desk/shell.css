@@ -80,8 +80,10 @@
   .todou-masthead-brand > :nth-child(2) {
     display: none;
   }
-  .todou-masthead-brand:hover {
-    filter: brightness(1.1);
+  @media (hover: hover) {
+    .todou-masthead-brand:hover {
+      filter: brightness(1.1);
+    }
   }
   .todou-masthead-brand:active {
     filter: brightness(0.9);
@@ -110,9 +112,11 @@
     );
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--paper) 45%, transparent);
   }
-  .todou-return-link--scale-nav:hover {
-    color: var(--paper);
-    filter: brightness(1.12);
+  @media (hover: hover) {
+    .todou-return-link--scale-nav:hover {
+      color: var(--paper);
+      filter: brightness(1.12);
+    }
   }
   .todou-return-link--scale-nav:focus-visible {
     outline: 1px dotted var(--paper);
@@ -132,8 +136,10 @@
     font-size: 14px;
     text-shadow: var(--etch);
   }
-  .todou-project-switcher:hover .todou-project-switcher-name {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .todou-project-switcher:hover .todou-project-switcher-name {
+      text-decoration: underline;
+    }
   }
   .orz-masthead .todou-quiet-button {
     width: 20px;
@@ -146,10 +152,17 @@
     width: 14px;
     height: 14px;
   }
-  .orz-masthead .todou-quiet-button:is(:hover, [aria-expanded="true"]) {
+  .orz-masthead .todou-quiet-button[aria-expanded="true"] {
     background: var(--b-lite);
     border-color: var(--b-glow);
     box-shadow: none;
+  }
+  @media (hover: hover) {
+    .orz-masthead .todou-quiet-button:hover {
+      background: var(--b-lite);
+      border-color: var(--b-glow);
+      box-shadow: none;
+    }
   }
 
   .orz-masthead .todou-account-button-unavailable {
@@ -189,10 +202,12 @@
       inset 0 0 0 1px color-mix(in oklab, var(--b-glow) 45%, transparent),
       0 1px 1px var(--b-edge);
   }
-  .orz-tab-nav-link:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--hot),
-      inset 0 -2px var(--hot);
+  @media (hover: hover) {
+    .orz-tab-nav-link:hover {
+      box-shadow:
+        inset 0 0 0 1px var(--hot),
+        inset 0 -2px var(--hot);
+    }
   }
   .orz-tab-nav-link[data-current] {
     font-weight: 700;
@@ -330,8 +345,10 @@
   .orz-masthead .orz-button--variant-default {
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--paper) 45%, transparent);
   }
-  .orz-masthead .orz-button--variant-default:hover {
-    box-shadow: var(--glow-hot);
+  @media (hover: hover) {
+    .orz-masthead .orz-button--variant-default:hover {
+      box-shadow: var(--glow-hot);
+    }
   }
   .orz-masthead .todou-masthead-actions > .orz-button.orz-button {
     align-self: stretch;
@@ -386,13 +403,21 @@
   .orz-masthead
     .todou-masthead-actions
     > .orz-button.orz-button:has(~ .orz-button-group):is(
-      :hover,
       :active,
       [aria-expanded="true"]
     ) {
     background: var(--b-lite);
     box-shadow: inset 0 0 0 1px var(--hot);
     filter: none;
+  }
+  @media (hover: hover) {
+    .orz-masthead
+      .todou-masthead-actions
+      > .orz-button.orz-button:has(~ .orz-button-group):hover {
+      background: var(--b-lite);
+      box-shadow: inset 0 0 0 1px var(--hot);
+      filter: none;
+    }
   }
   /* the account on its way, or not to be had */
   .todou-account-button-loading,
@@ -413,10 +438,17 @@
   }
   .orz-masthead
     .todou-masthead-actions
-    > .orz-button:is(:hover, :active, [aria-expanded="true"]) {
+    > .orz-button:is(:active, [aria-expanded="true"]) {
     background: var(--traybar);
     filter: brightness(1.1);
     box-shadow: none;
+  }
+  @media (hover: hover) {
+    .orz-masthead .todou-masthead-actions > .orz-button:hover {
+      background: var(--traybar);
+      filter: brightness(1.1);
+      box-shadow: none;
+    }
   }
   .todou-masthead-actions > .orz-button:focus-visible {
     box-shadow: none;
@@ -426,9 +458,13 @@
     width: auto;
     padding: 0 14px 0 6px;
   }
-  .orz-masthead
-    .orz-button--variant-ghost:is(:hover, :active, [aria-expanded="true"]) {
+  .orz-masthead .orz-button--variant-ghost:is(:active, [aria-expanded="true"]) {
     color: var(--paper);
+  }
+  @media (hover: hover) {
+    .orz-masthead .orz-button--variant-ghost:hover {
+      color: var(--paper);
+    }
   }
   .todou-account-button .todou-user-chip-name {
     margin-left: 7px;
@@ -501,8 +537,10 @@
   .orz-nav-list-heading {
     margin: 14px 0 0;
   }
-  .orz-nav-list-heading a:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-nav-list-heading a:hover {
+      text-decoration: underline;
+    }
   }
   .orz-nav-list-link {
     display: flex;
@@ -526,14 +564,16 @@
     padding: 0 1px;
     color: var(--b);
   }
-  .orz-nav-list-link:hover {
-    background-color: var(--pane);
-  }
-  .orz-nav-list-link:hover > span:first-of-type {
-    text-decoration: underline;
-  }
-  .orz-nav-list-link:hover > svg {
-    color: var(--hot-deep);
+  @media (hover: hover) {
+    .orz-nav-list-link:hover {
+      background-color: var(--pane);
+    }
+    .orz-nav-list-link:hover > span:first-of-type {
+      text-decoration: underline;
+    }
+    .orz-nav-list-link:hover > svg {
+      color: var(--hot-deep);
+    }
   }
   .orz-nav-list-link:focus-visible {
     outline: 1px dotted currentColor;
@@ -815,11 +855,13 @@
   .orz-breadcrumb-link {
     color: var(--b-deep);
   }
-  .orz-breadcrumb-link:hover {
-    background: none;
-    border-color: transparent;
-    box-shadow: none;
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-breadcrumb-link:hover {
+      background: none;
+      border-color: transparent;
+      box-shadow: none;
+      text-decoration: underline;
+    }
   }
   .orz-breadcrumb-page {
     font-weight: 700;
@@ -898,9 +940,15 @@
     border-radius: 3px;
     color: var(--paper);
   }
-  .orz-tab-nav-overflow-trigger:is(:hover, [aria-expanded="true"]) {
+  .orz-tab-nav-overflow-trigger[aria-expanded="true"] {
     background: var(--b-lite);
     box-shadow: inset 0 0 0 1px var(--hot);
+  }
+  @media (hover: hover) {
+    .orz-tab-nav-overflow-trigger:hover {
+      background: var(--b-lite);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .orz-tab-nav-overflow-content,
   .orz-breadcrumb-overflow-content,
@@ -933,8 +981,10 @@
     padding: 4px 11px;
     text-align: left;
   }
-  .orz-nav-list-group-toggle:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-nav-list-group-toggle:hover {
+      text-decoration: underline;
+    }
   }
   .orz-nav-list-group-toggle[data-icon-only] {
     flex: none;

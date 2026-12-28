@@ -107,17 +107,13 @@
       0 0 0 1px var(--paper),
       1px 2px 2px color-mix(in oklab, var(--b-edge) 40%, transparent);
   }
-  .orz-button.todou-return-link:is(:hover, :active) {
-    color: var(--paper);
-    border-color: var(--g-edge);
-    background: radial-gradient(
-      circle at 50% 12%,
-      var(--g-glow) 0,
-      var(--g-lite) 42%,
-      var(--g) 70%,
-      var(--g-lite) 100%
-    );
+  .orz-button.todou-return-link:active {
     box-shadow: 0 0 0 2px var(--hot);
+  }
+  @media (hover: hover) {
+    .orz-button.todou-return-link:hover {
+      box-shadow: 0 0 0 2px var(--hot);
+    }
   }
   .todou-return-link svg {
     width: 17px;
@@ -342,8 +338,10 @@
     height: 14px;
     color: inherit;
   }
-  .todou-issue-description .todou-comment-head .orz-button:hover {
-    box-shadow: 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .todou-issue-description .todou-comment-head .orz-button:hover {
+      box-shadow: 0 0 0 1px var(--hot);
+    }
   }
   .todou-issue-description .todou-issue-description-actions {
     gap: 5px;
@@ -858,9 +856,11 @@
     font-size: 13px;
     line-height: 18px;
   }
-  .todou-question-option:hover {
-    border-color: var(--hot-deep);
-    background: none;
+  @media (hover: hover) {
+    .todou-question-option:hover {
+      border-color: var(--hot-deep);
+      background: none;
+    }
   }
   .todou-question-option[data-selected] {
     background: var(--paper);
@@ -987,14 +987,17 @@
     margin: 1px 0 4px;
   }
   /* it unfolds in its own place, and is no button that stays down */
-  .todou-issue-sidebar .todou-blocks-cleared:not(:hover) {
+  .todou-issue-sidebar .todou-blocks-cleared:not(:active) {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  .todou-issue-sidebar .todou-blocks-cleared:hover {
-    background: linear-gradient(180deg, var(--paper), var(--face-lite));
-    box-shadow: var(--glow-hot);
+  @media (hover: hover) {
+    .todou-issue-sidebar .todou-blocks-cleared:hover {
+      border-color: var(--face-edge);
+      background: linear-gradient(180deg, var(--paper), var(--face-lite));
+      box-shadow: var(--glow-hot);
+    }
   }
   .todou-issue-sidebar .todou-blocks-cleared svg {
     color: var(--b);

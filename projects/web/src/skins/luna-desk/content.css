@@ -5,8 +5,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  .orz-text-link:hover {
-    color: var(--r);
+  @media (hover: hover) {
+    .orz-text-link:hover {
+      color: var(--r);
+    }
   }
   .orz-inline-code {
     padding: 1px 4px;
@@ -59,9 +61,11 @@
   .orz-link-chip[data-wrap][data-boxed] {
     padding-block: 0;
   }
-  .orz-link-chip[data-boxed]:hover {
-    border-color: var(--hot-deep);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .orz-link-chip[data-boxed]:hover {
+      border-color: var(--hot-deep);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   /* a reference and a file: the ground is the skin's own blue, and in a text
      the words */
@@ -291,8 +295,10 @@
     color: var(--b-deep);
     text-decoration: none;
   }
-  .orz-content-frame-link:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-content-frame-link:hover {
+      text-decoration: underline;
+    }
   }
   .orz-content-collapse-bar {
     display: flex;
@@ -306,9 +312,11 @@
     color: var(--b-deep);
     cursor: pointer;
   }
-  .orz-content-collapse-bar:hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .orz-content-collapse-bar:hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .orz-content-collapse-bar svg {
     flex: none;
@@ -428,10 +436,12 @@
     align-items: center;
     margin: 0;
   }
-  .orz-attachment-list-row:hover,
-  .orz-attachment-list-fold:hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .orz-attachment-list-row:hover,
+    .orz-attachment-list-fold:hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .orz-attachment-list-select {
     display: flex;
@@ -460,10 +470,12 @@
     white-space: nowrap;
     color: var(--ink);
   }
-  .orz-attachment-list-row:hover .orz-attachment-list-name,
-  .orz-attachment-list-thumbnail-link:hover
-    .orz-attachment-list-thumbnail-name {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .orz-attachment-list-row:hover .orz-attachment-list-name,
+    .orz-attachment-list-thumbnail-link:hover
+      .orz-attachment-list-thumbnail-name {
+      text-decoration: underline;
+    }
   }
   .orz-attachment-list-size,
   .orz-attachment-list-time,
@@ -494,9 +506,11 @@
     background: var(--paper);
     overflow: hidden;
   }
-  .orz-attachment-list-thumbnail-link:hover .orz-attachment-list-picture {
-    border-color: var(--hot-deep);
-    box-shadow: 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .orz-attachment-list-thumbnail-link:hover .orz-attachment-list-picture {
+      border-color: var(--hot-deep);
+      box-shadow: 0 0 0 1px var(--hot);
+    }
   }
   .orz-attachment-list-thumbnail-name {
     overflow: hidden;
@@ -682,10 +696,12 @@
       var(--r)
     );
   }
-  .orz-attachment-viewer
-    .orz-dialog-title-bar
-    .orz-button[aria-label="Close"]:hover {
-    box-shadow: 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .orz-attachment-viewer
+      .orz-dialog-title-bar
+      .orz-button[aria-label="Close"]:hover {
+      box-shadow: 0 0 0 1px var(--hot);
+    }
   }
   .orz-attachment-viewer
     .orz-dialog-title-bar

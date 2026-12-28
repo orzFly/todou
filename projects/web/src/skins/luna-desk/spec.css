@@ -133,9 +133,11 @@
   .todou-spec-file-from {
     font-weight: 400;
   }
-  .todou-spec-unchanged:hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .todou-spec-unchanged:hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .todou-spec-unchanged:focus-visible {
     outline: 1px dotted currentColor;
@@ -317,9 +319,11 @@
   .todou-spec-version-card-file {
     font-size: 12px;
   }
-  .todou-spec-version-card-file:hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .todou-spec-version-card-file:hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   .todou-spec-version-card-verdicts,
   .todou-spec-version-card-withdrawal {
@@ -427,10 +431,12 @@
     font-size: 14px;
     color: var(--dim);
   }
-  .todou-return-link--with-ref:hover {
-    background: none;
-    color: var(--ink);
-    text-decoration: underline;
+  @media (hover: hover) {
+    .todou-return-link--with-ref:hover {
+      background: none;
+      color: var(--ink);
+      text-decoration: underline;
+    }
   }
   .todou-return-link--with-ref .todou-return-link-arrow {
     box-sizing: border-box;
@@ -452,8 +458,10 @@
       0 0 0 1px var(--paper),
       1px 2px 2px color-mix(in oklab, var(--b-edge) 40%, transparent);
   }
-  .todou-return-link--with-ref:hover .todou-return-link-arrow {
-    box-shadow: 0 0 0 2px var(--hot);
+  @media (hover: hover) {
+    .todou-return-link--with-ref:hover .todou-return-link-arrow {
+      box-shadow: 0 0 0 2px var(--hot);
+    }
   }
   .todou-return-link--with-ref.todou-return-link--floating {
     padding-left: 44px;
@@ -596,13 +604,15 @@
     border-right: 0;
     mask-size: 13px 13px;
   }
-  .orz-markdown .spec-fold:hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
-    text-decoration: none;
-  }
-  .orz-markdown .spec-fold:hover::before {
-    background-color: currentColor;
+  @media (hover: hover) {
+    .orz-markdown .spec-fold:hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+      text-decoration: none;
+    }
+    .orz-markdown .spec-fold:hover::before {
+      background-color: currentColor;
+    }
   }
   .orz-markdown .spec-fold:focus-visible {
     outline: 1px dotted currentColor;

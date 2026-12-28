@@ -99,13 +99,15 @@
   ):is(.orz-button--size-default, .orz-button--size-sm) {
     min-width: 74px;
   }
-  .orz-button:hover {
-    box-shadow: var(--glow-hot);
-  }
-  .orz-button--variant-ghost:hover {
-    background: linear-gradient(180deg, var(--paper), var(--face-lite));
-    border-color: var(--face-edge);
-    color: var(--ink);
+  @media (hover: hover) {
+    .orz-button:hover {
+      box-shadow: var(--glow-hot);
+    }
+    .orz-button--variant-ghost:hover {
+      background: linear-gradient(180deg, var(--paper), var(--face-lite));
+      border-color: var(--face-edge);
+      color: var(--ink);
+    }
   }
   .orz-button:is(:active, [aria-expanded="true"], [aria-pressed="true"]) {
     color: var(--ink);
@@ -199,8 +201,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  .orz-button.orz-button--variant-link:hover {
-    color: var(--r);
+  @media (hover: hover) {
+    .orz-button.orz-button--variant-link:hover {
+      color: var(--r);
+    }
   }
   /* the way out, where it stands beside the button that says yes */
   :is(
@@ -488,8 +492,10 @@
     height: 24px;
     min-height: 0;
   }
-  :is(.orz-input, .orz-textarea, .orz-code-editor--variant-field):hover {
-    border-color: var(--hot-deep);
+  @media (hover: hover) {
+    :is(.orz-input, .orz-textarea, .orz-code-editor--variant-field):hover {
+      border-color: var(--hot-deep);
+    }
   }
   :is(.orz-input, .orz-textarea):focus-visible,
   .orz-code-editor--variant-field:focus-within {
@@ -519,9 +525,11 @@
     background: radial-gradient(circle at 35% 30%, var(--g-glow), var(--g) 60%);
     box-shadow: 0 0 0 0.5px var(--g-deep);
   }
-  .orz-checkbox:hover,
-  .orz-radio-group-item:hover {
-    box-shadow: inset 0 0 0 2px var(--hot);
+  @media (hover: hover) {
+    .orz-checkbox:hover,
+    .orz-radio-group-item:hover {
+      box-shadow: inset 0 0 0 2px var(--hot);
+    }
   }
   .orz-checkbox:active,
   .orz-radio-group-item:active {
@@ -632,10 +640,12 @@
       inset 0 2px var(--g-lite),
       inset 0 -2px var(--g-lite);
   }
-  .orz-switch:hover .orz-switch-thumb {
-    box-shadow:
-      inset 0 2px var(--hot),
-      inset 0 -2px var(--hot);
+  @media (hover: hover) {
+    .orz-switch:hover .orz-switch-thumb {
+      box-shadow:
+        inset 0 2px var(--hot),
+        inset 0 -2px var(--hot);
+    }
   }
   .orz-switch:focus-visible {
     outline: 1px dotted var(--ink);
@@ -678,8 +688,10 @@
     line-height: 18px;
     color: var(--ink);
   }
-  :is(.orz-number-input, .orz-password-input, .orz-search-input):hover {
-    border-color: var(--hot-deep);
+  @media (hover: hover) {
+    :is(.orz-number-input, .orz-password-input, .orz-search-input):hover {
+      border-color: var(--hot-deep);
+    }
   }
   :is(.orz-number-input, .orz-password-input, .orz-search-input):focus-within {
     border-color: var(--b);
@@ -752,8 +764,10 @@
     );
     box-shadow: inset 0 0 0 1px var(--field-edge);
   }
-  .orz-number-input-step:hover {
-    box-shadow: inset 0 0 0 1px var(--hot-deep);
+  @media (hover: hover) {
+    .orz-number-input-step:hover {
+      box-shadow: inset 0 0 0 1px var(--hot-deep);
+    }
   }
   .orz-number-input-step svg {
     width: 9px;
@@ -870,8 +884,10 @@
     width: 10px;
     height: 3px;
   }
-  .orz-slider-thumb:hover {
-    box-shadow: var(--glow-hot);
+  @media (hover: hover) {
+    .orz-slider-thumb:hover {
+      box-shadow: var(--glow-hot);
+    }
   }
   .orz-slider[data-disabled] :is(.orz-slider-range, .orz-slider-thumb) {
     border-color: var(--face-edge);
@@ -1060,10 +1076,12 @@
     border: 1px solid color-mix(in oklab, var(--ink) 45%, transparent);
     border-radius: 2px;
   }
-  .orz-color-picker-swatch:hover {
-    box-shadow:
-      0 0 0 1px var(--paper),
-      0 0 0 2px var(--hot);
+  @media (hover: hover) {
+    .orz-color-picker-swatch:hover {
+      box-shadow:
+        0 0 0 1px var(--paper),
+        0 0 0 2px var(--hot);
+    }
   }
   .orz-color-picker-swatch:is(
     [data-selected],
@@ -1165,8 +1183,10 @@
     gap: 6px;
     overflow: hidden;
   }
-  :is(.orz-select-trigger, .orz-select-button):hover {
-    border-color: var(--hot-deep);
+  @media (hover: hover) {
+    :is(.orz-select-trigger, .orz-select-button):hover {
+      border-color: var(--hot-deep);
+    }
   }
   :is(.orz-select-trigger, .orz-select-button):focus-visible {
     border-color: var(--b);
@@ -1185,10 +1205,12 @@
     border-color: var(--r);
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--r) 35%, transparent);
   }
-  :is(.orz-select-trigger, .orz-select-button):hover .orz-select-icon {
-    box-shadow:
-      inset 0 0 0 1px var(--hot-deep),
-      inset 0 0 0 2px var(--hot-lite);
+  @media (hover: hover) {
+    :is(.orz-select-trigger, .orz-select-button):hover .orz-select-icon {
+      box-shadow:
+        inset 0 0 0 1px var(--hot-deep),
+        inset 0 0 0 2px var(--hot-lite);
+    }
   }
   :is(.orz-select-trigger, .orz-select-button):is(
       :active,

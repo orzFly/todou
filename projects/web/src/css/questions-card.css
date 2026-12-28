@@ -67,9 +67,15 @@
     }
     /* The ground it gets then is too near to grey words in half of the dark
        themes. */
-    .todou-question-option:not([data-disabled]):is(:hover, :active)
+    .todou-question-option:not([data-disabled]):active
       .todou-question-option-decline {
       @apply text-foreground;
+    }
+    @media (hover: hover) {
+      .todou-question-option:not([data-disabled]):hover
+        .todou-question-option-decline {
+        @apply text-foreground;
+      }
     }
     .todou-question-option-decline-icon {
       @apply size-4;

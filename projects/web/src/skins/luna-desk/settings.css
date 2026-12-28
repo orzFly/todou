@@ -34,8 +34,10 @@
     height: 14px;
     flex: none;
   }
-  .orz-toggle:hover {
-    box-shadow: var(--glow-hot);
+  @media (hover: hover) {
+    .orz-toggle:hover {
+      box-shadow: var(--glow-hot);
+    }
   }
   .orz-toggle:focus-visible {
     outline-offset: -4px;
@@ -91,7 +93,7 @@
   /* a button that stands on blue stays on blue */
   .todou-issue-description
     .todou-comment-head
-    .orz-button:is(:hover, :active, [aria-expanded="true"]) {
+    .orz-button:is(:active, [aria-expanded="true"]) {
     color: var(--paper);
     border-color: var(--paper);
     background: linear-gradient(
@@ -100,6 +102,18 @@
       var(--b-lite) 40%,
       var(--b)
     );
+  }
+  @media (hover: hover) {
+    .todou-issue-description .todou-comment-head .orz-button:hover {
+      color: var(--paper);
+      border-color: var(--paper);
+      background: linear-gradient(
+        180deg,
+        var(--b-glow),
+        var(--b-lite) 40%,
+        var(--b)
+      );
+    }
   }
 
   .orz-card-action {
@@ -227,15 +241,17 @@
   .todou-project-card {
     transition: none;
   }
-  .todou-project-card:hover {
-    border-color: var(--hot-deep);
-    background: var(--paper);
-    box-shadow:
-      inset 0 0 0 1px var(--hot),
-      inset 0 -2px var(--hot);
-  }
-  .todou-project-card:hover .todou-project-card-name {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .todou-project-card:hover {
+      border-color: var(--hot-deep);
+      background: var(--paper);
+      box-shadow:
+        inset 0 0 0 1px var(--hot),
+        inset 0 -2px var(--hot);
+    }
+    .todou-project-card:hover .todou-project-card-name {
+      text-decoration: underline;
+    }
   }
   .todou-chart-tooltip {
     padding: 5px 9px;
@@ -253,13 +269,15 @@
   .todou-chart-legend:not([data-loading]) {
     font-size: 12px;
   }
-  .todou-setting-row--list-label:not(
-    [data-open],
-    [data-readonly],
-    [data-loading]
-  ):hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
+  @media (hover: hover) {
+    .todou-setting-row--list-label:not(
+        [data-open],
+        [data-readonly],
+        [data-loading]
+      ):hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
   }
   @media (pointer: coarse) {
     .todou-setting-row--list-label .todou-setting-row-name {
@@ -367,10 +385,12 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    .todou-token-table-row:hover
-      :is(.todou-token-table-cell, .todou-token-table-actions) {
-      background: none;
-      box-shadow: none;
+    @media (hover: hover) {
+      .todou-token-table-row:hover
+        :is(.todou-token-table-cell, .todou-token-table-actions) {
+        background: none;
+        box-shadow: none;
+      }
     }
   }
 
@@ -391,11 +411,13 @@
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    .todou-token-table--scopes
-      .todou-token-table-row:hover
-      :is(.todou-token-table-cell, .todou-token-table-actions) {
-      background: none;
-      box-shadow: none;
+    @media (hover: hover) {
+      .todou-token-table--scopes
+        .todou-token-table-row:hover
+        :is(.todou-token-table-cell, .todou-token-table-actions) {
+        background: none;
+        box-shadow: none;
+      }
     }
   }
 
@@ -507,10 +529,12 @@
   .todou-auth-target--kind-account {
     padding: 6px 11px;
   }
-  .todou-auth-target--kind-account:not([data-loading]):hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
-    color: var(--ink);
+  @media (hover: hover) {
+    .todou-auth-target--kind-account:not([data-loading]):hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+      color: var(--ink);
+    }
   }
   .todou-auth-target--kind-account:is(
     [aria-selected="true"],
@@ -582,13 +606,15 @@
     font-size: 13px;
     line-height: 18px;
   }
-  .todou-search-group:not([data-loading]):hover,
-  .todou-search-hit:not([data-loading]):hover {
-    background: var(--hot-wash);
-    box-shadow: inset 0 0 0 1px var(--hot);
-  }
-  .todou-search-group:not([data-loading]):hover .todou-search-group-title {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .todou-search-group:not([data-loading]):hover,
+    .todou-search-hit:not([data-loading]):hover {
+      background: var(--hot-wash);
+      box-shadow: inset 0 0 0 1px var(--hot);
+    }
+    .todou-search-group:not([data-loading]):hover .todou-search-group-title {
+      text-decoration: underline;
+    }
   }
 
   /* ---- insights, and a person ---- */
