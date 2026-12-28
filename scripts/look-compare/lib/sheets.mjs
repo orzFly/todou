@@ -70,8 +70,12 @@ const STATES_AHEAD = new RegExp(`^(?:${STATE.source})+`);
  * `:not()` or widens inside of `:is()` is left out with it: taking the state
  * alone out of `.x:not(:hover, [data-on])` leaves a list that no browser
  * reads, and out of `.x:not(.y:hover)` one that passes over every `.y`.
+ *
+ * `behind`: `selector` is the rest of an element that something is said of
+ * already, so that nothing left of it is no `*`: `.x*` is a syntax error, and
+ * the page throws at it (T-1228).
  */
-export function inAnyState(selector) {
+export function inAnyState(selector, behind = false) {
   const bare = (text) =>
     text.replace(ALONE_IN_A_STATE, "$1*").replace(STATE, "");
   const open = /:(not|is|where|has)\(/.exec(selector);
@@ -89,13 +93,13 @@ export function inAnyState(selector) {
   const kept =
     name === "not"
       ? list.filter((one) => !hasState(one))
-      : list.map(inAnyState);
+      : list.map((one) => inAnyState(one));
   const before = bare(selector.slice(0, open.index));
-  const alone = /(?:^|[\s>+~])$/.test(before) ? "*" : "";
+  const alone = (before === "" ? !behind : /[\s>+~]$/.test(before)) ? "*" : "";
   const inner = kept.length > 0 ? `:${name}(${kept.join(", ")})` : alone;
   // A state right behind the bracket is of the same element.
   const rest = selector.slice(to).replace(STATES_AHEAD, "");
-  return `${before}${inner}${inAnyState(rest)}`;
+  return `${before}${inner}${inAnyState(rest, true)}`;
 }
 
 /** The names of classes as a build writes them. */
