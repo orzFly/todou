@@ -547,7 +547,7 @@ const CASES: Case[] = [
     ),
     fill: async () => {
       fireEvent.pointerDown(
-        await screen.findByRole("button", { name: "action actions" }),
+        await screen.findByRole("button", { name: "Comment actions" }),
         { button: 0, ctrlKey: false },
       );
       fireEvent.click(await screen.findByText("Edit action"));
