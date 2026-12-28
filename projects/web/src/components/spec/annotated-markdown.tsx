@@ -16,7 +16,6 @@ import {
   revealBlock,
   useOwnHold,
 } from "@orz/ui/hooks/scroll-insets";
-import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { DEFAULT_COMPARE_LABELS } from "@orz/ui-content/compare";
 import type { MarkdownPlugin } from "@orz/ui-markdown";
 import { MARKDOWN_SYNTAX_PLUGINS } from "@orz/ui-markdown/lib/markdown-processor";
@@ -29,15 +28,12 @@ import {
 import { formatAnchorRange, type SpecCommentItem } from "@todou/shared";
 import { clsx } from "clsx";
 import type { Element as HastElement, Root as HastRoot } from "hast";
-import {
-  CheckIcon,
-  MessageSquarePlusIcon,
-  MessageSquareTextIcon,
-} from "lucide-react";
+import { CheckIcon, MessageSquareTextIcon } from "lucide-react";
 import {
   memo,
   type MouseEvent as ReactMouseEvent,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -62,6 +58,13 @@ import {
 } from "@/components/shared/markdown-view.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import {
+  OfferedPassage,
+  PassageButton,
+  PassageGate,
+  PassagesContext,
+  usePassageSurface,
+} from "@/components/spec/passages.tsx";
+import {
   CompareLabelsContext,
   FenceBaselinesContext,
   FoldUnchangedContext,
@@ -81,6 +84,7 @@ import {
   rehypeExpandDetails,
   rehypeFoldUnchanged,
 } from "@/lib/rehype-fold-unchanged.ts";
+import { renderedPassages } from "@/lib/rendered-passages.ts";
 import { smoothly } from "@/lib/smoothly.ts";
 import { type LineRange, rangesIntersect } from "@/lib/spec-changes.ts";
 import {
@@ -88,6 +92,7 @@ import {
   mergeDecorations,
 } from "@/lib/spec-decorations.ts";
 import type { SpecReviewDraft } from "@/lib/spec-drafts.ts";
+import { renderedTextOf, sourceTextWalker } from "@/lib/spec-rendered-text.ts";
 import {
   lineColAt,
   type SegmentIndex,
@@ -203,42 +208,6 @@ function columnBlockOf(
   if (stamped.hasAttribute(CODE_CONTENT_START_ATTR)) return null;
   const loc = parseSourceLoc(stamped.getAttribute(SOURCE_LINE_ATTR));
   return loc === null ? null : { el: stamped, loc };
-}
-
-/**
- * Text nodes of a block as the *document* has them — the annotation UI and
- * the `<del>` runs this component injects are not part of the source and
- * would shift every offset after them.
- */
-function sourceTextWalker(block: Element): TreeWalker {
-  return document.createTreeWalker(
-    block,
-    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-    {
-      acceptNode: (node) => {
-        if (node.nodeType !== Node.ELEMENT_NODE)
-          return NodeFilter.FILTER_ACCEPT;
-        const el = node as Element;
-        return el.hasAttribute("data-annotation-ui") ||
-          el.classList.contains("spec-del") ||
-          el.classList.contains("spec-del-block") ||
-          el.classList.contains("spec-del-structure") ||
-          el.classList.contains("spec-del-img") ||
-          el.classList.contains("spec-list-number")
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_SKIP;
-      },
-    },
-  );
-}
-
-function renderedTextOf(block: Element): string {
-  const walker = sourceTextWalker(block);
-  let text = "";
-  for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
-    text += n.nodeValue ?? "";
-  }
-  return text;
 }
 
 /** Offset of a text-node position within the block's rendered text. */
@@ -662,7 +631,7 @@ function AnnotatedDocument({
   const containerRef = useRef<HTMLDivElement>(null);
   const [chips, setChips] = useState<Chip[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(NO_FOLDS);
-  const pointerFine = useMediaQuery(POINTER_FINE);
+  const passages = useContext(PassagesContext);
   const refRemark = useRefRemarkPlugins(slug);
   // The baseline has to parse the way the document is drawn, references
   // included: a ref that is a link in one and text in the other is a change
@@ -793,6 +762,19 @@ function AnnotatedDocument({
     read.current = { ends, drawn, anchor };
     return anchor;
   };
+
+  usePassageSurface(
+    useCallback(() => {
+      const root = containerRef.current;
+      if (root === null || onStage === undefined) return null;
+      return renderedPassages({
+        root,
+        index,
+        anchorOf: (ends) => anchorForSelection(root, index, ends),
+        stage: onStage,
+      });
+    }, [index, onStage]),
+  );
 
   const layout = useCallback(() => {
     const container = containerRef.current;
@@ -939,6 +921,7 @@ function AnnotatedDocument({
       onClick={onClick}
       data-testid="annotated-markdown"
     >
+      {onStage !== undefined && <PassageGate />}
       {/* Always the providers, never only when there is something to give:
           a wrapper that came and went would remount the document (T-60). */}
       <CompareLabelsContext.Provider
@@ -977,25 +960,26 @@ function AnnotatedDocument({
       {onStage !== undefined && (
         <SelectionAction<null>>
           {(selection) => {
+            const own = passages?.ownTarget(selection) ?? null;
+            if (own !== null) {
+              return <PassageButton label={own.label} onClick={own.stage} />;
+            }
             const anchor = anchorOf(selection);
             if (anchor === null) return null;
             return (
-              <Button
-                size={pointerFine ? "sm" : "lg"}
-                onClick={() => {
-                  onStage(anchor);
-                  selection.dismiss();
-                }}
-              >
-                <MessageSquarePlusIcon />
-                Comment{" "}
-                {formatAnchorRange({
+              <OfferedPassage
+                label={formatAnchorRange({
                   line_start: anchor.lineStart,
                   line_end: anchor.lineEnd,
                   col_start: anchor.colStart,
                   col_end: anchor.colEnd,
                 })}
-              </Button>
+                at={selection.start.node}
+                onClick={() => {
+                  onStage(anchor);
+                  selection.dismiss();
+                }}
+              />
             );
           }}
         </SelectionAction>

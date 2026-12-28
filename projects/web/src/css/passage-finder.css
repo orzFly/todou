@@ -1,0 +1,17 @@
+@layer components {
+  @layer default {
+    .todou-passage-finder-foot {
+      @apply gap-2 pt-2;
+    }
+    /* Which of the places found this is, or that there is none. */
+    .todou-passage-finder-count {
+      @apply text-ui-sm text-muted-foreground tabular-nums;
+    }
+  }
+
+  @layer context {
+    .todou-passage-finder {
+      @apply p-2;
+    }
+  }
+}

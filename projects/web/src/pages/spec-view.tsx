@@ -110,6 +110,12 @@ import {
   useNewerVersionToast,
   VersionNumber,
 } from "@/components/spec/newer-version-toast.tsx";
+import {
+  PassageStatus,
+  PassagesContext,
+  SourcePassages,
+  useSourcePassage,
+} from "@/components/spec/passages.tsx";
 import { ReviewSubmitDialog } from "@/components/spec/review-submit.tsx";
 import {
   type ComposerStaging,
@@ -137,6 +143,7 @@ import { fileDiffOf } from "@/lib/file-diff.ts";
 import { readWindowPlace } from "@/lib/return-view-history.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { smoothly } from "@/lib/smoothly.ts";
+import { PASSAGE_ROWS_CSS, type PierreLines } from "@/lib/source-passages.ts";
 import {
   acceptsShortcut,
   CHANGE_STEPPED,
@@ -156,6 +163,7 @@ import {
   type SpecReviewDraft,
   useSpecReviewDrafts,
 } from "@/lib/spec-drafts.ts";
+import { createPassages, type Passages } from "@/lib/spec-passages.ts";
 import type { SpecReviewSession } from "@/lib/spec-review-session.ts";
 import {
   type SpecSearch,
@@ -260,6 +268,7 @@ export function SpecViewPage() {
   usePrefetchQuery(attachmentsQuery(slug, issueNumber));
   const spec = useSuspenseQuery(specQuery(slug, issueNumber));
   const navigate = useNavigate();
+  const [passages] = useState(createPassages);
   // Drawn with the file and version the address names: a transition opening
   // it can show it now (T-962).
   const reportShown = useReportSettled("card");
@@ -310,12 +319,15 @@ export function SpecViewPage() {
   return (
     <CardAttachmentViewer slug={slug} issueNumber={issueNumber}>
       <SpecReviewSessionScope slug={slug} issueNumber={issueNumber}>
-        <SpecViewBody
-          slug={slug}
-          issueNumber={issueNumber}
-          spec={spec.data}
-          version={search.v ?? spec.data.current_version}
-        />
+        <PassagesContext.Provider value={passages}>
+          <SpecViewBody
+            slug={slug}
+            issueNumber={issueNumber}
+            spec={spec.data}
+            version={search.v ?? spec.data.current_version}
+            passages={passages}
+          />
+        </PassagesContext.Provider>
       </SpecReviewSessionScope>
     </CardAttachmentViewer>
   );
@@ -399,6 +411,7 @@ function SpecViewBody({
   issueNumber,
   spec,
   version,
+  passages,
 }: {
   slug: string;
   issueNumber: number;
@@ -408,6 +421,7 @@ function SpecViewBody({
    * current one it is about to be pinned to.
    */
   version: number;
+  passages: Passages;
 }) {
   const search = useSearch({
     from: "/authed/projects/$slug/issues/$number/spec",
@@ -488,6 +502,7 @@ function SpecViewBody({
   const [wrap, setWrap] = useState(readDiffWrap);
   const [fold, setFold] = useState(readSpecFold);
   const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => passages.connect(), [passages]);
 
   const { baseline, view: urlView } = specMode(search, version, compareOff);
   const comparing = baseline !== null;
@@ -544,6 +559,10 @@ function SpecViewBody({
     [session],
   );
   const editingDraft = stagedDrafts.find((d) => d.id === staging?.draftId);
+  const composing = staging !== null;
+  useEffect(() => {
+    if (!composing) passages.resume();
+  }, [composing, passages]);
 
   // The source diff stacks every differing file at once, so the rail marks a
   // file only once the reader has actually asked for one.
@@ -738,6 +757,7 @@ function SpecViewBody({
     mode: RevealMode = "auto",
     highlight = true,
   ) => {
+    passages.landOn(target);
     const behavior = smoothly();
     revealBlock(target, { mode, behavior, flash: highlight });
     keepHold(holdRevealed(target, document.body, mode, behavior));
@@ -863,6 +883,10 @@ function SpecViewBody({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // `event.key` is "N" for shift+n, so the capitals miss on their own.
+      if (event.key === "c" && acceptsShortcut(event) && passages.enter()) {
+        event.preventDefault();
+        return;
+      }
       const direction = event.key === "n" ? 1 : event.key === "p" ? -1 : null;
       if (direction === null) return;
       if (navRef.current.disabled) return;
@@ -872,7 +896,7 @@ function SpecViewBody({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [passages]);
 
   /**
    * Different from the baseline, and nothing marked: the change is one the
@@ -1400,6 +1424,9 @@ function SpecViewBody({
             },
           }
         }
+        passages={
+          canReview && (sourceDiff || selected !== undefined) ? passages : null
+        }
         finish={
           canReview
             ? {
@@ -1610,6 +1637,7 @@ function SpecViewBody({
           )}
         </div>
       </div>
+      {canReview && <PassageStatus passages={passages} />}
 
       {staging !== null && (
         <SessionSpecComposer
@@ -1940,7 +1968,7 @@ function SpecDiff({
   }, [from.data.files, toFiles]);
 
   return (
-    <div className="space-y-4">
+    <SourcePassages className="space-y-4">
       {differing.length === 0 ? (
         <EmptyState
           orientation="horizontal"
@@ -1980,7 +2008,7 @@ function SpecDiff({
           />
         </div>
       ))}
-    </div>
+    </SourcePassages>
   );
 }
 
@@ -2247,6 +2275,22 @@ function AnnotatedFileDiff({
     [oldFile, newFile],
   );
   const syntaxTheme = usePierreSyntaxTheme();
+  const { rootRef, onDrawn } = useSourcePassage({
+    path: newPath,
+    body: newBody,
+    onStage:
+      onStage &&
+      (({ start, end, old }) =>
+        onStage({
+          path: old ? oldPath : newPath,
+          version: old ? fromVersion : toVersion,
+          lineStart: start,
+          lineEnd: end,
+          colStart: null,
+          colEnd: null,
+          quote: quoteOf(old ? oldBody : newBody, start, end),
+        })),
+  });
   const options = useMemo(
     () => ({
       theme: syntaxTheme ?? undefined,
@@ -2260,8 +2304,11 @@ function AnnotatedFileDiff({
       diffIndicators: "classic" as const,
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       preferredHighlighter: PIERRE_HIGHLIGHTER,
-      onPostRender: redrawOnRemount,
-      unsafeCSS: PIERRE_DIFF_CSS,
+      onPostRender: (...drawn: Parameters<typeof redrawOnRemount>) => {
+        onDrawn(drawn[1], drawn[2]);
+        redrawOnRemount(...drawn);
+      },
+      unsafeCSS: PIERRE_DIFF_CSS + PASSAGE_ROWS_CSS,
       enableLineSelection: onStage !== undefined,
       onLineSelectionEnd:
         onStage &&
@@ -2295,6 +2342,7 @@ function AnnotatedFileDiff({
       fromVersion,
       toVersion,
       onStage,
+      onDrawn,
       syntaxTheme,
       wrap,
     ],
@@ -2337,20 +2385,22 @@ function AnnotatedFileDiff({
       {/* Not before the reader's syntax theme is known to pierre: drawn
           in pierre's own colours first, the whole file would be tokenized
           twice. */}
-      {syntaxTheme !== null && (
-        <FileDiff<SpecCommentItem>
-          fileDiff={fileDiff}
-          options={options}
-          lineAnnotations={lineAnnotations}
-          renderAnnotation={(annotation) => (
-            <DiffAnnotation
-              slug={slug}
-              issueNumber={issueNumber}
-              item={annotation.metadata}
-            />
-          )}
-        />
-      )}
+      <div ref={rootRef} className="contents">
+        {syntaxTheme !== null && (
+          <FileDiff<SpecCommentItem>
+            fileDiff={fileDiff}
+            options={options}
+            lineAnnotations={lineAnnotations}
+            renderAnnotation={(annotation) => (
+              <DiffAnnotation
+                slug={slug}
+                issueNumber={issueNumber}
+                item={annotation.metadata}
+              />
+            )}
+          />
+        )}
+      </div>
     </SpecStackFrame>
   );
 }
@@ -2389,6 +2439,22 @@ function SpecFileSource({
 }) {
   const file = useMemo(() => ({ name: path, contents: body }), [path, body]);
   const syntaxTheme = usePierreSyntaxTheme();
+  const { rootRef, onDrawn } = useSourcePassage({
+    path,
+    body,
+    onStage:
+      onStage &&
+      (({ start, end }) =>
+        onStage({
+          path,
+          version,
+          lineStart: start,
+          lineEnd: end,
+          colStart: null,
+          colEnd: null,
+          quote: quoteOf(body, start, end),
+        })),
+  });
   const options = useMemo(
     () => ({
       theme: syntaxTheme ?? undefined,
@@ -2396,6 +2462,7 @@ function SpecFileSource({
       overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       preferredHighlighter: PIERRE_HIGHLIGHTER,
       disableFileHeader: true,
+      unsafeCSS: PASSAGE_ROWS_CSS,
       /**
        * pierre's `File` abandons its first render while the shared
        * highlighter is still loading, and re-arms itself only through the
@@ -2410,9 +2477,10 @@ function SpecFileSource({
        */
       onPostRender: (
         node: HTMLElement,
-        instance: { rerender: () => void },
+        instance: PierreLines & { rerender: () => void },
         phase: "mount" | "update" | "unmount",
       ) => {
+        onDrawn(instance, phase);
         if (phase === "unmount" || body.length === 0) return;
         const pre = node.shadowRoot?.querySelector("pre");
         if (pre == null || pre.childElementCount > 0) return;
@@ -2438,24 +2506,27 @@ function SpecFileSource({
           });
         }),
     }),
-    [path, body, version, onStage, syntaxTheme, wrap],
+    [path, body, version, onStage, onDrawn, syntaxTheme, wrap],
   );
 
   // As the diff: not before pierre knows the reader's syntax theme.
-  if (syntaxTheme === null) return null;
   return (
-    <PierreFile<SpecCommentItem>
-      file={file}
-      options={options}
-      lineAnnotations={lineAnnotations}
-      renderAnnotation={(annotation) => (
-        <DiffAnnotation
-          slug={slug}
-          issueNumber={issueNumber}
-          item={annotation.metadata}
+    <div ref={rootRef} className="contents">
+      {syntaxTheme !== null && (
+        <PierreFile<SpecCommentItem>
+          file={file}
+          options={options}
+          lineAnnotations={lineAnnotations}
+          renderAnnotation={(annotation) => (
+            <DiffAnnotation
+              slug={slug}
+              issueNumber={issueNumber}
+              item={annotation.metadata}
+            />
+          )}
         />
       )}
-    />
+    </div>
   );
 }
 
@@ -2495,7 +2566,7 @@ function SpecSourceFile({
   );
 
   return (
-    <div className="space-y-4">
+    <SourcePassages className="space-y-4">
       {onStage !== undefined && (
         <p className="todou-note todou-note--size-xs">
           Drag across line numbers to comment on a range (anchors to v{version}
@@ -2514,7 +2585,7 @@ function SpecSourceFile({
           wrap={wrap}
         />
       </SpecStackFrame>
-    </div>
+    </SourcePassages>
   );
 }
 

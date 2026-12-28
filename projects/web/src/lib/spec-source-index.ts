@@ -866,6 +866,29 @@ export function sourceOffsetOfRendered(
 }
 
 /**
+ * The inverse of `sourceOffsetOfRendered`: how far into a block's rendered
+ * text a source offset is drawn. Null for one past the last of the segments.
+ */
+export function renderedOffsetOfSource(
+  segments: SourceSegment[],
+  offset: number,
+  edge: "start" | "end",
+): number | null {
+  let seen = 0;
+  for (const segment of segments) {
+    if (offset < segment.end || (offset === segment.end && edge === "end")) {
+      if (!segment.exact) {
+        return edge === "start" ? seen : seen + segment.text.length;
+      }
+      const inside = offset - segment.start - segment.lead;
+      return seen + Math.max(0, Math.min(segment.text.length, inside));
+    }
+    seen += segment.text.length;
+  }
+  return null;
+}
+
+/**
  * Where a source offset falls in the run `pieces` cut up. One inside a piece
  * that cannot be entered goes to whichever of its edges is asked for, and one
  * in what opens a line goes to where that line's text starts.

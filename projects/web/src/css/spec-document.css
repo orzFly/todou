@@ -115,6 +115,23 @@
       border-left-color: transparent;
     }
 
+    /* The block the keys are on, of a document gone through without a
+       pointer. */
+    .orz-markdown [data-loc]:focus-visible {
+      @apply rounded-chip outline-2 outline-offset-2 outline-ring;
+    }
+    /* Where the words or the lines typed to say where are: the words painted
+       by name, a block whole. The colour is that of a selection, which this
+       stands in for while the focus is in the field. */
+    ::highlight(spec-passage) {
+      background-color: var(--orz-selection);
+      color: var(--orz-selection-foreground);
+    }
+    .orz-markdown .spec-passage {
+      background-color: var(--orz-selection);
+      color: var(--orz-selection-foreground);
+    }
+
     /* Blocks that are new in their entirety (T-158) — the middle of three
        layers. The 6% wash of `.spec-changed` says "something here changed"; the
        24% marks below say which words. This says "all of it is new", so it sits

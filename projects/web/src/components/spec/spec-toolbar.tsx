@@ -37,16 +37,19 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
+import { PassageFinder } from "@/components/spec/passages.tsx";
 import {
   SpecBaselineMenu,
   SpecVersionMenu,
 } from "@/components/spec/spec-version-menu.tsx";
 import { focusHome } from "@/lib/focus-keeper.ts";
 import { CHANGE_STEPPED } from "@/lib/spec-change-nav.ts";
+import type { Passages } from "@/lib/spec-passages.ts";
 import type { SpecSearch, SpecView } from "@/lib/spec-search.ts";
 import type { SpecToolbarLayout } from "@/lib/spec-toolbar-layout.ts";
 
@@ -183,6 +186,7 @@ export function SpecToolbar({
   display,
   nav,
   commentFile,
+  passages,
   finish,
 }: {
   layout: SpecToolbarLayout;
@@ -225,8 +229,25 @@ export function SpecToolbar({
   /** This and the next are absent for a reader who may not review (T-1092). */
   commentFile?: { disabled: boolean; onClick: () => void };
   finish?: { disabled: boolean; staged: number; onClick: () => void };
+  /** What is on the page to comment on by naming it; null for nothing. */
+  passages: Passages | null;
 }) {
   const [filesOpen, setFilesOpen] = useState(false);
+  const [finding, setFinding] = useState(false);
+  // The button pressed, while it is on the bar; from the ⋯ the bar itself.
+  const finderRef = useRef<HTMLElement>(null);
+  const openFinder = (pressed: HTMLElement) => {
+    const onBar = barRef.current?.contains(pressed) === true;
+    finderRef.current = onBar
+      ? pressed
+      : (barRef.current?.querySelector<HTMLElement>(
+          // The bar's own words for its ⋯, with a count after them at times.
+          '[aria-label^="More actions"]',
+        ) ?? barRef.current);
+    // The ⋯ takes the focus back as it shuts, after this press.
+    if (onBar) setFinding(true);
+    else setTimeout(() => setFinding(true));
+  };
   // Crossing lg puts the rail back beside the document; a sheet left open
   // over it would hold a second copy of the same tree.
   useEffect(() => {
@@ -340,6 +361,23 @@ export function SpecToolbar({
       Comment file
     </ToolbarButton>
   );
+  const passageCommand = passages !== null && (
+    // No `aria-haspopup`, as on Files: it would keep it out of the ⋯.
+    <ToolbarButton
+      priority={1}
+      onClick={(event) => openFinder(event.currentTarget)}
+    >
+      Comment on…
+    </ToolbarButton>
+  );
+  const finder = passages !== null && (
+    <PassageFinder
+      passages={passages}
+      open={finding}
+      onOpenChange={setFinding}
+      anchor={finderRef}
+    />
+  );
   const staged = finish?.staged ?? 0;
   const finishLabel =
     staged > 0 ? `Finish review (${staged} staged)` : "Finish review";
@@ -395,6 +433,18 @@ export function SpecToolbar({
             {identity}
             {wide && reviewStatus}
             <span className="ml-auto" />
+            {wide && passages !== null && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                aria-haspopup="dialog"
+                aria-expanded={finding}
+                onClick={(event) => openFinder(event.currentTarget)}
+              >
+                Comment on…
+              </Button>
+            )}
             {wide && commentFile !== undefined && (
               <Button
                 size="sm"
@@ -440,11 +490,13 @@ export function SpecToolbar({
             {comparison}
             <ToolbarSpacer />
             {displayToggle}
+            {!wide && passageCommand}
             {!wide && commentCommand}
             {changeNavigation}
           </Toolbar>
         </Pane>
         {sheet}
+        {finder}
       </>
     );
   }
@@ -471,6 +523,7 @@ export function SpecToolbar({
         {versionMenu}
         {comparison}
         {displayToggle}
+        {passageCommand}
         {commentCommand}
         {/* No spacer: the title takes the room the commands leave, and a
             spacer beside it would split that room with it. */}
@@ -494,6 +547,7 @@ export function SpecToolbar({
         )}
       </Toolbar>
       {sheet}
+      {finder}
     </>
   );
 }
