@@ -6,7 +6,8 @@
  * from the card's own text to its last comment; the line stops short of an
  * icon by as much over it as under it, goes behind a comment's card and ends
  * at the last thing done; a strip has room for a long name on a window 320px
- * wide, and a comment that an address names is not under the strip of its run.
+ * wide, a comment that an address names is not under the strip of its run,
+ * and the line and the strip are there to be seen on a page that is black.
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -46,7 +47,13 @@ const PLACES = {
   desk: { width: 1280, height: 900 },
   phone: { width: 390, height: 800, mobile: true },
   narrow: { width: 320, height: 640, mobile: true },
-  luna: { width: 1280, height: 900, theme: "luna-desk" },
+  luna: { width: 1280, height: 900, theme: { theme: "luna-desk" } },
+};
+/** Where a groove's own ground is told from the page's, and where it is not. */
+const LOOKS = {
+  light: { mode: "light" },
+  dark: { mode: "dark" },
+  black: { mode: "dark", amoled: true },
 };
 
 /** Where everything that has a place on the line stands, from the list's edge. */
@@ -237,63 +244,136 @@ async function clearOfTheStrip(page, at) {
   };
 }
 
+/** What the line and the strip are drawn as, against the page beside them. */
+async function seen(page) {
+  const at = await evaluate(page, () => {
+    const unit = document.querySelector("[data-run-mark][data-run-starts]");
+    unit.scrollIntoView({ block: "center" });
+    const line = getComputedStyle(unit, "::before");
+    const box = unit.getBoundingClientRect();
+    const x = box.x + Number.parseFloat(line.left) + 1;
+    // Between the strip and the first icon.
+    const y = box.y + Number.parseFloat(line.height) - 2;
+    // The strip lies over the head of the unit.
+    return {
+      line: [x, y],
+      beside: [x - 8, y],
+      strip: [box.x + box.width / 2, box.y + 4],
+    };
+  });
+  await sleep(300);
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  const drawn = await evaluate(
+    page,
+    async (src, points) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${src}`;
+      await image.decode();
+      const g = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      g.drawImage(image, 0, 0);
+      const colour = ([x, y]) =>
+        [
+          ...g.getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1)
+            .data,
+        ].slice(0, 3);
+      return Object.fromEntries(
+        Object.entries(points).map(([name, point]) => [name, colour(point)]),
+      );
+    },
+    data,
+    at,
+  );
+  const luminance = (rgb) =>
+    rgb
+      .map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => {
+    const [more, less] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+    return round((more + 0.05) / (less + 0.05));
+  };
+  const line = ratio(drawn.line, drawn.beside);
+  const strip = ratio(drawn.strip, drawn.beside);
+  // As quiet as a groove, by the user's word: seen, and no more than that.
+  return {
+    ok: line >= 1.1 && line <= 1.6 && strip >= 1.05,
+    saw: { line, strip, ...drawn },
+  };
+}
+
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
-const CASES = Object.entries(PLACES).flatMap(([name, place]) => [
-  {
-    name: `one-middle-${name}`,
-    place,
-    path: card,
-    run: oneMiddle,
-    faults: {
-      "icons-aside": {
-        css: "[data-run=in] > :is(.todou-event-head-row-icon, .todou-action-item-icon) { padding-left: 3px !important }",
-      },
-      "a-card's-head-as-it-was": {
-        css: ".todou-comment-head { padding-left: 16px !important }",
-      },
-    },
-  },
-  {
-    name: `line-is-whole-${name}`,
-    place,
-    path: card,
-    run: lineIsWhole,
-    faults: {
-      "breaks-elsewhere": {
-        css: ".todou-timeline-unit[data-run-mark] { --run-icon: 20px !important }",
-      },
-      "goes-on-past-the-last": {
-        css: '.todou-timeline-unit[data-run-ends]::after { content: "" !important }',
+const CASES = [
+  ...Object.entries(PLACES).flatMap(([name, place]) => [
+    {
+      name: `one-middle-${name}`,
+      place,
+      path: card,
+      run: oneMiddle,
+      faults: {
+        "icons-aside": {
+          css: "[data-run=in] > :is(.todou-event-head-row-icon, .todou-action-item-icon) { padding-left: 3px !important }",
+        },
+        "a-card's-head-as-it-was": {
+          css: ".todou-comment-head { padding-left: 16px !important }",
+        },
       },
     },
-  },
-  ...(place.mobile
-    ? [
-        {
-          name: `long-name-${name}`,
-          place,
-          path: card,
-          run: longName,
-          faults: {
-            "a-name-that-does-not-give-way": {
-              css: ".todou-timeline-run-strip .todou-user-chip { flex-shrink: 0 !important; max-width: none !important }",
+    {
+      name: `line-is-whole-${name}`,
+      place,
+      path: card,
+      run: lineIsWhole,
+      faults: {
+        "breaks-elsewhere": {
+          css: ".todou-timeline-unit[data-run-mark] { --run-icon: 20px !important }",
+        },
+        "goes-on-past-the-last": {
+          css: '.todou-timeline-unit[data-run-ends]::after { content: "" !important }',
+        },
+      },
+    },
+    ...(place.mobile
+      ? [
+          {
+            name: `long-name-${name}`,
+            place,
+            path: card,
+            run: longName,
+            faults: {
+              "a-name-that-does-not-give-way": {
+                css: ".todou-timeline-run-strip .todou-user-chip { flex-shrink: 0 !important; max-width: none !important }",
+              },
             },
           },
+        ]
+      : []),
+    {
+      name: `clear-of-the-strip-${name}`,
+      place,
+      path: (at) => `${card(at)}#comment-${at.tall}`,
+      run: clearOfTheStrip,
+      faults: {
+        "no-room-for-it": {
+          css: "[id^=comment-] { scroll-margin-top: 0 !important }",
         },
-      ]
-    : []),
-  {
-    name: `clear-of-the-strip-${name}`,
-    place,
-    path: (at) => `${card(at)}#comment-${at.tall}`,
-    run: clearOfTheStrip,
-    faults: {
-      "no-room-for-it": {
-        css: "[id^=comment-] { scroll-margin-top: 0 !important }",
       },
     },
-  },
-]);
+  ]),
+  ...Object.entries(LOOKS).map(([name, theme]) => ({
+    name: `seen-on-${name}`,
+    place: { ...PLACES.desk, theme },
+    path: card,
+    run: seen,
+    faults:
+      name === "black"
+        ? {
+            "a-groove's-ground-alone": {
+              css: ".todou-timeline-run-strip, .todou-timeline-unit { --run-light: transparent !important }",
+            },
+          }
+        : {},
+  })),
+];
 
 async function seed(stack) {
   let cookie = "";
@@ -391,7 +471,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
       },
       scripts: [
         theme &&
-          `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ theme, mode: "light" }))})`,
+          `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme: "default", mode: "light", ...theme } }))})`,
         fault &&
           `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
       ].filter(Boolean),
@@ -406,7 +486,9 @@ async function once(browser, stack, fixture, test, fault, picture) {
         (document.documentElement.dataset.skin ?? null) === skin &&
         document.fonts.status === "loaded";
       for (const end = Date.now() + 25_000; ; await sleep(50)) {
-        if (await evaluate(page, drawn, theme ?? null).catch(() => false))
+        if (
+          await evaluate(page, drawn, theme?.theme ?? null).catch(() => false)
+        )
           break;
         if (Date.now() > end) throw new Error("the card was never drawn");
       }

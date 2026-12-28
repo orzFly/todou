@@ -9,6 +9,17 @@
     .todou-timeline-run-ground {
       @apply -mx-px bg-background px-px;
     }
+    /* A groove on a black page is black as well, and shows by its lip alone.
+       The strip and the line have none, so there, and nowhere else, a little
+       light lies over them: white, whose share is nothing but where the page's
+       own lightness is next to none. */
+    .todou-timeline-run-strip,
+    .todou-timeline-unit[data-run-mark] {
+      --run-light: oklch(
+        from var(--orz-background) 1 0 0 /
+        calc(clamp(0, (0.08 - l) * 1000, 1) * 0.09)
+      );
+    }
     /* A flat bar with no edge of its own: in the light the groove's ground
        would outweigh the cards under it. */
     .todou-timeline-run-strip {
@@ -17,6 +28,7 @@
         var(--orz-color-groove) 60%,
         var(--orz-background)
       );
+      background-image: linear-gradient(var(--run-light) 0 0);
       --inset: --spacing(2);
       margin-left: calc(var(--run-words) - var(--inset));
       padding-left: var(--inset);
@@ -57,6 +69,7 @@
       left: calc(var(--run-axis) - 1px);
       width: 2px;
       background-color: var(--run-line);
+      background-image: linear-gradient(var(--run-light) 0 0);
       @apply forced-colors:bg-[CanvasText];
     }
     .todou-timeline-unit[data-run-mark]::before {
