@@ -47,6 +47,12 @@
       border-color: Canvas;
       border-image: linear-gradient(transparent 0 0) 1;
     }
+    /* The system's two colours for a word that is painted, whatever is in it. */
+    .orz-matched-text-mark,
+    .orz-markdown mark:is(.spec-mark-comment, .spec-mark-draft) * {
+      color: MarkText;
+      background-color: Mark;
+    }
     /* An icon that has a colour of its own keeps it: white, where the blue or
        the red under it is gone. */
     :is(

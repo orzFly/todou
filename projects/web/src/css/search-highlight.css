@@ -1,9 +1,11 @@
 @layer components {
   @layer default {
     /* In the primary and not `marker`, which on a block is no mark: it is the
-       card's own colour in some dark themes, Gruvbox and Nord among them. */
+       card's own colour in some dark themes, Gruvbox and Nord among them.
+       High contrast paints a `<mark>` in the system's two colours for one, but
+       as thin as the ground here: black words on black (T-1211). */
     .todou-search-highlight {
-      @apply rounded-chip bg-primary/15 text-foreground;
+      @apply rounded-chip bg-primary/15 text-foreground forced-colors:bg-[Mark] forced-colors:text-[MarkText];
     }
   }
 }

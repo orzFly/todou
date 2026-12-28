@@ -132,6 +132,12 @@
     .orz-markdown .spec-passage {
       background-color: var(--orz-selection);
       color: var(--orz-selection-foreground);
+      /* High contrast leaves the words painted, and takes the ground of a
+         block. */
+      @media (forced-colors: active) {
+        outline: 3px solid Highlight;
+        outline-offset: 2px;
+      }
     }
 
     /* Blocks that are new in their entirety (T-158) — the middle of three
@@ -206,6 +212,11 @@
         var(--orz-diff-addition) 24%,
         transparent
       );
+      /* High contrast takes the ground. orz underlines what is new in a
+         listing there. */
+      @media (forced-colors: active) {
+        text-decoration: underline;
+      }
     }
     .orz-markdown del.spec-del {
       border-radius: var(--orz-radius-chip);
@@ -494,6 +505,16 @@
         var(--color-indigo-500) 26%,
         transparent
       );
+    }
+    /* High contrast paints a `<mark>` in the system's two colours for one, but
+       as thin as the grounds here: black words on black (T-1211). What is in
+       it goes along, or a link stands on the ground in a colour like it. */
+    @media (forced-colors: active) {
+      .orz-markdown mark:is(.spec-mark-comment, .spec-mark-draft),
+      .orz-markdown mark:is(.spec-mark-comment, .spec-mark-draft) * {
+        background-color: Mark;
+        color: MarkText;
+      }
     }
 
     /* The same two marks worn by a whole block, for the one element that

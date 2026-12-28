@@ -66,16 +66,6 @@ describe("what todou draws keeps its edges without colours (T-1085)", () => {
   });
 });
 
-/**
- * Nor has it gradients, and a bar whose ground is one alone has none there:
- * the rows that scroll under it showed through between its words (T-1208). So
- * whatever is pinned over the page needs a colour under its picture, in every
- * look.
- *
- * What it cannot see: a system that keeps a gradient or drops a colour, a part
- * that orz pins and is not written here, and whether the ground is as large as
- * what is on it.
- */
 const SKINS = join(process.cwd(), "src/skins");
 
 /** The skin's sheets in the order its `skin.css` has them. */
@@ -88,6 +78,26 @@ const skinSheet = (skin: string) =>
     .map(([, file]) => readFileSync(join(SKINS, skin, file), "utf8"))
     .join("\n");
 
+const skins = readdirSync(SKINS);
+const looks = new Map<string, TodouLook>();
+beforeAll(async () => {
+  const orz = ["@orz/ui/css/all.css"];
+  looks.set("the default look", await todouLook({ orz }));
+  for (const skin of skins) {
+    looks.set(skin, await todouLook({ orz, extra: skinSheet(skin) }));
+  }
+});
+
+/**
+ * Nor has it gradients, and a bar whose ground is one alone has none there:
+ * the rows that scroll under it showed through between its words (T-1208). So
+ * whatever is pinned over the page needs a colour under its picture, in every
+ * look.
+ *
+ * What it cannot see: a system that keeps a gradient or drops a colour, a part
+ * that orz pins and is not written here, and whether the ground is as large as
+ * what is on it.
+ */
 const PANE = "orz-pane orz-pane--edge-none";
 /** Each pinned box by the name it is found under, with the part that is its ground. */
 const PINNED: Record<string, { html: string; ground: string }> = {
@@ -204,8 +214,6 @@ const pinnedTags = (): string[] => {
 };
 
 describe("what is pinned has a ground without pictures (T-1208)", () => {
-  const skins = readdirSync(SKINS);
-  const looks = new Map<string, TodouLook>();
   /** Variables that hold a gradient, which `todouLook` takes for a colour. */
   const pictures = new Set(
     skins.flatMap((skin) =>
@@ -214,14 +222,6 @@ describe("what is pinned has a ground without pictures (T-1208)", () => {
       ),
     ),
   );
-  beforeAll(async () => {
-    const orz = ["@orz/ui/css/all.css"];
-    looks.set("the default look", await todouLook({ orz }));
-    for (const skin of skins) {
-      looks.set(skin, await todouLook({ orz, extra: skinSheet(skin) }));
-    }
-  });
-
   const groundOf = (
     look: string,
     { html, ground }: (typeof PINNED)[string],
@@ -273,5 +273,64 @@ describe("what is pinned has a ground without pictures (T-1208)", () => {
     expect(
       pins.filter((pin) => !(pin in PINNED_BY_A_SKIN) && !(pin in GROUNDLESS)),
     ).toEqual([]);
+  });
+});
+
+/** Each word that is painted, by the class it is painted with. */
+const PAINTED: Record<string, string> = {
+  "todou-search-highlight": `<mark class="todou-search-highlight"></mark>`,
+  "spec-mark-comment": `<div class="orz-markdown"><mark class="spec-mark-comment"></mark></div>`,
+  "spec-mark-draft": `<div class="orz-markdown"><mark class="spec-mark-draft"></mark></div>`,
+  "a link in one": `<div class="orz-markdown"><mark class="spec-mark-comment"><a href="#" class="orz-link"></a></mark></div>`,
+  "code in one": `<div class="orz-markdown"><mark class="spec-mark-draft"><code class="orz-inline-code"></code></mark></div>`,
+  "orz's own": `<mark class="orz-matched-text-mark"></mark>`,
+};
+
+/**
+ * A `<mark>` is in the system's two colours for one there, and keeps only how
+ * thin its own ground was: at 15% that was black words on black (T-1211). So
+ * each says both colours itself, and what is in it with colours of its own does
+ * not leave them.
+ *
+ * What it cannot see: words that a script paints by a highlight, a
+ * `<mark>` in what a reader wrote, and what else can be in one.
+ */
+describe("what is painted is in the system's two colours for it (T-1211)", () => {
+  it.each(["the default look", ...skins])("in %s", (name) => {
+    const look = looks.get(name) as TodouLook;
+    const inks = Object.entries(PAINTED).map(([of, html]) => {
+      const page = document.createElement("div");
+      page.innerHTML = html;
+      const inner = [...page.querySelectorAll("*")].at(-1) as Element;
+      const said = look.on(inner, { forcedColors: true, container: 1280 });
+      return [of, said["background-color"], said.color].map((word) =>
+        word?.replace(
+          /^mark(text)?$/i,
+          (_, text) => `Mark${text ? "Text" : ""}`,
+        ),
+      );
+    });
+    expect(inks).toEqual(
+      Object.keys(PAINTED).map((of) => [of, "Mark", "MarkText"]),
+    );
+  });
+
+  it("asks about every `<mark>` there is", () => {
+    const src = join(process.cwd(), "src");
+    const read = (file: string) => readFileSync(join(src, file), "utf8");
+    const drawn = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .flatMap((file) => [...read(file).matchAll(/^\s*<mark\b([^>]*)>/gm)])
+      .map(([, said]) => said.trim());
+    expect(drawn.length).toBeGreaterThan(1);
+    // `MARK_CLASS` is the first of the list above.
+    expect(new Set(drawn)).toEqual(new Set(["className={MARK_CLASS}"]));
+    const spans = read("lib/rehype-decorations.ts");
+    const kinds = [...spans.matchAll(/^ {2}(\w+): "mark",$/gm)].map(
+      ([, kind]) =>
+        new RegExp(`^ {2}${kind}: "([\\w-]+)",$`, "m").exec(spans)?.[1] ?? kind,
+    );
+    expect(kinds.length).toBeGreaterThan(1);
+    expect(kinds.filter((kind) => !(kind in PAINTED))).toEqual([]);
   });
 });

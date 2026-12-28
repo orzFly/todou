@@ -779,3 +779,66 @@ export function probeHeadLine(titles, { centred = false } = {}) {
   for (const restore of undo) restore();
   return { failures, measured, wraps };
 }
+
+/**
+ * Run inside Chromium: the box of the first word that is painted as found.
+ * `thin` gives it a ground and an ink of a page's own, as before T-1211: of
+ * those, high contrast keeps nothing but how thin the ground is.
+ */
+export function boxOfFoundWord({ thin = false } = {}) {
+  const word = document.querySelector(".todou-search-highlight");
+  if (word === null) return null;
+  word.style.cssText = thin
+    ? "background-color:rgb(0 0 0/.15);color:rgb(0 0 0)"
+    : "";
+  const { x, y, width, height } = word.getBoundingClientRect();
+  return { x: x + scrollX, y: y + scrollY, width, height };
+}
+
+/**
+ * Run inside Chromium: whether the word in a photograph can be read on its
+ * ground, and its ground told from the page's.
+ */
+export async function probeFoundWord(photograph) {
+  const image = new Image();
+  image.src = `data:image/png;base64,${photograph}`;
+  await image.decode();
+  const { width, height } = image;
+  const g = new OffscreenCanvas(width, height).getContext("2d");
+  g.drawImage(image, 0, 0);
+  const { data } = g.getImageData(0, 0, width, height);
+  const seen = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    const colour = data.slice(i, i + 3).join();
+    seen.set(colour, (seen.get(colour) ?? 0) + 1);
+  }
+  const most = [...seen].sort((a, b) => b[1] - a[1]);
+  const rgb = (colour) => colour.split(",").map(Number);
+  const light = (colour) =>
+    rgb(colour)
+      .map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => {
+    const [more, less] = [light(a), light(b)].sort((p, q) => q - p);
+    return (more + 0.05) / (less + 0.05);
+  };
+  const [ground] = most[0];
+  // Its strokes at their fullest: an edge is a mixture.
+  const contrast = Math.max(...most.map(([colour]) => ratio(colour, ground)));
+  const page = document.createElement("span");
+  page.style.color = "Canvas";
+  document.body.append(page);
+  const canvas = getComputedStyle(page).color.match(/\d+/g).join();
+  page.remove();
+  const apart = Math.max(
+    ...rgb(ground).map((v, i) => Math.abs(v - rgb(canvas)[i])),
+  );
+  const failures = [];
+  if (contrast < 4.5) failures.push("word-unread");
+  if (apart < 128) failures.push("ground-unseen");
+  return {
+    failures,
+    measured: { ground, canvas, contrast: Math.round(contrast * 100) / 100 },
+  };
+}

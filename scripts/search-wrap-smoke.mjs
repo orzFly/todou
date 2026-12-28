@@ -3,8 +3,9 @@
  * Manual 390px regression for the search jump rows (T-446): the offer panel's
  * rows in the header box, and the jump banner on the search page. And for the
  * hits below them: a file under several folders leaves the words found in it
- * a column to stand in (T-1181), and a card found by its title says when it
- * was written and its state on one line of letters (T-1209).
+ * a column to stand in (T-1181), a card found by its title says when it was
+ * written and its state on one line of letters (T-1209), and the word that was
+ * looked for can be read in high contrast (T-1211).
  *
  * Usage: node scripts/search-wrap-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -34,7 +35,9 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
+  boxOfFoundWord,
   probeBadgeFold,
+  probeFoundWord,
   probeHeadLine,
   probeHitWords,
   probeRefRowWidth,
@@ -84,6 +87,10 @@ Last the cards found by their titles, a short one and one of two lines: at 900
 and at 1280 the time and the state stand on the title's first line, letters
 level, and the row is no higher than the title. The byline centred on the
 title, as it was, is the required red.
+
+And in high contrast, dark and light, the word that was looked for: 4.5:1 on its
+ground, and the ground told from the page's (T-1211). A ground as thin as it was
+is the required red.
 
 --keep  Retain isolated artifacts under .tmp/ after cleanup.
 CHROMIUM overrides /usr/bin/chromium. Uses en-US / UTC for reproducibility.
@@ -690,6 +697,35 @@ async function main() {
             ],
           });
           record(`head-${width}-restored-green`, await line({}));
+        }
+        // Colours that only a photograph has: the system's stand in for the
+        // page's where it is painted, and not in what a script reads.
+        for (const mode of ["dark", "light"]) {
+          await found.send("Emulation.setEmulatedMedia", {
+            features: [
+              { name: "forced-colors", value: "active" },
+              { name: "prefers-color-scheme", value: mode },
+            ],
+          });
+          const word = async (fault) => {
+            const box = await evaluate(found, boxOfFoundWord, fault);
+            if (box === null) return { coverageErrors: ["no-word-is-painted"] };
+            await sleep(300);
+            const { data } = await found.send("Page.captureScreenshot", {
+              format: "png",
+              clip: { ...box, scale: 2 },
+            });
+            return evaluate(found, probeFoundWord, data);
+          };
+          record(`found-word-${mode}-green`, await word({}));
+          record(`found-word-${mode}-thin-red`, await word({ thin: true }), {
+            expectRed: true,
+            requiredRed: [
+              "ground-unseen",
+              ...(mode === "dark" ? ["word-unread"] : []),
+            ],
+          });
+          record(`found-word-${mode}-restored-green`, await word({}));
         }
       } finally {
         await found.close();
