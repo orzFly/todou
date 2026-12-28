@@ -4,6 +4,7 @@ import { useAboveLine } from "../src/components/issue/above-line.ts";
 import {
   type Pinned,
   pinTarget,
+  rowToKeep,
   settleColumn,
 } from "../src/components/layout/app-pane.tsx";
 import { FakeResizeObserver } from "./fake-resize-observer.ts";
@@ -66,6 +67,105 @@ describe("pinTarget (T-994)", () => {
 
   it("keeps nothing when nothing was pinned", () => {
     expect(picked(collection(["a", "b", "c", "d"]), null)).toBeNull();
+  });
+});
+
+describe("rowToKeep (T-1150)", () => {
+  /**
+   * A column 600px high from 100px down, its toolbar 40px and a group's head
+   * 30px pinned over its top, and rows 100px high, the first of them at
+   * `first`: happy-dom lays nothing out, so every box is stubbed.
+   */
+  function column(first: number, { hidden = false } = {}) {
+    const root = document.createElement("div");
+    const box = (element: HTMLElement, top: number, height: number) => {
+      element.getBoundingClientRect = () =>
+        (hidden
+          ? { top: 0, bottom: 0 }
+          : { top, bottom: top + height }) as DOMRect;
+    };
+    box(root, 100, 600);
+    const layer = (className: string, top: number, height: number) => {
+      const element = document.createElement("div");
+      element.className = className;
+      box(element, top, height);
+      root.append(element);
+    };
+    layer("todou-issue-list-bar", 100, 40);
+    layer("todou-issue-list-head", 140, 30);
+    for (let n = 1; n <= 20; n++) {
+      const row = document.createElement("li");
+      row.dataset.returnId = String(n);
+      box(row, first + (n - 1) * 100, 100);
+      const link = document.createElement("a");
+      link.href = `/projects/alpha/issues/${n}`;
+      row.append(link);
+      root.append(row);
+      // The next group's head, on its way up with its rows.
+      if (n === 10) layer("todou-issue-list-head", first + 1000, 30);
+    }
+    document.body.append(root);
+    const open = (n: number) =>
+      root
+        .querySelector(`a[href="/projects/alpha/issues/${n}"]`)
+        ?.setAttribute("aria-current", "page");
+    return { root, open };
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const LIST = "/projects/alpha";
+
+  it("keeps the row of the card opening", () => {
+    const { root } = column(0);
+    expect(rowToKeep(root, "/projects/alpha/issues/4", null)).toEqual({
+      id: "4",
+      top: 300,
+      after: "5",
+      before: { id: "3", top: 200 },
+    });
+  });
+
+  it("keeps the row of the card closing, before the one kept last", () => {
+    const { root, open } = column(0);
+    open(5);
+    expect(rowToKeep(root, LIST, "3")).toMatchObject({ id: "5", top: 400 });
+  });
+
+  it("keeps the row of the card closing where only part of it shows", () => {
+    const { root, open } = column(90);
+    open(1);
+    expect(rowToKeep(root, LIST, null)).toMatchObject({ id: "1", top: 90 });
+  });
+
+  it("keeps the row kept last where the closing card's is out of sight", () => {
+    const { root, open } = column(0);
+    open(15);
+    expect(rowToKeep(root, LIST, "4")).toMatchObject({ id: "4", top: 300 });
+  });
+
+  it("keeps the first row below what is pinned where neither is in sight", () => {
+    const { root, open } = column(-540);
+    open(1);
+    // The seventh is at 60 to 160, behind the toolbar and the group's head;
+    // the eighth, at 160, is behind the head by 10px.
+    expect(rowToKeep(root, LIST, "2")).toMatchObject({ id: "9", top: 260 });
+  });
+
+  it("keeps the first row in sight for a card the list does not hold", () => {
+    const { root } = column(0);
+    expect(rowToKeep(root, "/projects/alpha/issues/99", null)).toMatchObject({
+      id: "3",
+      top: 200,
+    });
+  });
+
+  it("keeps nothing in a column that is not drawn", () => {
+    const { root, open } = column(0, { hidden: true });
+    open(4);
+    expect(rowToKeep(root, LIST, "4")).toBeNull();
   });
 });
 

@@ -254,6 +254,12 @@ function CollectionColumn({
  * row after it then takes its place, and is kept at its height, so the rows
  * under it close up and those above it stay where the reader left them.
  *
+ * A card's row can be out of the reader's sight: the card was opened from
+ * another card, or the collection was read on beside it. Everything between
+ * it and what the reader is looking at wraps again as well, so keeping it
+ * would move the rows in sight by the sum of those (T-1150). `rowToKeep`
+ * then keeps one that is in sight.
+ *
  * Before the row is kept, every row's labels are settled on the line they
  * take at the new width (T-1008).
  */
@@ -263,40 +269,24 @@ function usePinnedRow(
 ) {
   const router = useRouter();
   const pinned = useRef<Pinned | null>(null);
+  /** The row kept the last time the collection changed width. */
+  const kept = useRef<string | null>(null);
   const wasBeside = useRef(beside);
   useEffect(
     () =>
       router.subscribe("onBeforeNavigate", ({ toLocation }) => {
-        pinned.current = null;
         const root = scroller.current;
-        if (root === null) return;
-        const row = rowOpening(root, toLocation.pathname) ?? rowOpen(root);
-        const id = row?.dataset.returnId;
-        if (row === null || id === undefined) return;
-        const rows = [
-          ...root.querySelectorAll<HTMLElement>("[data-return-id]"),
-        ];
-        const at = rows.indexOf(row);
-        const after = at === -1 ? undefined : rows[at + 1];
-        const before = at > 0 ? rows[at - 1] : undefined;
-        pinned.current = {
-          id,
-          top: row.getBoundingClientRect().top,
-          after: after?.dataset.returnId ?? null,
-          before:
-            before?.dataset.returnId === undefined
-              ? null
-              : {
-                  id: before.dataset.returnId,
-                  top: before.getBoundingClientRect().top,
-                },
-        };
+        pinned.current =
+          root === null
+            ? null
+            : rowToKeep(root, toLocation.pathname, kept.current);
       }),
     [router, scroller],
   );
   useLayoutEffect(() => {
     const closed = wasBeside.current && !beside;
     wasBeside.current = beside;
+    if (pinned.current !== null) kept.current = pinned.current.id;
     settleColumn(scroller.current, pinned);
     // The collection is back where the card left it: a transition closing
     // the card can draw it now (T-962).
@@ -370,6 +360,72 @@ function pinRow(root: HTMLElement | null, pinned: RefObject<Pinned | null>) {
   pinned.current = null;
   if (target === null || root === null) return;
   root.scrollTop += target.row.getBoundingClientRect().top - target.top;
+}
+
+/**
+ * The row to keep where it is as the router sets off for `pathname`: the row
+ * of the card opening, or of the card closing, if any of it is in sight. If
+ * not, the row kept the last time: opening a card moved the rows around the
+ * one it kept, and keeping the same one again as a second card closes puts
+ * them back where the reader left them. If that is out of sight too, the
+ * first row in sight. Exported for tests.
+ */
+export function rowToKeep(
+  root: HTMLElement,
+  pathname: string,
+  kept: string | null,
+): Pinned | null {
+  const rows = [...root.querySelectorAll<HTMLElement>("[data-return-id]")];
+  const { top, bottom } = sightOf(root);
+  const inSight = (row: HTMLElement | null | undefined) => {
+    if (row == null) return false;
+    const box = row.getBoundingClientRect();
+    return box.bottom > top && box.top < bottom;
+  };
+  const at = [
+    rowOpening(root, pathname) ?? rowOpen(root),
+    rows.find((row) => row.dataset.returnId === kept),
+    // All of it below what is pinned, as T-407 picks its anchor: a row partly
+    // behind that changes height unseen and moves the rows under it.
+    rows.find((row) => {
+      const box = row.getBoundingClientRect();
+      return box.top >= top && box.top < bottom;
+    }),
+  ].find(inSight);
+  const id = at?.dataset.returnId;
+  if (at == null || id === undefined) return null;
+  const index = rows.indexOf(at);
+  const before = rows[index - 1];
+  return {
+    id,
+    top: at.getBoundingClientRect().top,
+    after: rows[index + 1]?.dataset.returnId ?? null,
+    before:
+      before?.dataset.returnId === undefined
+        ? null
+        : {
+            id: before.dataset.returnId,
+            top: before.getBoundingClientRect().top,
+          },
+  };
+}
+
+/**
+ * The part of the column its rows are seen in: under its toolbar, and under
+ * the group's head pinned at the toolbar's foot.
+ */
+function sightOf(root: HTMLElement): { top: number; bottom: number } {
+  const column = root.getBoundingClientRect();
+  let { top } = column;
+  for (const layer of root.querySelectorAll(
+    ".todou-issue-list-bar, .todou-issue-list-head",
+  )) {
+    const box = layer.getBoundingClientRect();
+    // One not pinned stands lower, with its rows under it. The pixel is for
+    // the layers' own rounding.
+    if (box.top <= top + 1) top = Math.max(top, box.bottom);
+  }
+  return { top, bottom: column.bottom };
 }
 
 /** The row whose link the router is following. */

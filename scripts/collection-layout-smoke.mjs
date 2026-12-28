@@ -128,6 +128,14 @@ window less the scrollbar's gutter):
                 header's at 1600, and another by its ✕. Pictures at 1800
                 with the card open and closed by the Inbox are kept beside
                 the report.
+  row-away      At 1800 and 1600, alpha's list scrolled 300px and a card
+                opened from a row in sight. Another opened in its place whose
+                row is out of sight, and closed by its ✕: the row that was
+                first on screen before the first card stands within a pixel
+                of where it stood. The card opened again, the list read on
+                beside it until its row is out of sight, and closed: the row
+                that was first on screen then stands within a pixel of where
+                it stood.
   motion        At 1880 and 1600, opening a card from the list slides the
                 list from where its content stood centred to the column
                 beside the sidebar, by the distance the router wrote, and
@@ -277,6 +285,8 @@ one at index 0 rather than a history one entry long.
   fault-labels-after-pin        pinned-row: the rows' labels are settled
                                 only by their observer, after the row is
                                 kept in place.
+  fault-row-away-kept           row-away: the open card's row is the one kept
+                                in place wherever it is.
   fault-place-ignored           card-place: a card returned to does not
                                 read its place, and lands at its end.
   fault-place-not-held          card-place: a card returned to puts its
@@ -3452,6 +3462,126 @@ async function pinnedRound(
 }
 
 /**
+ * A card closing whose row is out of the reader's sight (T-1150): it was
+ * opened from another card, or the list was read on beside it. Every row
+ * between that one and those in sight wraps again as the list gets its width
+ * back, so keeping it in place would move what the reader is looking at.
+ *
+ * The second card is opened by a click made in the page on a row's link out
+ * of sight, which the router follows as it follows a link in the first card.
+ */
+async function checkRowAway(context, fixture, { rewrites = [] } = {}) {
+  const scope = "[data-pane-collection]";
+  const home = "/projects/alpha";
+  const failures = [];
+  const measured = {};
+  for (const width of [1800, 1600]) {
+    const read = [];
+    const page = await openPage(context, fixture, width, home, { rewrites });
+    const coverage = (what) => ({
+      failures: [`${width}:${what}`],
+      coverage: true,
+      measured,
+    });
+    const scrollTo = async (to) => {
+      await evaluate(page, collectionScroll, scope, "y", to, false);
+      await sleep(400);
+    };
+    /** A card's row, once its card is drawn: whether any of it is on screen. */
+    const inSight = (href) => {
+      const column = document.querySelector("[data-pane-collection]");
+      const row = column
+        .querySelector(`[data-return-id] a[href="${href}"]`)
+        .closest("[data-return-id]");
+      const box = row.getBoundingClientRect();
+      const { top, bottom } = column.getBoundingClientRect();
+      return box.bottom > top && box.top < bottom;
+    };
+    const closeCard = async () => {
+      await clickSelector(page, CLOSE);
+      await until(page, "the list", (p) => location.pathname === p, home);
+      await transitionsOver(page);
+      await sleep(500);
+    };
+    try {
+      await collectionReady(page);
+      await scrollTo(300);
+      const before = await evaluate(page, rowOnTop, scope);
+      const a = await evaluate(page, laterRow, scope, []);
+      if (!before || !a) return coverage("no-row");
+      const openA = async () => {
+        const row = await evaluate(page, laterRow, scope, []);
+        await click(page, row);
+        await until(
+          page,
+          "the first card",
+          (p) => location.pathname === p,
+          row.href,
+        );
+        await cardReady(page);
+        await transitionsOver(page);
+        await sleep(500);
+      };
+      await openA();
+      read.push(a.href);
+      const gap = () => {
+        const rows = document.querySelectorAll(
+          "[data-pane-collection] [data-return-id]",
+        );
+        const last = rows[rows.length - 1].getBoundingClientRect();
+        return last.top - rows[0].getBoundingClientRect().top;
+      };
+      const gapBeside = await evaluate(page, gap);
+      const b = await evaluate(page, () => {
+        const links = document.querySelectorAll(
+          '[data-pane-collection] [data-return-id] a[href^="/projects/alpha/issues/"]',
+        );
+        const link = links[links.length - 1];
+        link.click();
+        return link.getAttribute("href");
+      });
+      await until(page, "the second card", (p) => location.pathname === p, b);
+      await cardReady(page);
+      read.push(b);
+      await sleep(500);
+      if (await evaluate(page, inSight, b)) return coverage("second-in-sight");
+      await closeCard();
+      const wrapped = gapBeside - (await evaluate(page, gap));
+      if (wrapped < 10) return coverage(`wrapped-only-${wrapped}`);
+      const after = await evaluate(page, rowAt, before.id, scope);
+      if (Math.abs(after.top - before.top) > TOLERANCE) {
+        failures.push(`${width}:second-${before.top}-to-${after.top}`);
+      }
+
+      // Read on until its row is out, and short of the list's end: closed,
+      // the list is shorter, and would be held at the end of itself.
+      await openA();
+      await scrollTo(1100);
+      if (await evaluate(page, inSight, a.href)) {
+        return coverage("first-in-sight");
+      }
+      const left = await evaluate(page, rowOnTop, scope);
+      await closeCard();
+      const now = await evaluate(page, rowAt, left.id, scope);
+      if (Math.abs(now.top - left.top) > TOLERANCE) {
+        failures.push(`${width}:read-on-${left.top}-to-${now.top}`);
+      }
+      measured[width] = {
+        wrapped,
+        second: [before.top, after.top],
+        readOn: [left.top, now.top],
+      };
+    } finally {
+      await page.close();
+      // Back in the inbox for the checks after this one, as `pinnedRound`
+      // does.
+      for (const href of read) await fixture.agentComment(href);
+    }
+  }
+  return { failures, measured };
+}
+
+/**
  * The first row, from the `skip`th on, whose card is none of `stays`'s
  * addresses, which has a row after it in its own group, and which has a row
  * titled `wrap` somewhere above it, scrolled to the middle of the column.
@@ -5604,6 +5734,7 @@ async function main() {
           checkPinnedRow(context, fixture, { artifactDir: stack.dir }),
         ),
       );
+      record("row-away", await guard(() => checkRowAway(context, fixture)));
       record(
         "motion",
         await guard(() =>
@@ -5950,6 +6081,15 @@ async function main() {
             module: "app-pane.tsx",
             from: "placeAboveLines(root);",
             to: "void 0;",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-row-away-kept",
+          await rewritten(checkRowAway, {
+            module: "app-pane.tsx",
+            from: "return box.bottom > top && box.top < bottom;",
+            to: "return true;",
           }),
           { fault: true },
         );
