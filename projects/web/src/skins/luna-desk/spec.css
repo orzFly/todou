@@ -429,7 +429,7 @@
   }
   .todou-return-link--with-ref:hover {
     background: none;
-    color: var(--b-deep);
+    color: var(--ink);
     text-decoration: underline;
   }
   .todou-return-link--with-ref .todou-return-link-arrow {

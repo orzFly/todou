@@ -117,8 +117,9 @@ export function IssueLink({
   /**
    * Render as a chip: the markdown renderer's form, whose title may be capped
    * by the reader's preference, breaks with the prose and stays out of a copy.
-   * Off everywhere else, where a reference looks the same (T-1217) but is the
-   * inline anchor whose glyph and line T-359 measured a row by.
+   * Off everywhere else, where a reference is drawn alike but for its colour
+   * (T-1217, T-1223), and is the inline anchor whose glyph and line T-359
+   * measured a row by.
    */
   inBody?: boolean;
   /** This document has already named the card; the title may be dropped. */

@@ -81,12 +81,14 @@
   .orz-link-chip:not([data-boxed]):hover {
     text-decoration: underline;
   }
-  /* a reference: words in the skin's own blue, and its ground too */
+  /* a reference: its ground is the skin's own blue, and in a text its words */
   .todou-rich-chip {
-    --rich-chip-words: var(--b-deep);
-    --rich-chip-ref: currentColor;
     --rich-chip-ground: color-mix(in oklab, var(--b) 12%, transparent);
     --rich-chip-held: color-mix(in oklab, var(--b) 18%, transparent);
+  }
+  .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+    --rich-chip-words: var(--b-deep);
+    --rich-chip-ref: currentColor;
   }
   .orz-link-chip.todou-rich-chip:hover {
     text-decoration: none;
@@ -471,7 +473,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--b-deep);
+    color: var(--ink);
   }
   .orz-attachment-list-row:hover .orz-attachment-list-name,
   .orz-attachment-list-thumbnail-link:hover
@@ -517,7 +519,7 @@
     white-space: nowrap;
     font-size: 12px;
     line-height: 18px;
-    color: var(--b-deep);
+    color: var(--ink);
   }
   .orz-attachment-list-thumbnail-details {
     display: flex;

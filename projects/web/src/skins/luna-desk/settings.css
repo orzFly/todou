@@ -573,7 +573,7 @@
     font-size: 13px;
     line-height: 18px;
     font-weight: 700;
-    color: var(--navy);
+    color: var(--ink);
   }
   .todou-search-hit {
     padding: 5px 10px;

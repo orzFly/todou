@@ -1,7 +1,8 @@
 /**
  * What a reference to a card or to a comment wears, in a text and in a row of
- * todou's own: its words in the link's ink, and under them, once pointed at, a
- * ground that comes up without moving a letter (T-1207, T-1217).
+ * todou's own: under its words, once pointed at, a ground that comes up without
+ * moving a letter (T-1207, T-1217). In a text the words are in the link's blue,
+ * in a row in the page's own ink (T-1223).
  *
  * It says nothing of a row's geometry, which T-359 measured to 0.00px: the
  * glyph's size and place there are the row's.

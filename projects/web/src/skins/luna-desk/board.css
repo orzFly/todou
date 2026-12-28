@@ -144,7 +144,6 @@
       inset 0 -2px var(--hot);
   }
   .orz-board-card:hover .orz-board-card-link {
-    color: var(--b-deep);
     text-decoration: underline;
   }
   .orz-board-card[data-selected],

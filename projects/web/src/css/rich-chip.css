@@ -1,23 +1,14 @@
 @layer components {
   @layer context {
     /* A reference to a card or a comment, in a text (T-1207) and in a row of
-       todou's own (T-1217): words in the link's ink, with no ground, edge or
-       underline of their own. In a text it may be orz's `LinkChip`, so all
-       that one draws for itself is answered here. */
+       todou's own (T-1217), with no ground, edge or underline of its own. In a
+       text it may be orz's `LinkChip`, so all that one draws for itself is
+       answered here. */
     .todou-rich-chip {
-      /* The blue that every theme has. `chart-1` is an accent, which is orange
-         in one theme and in another the ink of the words around. */
-      --rich-chip-blue: var(--orz-tag-blue);
-      --rich-chip-ref: color-mix(
-        in oklab,
-        var(--rich-chip-blue) 80%,
-        var(--orz-foreground)
-      );
-      --rich-chip-words: color-mix(
-        in oklab,
-        var(--rich-chip-blue) 52%,
-        var(--orz-foreground)
-      );
+      /* A row is a list of links, and blue there is only loud: its words are
+         in the page's own ink (T-1223). */
+      --rich-chip-ref: var(--orz-foreground);
+      --rich-chip-words: var(--orz-foreground);
       --rich-chip-ground: color-mix(
         in oklab,
         var(--orz-foreground) 11%,
@@ -44,18 +35,8 @@
       @apply motion-reduce:transition-none;
     }
     /* Light words on a light ground are told apart less, so on a dark page the
-       ground is thinner and the words nearer to the sentence's own. */
+       ground is thinner. */
     .dark .todou-rich-chip {
-      --rich-chip-ref: color-mix(
-        in oklab,
-        var(--rich-chip-blue) 50%,
-        var(--orz-foreground)
-      );
-      --rich-chip-words: color-mix(
-        in oklab,
-        var(--rich-chip-blue) 36%,
-        var(--orz-foreground)
-      );
       --rich-chip-ground: color-mix(
         in oklab,
         var(--orz-foreground) 8%,
@@ -71,16 +52,6 @@
     .dark
       :is(.orz-hover-card-content, .orz-popover-content, .orz-dialog-content)
       .todou-rich-chip {
-      --rich-chip-ref: color-mix(
-        in oklab,
-        var(--rich-chip-blue) 32%,
-        var(--orz-foreground)
-      );
-      --rich-chip-words: color-mix(
-        in oklab,
-        var(--rich-chip-blue) 24%,
-        var(--orz-foreground)
-      );
       --rich-chip-ground: color-mix(
         in oklab,
         var(--orz-foreground) 6%,
@@ -90,6 +61,50 @@
         in oklab,
         var(--orz-foreground) 8%,
         transparent
+      );
+    }
+
+    /* Among the words of a text the colour is what says it is a link. */
+    .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+      /* The blue that every theme has. `chart-1` is an accent, which is orange
+         in one theme and in another the ink of the words around. */
+      --rich-chip-blue: var(--orz-tag-blue);
+      --rich-chip-ref: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 80%,
+        var(--orz-foreground)
+      );
+      --rich-chip-words: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 52%,
+        var(--orz-foreground)
+      );
+    }
+    /* On a dark page nearer to the sentence's own, as the ground is thinner. */
+    .dark .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+      --rich-chip-ref: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 50%,
+        var(--orz-foreground)
+      );
+      --rich-chip-words: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 36%,
+        var(--orz-foreground)
+      );
+    }
+    .dark
+      :is(.orz-hover-card-content, .orz-popover-content, .orz-dialog-content)
+      .todou-rich-chip:is([data-ref-chip], .todou-comment-reference-link) {
+      --rich-chip-ref: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 32%,
+        var(--orz-foreground)
+      );
+      --rich-chip-words: color-mix(
+        in oklab,
+        var(--rich-chip-blue) 24%,
+        var(--orz-foreground)
       );
     }
     /* It comes up over the words beside it too, which are read through it: the
@@ -126,6 +141,16 @@
       color: var(--rich-chip-ref);
       font-size: inherit;
       font-weight: inherit;
+    }
+    /* Held down the ground is at its deepest, where in a few themes the
+       number's stronger blue would be a little too faint on it (T-1223). */
+    .todou-rich-chip:active
+      :is(
+        .todou-issue-link-ref,
+        .todou-trashed-blocker-ref,
+        .todou-comment-reference-identity
+      ) {
+      color: var(--rich-chip-words);
     }
     .todou-rich-chip
       :is(

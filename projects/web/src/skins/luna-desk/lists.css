@@ -381,7 +381,6 @@
     box-shadow: inset 0 0 0 1px var(--hot);
   }
   .todou-issue-row:hover .todou-issue-row-title {
-    color: var(--b-deep);
     text-decoration: underline;
   }
   .todou-issue-row[data-selected],

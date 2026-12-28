@@ -15,7 +15,10 @@
  * (T-1184). The page fades out under the title and the strips little by
  * little, not over a head that is being taken over, and not at all where
  * nothing has gone under (T-1198). The mark that says which agent it was does
- * not cut the tails off the letters of its name (T-1213).
+ * not cut the tails off the letters of its name (T-1213). A reference to a
+ * card is blue in a text alone: in a row of the timeline and beside it the
+ * words are in the page's own ink, and all of them can be read at rest, under
+ * a pointer and held down (T-1223).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -542,6 +545,120 @@ async function namesAreWhole(page) {
   };
 }
 
+/** Where the card with references has one, by whether it stands in a text. */
+const REFERENCES = {
+  "text: a card": ".todou-issue-description a[data-ref-chip]",
+  "text: a comment": ".todou-issue-description a.todou-comment-reference-link",
+  "row: what blocks it": ".todou-blocks-row a.todou-rich-chip",
+  "row: an event": ".todou-event-group-list a.todou-rich-chip",
+  // Opened by pointing at the comment that the text names.
+  "text: in a preview":
+    ".orz-hover-card-content .orz-markdown a[data-ref-chip]",
+};
+
+/** The words of a reference over what is drawn under them, pressed for real. */
+async function inkByPlace(page) {
+  const mouse = (type, at, more) =>
+    page.send("Input.dispatchMouseEvent", {
+      type,
+      ...at,
+      pointerType: "mouse",
+      ...more,
+    });
+  const read = (selector) =>
+    evaluate(
+      page,
+      (selector) => {
+        const link = document.querySelector(selector);
+        if (link === null) return null;
+        const g = document
+          .createElement("canvas")
+          .getContext("2d", { willReadFrequently: true });
+        const drawn = (...colors) => {
+          for (const color of colors) {
+            g.fillStyle = color;
+            g.fillRect(0, 0, 1, 1);
+          }
+          return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const light = (color) =>
+          color
+            .map((v) => v / 255)
+            .map((v) =>
+              v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+            )
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const under = [];
+        for (let el = link; el; el = el.parentElement)
+          under.unshift(getComputedStyle(el).backgroundColor);
+        const ink = document.createElement("i");
+        ink.style.color = "var(--orz-foreground)";
+        link.parentElement.append(ink);
+        const own = `${drawn(getComputedStyle(ink).color)}`;
+        ink.remove();
+        const ground = light(drawn("#fff", ...under));
+        const words = [
+          link,
+          ...link.querySelectorAll(
+            ".todou-issue-link-ref, .todou-issue-link-title, .todou-issue-link-note, .todou-comment-reference-identity, .todou-comment-reference-title, .todou-comment-reference-author",
+          ),
+        ].map((el) => getComputedStyle(el).color);
+        const box = link.getClientRects()[0];
+        return {
+          held: link.matches(":active"),
+          pointed: link.matches(":hover"),
+          own: words.filter((color) => `${drawn(color)}` === own).length,
+          parts: words.length,
+          ratio: Math.min(
+            ...words.map((color) => {
+              const [a, b] = [light(drawn("#fff", ...under, color)), ground];
+              return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            }),
+          ),
+          at: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        };
+      },
+      selector,
+    );
+  const saw = {};
+  let ok = true;
+  for (const [name, selector] of Object.entries(REFERENCES)) {
+    if (name === "text: in a preview") {
+      const { at } = await read(REFERENCES["text: a comment"]);
+      await mouse("mouseMoved", at);
+      for (let i = 0; i < 60 && (await read(selector)) === null; i++)
+        await sleep(50);
+      // It comes in on a short way.
+      await sleep(400);
+    }
+    const rest = await read(selector);
+    if (rest === null) throw new Error(`no reference: ${name}`);
+    await mouse("mouseMoved", rest.at);
+    // What comes up under it takes a quarter of a second.
+    await sleep(350);
+    const pointed = await read(selector);
+    await mouse("mousePressed", rest.at, { button: "left", clickCount: 1 });
+    await sleep(350);
+    const held = await read(selector);
+    // Let go beside it, so that the page stays.
+    await mouse("mouseMoved", { x: 2, y: 2 }, { button: "left", buttons: 1 });
+    await mouse("mouseReleased", { x: 2, y: 2 }, { button: "left" });
+    if (!pointed.pointed || !held.held)
+      throw new Error(`never pointed at or held: ${name}`);
+    const all = [rest, pointed, held];
+    saw[name] = {
+      inPageInk: `${rest.own}/${rest.parts}`,
+      ratios: all.map(({ ratio }) => round(ratio)),
+    };
+    ok &&=
+      all.every(({ ratio }) => ratio >= 4.5) &&
+      all.every(({ own, parts }) =>
+        name.startsWith("text") ? own === 0 : own === parts,
+      );
+  }
+  return { ok, saw };
+}
+
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
 const CASES = [
   ...Object.entries(PLACES).flatMap(([name, place]) => [
@@ -681,6 +798,31 @@ const CASES = [
           }
         : {},
   })),
+  ...Object.entries({
+    ...LOOKS,
+    luna: PLACES.luna.theme,
+    // Where the number's blue is the faintest on a ground held down.
+    faint: { theme: "catppuccin", variant: "frappe-gray", mode: "dark" },
+  }).map(([name, theme]) => ({
+    name: `ink-by-place-${name}`,
+    place: { ...PLACES.desk, theme },
+    path: (at) => `/projects/${SLUG}/issues/${at.refers}`,
+    units: 2,
+    run: inkByPlace,
+    faults: {
+      "a-row-as-blue-as-a-text": {
+        css: ".todou-rich-chip { --rich-chip-ref: var(--orz-tag-blue) !important; --rich-chip-words: var(--orz-tag-blue) !important }",
+      },
+      "a-text-in-the-page's-ink": {
+        css: ".todou-rich-chip { --rich-chip-ref: var(--orz-foreground) !important; --rich-chip-words: var(--orz-foreground) !important }",
+      },
+      ...(name === "faint" && {
+        "a-number-as-blue-when-held": {
+          css: ".todou-rich-chip:active :is(.todou-issue-link-ref, .todou-comment-reference-identity) { color: var(--rich-chip-ref) !important }",
+        },
+      }),
+    },
+  })),
 ];
 
 async function seed(stack) {
@@ -768,13 +910,43 @@ async function seed(stack) {
   await say(machine, "A short one after it.");
   await rename(machine, "A card that is nearly done");
   await say(person, "Good.");
-  return { cookie, at: { card: number, tall: tall.id, act: act.id } };
+
+  // Cards of their own, so that nothing is written on the first: one that names
+  // another in its text and waits for it, and one that names that one.
+  const make = (title, body) =>
+    person("POST", `/projects/${SLUG}/issues`, { title, body });
+  const named = await make("A card that is waited for", "Alone.");
+  const refers = await make(
+    "A card with references",
+    `After #${named.number}.`,
+  );
+  const other = `/projects/${SLUG}/issues/${refers.number}`;
+  await person("POST", `${other}/blocked-by`, { ref: `#${named.number}` });
+  const back = await make("A card that names it", `See #${refers.number}.`);
+  const again = await person(
+    "POST",
+    `/projects/${SLUG}/issues/${back.number}/comments`,
+    { body: `And #${refers.number} again.` },
+  );
+  await person("PATCH", other, {
+    body: `After #${named.number}, as #${back.number}#comment-${again.id} says.`,
+  });
+  return {
+    cookie,
+    at: {
+      card: number,
+      tall: tall.id,
+      act: act.id,
+      refers: refers.number,
+    },
+  };
 }
 
 /** `picture`: where to leave what the case ended on. */
 async function once(browser, stack, fixture, test, fault, picture) {
   const context = await browser.newContext();
   const { theme, ...viewport } = test.place;
+  const skin = theme?.theme === "luna-desk" ? theme.theme : null;
   try {
     const page = await context.newPage({
       viewport: { deviceScaleFactor: 2, ...viewport },
@@ -792,8 +964,8 @@ async function once(browser, stack, fixture, test, fault, picture) {
     });
     try {
       await page.navigate(`${stack.webUrl}${test.path(fixture.at)}`);
-      const drawn = (skin) =>
-        document.querySelectorAll(".todou-timeline-unit").length >= 12 &&
+      const drawn = (skin, units) =>
+        document.querySelectorAll(".todou-timeline-unit").length >= units &&
         document.querySelector("[data-unfilled]") === null &&
         document.querySelector(".todou-issue-description .orz-avatar") !==
           null &&
@@ -801,7 +973,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
         document.fonts.status === "loaded";
       for (const end = Date.now() + 25_000; ; await sleep(50)) {
         if (
-          await evaluate(page, drawn, theme?.theme ?? null).catch(() => false)
+          await evaluate(page, drawn, skin, test.units ?? 12).catch(() => false)
         )
           break;
         if (Date.now() > end) throw new Error("the card was never drawn");
@@ -842,6 +1014,11 @@ async function main() {
       dir: stack.dir,
       chromium: stack.chromium,
       registerChild: stack.registerChild,
+      // A mouse, which a headless browser says it has none of: without one
+      // nothing answers a pointer.
+      args: [
+        "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",
+      ],
     });
     stack.addCleanup(() => browser.close());
     const runs = tests.flatMap((test) => [
