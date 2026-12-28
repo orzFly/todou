@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import type { Logger } from "drizzle-orm/logger";
 import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { migrate as migrateNodePg } from "drizzle-orm/node-postgres/migrator";
@@ -11,6 +11,7 @@ import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import pg from "pg";
 import { initDataDir, isInitialized } from "./new-data-dir.ts";
 import { PGLITE_EXTENSIONS } from "./pglite-extensions.ts";
+import { QuickPGlite } from "./quick-pglite.ts";
 import { WorkerPgliteClient } from "./worker-client.ts";
 
 /** Driver-agnostic database type both pglite and node-postgres satisfy. */
@@ -105,7 +106,7 @@ export async function openDb(
         ) as unknown as PGlite)
       : isMemory
         ? await memoryClient(opts?.tiers ?? [])
-        : new PGlite(target, { extensions: PGLITE_EXTENSIONS });
+        : new QuickPGlite(target, { extensions: PGLITE_EXTENSIONS });
     const db = drizzlePglite(client, { logger: opts?.logger });
     return {
       db: db as unknown as Db,
@@ -259,7 +260,7 @@ type MemoryTemplate = {
 const memoryTemplates = new Map<string, Promise<MemoryTemplate>>();
 
 async function buildMemoryTemplate(tiers: DbTier[]): Promise<MemoryTemplate> {
-  const seed = new PGlite({ extensions: PGLITE_EXTENSIONS });
+  const seed = new QuickPGlite({ extensions: PGLITE_EXTENSIONS });
   const db = drizzlePglite(seed);
   for (const tier of tiers) await migratePglite(db, MIGRATIONS[tier]);
   // Uncompressed: gzip trades ~1.5s of dump and ~0.5s of every restore for
@@ -268,7 +269,8 @@ async function buildMemoryTemplate(tiers: DbTier[]): Promise<MemoryTemplate> {
 }
 
 async function memoryClient(tiers: DbTier[]): Promise<PGlite> {
-  if (tiers.length === 0) return new PGlite({ extensions: PGLITE_EXTENSIONS });
+  if (tiers.length === 0)
+    return new QuickPGlite({ extensions: PGLITE_EXTENSIONS });
   const key = tiers.join("+");
   let building = memoryTemplates.get(key);
   if (!building) {
@@ -285,7 +287,7 @@ async function memoryClient(tiers: DbTier[]): Promise<PGlite> {
     template.seed = null;
     return seed;
   }
-  return new PGlite({
+  return new QuickPGlite({
     loadDataDir: template.dump,
     extensions: PGLITE_EXTENSIONS,
   });
