@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { POINTER_FINE } from "@orz/ui/hooks/use-media-query";
 import { render, waitFor } from "@testing-library/react";
 import { OverlayScrollbars } from "overlayscrollbars";
@@ -8,8 +10,8 @@ import { useColumnScrollbar } from "../src/lib/column-scrollbar.ts";
  * happy-dom performs no layout, so where the bar stands and when it shows were
  * read in a browser. What survives here is who draws it.
  */
-function Column({ atWindow }: { atWindow?: boolean }) {
-  const { slot, viewport, className } = useColumnScrollbar(true, { atWindow });
+function Column(where: { atWindow?: boolean; onBoard?: boolean }) {
+  const { slot, viewport, className } = useColumnScrollbar(true, where);
   return (
     <div ref={slot}>
       <div ref={viewport} className={className} data-testid="scroller" />
@@ -69,10 +71,32 @@ describe("the scrollbar of the sidebar and of the collection (T-1112)", () => {
     expect(bar?.options().scrollbars.theme).toContain("os-theme-column");
   });
 
-  it("is the system's own under a finger", async () => {
+  it.each([
+    { name: "a column of the shell", where: {} },
+    { name: "one at the window's edge", where: { atWindow: true } },
+    // Drawn, it took the finger that landed on it, and the column under it
+    // neither scrolled nor let the board swipe (T-1239).
+    { name: "one of a board's", where: { onBoard: true } },
+  ])("is the system's own under a finger: $name", async ({ where }) => {
     media((query) => query !== POINTER_FINE);
-    const { getByTestId } = render(<Column />);
+    const { getByTestId } = render(<Column {...where} />);
     await expectNative(getByTestId("scroller"));
+  });
+
+  it("is orz's in its own place on a board, in every look", async () => {
+    media((query) => query === POINTER_FINE);
+    document.documentElement.dataset.skin = "luna-desk";
+    const { getByTestId } = render(<Column onBoard />);
+    const scroller = getByTestId("scroller");
+    expect(scroller.className).toBe("[scrollbar-width:none]");
+    await waitFor(() => expect(OverlayScrollbars(scroller)).toBeDefined());
+    const { scrollbars, overflow } =
+      OverlayScrollbars(scroller)?.options() ?? {};
+    expect(scrollbars).toMatchObject({
+      theme: "os-theme-orz",
+      autoHideSuspend: true,
+    });
+    expect(overflow).toEqual({ x: "hidden", y: "scroll" });
   });
 
   it("is the browser's own in a look that draws those", async () => {
@@ -81,4 +105,16 @@ describe("the scrollbar of the sidebar and of the collection (T-1112)", () => {
     const { getByTestId } = render(<Column />);
     await expectNative(getByTestId("scroller"));
   });
+});
+
+it("is asked of this hook alone, so none is drawn under a finger", () => {
+  const src = join(import.meta.dirname, "../src");
+  const callers = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) =>
+      /useOverlayScrollbars|OverlayScrollbars\(/.test(
+        readFileSync(join(src, file), "utf8"),
+      ),
+    );
+  expect(callers).toEqual(["lib/column-scrollbar.ts"]);
 });

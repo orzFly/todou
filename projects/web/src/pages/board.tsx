@@ -27,7 +27,6 @@ import {
   ToolbarSpacer,
 } from "@orz/ui/components/toolbar";
 import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
-import { useOverlayScrollbars } from "@orz/ui/hooks/use-overlay-scrollbars";
 import { type SelectionState, useSelection } from "@orz/ui/hooks/use-selection";
 import { useQueries, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -148,6 +147,7 @@ import {
   parseBoardWidth,
 } from "@/lib/board-width.ts";
 import { MD_UP } from "@/lib/breakpoints.ts";
+import { useColumnScrollbar } from "@/lib/column-scrollbar.ts";
 import { useLayoutContext } from "@/lib/content-width.tsx";
 import type { PaneHost } from "@/lib/pane-host.ts";
 import { pendingReminder } from "@/lib/remind-once.ts";
@@ -718,13 +718,6 @@ function BoardWidthMenu({
   );
 }
 
-// The column's own content never means to scroll sideways: titles use
-// `wrap-anywhere` and the meta row clips rather than wraps (T-303, T-361).
-// Tailwind's `overflow-y-auto` leaves the x axis computing to `auto`, and
-// @orz/ui sets no overflow of its own, so without this the column is a
-// horizontal scroll container too. Module scope: the hook gets one object.
-const COLUMN_SCROLLBARS = { overflow: { x: "hidden", y: "scroll" } } as const;
-
 /**
  * Memoized, with `IssueCard` and `BoardCardContent`, so a drag does not
  * re-render the board (T-691): the drag is state inside `Board`, and only
@@ -820,10 +813,9 @@ const StatusColumn = memo(function StatusColumn({
   const refPrefix = useRefPrefix(slug);
   // One project-wide read that every column shares, not one per card.
   const watchers = useQuery(projectWatchersQuery(slug)).data?.issues;
-  const { slot, viewport } = useOverlayScrollbars(
-    column.data !== undefined && !folded,
-    COLUMN_SCROLLBARS,
-  );
+  const scrollbar = useColumnScrollbar(column.data !== undefined && !folded, {
+    onBoard: true,
+  });
   const failure =
     column.isError && more.error === null ? (
       <LoadFailure
@@ -919,7 +911,10 @@ const StatusColumn = memo(function StatusColumn({
           it has to be `relative` and it has to hug the scroll container: given
           the whole column instead, the bar is drawn over the header row too. */}
       {!folded && (
-        <div ref={slot} className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollbar.slot}
+          className="relative flex min-h-0 flex-1 flex-col"
+        >
           <RowsAsOf asOf={() => column.data?.as_of}>
             <ColumnCards
               slug={slug}
@@ -928,7 +923,8 @@ const StatusColumn = memo(function StatusColumn({
               pending={column.isPending}
               failure={failure}
               footer={footer}
-              viewport={viewport}
+              viewport={scrollbar.viewport}
+              scrollerClassName={scrollbar.className}
               edit={edit}
               bulk={bulk}
               watchers={watchers}
@@ -957,6 +953,7 @@ function ColumnCards({
   failure,
   footer,
   viewport,
+  scrollerClassName,
   edit,
   bulk,
   watchers,
@@ -969,6 +966,7 @@ function ColumnCards({
   failure: ReactNode;
   footer: ReactNode;
   viewport: RefObject<HTMLDivElement | null>;
+  scrollerClassName: string | undefined;
   edit: CardEdit;
   bulk: boolean;
   watchers: Record<string, Watcher[]> | undefined;
@@ -1014,10 +1012,15 @@ function ColumnCards({
     <BoardCards
       ref={scroller}
       scrollToRow={cards.scrollToRow}
-      // The native bar is hidden from the start rather than once the overlay
-      // arrives, which is an idle callback later: on a platform whose bars
-      // take room, the cards would otherwise narrow and widen again.
-      className="todou-board-cards relative [scrollbar-width:none]"
+      // Nothing in a column means to scroll it sideways: titles use
+      // `wrap-anywhere` and the meta row clips rather than wraps (T-303,
+      // T-361). orz's `overflow-y: auto` leaves the x axis computing to
+      // `auto`, and anything a pixel too wide would then take the sideways
+      // swipe that is the board's.
+      className={clsx(
+        "todou-board-cards relative overflow-x-hidden",
+        scrollerClassName,
+      )}
     >
       {/* Not once the board has rows here. The page reads every column's
           answer for them, and can render with this one's before the column

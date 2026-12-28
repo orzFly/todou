@@ -773,3 +773,163 @@ export async function runBoardScrollbars(options) {
     failures: assessment,
   };
 }
+
+const PHONE = { width: 393, height: 852, deviceScaleFactor: 2, mobile: true };
+/** From the column's edge to the middle of where orz's bar stands. */
+const BAR = 5;
+/** What tells the page it has a mouse, and so draws the bar over the cards. */
+const PRETEND_MOUSE = `{
+  const read = window.matchMedia.bind(window);
+  window.matchMedia = (query) =>
+    query.includes("pointer: fine") ? read("(min-width: 0px)") : read(query);
+}`;
+
+/** How far a finger, set down where the bar stands, moves the column or the board. */
+async function drag(page, { dx, dy }) {
+  const before = await evaluate(
+    page,
+    (bar) => {
+      const cards = document.querySelector(
+        '[data-testid="column-Todo"] [data-slot="board-cards"]',
+      );
+      const box = cards.getBoundingClientRect();
+      return {
+        x: box.right - bar,
+        y: box.top + box.height / 2,
+        coarse: matchMedia("(pointer: coarse)").matches,
+        drawn: !!cards.parentElement.querySelector(".os-scrollbar-visible"),
+        overflows: cards.scrollHeight - cards.clientHeight,
+      };
+    },
+    BAR,
+  );
+  const moved = () =>
+    evaluate(page, () => {
+      const cards = document.querySelector(
+        '[data-testid="column-Todo"] [data-slot="board-cards"]',
+      );
+      let across = 0;
+      for (let at = cards.parentElement; at; at = at.parentElement)
+        across += at.scrollLeft;
+      return { down: cards.scrollTop, across };
+    });
+  const from = await moved();
+  const at = (share) => [
+    { x: before.x + dx * share, y: before.y + dy * share, id: 1 },
+  ];
+  await page.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: at(0),
+  });
+  for (let step = 1; step <= 12; step += 1) {
+    await page.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(step / 12),
+    });
+    await sleep(16);
+  }
+  await page.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await sleep(700);
+  const to = await moved();
+  return {
+    ...before,
+    down: to.down - from.down,
+    across: to.across - from.across,
+  };
+}
+
+async function runFingerPass({ browser, stack, fixture, fault, label }) {
+  const context = await browser.newContext();
+  const failures = [];
+  try {
+    const page = await context.newPage({
+      viewport: PHONE,
+      cookie: fixture.cookie,
+      scripts: fault ? [PRETEND_MOUSE] : [],
+    });
+    await page.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    });
+    await page.navigate(
+      `http://127.0.0.1:${stack.webPort}/projects/${fixture.slug}/board`,
+    );
+    await waitUntil(
+      page,
+      () => {
+        const cards = document.querySelector(
+          '[data-testid="column-Todo"] [data-slot="board-cards"]',
+        );
+        if (!cards?.querySelector('a[href*="/issues/"]')) return false;
+        cards.scrollIntoView({ inline: "center", behavior: "instant" });
+        return cards.scrollHeight - cards.clientHeight > 150;
+      },
+      "a Todo column taller than its box",
+    );
+    // Longer than the idle callback a bar would be made in.
+    await sleep(1_500);
+    const up = await drag(page, { dx: 0, dy: -160 });
+    const sideways = await drag(page, { dx: -200, dy: 0 });
+    if (!up.coarse)
+      failures.push(failure("finger-is-coarse", "the page has a mouse"));
+    if (up.drawn !== fault)
+      failures.push(
+        failure(
+          fault ? "fault-injection-not-confirmed" : "no-bar-drawn",
+          `orz's bar ${up.drawn ? "is" : "is not"} drawn over the column`,
+        ),
+      );
+    if (up.down < 80)
+      failures.push(
+        failure("finger-scrolls-column", `it moved ${up.down}px of 160`),
+      );
+    if (sideways.across < 80)
+      failures.push(
+        failure("finger-swipes-board", `it moved ${sideways.across}px of 200`),
+      );
+    return {
+      name: `board-finger:${label}`,
+      injectionConfirmed: fault && up.drawn,
+      failures,
+      measured: { up, sideways },
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+/** A finger set down where the bar would stand scrolls the column (T-1239). */
+export async function runBoardFinger(options) {
+  const fixture = await apiFixture(options.stack.serverPort);
+  const pass = (fault, label) =>
+    runFingerPass({ ...options, fixture, fault, label });
+  if (!options.selfTest)
+    return { name: "board-finger", passes: [await pass(false, "clean")] };
+  const passes = [
+    await pass(false, "baseline"),
+    await pass(true, "fault"),
+    await pass(false, "restored"),
+  ];
+  const [baseline, fault, restored] = passes;
+  const names = fault.failures.map((item) => item.name);
+  const assessment = [];
+  if (baseline.failures.length || restored.failures.length)
+    assessment.push(
+      failure(
+        "self-test-baseline-not-clean",
+        JSON.stringify([...baseline.failures, ...restored.failures]),
+      ),
+    );
+  for (const name of ["finger-scrolls-column", "finger-swipes-board"])
+    if (!names.includes(name))
+      assessment.push(
+        failure(
+          "self-test-new-targeted-failure",
+          `a bar drawn over the column left ${name} green`,
+        ),
+      );
+  return { name: "board-finger", passes, failures: assessment };
+}

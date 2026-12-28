@@ -14,7 +14,8 @@
  * Exit codes: 0 all checks pass; 1 a layout/self-test assertion fails; 2 bad
  * CLI input, missing prerequisite, startup failure, or cleanup failure.
  * Limitations: headless Chromium measures CSS geometry/opacity, not painted
- * pixel antialiasing, platform scrollbar themes, touch, or mobile browser UI.
+ * pixel antialiasing, platform scrollbar themes, or mobile browser UI; its
+ * touch is Chromium's own, not iOS's.
  * After editing scripts/lib/, run --self-test-cdp, then all three browser
  * self-tests: pnpm test:browser --self-test;
  * pnpm test:browser:overlay --self-test;
@@ -24,7 +25,10 @@ import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runBadgeClip } from "./browser/badge-clip.mjs";
-import { runBoardScrollbars } from "./browser/board-scrollbars.mjs";
+import {
+  runBoardFinger,
+  runBoardScrollbars,
+} from "./browser/board-scrollbars.mjs";
 import { runSpecComposerCover } from "./browser/spec-composer-cover.mjs";
 import { runTimelineFillPlace } from "./browser/timeline-fill-place.mjs";
 import { runWindowFoot } from "./browser/window-foot.mjs";
@@ -36,6 +40,8 @@ const HELP = `browser-layout-smoke — manual real-browser layout assertions
 
 Cases:
   board-scrollbars     Board column overlay scrollbars reveal, hide, and reappear.
+  board-finger         On a phone, a finger set down where that bar would
+                       stand scrolls the column and swipes the board.
   badge-clip           The bottom row of a board card, which clips, does not
                        clip the avatar of the machine the card is assigned
                        to, a hexagon, nor the dot that says it is watching.
@@ -75,7 +81,8 @@ Exit codes:
 
 Limitations:
   Headless Chromium checks CSS geometry and opacity, not painted-pixel
-  antialiasing, OS scrollbar themes, touch behavior, or mobile browser chrome.
+  antialiasing, OS scrollbar themes, or mobile browser chrome; its touch is
+  Chromium's own, not iOS's.
 `;
 
 function parseArgs(argv) {
@@ -104,6 +111,10 @@ function failuresOf(result, selfTest) {
   return result.passes.flatMap((pass) => pass.failures ?? []);
 }
 
+const MOUSE = [
+  "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",
+];
+
 const COVERAGE_FAILURES = new Set([
   "case-exception",
   "todo-request-intercept",
@@ -112,6 +123,7 @@ const COVERAGE_FAILURES = new Set([
   "self-test-fault-coverage",
   "self-test-restoration-coverage",
   "fault-injection-not-confirmed",
+  "finger-is-coarse",
   "real-scroll-not-observed",
   "composer-missing",
   "header-never-under-composer",
@@ -152,6 +164,7 @@ function compactCase(result, selfTest, elapsedMs) {
       ...(pass.mutationConfirmed !== undefined
         ? { mutationConfirmed: pass.mutationConfirmed }
         : {}),
+      ...(pass.measured ? { measured: pass.measured } : {}),
       sampleCount: pass.samples?.length,
       widths: pass.measurements?.map((measurement) => measurement.width),
     })),
@@ -196,21 +209,35 @@ async function main() {
     });
     stack.timings.stackStartupMs = Date.now() - stackStage;
     const browserStage = Date.now();
-    browser = await startBrowser({
-      dir: stack.dir,
-      chromium: stack.chromium,
-      registerChild: stack.registerChild,
-    });
+    const start = (args) =>
+      startBrowser({
+        dir: stack.dir,
+        chromium: stack.chromium,
+        registerChild: stack.registerChild,
+        args,
+      });
+    // The bars are drawn where the primary pointer is a mouse, which a
+    // headless browser does not say it has. For their case alone: what drives
+    // a bar is an animation that never ends, and the others wait for all of
+    // them to.
+    browser = await start(MOUSE);
+    let mouse = true;
     stack.timings.browserStartupMs = Date.now() - browserStage;
     stack.addCleanup(() => browser.close());
 
     for (const [name, run] of [
       ["board-scrollbars", runBoardScrollbars],
+      ["board-finger", runBoardFinger],
       ["badge-clip", runBadgeClip],
       ["spec-composer-cover", runSpecComposerCover],
       ["window-foot", runWindowFoot],
       ["timeline-fill-place", runTimelineFillPlace],
     ]) {
+      if (mouse && name !== "board-scrollbars") {
+        await browser.close();
+        browser = await start([]);
+        mouse = false;
+      }
       const stage = Date.now();
       try {
         const result = await run({

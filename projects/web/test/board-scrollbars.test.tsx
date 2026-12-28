@@ -209,6 +209,25 @@ describe("the board columns' overlay scrollbars", () => {
   });
 });
 
+it("leaves a column to the system's bar under a finger (T-1239)", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const { container } = boardTree();
+  await screen.findByText("first");
+
+  const viewport = viewportOf(container, "Next");
+  // Longer than the idle callback the bar would be made in.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(directChildScrollbars(viewport.parentElement as HTMLElement)).toBe(0);
+  expect(viewport.className).not.toContain("scrollbar-width");
+  // The bar's own setting did this where one is drawn.
+  expect(viewport.className).toContain("overflow-x-hidden");
+  vi.unstubAllGlobals();
+});
+
 describe("a column initializes only once its cards are there", () => {
   afterEach(() => {
     vi.restoreAllMocks();
