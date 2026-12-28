@@ -975,8 +975,7 @@ export function EventRow({
       }}
     >
       {/* A single item of the box that wraps, so that inside it the sentence
-          is text: a row with room for all of it is as it was, where a pill or
-          a label that is an item itself sits half a pixel off. */}
+          is text, with a text's spaces and its breaks. */}
       {wraps ? <span className="min-w-0">{node}</span> : node}
     </EventHeadRow>
   );

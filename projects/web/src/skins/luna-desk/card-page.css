@@ -565,12 +565,6 @@
   .todou-event-head-row .todou-event-group-toggle {
     height: 20px;
   }
-  /* centred on the small letters, a pill stands a pixel under the words */
-  .todou-event-head-row-sentence
-  :is(.todou-status-pill, .todou-label-chip-group) {
-    position: relative;
-    top: -1px;
-  }
   .todou-action-item .todou-action-item-menu {
     height: 20px;
   }

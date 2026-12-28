@@ -81,8 +81,7 @@ export function statusTargetOf(
  *
  * The part centres what it holds, so the arrow and the pill share a box of
  * their own that sets them on one baseline, where the pill's name meets the
- * command's as a card row's does. In running text the pill's `align-middle`
- * would drop it 0.6px below. The space is unbreakable because a flex item
+ * command's as a card row's does. The space is unbreakable because a flex item
  * drops a trailing one.
  */
 export function statusTargetOption() {

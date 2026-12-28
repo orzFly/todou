@@ -490,7 +490,7 @@ describe("EventGroup", () => {
     expect(sentenceOf(group)).toBe("moved Todo→In Progress");
     // One dot per pill; the arrow between them is plain text.
     expect(
-      group.querySelectorAll(".todou-event-group-chips span[aria-hidden]"),
+      group.querySelectorAll(".todou-event-group-names span[aria-hidden]"),
     ).toHaveLength(2);
   });
 

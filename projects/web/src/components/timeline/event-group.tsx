@@ -104,21 +104,15 @@ type Summary = {
 /** Chips carry their own gaps only inside a flex box; the summary row is
     inline text flow, so the list needs one of its own. */
 const ChipRow = ({ children }: { children: ReactNode }) => (
-  <span className="todou-event-group-chips inline-flex flex-wrap items-center align-middle">
+  <span className="todou-event-group-chips inline-flex flex-wrap items-baseline align-baseline">
     {children}
   </span>
 );
 
-/** The same for a sentence that wraps, which from sm up is a flex box itself
-    and breaks between these. */
-const StatusRow = ({ children }: { children: ReactNode }) => (
-  <span className="todou-event-group-chips inline-flex flex-wrap items-center align-middle sm:contents">
-    {children}
-  </span>
-);
-
-/** Names follow the sentence baseline; badge-like status and label chips stay centered. */
-const AssigneeRow = ({ children }: { children: ReactNode }) => (
+/** The same for what a sentence that wraps names, a status or a person, whose
+    name is on the words' baseline; from sm up that sentence is a flex box
+    itself and breaks between these. */
+const NameRow = ({ children }: { children: ReactNode }) => (
   <span className="todou-event-group-names inline-flex flex-wrap items-baseline align-baseline sm:contents">
     {children}
   </span>
@@ -164,7 +158,7 @@ function summarize(
         node: (
           <>
             {"moved "}
-            <StatusRow>
+            <NameRow>
               {faces.map((face, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: a chain may revisit a status
                 <From key={i}>
@@ -172,7 +166,7 @@ function summarize(
                   {i < faces.length - 1 && "→"}
                 </From>
               ))}
-            </StatusRow>
+            </NameRow>
           </>
         ),
         dim: chain.isNoop,
@@ -243,13 +237,13 @@ function summarize(
             node: (
               <>
                 {"reassigned "}
-                <AssigneeRow>
+                <NameRow>
                   <From>
                     <UserFace face={from} />
                     {"→"}
                   </From>
                   <UserFace face={to} />
-                </AssigneeRow>
+                </NameRow>
               </>
             ),
             icon: <UserPlusIcon className="todou-event-icon" />,
@@ -260,12 +254,12 @@ function summarize(
         list.length === 0 ? null : (
           <>
             {`${verb} `}
-            <AssigneeRow>
+            <NameRow>
               {list.map((face, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: two payloads may name the same ghost
                 <UserFace key={i} face={face} />
               ))}
-            </AssigneeRow>
+            </NameRow>
           </>
         );
       const netIcon =

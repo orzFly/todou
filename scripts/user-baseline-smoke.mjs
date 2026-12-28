@@ -24,6 +24,10 @@ import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
 import { assessPillParity, probePillParity } from "./pill-parity-probe.mjs";
 import {
+  assessSentenceFaces,
+  probeSentenceFaces,
+} from "./sentence-face-probe.mjs";
+import {
   assessSplitCopy,
   assessSplitHeaders,
   probeHeaderCopy,
@@ -1329,6 +1333,7 @@ async function browserRun(browser, base, seeded, viewport, fault = null) {
       // Clean runs only: the fault list damages the very classes this
       // compares, so a difference under one of them would say nothing.
       pillParity: fault ? null : await evaluate(page, probePillParity),
+      sentenceFaces: fault ? null : await evaluate(page, probeSentenceFaces),
     };
     if (options.keep && !fault) {
       const screenshot = await page.cdp.send(
@@ -2268,6 +2273,17 @@ function printRun(run) {
       }`,
     );
   }
+  if (run.sentenceFaces) {
+    const faceFailures = assessSentenceFaces(run.sentenceFaces);
+    console.log(
+      `  statuses and labels in a sentence: ${
+        faceFailures.length === 0
+          ? `${run.sentenceFaces.measured} on the words' baseline, ` +
+            "and off it in every row with `align-middle` put back"
+          : faceFailures.join("; ")
+      }`,
+    );
+  }
   if (run.untouched) {
     const untouchedFailures = run.untouched.filter(
       (entry) => entry.status !== "hit",
@@ -2440,7 +2456,8 @@ try {
       run.rows.some((row) => baselineRowFails(row, viewport.width)) ||
       run.avatars.settled.some((row) => row.status !== "hit") ||
       run.untouched?.some((row) => row.status !== "hit") ||
-      assessPillParity(run.pillParity).length > 0
+      assessPillParity(run.pillParity).length > 0 ||
+      assessSentenceFaces(run.sentenceFaces).length > 0
     )
       fatal = true;
   }

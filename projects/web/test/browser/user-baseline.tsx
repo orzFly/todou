@@ -376,6 +376,32 @@ function Samples({ data }: { data: Data }) {
     },
   }));
 
+  // What a sentence names, one event each (T-1207).
+  const [first] = assigned;
+  const named: Array<[string, Partial<TimelineEvent>]> = [
+    [
+      "closed",
+      { event_type: "closed", payload: { to: { id: 9_001, name: "Invalid" } } },
+    ],
+    [
+      "moved",
+      {
+        event_type: "status_changed",
+        payload: {
+          from: { id: 9_002, name: "Todo" },
+          to: { id: 9_003, name: "Next" },
+        },
+      },
+    ],
+    [
+      "labelled",
+      {
+        event_type: "label_added",
+        payload: { label: { id: 9_004, name: "area:web", color: "#3b82f6" } },
+      },
+    ],
+  ];
+
   useEffect(() => {
     // Portals belong to the production popover/hover components. Open them by
     // their actual triggers, then label whatever they really rendered.
@@ -460,6 +486,22 @@ function Samples({ data }: { data: Data }) {
           />
         </section>
       )}
+      {first &&
+        named.map(([id, what], index) => (
+          <section key={id} id={`fixture-${id}`}>
+            <EventRow
+              event={
+                {
+                  ...first,
+                  ...what,
+                  id: first.id + 2_000_000 + index,
+                } as TimelineEvent
+              }
+              slug={slug}
+              issueNumber={issueNumber}
+            />
+          </section>
+        ))}
       {statusEvents.length >= 2 && (
         <section id="fixture-collapsed-group">
           <EventGroup

@@ -12,7 +12,9 @@ import type { CSSProperties } from "react";
  *
  * No box: a stake in its colour and the name, so it reads apart from a label
  * chip at a glance (T-798). `shrink-0` because on a shared line the labels are what
- * give ground; `align-middle` only acts in running text.
+ * give ground. In a sentence its name stands on the words' baseline, which is
+ * what an inline box does unless told otherwise: `align-middle` hung it 0.6px
+ * under them, a whole pixel once drawn (T-1207).
  *
  * The prop is only the face of a status so that timeline events, whose
  * payloads are name-and-id snapshots, can render one too.
@@ -23,7 +25,7 @@ export function StatusPill({
   status: Pick<Status, "name" | "color">;
 }) {
   return (
-    <span className="todou-status-pill inline-flex shrink-0 items-center align-middle whitespace-nowrap">
+    <span className="todou-status-pill inline-flex shrink-0 items-center whitespace-nowrap">
       <span
         className="todou-status-pill-dot"
         style={{ backgroundColor: status.color }}

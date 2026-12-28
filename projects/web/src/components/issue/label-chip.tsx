@@ -42,8 +42,9 @@ export function LabelChips({ labels }: { labels: Label[] }) {
 }
 
 /*
- * `align-middle` only acts where a label sits in running text (a timeline
- * sentence); everywhere else the group is a flex item and ignores it.
+ * In running text (a timeline sentence) the group stands on the words'
+ * baseline, as a status does (T-1207), and that is its first box's: the
+ * prefix's, or the first chip's.
  *
  * `min-w-0` lets a group wider than its line narrow to the line, which is what
  * makes its chips wrap rather than push past the edge.
@@ -72,7 +73,7 @@ function LabelGroup({
     return (
       <span
         data-label-group=""
-        className="todou-label-chip-group inline-flex min-w-0 items-center align-middle"
+        className="todou-label-chip-group inline-flex min-w-0 items-center"
       >
         {chips}
       </span>
@@ -81,7 +82,7 @@ function LabelGroup({
   return (
     <span
       data-label-group=""
-      className="todou-label-chip-group inline-flex min-w-0 items-start align-middle"
+      className="todou-label-chip-group inline-flex min-w-0 items-start"
     >
       <span
         data-label-scope=""
