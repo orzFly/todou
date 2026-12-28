@@ -9,6 +9,7 @@ import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { AVATAR_SLOT, UserOption } from "@/components/shared/user-picker.tsx";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 
 /**
  * "Which of my accounts is this for?" — asked by `todou login`'s two
@@ -180,6 +181,7 @@ export function AuthTargetFieldset({
                 New agent
               </span>
               <Input
+                {...VERBATIM_FIELD}
                 value={newLogin}
                 onChange={(e) => {
                   setNewLogin(e.target.value);

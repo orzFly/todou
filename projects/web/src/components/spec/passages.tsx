@@ -26,6 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { type PierreLines, sourcePassages } from "@/lib/source-passages.ts";
 import {
   type PassageSurface,
@@ -280,7 +281,7 @@ function FinderForm({
         // Approved on T-1164: nothing else on the screen says how to write a
         // range.
         placeholder="120-128, or words"
-        autoComplete="off"
+        {...VERBATIM_FIELD}
         value={typed}
         onChange={(event) => {
           setTyped(event.target.value);

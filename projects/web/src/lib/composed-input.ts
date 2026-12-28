@@ -1,16 +1,27 @@
 import { type ChangeEvent, type CompositionEvent, useRef } from "react";
 
 /**
- * Spread beside `useComposedInput` on a field that takes a slug, a login, a
- * prefix or a URL. No attribute turns an input method off — `inputmode` has
- * no Latin-only value, `ime-mode` is Firefox's and deprecated — so these are
- * all a phone keyboard can be told (T-799#comment-16422). `autoCapitalize`
- * is the caller's: "characters" for a prefix, "none" for the rest.
+ * Spread on a field that takes something spelled one way and not words: a
+ * slug, a login, a label, a token's name, a URL, what a search looks for. Left
+ * to itself a phone's keyboard starts such a thing with a capital, and turns
+ * it into a word it knows as the form is sent (T-1261). No attribute turns an
+ * input method off — `inputmode` has no Latin-only value, `ime-mode` is
+ * Firefox's and deprecated — so these are all a phone keyboard can be told
+ * (T-799#comment-16422).
+ *
+ * `verbatim-fields.guard.test.ts` lists the fields that take words.
  */
 export const VERBATIM_FIELD = {
+  autoCapitalize: "none",
   autoComplete: "off",
   autoCorrect: "off",
   spellCheck: false,
+} as const;
+
+/** The same for what is spelled in capitals: a prefix, a code. */
+export const CAPITALS_FIELD = {
+  ...VERBATIM_FIELD,
+  autoCapitalize: "characters",
 } as const;
 
 /**

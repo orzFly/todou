@@ -18,6 +18,7 @@ import { Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { adminUsersQuery, api, authModeQuery } from "@/api/queries.ts";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { configuredProviders } from "@/lib/providers.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
@@ -250,6 +251,7 @@ function AddSignInDialog({
             <Label htmlFor={inputId}>Subject</Label>
             <Input
               id={inputId}
+              {...VERBATIM_FIELD}
               {...refused.control("subject")}
               // Once added, the row has no Add left for a second subject.
               readOnly={bind.isPending}

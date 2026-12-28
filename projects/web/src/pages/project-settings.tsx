@@ -74,7 +74,11 @@ import { projectIconFallback } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import { UserOption } from "@/components/shared/user-picker.tsx";
-import { useComposedInput, VERBATIM_FIELD } from "@/lib/composed-input.ts";
+import {
+  CAPITALS_FIELD,
+  useComposedInput,
+  VERBATIM_FIELD,
+} from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
@@ -282,7 +286,6 @@ export function SlugSection({ slug }: { slug: string }) {
             {...slugInput}
             {...VERBATIM_FIELD}
             {...refused.control("slug", "project-slug-rules")}
-            autoCapitalize="none"
             aria-label="Slug"
             // The answer leaves for the new address, and nothing typed until
             // then would go along (T-1126).
@@ -708,9 +711,8 @@ export function ReferencesSection({ slug }: { slug: string }) {
               <div className="flex items-center gap-3">
                 <Input
                   {...prefixInput}
-                  {...VERBATIM_FIELD}
+                  {...CAPITALS_FIELD}
                   {...formatRefused.control("prefix", "ref-format-rules")}
-                  autoCapitalize="characters"
                   placeholder="#"
                   aria-label="Issue reference format"
                   className="todou-code w-32"
@@ -802,7 +804,6 @@ export function ReferencesSection({ slug }: { slug: string }) {
                 {...linkPrefixInput}
                 {...VERBATIM_FIELD}
                 {...linkRefused.control("prefix")}
-                autoCapitalize="none"
                 placeholder="#"
                 className="todou-code sm:col-start-1 sm:row-start-2"
               />
@@ -825,7 +826,6 @@ export function ReferencesSection({ slug }: { slug: string }) {
                   "url_template",
                   "autolink-template-rules",
                 )}
-                autoCapitalize="none"
                 placeholder="https://tracker.example/issues/<num>"
                 className="todou-code sm:col-start-2 sm:row-start-2"
               />
@@ -1318,7 +1318,6 @@ function AddPersonForm({
             {...loginInput}
             {...VERBATIM_FIELD}
             {...refused.control("login")}
-            autoCapitalize="none"
             placeholder="their exact login"
             aria-label="login to add"
             className="w-56"
@@ -1781,7 +1780,7 @@ function LabelEditor({
             refused.edited("name");
           }}
           placeholder="area:web"
-          autoComplete="off"
+          {...VERBATIM_FIELD}
           autoFocus
         />
         {refused.errorLine("name")}

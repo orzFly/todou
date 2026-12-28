@@ -44,6 +44,7 @@ import {
   TokenTableSkeleton,
 } from "@/components/shared/token-table.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { useAccountAt } from "@/lib/use-account-at.ts";
@@ -343,6 +344,7 @@ function EditAgentDialog({
               <Label htmlFor="agent-edit-login">Login</Label>
               <Input
                 id="agent-edit-login"
+                {...VERBATIM_FIELD}
                 {...refused.control("login")}
                 value={login}
                 onChange={(e) => {

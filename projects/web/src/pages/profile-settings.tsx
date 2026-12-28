@@ -57,6 +57,7 @@ import { PageHead } from "@/components/shared/page-head.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { UserAvatar } from "@/components/shared/user-chip.tsx";
 import { BOARD_WIDTH_NAME, BOARD_WIDTHS } from "@/lib/board-width.ts";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
 import {
@@ -164,6 +165,7 @@ export function ProfileSettingsPage() {
             </div>
             <Input
               id="profile-login"
+              {...VERBATIM_FIELD}
               {...refused.control("login", "profile-login-rule")}
               value={login}
               onChange={(e) => {

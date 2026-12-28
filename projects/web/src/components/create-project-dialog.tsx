@@ -17,7 +17,11 @@ import { formatRef, TodouError } from "@todou/shared";
 import { useRef, useState } from "react";
 import { api, myProjectCreationQuery } from "@/api/queries.ts";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
-import { useComposedInput } from "@/lib/composed-input.ts";
+import {
+  CAPITALS_FIELD,
+  useComposedInput,
+  VERBATIM_FIELD,
+} from "@/lib/composed-input.ts";
 
 const FIELDS = ["name", "slug", "description", "ref_prefix"] as const;
 type Field = (typeof FIELDS)[number];
@@ -188,6 +192,7 @@ export function CreateProjectDialog({ at = "/" }: { at?: "/" | "/projects" }) {
             <Label htmlFor="project-slug">Slug</Label>
             <Input
               id="project-slug"
+              {...VERBATIM_FIELD}
               value={slug}
               onChange={(e) => {
                 setSlug(e.target.value);
@@ -223,10 +228,7 @@ export function CreateProjectDialog({ at = "/" }: { at?: "/" | "/projects" }) {
               <Input
                 id="project-ref-prefix"
                 {...refPrefixInput}
-                autoCapitalize="characters"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
+                {...CAPITALS_FIELD}
                 pattern="[A-Z][A-Z0-9_]{0,19}"
                 placeholder="#"
                 aria-label="reference format prefix"

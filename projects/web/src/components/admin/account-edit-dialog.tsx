@@ -19,6 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { adminUsersQuery, api } from "@/api/queries.ts";
 import { AvatarEditor } from "@/components/shared/avatar-editor.tsx";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { LOGIN_PATTERN } from "@/lib/login-pattern.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
@@ -143,6 +144,7 @@ export function AccountEditDialog({
               <Label htmlFor="admin-user-edit-login">Login</Label>
               <Input
                 id="admin-user-edit-login"
+                {...VERBATIM_FIELD}
                 {...refused.control("login", "admin-user-edit-login-rule")}
                 value={login}
                 onChange={(e) => {

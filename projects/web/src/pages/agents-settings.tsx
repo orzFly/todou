@@ -39,6 +39,7 @@ import {
 } from "@/components/shared/agent-projects.tsx";
 import { PageHead } from "@/components/shared/page-head.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 type AgentSegment = "active" | "deactivated";
@@ -201,6 +202,7 @@ function CreateAgentDialog() {
             <Label htmlFor="agent-login">Login</Label>
             <Input
               id="agent-login"
+              {...VERBATIM_FIELD}
               {...refused.control("login")}
               // The answer leaves for the new agent's page, and nothing typed
               // until then would go along (T-1126).

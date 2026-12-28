@@ -14,6 +14,7 @@ import {
 } from "@/components/shared/token-expiry-select.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { UserPicker } from "@/components/shared/user-picker.tsx";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
 import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
@@ -127,6 +128,7 @@ export function IssueTokenForm({
           <Label htmlFor={`${id}-name`}>Name</Label>
           <Input
             id={`${id}-name`}
+            {...VERBATIM_FIELD}
             {...refused.control("name")}
             value={name}
             onChange={(e) => {

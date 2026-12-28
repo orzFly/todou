@@ -66,6 +66,7 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 import { UserPicker } from "@/components/shared/user-picker.tsx";
+import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 
 type Category = "open" | "closed" | "all";
 
@@ -515,6 +516,7 @@ export function TextFilter({
         <Input
           ref={input}
           type="search"
+          {...VERBATIM_FIELD}
           aria-label="Title or body contains"
           placeholder="Title or body contains…"
           value={typed}

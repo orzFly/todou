@@ -39,6 +39,7 @@ import {
 } from "@/components/shared/auth-target-picker.tsx";
 import { DeadLink } from "@/components/shared/dead-link.tsx";
 import { SiteLogo } from "@/components/shared/site-logo.tsx";
+import { CAPITALS_FIELD } from "@/lib/composed-input.ts";
 import { classifyReadFailure } from "@/lib/http-status.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
 
@@ -536,9 +537,7 @@ function CodeEntry({
                 ref={input}
                 className="todou-auth-page-entry-input"
                 placeholder="XXXX-XXXX"
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
+                {...CAPITALS_FIELD}
                 enterKeyHint="go"
                 autoFocus
                 aria-invalid={
