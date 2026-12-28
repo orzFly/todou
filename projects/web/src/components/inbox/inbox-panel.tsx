@@ -16,14 +16,15 @@ import {
 } from "@orz/ui/components/toolbar";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type {
-  InboxItem,
-  Issue,
-  Label,
-  Member,
-  Status,
-  UnreadTotal,
-  Watcher,
+import {
+  type InboxItem,
+  type Issue,
+  isInboxFor,
+  type Label,
+  type Member,
+  type Status,
+  type UnreadTotal,
+  type Watcher,
 } from "@todou/shared";
 import { CheckCheckIcon, InboxIcon } from "lucide-react";
 import {
@@ -40,6 +41,7 @@ import { INBOX_LISTS } from "@/api/held-lists.ts";
 import {
   groupInboxItems,
   type InboxGroup,
+  inboxCards,
   inboxQuery,
   inboxUnread,
   useInboxRowsDrawn,
@@ -56,7 +58,11 @@ import {
   statusesQuery,
   useCanIfLoaded,
 } from "@/api/queries.ts";
-import { clearInboxUnread } from "@/api/reads.ts";
+import {
+  clearInboxUnread,
+  type ReadCards,
+  readInboxCards,
+} from "@/api/reads.ts";
 import { CardWarmUp } from "@/components/card-warm-up.tsx";
 import { GroupUnreadButton } from "@/components/issue/group-unread-button.tsx";
 import {
@@ -121,27 +127,16 @@ const EMPTY_TABS: readonly { tab: InboxTab; title: string }[] = [
 ];
 
 /** Tab → reason predicate; exported pure for tests. */
-export function matchesTab(item: InboxItem, tab: InboxTab): boolean {
-  switch (tab) {
-    case "all":
-      return true;
-    case "mentions":
-      return item.mentions_you;
-    case "comments":
-      return item.unread_comments > 0;
-    // A reason that has already reminded is no longer why the row is here
-    // (T-1001), and a question the reader cannot answer never was (T-1094).
-    // `pending_spec_review` says as much of a spec by itself.
-    case "specs":
-      return item.pending_spec_review && !item.spec_review_reminded;
-    case "questions":
-      return (
-        item.open_questions > 0 &&
-        !item.questions_reminded &&
-        actsOn(item.project.viewer_role).answers
-      );
-  }
-}
+export const matchesTab = (item: InboxItem, tab: InboxTab): boolean =>
+  tab === "all" || isInboxFor(item, tab);
+
+/**
+ * A question waits for this reader's answer, so the card opens on it. Not on a
+ * closed one, whose questions wait on nobody (T-111): what brought its row here
+ * was said since.
+ */
+const waitsForAnswer = (item: InboxItem) =>
+  item.status.category !== "closed" && isInboxFor(item, "questions");
 
 /**
  * A spec waiting for somebody, on the row of a reader who cannot review it:
@@ -419,7 +414,20 @@ export function InboxPanel({
     tab,
     () => inbox.dataUpdatedAt,
   );
-  const unread = useMemo(() => data && inboxUnread(data), [data]);
+  // A tab's Mark read reads the cards that are in it and no others (T-1177);
+  // All's reads everything, what the inbox does not list included.
+  const reason = tab === "all" ? undefined : tab;
+  const unread = useMemo(
+    () => data && inboxUnread(data, reason),
+    [data, reason],
+  );
+  const cards = useMemo(
+    () =>
+      data === undefined || reason === undefined
+        ? undefined
+        : inboxCards(data, reason),
+    [data, reason],
+  );
   const settleAt = useSweptPlace(shown, pane?.scroller);
   const sweep = useCallback(
     (slug?: string, from: HTMLElement | null = null) => {
@@ -427,12 +435,19 @@ export function InboxPanel({
       if (data === undefined || filtered === undefined) return;
       // Only where rows are to go from this tab: a page that keeps every row
       // it has stays where it is.
-      const kept = clearInboxUnread(data, slug).items.filter((item) =>
-        matchesTab(item, tab),
-      );
+      const read =
+        cards === undefined
+          ? clearInboxUnread(data, slug)
+          : readInboxCards(
+              data,
+              [...cards.values()].filter(
+                (of) => slug === undefined || of.slug === slug,
+              ),
+            );
+      const kept = read.items.filter((item) => matchesTab(item, tab));
       if (kept.length < filtered.length) settleAt(from);
     },
-    [release, data, filtered, tab, settleAt],
+    [release, data, filtered, tab, cards, settleAt],
   );
   const { replace, notice } = useReadFailure(
     [inbox.isError ? inbox.error : null],
@@ -441,7 +456,13 @@ export function InboxPanel({
   );
   const cancelRestore = useCancelReturnRestore();
   const navigate = useNavigate();
-  const markAll = useMarkAllRead(undefined, "the inbox");
+  const tabName = reason && TAB_LABELS[reason];
+  const markAll = useMarkAllRead(
+    undefined,
+    tabName ?? "the inbox",
+    undefined,
+    cards && [...cards.values()],
+  );
 
   // Declared rather than left out, so that the inbox having no Load more is a
   // decision and not an omission somebody restores by hand: it is one payload,
@@ -578,6 +599,8 @@ export function InboxPanel({
                 group={group}
                 unread={unread?.get(group.project.slug)}
                 asOf={data.as_of?.[group.project.slug]}
+                tabName={tabName}
+                cards={cards?.get(group.project.slug)}
                 refs={refs}
                 current={current}
                 onMarkRead={sweep}
@@ -601,15 +624,21 @@ function InboxGroupSection({
   group,
   unread,
   asOf,
+  tabName,
+  cards,
   refs,
   current,
   onMarkRead,
 }: {
   group: InboxGroup;
-  /** What the project has unread, whichever tab is on screen. */
+  /** What the project has unread in the tab on screen. */
   unread: UnreadTotal | undefined;
   /** When the server read that. */
   asOf: string | undefined;
+  /** What the tab on screen is called; All is not one to name. */
+  tabName: string | undefined;
+  /** The project's cards in that tab; left out in All, which reads all of it. */
+  cards: ReadCards | undefined;
   refs: Map<string, ProjectRefOption>;
   current: OpenCard | null;
   /** Before the sweep is sent, with the project's own part of the page. */
@@ -618,7 +647,14 @@ function InboxGroupSection({
   const slug = group.project.slug;
   const headingId = useId();
   const section = useRef<HTMLElement>(null);
-  const markAll = useMarkAllRead(slug, group.project.name, asOf);
+  const markAll = useMarkAllRead(
+    slug,
+    tabName === undefined
+      ? group.project.name
+      : `${tabName} in ${group.project.name}`,
+    asOf,
+    cards && [cards],
+  );
   const rows = useRef<HTMLUListElement>(null);
   useResortedRows(rows, group.items);
   const refWidth = useRefColumnWidth(
@@ -764,6 +800,7 @@ const InboxRow = memo(function InboxRow({
       viewerRole={item.project.viewer_role}
       specAwaitingReview={item.pending_spec_review || specWaitsOnOthers(item)}
       mentionsYou={item.mentions_you}
+      opensOnQuestion={waitsForAnswer(item)}
       status={
         <IssueRowStatus
           status={item.status}

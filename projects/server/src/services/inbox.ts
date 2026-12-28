@@ -1,10 +1,12 @@
 import {
   type CapabilityId,
   can,
+  INBOX_REASONS,
   type InboxItem,
   type InboxPage,
   type InboxQuery,
   type InboxRowState,
+  isInboxFor,
   type MemberRole,
   type MePrefs,
   type MuteReason,
@@ -67,6 +69,8 @@ type GroupSlice = {
   counts: Map<string, number>;
   /** By project too: what those rows have unread, all together. */
   comments: Map<string, number>;
+  /** The same by reason, of the projects `limit` trimmed (T-1177). */
+  byReason: Map<string, Record<string, number>>;
   /** This database's clock as it was read. */
   asOf?: string;
 };
@@ -397,7 +401,12 @@ export async function groupInbox(
     ...mentionCand.map((r) => r.issueId),
   ]);
   if (candidateIds.size === 0) {
-    return { items: [], counts: new Map(), comments: new Map() };
+    return {
+      items: [],
+      counts: new Map(),
+      comments: new Map(),
+      byReason: new Map(),
+    };
   }
   const ids = [...candidateIds];
 
@@ -618,6 +627,7 @@ export async function groupInbox(
   const items: InboxItem[] = [];
   const projectCounts = new Map<string, number>();
   const projectComments = new Map<string, number>();
+  const byReason: GroupSlice["byReason"] = new Map();
   for (const [projectId, slice] of slices) {
     const project = projectById.get(projectId);
     if (!project) {
@@ -629,6 +639,21 @@ export async function groupInbox(
       0,
     );
     if (unreadComments > 0) projectComments.set(project.slug, unreadComments);
+    if (slice.length > limit) {
+      byReason.set(
+        project.slug,
+        Object.fromEntries(
+          INBOX_REASONS.map((reason) => [
+            reason,
+            slice.reduce(
+              (sum, { item }) =>
+                isInboxFor(item, reason) ? sum + item.unread_comments : sum,
+              0,
+            ),
+          ]),
+        ),
+      );
+    }
     slice.sort((a, b) => b.at.getTime() - a.at.getTime());
     items.push(...slice.slice(0, limit).map((s) => s.item));
   }
@@ -636,6 +661,7 @@ export async function groupInbox(
     items,
     counts: projectCounts,
     comments: projectComments,
+    byReason,
     // The first scan's, where it found any: a comment that arrives after it is
     // past this, though a later scan may have turned its card up.
     asOf: commentCand[0]?.asOf ?? found[0]?.asOf,
@@ -861,6 +887,9 @@ export async function getInbox(
     unread_counts: Object.fromEntries(counts),
     unread_comment_counts: Object.fromEntries(
       slices.flatMap((slice) => [...slice.comments]),
+    ),
+    unread_comments_by_reason: Object.fromEntries(
+      slices.flatMap((slice) => [...slice.byReason]),
     ),
     as_of: Object.fromEntries(
       slices.flatMap(({ asOf, counts }) =>

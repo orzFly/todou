@@ -3,11 +3,18 @@ import {
   queryOptions,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { InboxItem, InboxPage, UnreadTotal } from "@todou/shared";
+import {
+  type InboxItem,
+  type InboxPage,
+  type InboxReason,
+  isInboxFor,
+  type UnreadTotal,
+} from "@todou/shared";
 import { useEffect } from "react";
 import { whenLetGo } from "@/api/held-lists.ts";
 import { api } from "@/api/queries.ts";
-import { sumUnread } from "@/api/unread-totals.ts";
+import type { ReadCards } from "@/api/reads.ts";
+import { isUnread, sumUnread } from "@/api/unread-totals.ts";
 
 export const inboxQuery = queryOptions({
   queryKey: ["inbox"],
@@ -38,19 +45,63 @@ export function useInboxRowsDrawn(): void {
 }
 
 /**
- * What each project of the inbox has unread, by slug (T-1140): all of it,
- * whatever tab is on screen, since that is what its Mark read reads. A project
- * with more rows than the server sent says the count of all of them itself.
+ * What each project of the inbox has unread, by slug (T-1140), and of the
+ * cards there for `reason` where a tab shows only those (T-1177): what its
+ * Mark read reads. Of a project with more rows than it sent, the server says
+ * the count of all of them itself.
  */
-export function inboxUnread(page: InboxPage): Map<string, UnreadTotal> {
+export function inboxUnread(
+  page: InboxPage,
+  reason?: InboxReason,
+): Map<string, UnreadTotal> {
   return new Map(
     groupInboxItems(page.items).map(({ project: { slug }, items }) => {
-      const here = sumUnread(items);
+      const here = sumUnread(
+        reason === undefined
+          ? items
+          : items.filter((item) => isInboxFor(item, reason)),
+      );
       const whole = (page.unread_counts[slug] ?? 0) <= items.length;
-      const told = page.unread_comment_counts?.[slug];
+      const told =
+        reason === undefined
+          ? page.unread_comment_counts?.[slug]
+          : page.unread_comments_by_reason?.[slug]?.[reason];
       return [
         slug,
         whole || told === undefined ? here : { ...here, comments: told },
+      ];
+    }),
+  );
+}
+
+/**
+ * The unread cards that a tab shows, by project: what its Mark read reads
+ * (T-1177), up to when they were read (T-1158). By name, so that a card that
+ * has left the tab since is read with the rest, and one that has come is not.
+ * Where the server left rows out it picks them itself, by the same reason; an
+ * older one says no counts by reason, and there it is the rows on the page.
+ */
+export function inboxCards(
+  page: InboxPage,
+  reason: InboxReason,
+): Map<string, ReadCards> {
+  return new Map(
+    groupInboxItems(page.items).flatMap(({ project: { slug }, items }) => {
+      const numbers = items
+        .filter((item) => isUnread(item) && isInboxFor(item, reason))
+        .map(({ number }) => number);
+      const cut = page.unread_comments_by_reason?.[slug] !== undefined;
+      if (numbers.length === 0 && !cut) return [];
+      return [
+        [
+          slug,
+          {
+            slug,
+            upTo: page.as_of?.[slug],
+            picked: cut ? { inbox: reason } : { numbers },
+            numbers,
+          },
+        ],
       ];
     }),
   );

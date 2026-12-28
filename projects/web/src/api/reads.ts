@@ -3,14 +3,16 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type {
-  BulkReadInput,
-  InboxItem,
-  InboxPage,
-  IssueListItem,
-  IssueListPage,
-  IssuesUnread,
-  UserIssueItem,
+import {
+  type BulkReadInput,
+  INBOX_REASONS,
+  type InboxItem,
+  type InboxPage,
+  type IssueListItem,
+  type IssueListPage,
+  type IssuesUnread,
+  isInboxFor,
+  type UserIssueItem,
 } from "@todou/shared";
 import { toast } from "sonner";
 import type { IssuePages } from "@/api/issue-pages.ts";
@@ -48,9 +50,9 @@ const READ = { unread: false, unread_comments: 0, unblocked: false };
  * the cross-project scope.
  */
 const readInvalidations = (
-  slug?: string,
+  ...slugs: readonly (string | undefined)[]
 ): ReadonlyArray<ReadonlyArray<unknown>> => [
-  slug === undefined ? ["issues"] : ["issues", slug],
+  ...slugs.map((slug) => (slug === undefined ? ["issues"] : ["issues", slug])),
   ["inbox"],
   ["user-issues"],
 ];
@@ -74,6 +76,18 @@ export type BulkReadTarget = {
   upTo?: string;
   /** Only the cards of one of the project's groups (T-1140). */
   group?: ReadGroup;
+  /** Only the cards a tab of the inbox shows, by project (T-1177). */
+  cards?: readonly ReadCards[];
+};
+
+export type ReadCards = {
+  slug: string;
+  /** When what the reader saw of them was read. */
+  upTo: string | undefined;
+  /** Which to read, as the server is to pick them. */
+  picked: NonNullable<BulkReadInput["matching"]>;
+  /** Those of them that are here, to draw as read at once. */
+  numbers: readonly number[];
 };
 
 export type ReadGroup = {
@@ -148,11 +162,25 @@ function readInboxRows(
 ): InboxPage {
   const counts = { ...page.unread_counts };
   const comments = { ...page.unread_comment_counts };
+  const byReason = { ...page.unread_comments_by_reason };
   const items = page.items.flatMap((item) => {
     if (!picked(item)) return [item];
     const said = comments[item.project.slug];
     if (said !== undefined) {
       comments[item.project.slug] = Math.max(0, said - item.unread_comments);
+    }
+    const each = byReason[item.project.slug];
+    if (each !== undefined) {
+      byReason[item.project.slug] = Object.fromEntries(
+        INBOX_REASONS.map((reason) => [
+          reason,
+          Math.max(
+            0,
+            (each[reason] ?? 0) -
+              (isInboxFor(item, reason) ? item.unread_comments : 0),
+          ),
+        ]),
+      );
     }
     const waiting =
       !remindsOnce(item.status) &&
@@ -184,6 +212,9 @@ function readInboxRows(
     items,
     unread_counts: counts,
     ...(page.unread_comment_counts && { unread_comment_counts: comments }),
+    ...(page.unread_comments_by_reason && {
+      unread_comments_by_reason: byReason,
+    }),
   };
 }
 
@@ -194,10 +225,21 @@ export function clearInboxUnread(page: InboxPage, slug?: string): InboxPage {
     (item) => slug === undefined || item.project.slug === slug,
   );
   // The rows past the limit are read with the rest, and are not here to say.
-  const { unread_comment_counts: comments } = read;
-  if (comments === undefined) return read;
-  const { [slug ?? ""]: _swept, ...others } = comments;
-  return { ...read, unread_comment_counts: slug === undefined ? {} : others };
+  const others = <T>(counts: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(counts).filter(
+        ([of]) => slug !== undefined && of !== slug,
+      ),
+    );
+  const {
+    unread_comment_counts: comments,
+    unread_comments_by_reason: byReason,
+  } = read;
+  return {
+    ...read,
+    ...(comments && { unread_comment_counts: others(comments) }),
+    ...(byReason && { unread_comments_by_reason: others(byReason) }),
+  };
 }
 
 /**
@@ -218,12 +260,22 @@ export function readInboxIssues(
   );
 }
 
+/** The same for cards of several projects, exported for tests. */
+export const readInboxCards = (
+  page: InboxPage,
+  cards: readonly Pick<ReadCards, "slug" | "numbers">[],
+): InboxPage =>
+  cards.reduce(
+    (left, { slug, numbers }) => readInboxIssues(left, slug, numbers),
+    page,
+  );
+
 /**
- * The optimistic half of reading some of one project's cards: their markers
- * across every cache under ["issues", slug] — list filter pages and board
- * columns share that prefix — and on a user's page (T-1121), and their rows
- * in the inbox, whose counts the navbar shows too. Returns what to put back
- * if the server refuses.
+ * The optimistic half of reading some cards of a project, or of several: their
+ * markers across every cache under ["issues", slug] — list filter pages and
+ * board columns share that prefix — and on a user's page (T-1121), and their
+ * rows in the inbox, whose counts the navbar shows too. Returns what to put
+ * back if the server refuses.
  *
  * The inbox's own read in flight is cancelled with the rest: one sent before
  * the click (a stream event's refetch, say) would otherwise land after it and
@@ -231,23 +283,54 @@ export function readInboxIssues(
  */
 async function markReadOptimistically(
   queryClient: QueryClient,
-  slug: string,
-  numbers: readonly number[],
+  cards: readonly Pick<ReadCards, "slug" | "numbers">[],
 ) {
-  await queryClient.cancelQueries({ queryKey: ["issues", slug] });
+  for (const { slug } of cards) {
+    await queryClient.cancelQueries({ queryKey: ["issues", slug] });
+  }
   await queryClient.cancelQueries({ queryKey: ["inbox"] });
   await queryClient.cancelQueries({
     queryKey: ["user-issues"],
     predicate: (query) => query.state.data !== undefined,
-  });
-  const lists = queryClient.getQueriesData<IssueListPage>({
-    queryKey: ["issues", slug],
   });
   const users = queryClient.getQueriesData<IssuePages<UserIssueItem>>({
     queryKey: ["user-issues"],
   });
   const inboxes = queryClient.getQueriesData<InboxPage>({
     queryKey: ["inbox"],
+  });
+  const lists = cards.flatMap(({ slug, numbers }) =>
+    markListsRead(queryClient, slug, numbers),
+  );
+  for (const [key, data] of inboxes) {
+    if (!data) continue;
+    queryClient.setQueryData(key, readInboxCards(data, cards));
+  }
+  for (const [key, data] of users) {
+    if (!data) continue;
+    queryClient.setQueryData(key, {
+      ...data,
+      items: data.items.map((item) =>
+        cards.some(
+          ({ slug, numbers }) =>
+            item.project.slug === slug && numbers.includes(item.number),
+        )
+          ? { ...item, ...READ, ...remindedOnRead(item) }
+          : item,
+      ),
+    });
+  }
+  return [...lists, ...inboxes, ...users];
+}
+
+/** One project's part of that, in its lists; what was in them. */
+function markListsRead(
+  queryClient: QueryClient,
+  slug: string,
+  numbers: readonly number[],
+) {
+  const lists = queryClient.getQueriesData<IssueListPage>({
+    queryKey: ["issues", slug],
   });
   const cards = new Map<number, IssueListItem>();
   for (const [, data] of lists) {
@@ -269,35 +352,40 @@ async function markReadOptimistically(
     for (const number of numbers) page = clearUnread(page, number);
     queryClient.setQueryData(key, page);
   }
-  for (const [key, data] of inboxes) {
-    if (!data) continue;
-    queryClient.setQueryData(key, readInboxIssues(data, slug, numbers));
-  }
-  for (const [key, data] of users) {
-    if (!data) continue;
-    queryClient.setQueryData(key, {
-      ...data,
-      items: data.items.map((item) =>
-        item.project.slug === slug && numbers.includes(item.number)
-          ? { ...item, ...READ, ...remindedOnRead(item) }
-          : item,
-      ),
-    });
-  }
-  return [...lists, ...inboxes, ...users];
+  return lists;
 }
 
 /**
- * Mark a whole project read, one of its groups, or every project when `slug`
- * is omitted (T-100, T-1140) — one endpoint. Patches the same caches the
+ * Reads cards of several projects, all of them or none: one request takes one
+ * project's, up to one moment. Returns what undoes each.
+ */
+async function readCards(cards: readonly ReadCards[]): Promise<string[]> {
+  const answers = await Promise.allSettled(
+    cards.map(({ slug, upTo, picked }) =>
+      api.markAllRead({ projects: [slug], up_to: upTo, matching: picked }),
+    ),
+  );
+  const undos = answers.flatMap((answer) =>
+    answer.status === "fulfilled" ? [answer.value.undo] : [],
+  );
+  const refused = answers.find((answer) => answer.status === "rejected");
+  if (refused === undefined) return undos;
+  await Promise.allSettled(undos.map((undo) => api.undoMarkAllRead({ undo })));
+  throw refused.reason;
+}
+
+/**
+ * Mark a whole project read, one of its groups, what a tab of the inbox shows,
+ * or every project when `slug` is omitted (T-100, T-1140, T-1177) — one endpoint. Patches the same caches the
  * single-issue action does, across the whole scope. Success toasts the
  * scope with an Undo that puts the sweep back (T-814).
  */
 export function useMarkAllReadAction() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vars: BulkReadTarget) =>
-      api.markAllRead(
+    mutationFn: async (vars: BulkReadTarget): Promise<readonly string[]> => {
+      if (vars.cards !== undefined) return readCards(vars.cards);
+      const { undo } = await api.markAllRead(
         vars.slug === undefined
           ? {}
           : {
@@ -305,15 +393,18 @@ export function useMarkAllReadAction() {
               up_to: vars.upTo,
               matching: vars.group?.picked,
             },
-      ),
+      );
+      return [undo];
+    },
     onMutate: async (vars: BulkReadTarget) => {
+      if (vars.cards !== undefined) {
+        return markReadOptimistically(queryClient, vars.cards);
+      }
       if (vars.slug !== undefined && vars.group !== undefined) {
         const { slug, group } = vars;
-        const before = await markReadOptimistically(
-          queryClient,
-          slug,
-          group.numbers,
-        );
+        const before = await markReadOptimistically(queryClient, [
+          { slug, numbers: group.numbers },
+        ]);
         const own = unreadTotalKey(slug, group.statusId, group.matching);
         queryClient.setQueryData<IssuesUnread>(
           own,
@@ -358,21 +449,31 @@ export function useMarkAllReadAction() {
     // it, before the request is back. Nothing visibly changes when the scope
     // was already clean either, so the toast also keeps the click from
     // reading as a dead button.
-    onSuccess: (result, vars) => {
-      toast.success(`Marked ${vars.scope} as read`, {
-        action: {
-          label: "Undo",
-          onClick: () => void undoMarkAllRead(queryClient, vars, result.undo),
-        },
-      });
+    onSuccess: (undos, vars) => {
+      toast.success(
+        `Marked ${vars.scope} as read`,
+        // A tab with nothing in it has read nothing to put back.
+        undos.length === 0
+          ? undefined
+          : {
+              action: {
+                label: "Undo",
+                onClick: () => void undoMarkAllRead(queryClient, vars, undos),
+              },
+            },
+      );
     },
     onSettled: (_data, _error, vars) => {
-      for (const queryKey of readInvalidations(vars.slug)) {
+      for (const queryKey of readInvalidations(...projectsOf(vars))) {
         queryClient.invalidateQueries({ queryKey });
       }
     },
   });
 }
+
+/** The projects a sweep is of; one undefined is every project. */
+const projectsOf = ({ slug, cards }: BulkReadTarget) =>
+  cards === undefined ? [slug] : cards.map((of) => of.slug);
 
 /**
  * Put back a Mark all read (T-814). A plain function, not a hook: by the time
@@ -383,17 +484,21 @@ export function useMarkAllReadAction() {
  */
 export async function undoMarkAllRead(
   queryClient: QueryClient,
-  { slug, scope }: BulkReadTarget,
-  undo: string,
+  target: BulkReadTarget,
+  undos: readonly string[],
 ): Promise<void> {
-  try {
-    await api.undoMarkAllRead({ undo });
-  } catch (error) {
-    toastFailure(`Couldn't undo marking ${scope} as read`, error);
-  } finally {
-    for (const queryKey of readInvalidations(slug)) {
-      queryClient.invalidateQueries({ queryKey });
-    }
+  const answers = await Promise.allSettled(
+    undos.map((undo) => api.undoMarkAllRead({ undo })),
+  );
+  const refused = answers.find((answer) => answer.status === "rejected");
+  if (refused !== undefined) {
+    toastFailure(
+      `Couldn't undo marking ${target.scope} as read`,
+      refused.reason,
+    );
+  }
+  for (const queryKey of readInvalidations(...projectsOf(target))) {
+    queryClient.invalidateQueries({ queryKey });
   }
 }
 
@@ -404,11 +509,7 @@ export function useMarkIssuesReadAction() {
     mutationFn: (vars: { slug: string; numbers: readonly number[] }) =>
       api.markIssuesRead(vars.slug, { numbers: [...vars.numbers] }),
     onMutate: async (vars) => ({
-      snapshot: await markReadOptimistically(
-        queryClient,
-        vars.slug,
-        vars.numbers,
-      ),
+      snapshot: await markReadOptimistically(queryClient, [vars]),
     }),
     onError: (error, vars, context) => {
       for (const [key, data] of context?.snapshot ?? []) {
@@ -463,8 +564,8 @@ export function useMarkReadAction() {
         vars.upTo === undefined ? {} : { up_to: vars.upTo },
       ),
     onMutate: async (vars: ReadTarget) => ({
-      snapshot: await markReadOptimistically(queryClient, vars.slug, [
-        vars.number,
+      snapshot: await markReadOptimistically(queryClient, [
+        { slug: vars.slug, numbers: [vars.number] },
       ]),
     }),
     // Here rather than in a `mutate()` callback: in the inbox the button that

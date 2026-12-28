@@ -299,8 +299,9 @@ describe("InboxPage", () => {
     ] as const) {
       const title = await view.findByRole("link", { name: `issue ${number}` });
       const row = title.closest("li") as HTMLElement;
+      // The title goes where the badge does (T-1177).
       expect(title.getAttribute("href")).toBe(
-        `/projects/${slug}/issues/${number}`,
+        `/projects/${slug}/issues/${number}${count === 0 ? "" : "#unanswered-questions"}`,
       );
       if (count === 0) {
         expect(
@@ -595,6 +596,39 @@ describe("InboxPage", () => {
     expect(view.queryByText(/more unread than shown/)).toBeNull();
   });
 
+  it("opens a card on its question only where that waits for the reader (T-1177)", async () => {
+    const asked = { open_questions: 1 };
+    const project = makeItem("a", 1).project;
+    mockInbox({
+      items: [
+        makeItem("a", 1, asked),
+        makeItem("a", 2, { ...asked, questions_reminded: true }),
+        makeItem("a", 3, {
+          ...asked,
+          project: { ...project, viewer_role: "reporter" },
+        }),
+        makeItem("a", 4, {
+          ...asked,
+          status: { ...makeItem("a", 4).status, category: "closed" },
+        }),
+      ],
+      truncated: false,
+    });
+    const view = renderInbox();
+    await view.findByText("issue 1");
+    const opens = (number: number) =>
+      view
+        .getByRole("link", { name: `issue ${number}` })
+        .getAttribute("href")
+        ?.split("#")[1];
+    expect([1, 2, 3, 4].map(opens)).toEqual([
+      "unanswered-questions",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("clears Mentions after Mark all read refetches, retaining other reasons in All", async () => {
     const item = makeItem("a", 1, { mentions_you: true, open_questions: 1 });
     mockInbox({ items: [item], truncated: false, unread_counts: { a: 1 } });
@@ -613,10 +647,14 @@ describe("InboxPage", () => {
       }),
     );
     fireEvent.click(
-      view.getByRole("button", { name: "Mark all read in the inbox" }),
+      view.getByRole("button", { name: "Mark all read in Mentions" }),
     );
     await view.findByText("No mentions");
-    expect(mark).toHaveBeenCalledWith({});
+    expect(mark).toHaveBeenCalledWith({
+      projects: ["a"],
+      up_to: undefined,
+      matching: { numbers: [1] },
+    });
     expect(api.getInbox).toHaveBeenCalledTimes(2);
     expect(view.queryByText("issue 1")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "All" }));
@@ -886,7 +924,7 @@ describe("InboxPage · in the list's own frame (T-1141)", () => {
     await view.findByText("issue 3");
     scrollTo.mockClear();
     fireEvent.click(
-      view.getByRole("button", { name: "Mark all read in the inbox" }),
+      view.getByRole("button", { name: "Mark all read in Questions" }),
     );
     // Rows that come and go later are not the sweep's.
     vi.mocked(api.getInbox).mockResolvedValue({

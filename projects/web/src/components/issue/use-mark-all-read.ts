@@ -1,4 +1,4 @@
-import { useMarkAllReadAction } from "@/api/reads.ts";
+import { type ReadCards, useMarkAllReadAction } from "@/api/reads.ts";
 
 /**
  * "Mark all read" (T-100). One action for both scopes of `PUT /me/read`:
@@ -14,6 +14,8 @@ export function useMarkAllRead(
   scopeName?: string,
   /** When what the reader sees of it was read; now, where left out. */
   upTo?: string,
+  /** Only these cards of it (T-1177). */
+  cards?: readonly ReadCards[],
 ) {
   const { mutate, isPending } = useMarkAllReadAction();
   const scope = scopeName ?? (slug === undefined ? "everything" : slug);
@@ -23,6 +25,6 @@ export function useMarkAllRead(
     /** Of a button that reads "Mark all read": what is seen comes first. */
     wordedLabel: `Mark all read in ${scope}`,
     pending: isPending,
-    markAllRead: () => mutate({ slug, scope, upTo }),
+    markAllRead: () => mutate({ slug, scope, upTo, cards }),
   };
 }

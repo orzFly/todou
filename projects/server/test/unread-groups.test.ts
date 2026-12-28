@@ -329,6 +329,123 @@ describe.each(PLACEMENTS)("a group's unread, T-1140 (%s)", (placement) => {
     });
   });
 
+  describe("a tab of the inbox (T-1177)", () => {
+    const ask = (number: number) =>
+      call(
+        bob.headers,
+        "POST",
+        `/projects/${slug}/issues/${number}/comments`,
+        {
+          body: "Which?",
+          component: {
+            type: "questions",
+            questions: [
+              {
+                question: "Which?",
+                multiple: false,
+                options: [{ label: "This" }, { label: "That" }],
+              },
+            ],
+          },
+        },
+        201,
+      );
+    const inbox = (query = "") =>
+      call(alice, "GET", `/me/inbox?projects=${slug}${query}`);
+    /** Four cards: two with a question, one that names Alice, one with words. */
+    async function four() {
+      await fresh();
+      const me = (await call(alice, "GET", "/me")).login;
+      const cards = {
+        asked: await open("Todo"),
+        askedToo: await open("Next"),
+        named: await open("Todo"),
+        told: await open("Todo"),
+      };
+      await ask(cards.asked);
+      await say(cards.asked);
+      await ask(cards.askedToo);
+      await call(
+        bob.headers,
+        "POST",
+        `/projects/${slug}/issues/${cards.named}/comments`,
+        { body: `For @${me}.` },
+        201,
+      );
+      await say(cards.told, 3);
+      await settle();
+      return cards;
+    }
+    const counts = async (cards: Record<string, number>) =>
+      Object.fromEntries(
+        await Promise.all(
+          Object.entries(cards).map(async ([name, number]) => [
+            name,
+            await countOf(number),
+          ]),
+        ),
+      );
+
+    it.each([
+      ["questions", { asked: 0, askedToo: 0, named: 1, told: 3 }],
+      ["mentions", { asked: 2, askedToo: 1, named: 0, told: 3 }],
+      ["specs", { asked: 2, askedToo: 1, named: 1, told: 3 }],
+      ["comments", { asked: 0, askedToo: 0, named: 0, told: 0 }],
+    ])(
+      "reads the cards there for %s, and puts those back",
+      async (reason, left) => {
+        const cards = await four();
+        const before = await counts(cards);
+        expect(before).toEqual({ asked: 2, askedToo: 1, named: 1, told: 3 });
+        const undo = await sweep({ inbox: reason });
+        expect(await counts(cards)).toEqual(left);
+        await putBack(undo);
+        expect(await counts(cards)).toEqual(before);
+      },
+    );
+
+    it("counts by reason what a page of the inbox leaves out, and reads that too", async () => {
+      const cards = await four();
+      const page = await inbox("&limit=1");
+      expect(page.items).toHaveLength(1);
+      expect(page.unread_comments_by_reason).toEqual({
+        [slug]: { mentions: 1, comments: 7, specs: 0, questions: 3 },
+      });
+      // Every row is here to be counted, and the field to say that it can be.
+      expect((await inbox()).unread_comments_by_reason).toEqual({});
+
+      await say(cards.asked);
+      await call(alice, "PUT", "/me/read", {
+        projects: [slug],
+        up_to: page.as_of[slug],
+        matching: { inbox: "questions" },
+      });
+      // And nothing said since the page was read.
+      expect(await counts(cards)).toEqual({
+        asked: 1,
+        askedToo: 0,
+        named: 1,
+        told: 3,
+      });
+    });
+
+    it("goes by the reader's own inbox, and by the other filters with it", async () => {
+      const cards = await four();
+      await sweep({ inbox: "questions", status: [status.Next] });
+      expect(await counts(cards)).toMatchObject({ asked: 2, askedToo: 0 });
+      await call(
+        alice,
+        "PUT",
+        "/me/read",
+        {
+          projects: [slug],
+          matching: { inbox: "gossip" },
+        },
+        422,
+      );
+    });
+  });
+
   it("asks for the one project", async () => {
     await fresh();
     const matching = { status: [status.Todo] };

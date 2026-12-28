@@ -185,10 +185,10 @@ window less the scrollbar's gutter):
   one-switch    At 1880 and 800, a card opened from its inbox row, the
                 first time and a second time, is in <main> at its end when
                 its transition is ready; opened from a row's question badge,
-                it is at its question then, where it stays. The first
-                opening and the badge's are made 200ms away from the server,
-                so that only the wait for the card's reads puts it there. No
-                second transition follows.
+                or from the title of a row with a question waiting, it is at
+                its question then, where it stays. All but the second opening
+                are made 200ms away from the server, so that only the wait for
+                the card's reads puts it there. No second transition follows.
   capture       At 1880, between a transition's start and its update,
                 opening a card and closing it by its ✕ and by Back, nothing
                 under <main> changes and the inbox keeps its width.
@@ -308,6 +308,9 @@ one at index 0 rather than a history one entry long.
   fault-questions-read-again    one-switch: the question landing reads the
                                 questions again rather than taking the
                                 opening's.
+  fault-question-waits-for-read one-switch: a question landing waits for the
+                                timeline of a card opened again to be read
+                                once more, its question already drawn.
   fault-board-measured-undrawn  board-cards: a column takes its sizes while
                                 the board is mounted and not drawn.
   fault-row-kept-on-close       pinned-row: the inbox keeps the open card's
@@ -4917,16 +4920,17 @@ async function checkOneSwitch(
       const opens = [
         ["first", deepCard, ""],
         ["again", deepCard, ""],
-        ["question", questionCard, "#unanswered-questions"],
+        ["question", questionCard, "#unanswered-questions", "[title]"],
+        ["title", questionCard, "#unanswered-questions", ":not([title])"],
       ];
-      for (const [way, card, hash] of opens) {
+      for (const [way, card, hash, which] of opens) {
         const key = `${width}:${way}`;
         // A click lands on the transition's pictures while one plays.
         await transitionsOver(page);
         const before = (await transitionsOf(page)).length;
         const again = way === "again";
         if (!again) await serverAway(page, 200);
-        await clickSelector(page, cardLinks(where, card, hash));
+        await clickSelector(page, cardLinks(where, card, hash, which));
         await until(
           page,
           `the card for ${key}`,
@@ -4966,7 +4970,7 @@ async function checkOneSwitch(
         const shown = opening[0].events.find(({ event }) => event === "ready");
         if (!shown) failures.push(`${key}:never-shown`);
         else if (!shown.card) failures.push(`${key}:no-card-when-shown`);
-        else if (way !== "question") {
+        else if (hash === "") {
           if (shown.fromEnd > TOLERANCE) {
             failures.push(`${key}:${shown.fromEnd}px-from-its-end-when-shown`);
           }
@@ -5110,10 +5114,11 @@ function linkInView(selector) {
  * The links in `where` to a card's own address, with `from` or without: a
  * click goes to the address with it, whatever the link's `href` says.
  */
-const cardLinks = (where, { slug, number }, hash = "") =>
+const cardLinks = (where, { slug, number }, hash = "", which = "") =>
   [`?from=inbox${hash}`, hash]
     .map(
-      (tail) => `${where} a[href="/projects/${slug}/issues/${number}${tail}"]`,
+      (tail) =>
+        `${where} a[href="/projects/${slug}/issues/${number}${tail}"]${which}`,
     )
     .join(", ");
 
@@ -6625,6 +6630,15 @@ async function main() {
             module: "use-question-landing.ts",
             from: "openingQuestions(slug, issueNumber) ??",
             to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-question-waits-for-read",
+          await rewritten(checkOneSwitch, {
+            module: "use-timeline-anchor.ts",
+            from: "if (el === null && request &&",
+            to: "if (request &&",
           }),
           { fault: true },
         );

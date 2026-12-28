@@ -188,8 +188,10 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Closed options: BOARD_WIDTHS.map((width) => ...) supplies this key from the local literal list the Record is total over.",
   "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[key] #1":
     "Closed local tabs: INBOX_TABS.find matches URL input or returns all; labels are indexed directly by INBOX_TABS.map, never by the raw search.tab.",
-  "projects/web/src/components/inbox/inbox-panel.tsx :: switch tab #1":
-    "Closed local tabs: INBOX_TABS.find matches URL input or returns all; labels are indexed directly by INBOX_TABS.map, never by the raw search.tab.",
+  "projects/web/src/components/inbox/inbox-panel.tsx :: read TAB_LABELS[reason] #1":
+    "Closed local tabs: INBOX_TABS.find matches URL input or returns all; the reason is that tab where it is not all.",
+  "projects/shared/src/inbox-reasons.ts :: switch reason #1":
+    "Closed reasons: callers pass INBOX_REASONS members, the inbox panel's tab from INBOX_TABS, or the `inbox` that BulkReadInput's z.enum(INBOX_REASONS) has validated. No response carries one.",
   'projects/web/src/pages/insights.tsx :: read { "1h": 1, "6h": 6, "12h": 12 }[grain] #1':
     "Parsed BurnQuery grain/local autoGrain: earlier grain===1d/1w branches handle calendar units; the remaining grain is locally resolved 1h/6h/12h.",
   "projects/web/src/pages/insights.tsx :: read GRAIN_LABELS[grain] #1":
@@ -366,11 +368,13 @@ describe("repository enum fallback source guard", () => {
     // home and its dock both draw. Two of each fewer because T-1048 stopped
     // comparing an owner's new role with their old one, and six more because
     // T-1043 stopped comparing ranks in members.ts. One of each fewer because
-    // T-1041 left it to the server which account a CLI login is for. The
-    // revision stays at the commit the census was measured on.
+    // T-1041 left it to the server which account a CLI login is for, and one
+    // more because T-1177 moved what the inbox's tabs hold to shared, where
+    // the server reads by it too. The revision stays at the commit the census
+    // was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(144);
-    expect(baseline.declared).toHaveLength(64);
+    expect(baseline.sites).toHaveLength(143);
+    expect(baseline.declared).toHaveLength(63);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {

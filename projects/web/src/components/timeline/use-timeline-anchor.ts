@@ -109,8 +109,11 @@ export function useTimelineAnchor(
       stall.current = null;
       return;
     }
-    if (request && (!gap.ready || gap.isExpanding)) return;
     const el = document.getElementById(elementId);
+    // A card opened again is drawn from what was read of it before, and read
+    // once more meanwhile: a target that is there is landed on at once, for the
+    // transition that opened the card does not wait that long (T-1177).
+    if (el === null && request && (!gap.ready || gap.isExpanding)) return;
     if (el) {
       doneFor.current = key;
       // Reveal uses the existing floating-bar/composer scroll insets.

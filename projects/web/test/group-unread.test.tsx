@@ -11,10 +11,14 @@ import {
 import type { ReactNode } from "react";
 import type { Action } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inboxUnread } from "../src/api/inbox.ts";
+import { inboxCards, inboxUnread } from "../src/api/inbox.ts";
 import { type IssueSearch, useIssueStatusMutation } from "../src/api/issues.ts";
 import { api } from "../src/api/queries.ts";
-import { clearInboxUnread, readInboxIssues } from "../src/api/reads.ts";
+import {
+  clearInboxUnread,
+  readInboxCards,
+  readInboxIssues,
+} from "../src/api/reads.ts";
 import { sumUnread } from "../src/api/unread-totals.ts";
 import {
   entryWantsRefetch,
@@ -123,9 +127,12 @@ const head = (name: string) =>
   screen
     .getByRole("heading", { level: 2, name })
     .closest("[data-header-follow]") as HTMLElement;
-const badge = (name: string) =>
-  within(head(name)).queryByRole("button", { name: `Mark ${name} as read` });
-const saysOf = (name: string) => badge(name)?.textContent ?? null;
+const badge = (name: string, tab = "") =>
+  within(head(name)).queryByRole("button", {
+    name: `Mark ${tab === "" ? "" : `${tab} in `}${name} as read`,
+  });
+const saysOf = (name: string, tab?: string) =>
+  badge(name, tab)?.textContent ?? null;
 
 /** The list of these cards, a status with a cursor having more to load. */
 function list(
@@ -497,33 +504,160 @@ const inbox = (
 });
 
 describe("an inbox project's merged badge (T-1140)", () => {
-  it("adds up the project, whichever tab is on screen, and reads all of it", async () => {
-    vi.spyOn(api, "getInbox").mockResolvedValue(
-      inbox(
-        [
-          inboxCard("alpha", 1, 2),
-          inboxCard("alpha", 2, 1, { open_questions: 1 }),
-          inboxCard("be", 3, 0, { open_questions: 1 }),
-        ],
-        { alpha: 2, be: 1 },
-      ),
-    );
+  const rows = [
+    inboxCard("alpha", 1, 2),
+    inboxCard("alpha", 2, 1, { open_questions: 1 }),
+    inboxCard("be", 3, 0, { open_questions: 1 }),
+    inboxCard("be", 4, 4, { open_questions: 2 }),
+  ];
+  /** Two projects, each read by a clock of its own. */
+  const page: InboxPage = {
+    ...inbox(rows, { alpha: 2, be: 2 }),
+    unread_comments_by_reason: {},
+    as_of: {
+      alpha: "2026-12-28T00:00:00.000001Z",
+      be: "2026-12-28T00:00:00.000002Z",
+    },
+  };
+  const drawn = async (from: InboxPage, tab: "mentions" | "questions") => {
+    vi.spyOn(api, "getInbox").mockResolvedValue(from);
+    renderWithProviders(<InboxPanel tab={tab} />);
+    if (tab === "questions") await screen.findByText("card 2");
+    else await screen.findByText("No mentions");
+  };
+  const undos = () =>
+    vi.spyOn(api, "undoMarkAllRead").mockResolvedValue(undefined);
+
+  it("adds up the cards of the tab on screen, and reads those (T-1177)", async () => {
     const sweep = vi
       .spyOn(api, "markAllRead")
       .mockReturnValue(new Promise(() => {}));
-    renderWithProviders(<InboxPanel tab="questions" />);
-    await screen.findByText("card 2");
+    await drawn(page, "questions");
     expect(screen.queryByText("card 1")).toBeNull();
-    expect(saysOf("Project alpha")).toBe("3");
-    // A question waits there, and nothing is unread.
-    expect(badge("Project be")).toBeNull();
+    expect(saysOf("Project alpha", "Questions")).toBe("1");
+    expect(saysOf("Project be", "Questions")).toBe("4");
 
-    fireEvent.click(badge("Project alpha") as HTMLElement);
-    await waitFor(() => expect(badge("Project alpha")).toBeNull());
+    fireEvent.click(badge("Project alpha", "Questions") as HTMLElement);
+    await waitFor(() => expect(badge("Project alpha", "Questions")).toBeNull());
+    // The question still waits there, and the other project's is as it was.
     expect(screen.getByText("card 2")).toBeTruthy();
-    expect(sweep).toHaveBeenCalledWith({
-      projects: ["alpha"],
-      matching: undefined,
+    expect(saysOf("Project be", "Questions")).toBe("4");
+    expect(sweep.mock.calls).toEqual([
+      [
+        {
+          projects: ["alpha"],
+          up_to: page.as_of?.alpha,
+          matching: { numbers: [2] },
+        },
+      ],
+    ]);
+  });
+
+  it("reads the tab in every project from the bar, and one Undo puts all of it back", async () => {
+    const sweep = vi
+      .spyOn(api, "markAllRead")
+      .mockImplementation(async (input) => ({ undo: `of ${input?.projects}` }));
+    const undo = undos();
+    const said = vi.spyOn(toast, "success");
+    await drawn(page, "questions");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark all read in Questions" }),
+    );
+    await waitFor(() => expect(said).toHaveBeenCalledOnce());
+    expect(sweep.mock.calls.map(([input]) => input)).toEqual([
+      {
+        projects: ["alpha"],
+        up_to: page.as_of?.alpha,
+        matching: { numbers: [2] },
+      },
+      {
+        projects: ["be"],
+        up_to: page.as_of?.be,
+        // Not the card that waits with nothing unread on it.
+        matching: { numbers: [4] },
+      },
+    ]);
+    expect(said).toHaveBeenCalledWith(
+      "Marked Questions as read",
+      expect.anything(),
+    );
+    (said.mock.calls[0]?.[1]?.action as Action | undefined)?.onClick(
+      {} as never,
+    );
+    await waitFor(() =>
+      expect(undo.mock.calls).toEqual([
+        [{ undo: "of alpha" }],
+        [{ undo: "of be" }],
+      ]),
+    );
+  });
+
+  it("reads nothing at all from an empty tab, and offers nothing to undo", async () => {
+    const sweep = vi.spyOn(api, "markAllRead");
+    const said = vi.spyOn(toast, "success");
+    await drawn(page, "mentions");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark all read in Mentions" }),
+    );
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith("Marked Mentions as read", undefined),
+    );
+    expect(sweep).not.toHaveBeenCalled();
+  });
+
+  it("reads all of the projects or none, where one of them refuses", async () => {
+    vi.spyOn(api, "markAllRead").mockImplementation(async (input) => {
+      if (input?.projects?.[0] === "be") throw new Error("away");
+      return { undo: "of alpha" };
+    });
+    const undo = undos();
+    const failed = vi.spyOn(toast, "error");
+    await drawn(page, "questions");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark all read in Questions" }),
+    );
+    await waitFor(() => expect(failed).toHaveBeenCalledOnce());
+    expect(failed.mock.calls[0]?.[0]).toBe("Couldn't mark Questions as read");
+    expect(undo.mock.calls).toEqual([[{ undo: "of alpha" }]]);
+    await waitFor(() => expect(saysOf("Project alpha", "Questions")).toBe("1"));
+    expect(saysOf("Project be", "Questions")).toBe("4");
+  });
+
+  it("leaves it to the server which cards, where it left some out", () => {
+    const cut: InboxPage = {
+      ...page,
+      truncated: true,
+      unread_counts: { alpha: 70, be: 2 },
+      unread_comments_by_reason: {
+        alpha: { mentions: 0, comments: 200, specs: 0, questions: 90 },
+      },
+    };
+    // All of the project in All, whatever its cards are there for.
+    expect(inboxUnread(page).get("alpha")?.comments).toBe(3);
+    expect(inboxUnread(cut, "questions").get("alpha")?.comments).toBe(90);
+    expect(inboxUnread(cut, "questions").get("be")?.comments).toBe(4);
+    expect(inboxCards(cut, "questions").get("alpha")).toEqual({
+      slug: "alpha",
+      upTo: page.as_of?.alpha,
+      picked: { inbox: "questions" },
+      numbers: [2],
+    });
+    // Nothing of it on the page is a mention; past the page there may be.
+    expect([...inboxCards(cut, "mentions").keys()]).toEqual(["alpha"]);
+    const read = readInboxCards(cut, [{ slug: "alpha", numbers: [2] }]);
+    expect(read.unread_comments_by_reason).toEqual({
+      alpha: { mentions: 0, comments: 199, specs: 0, questions: 89 },
+    });
+    expect(clearInboxUnread(cut, "alpha").unread_comments_by_reason).toEqual(
+      {},
+    );
+
+    // An older server neither counts by reason nor reads by it: by name, then,
+    // what is here.
+    const { unread_comments_by_reason: _, ...older } = cut;
+    expect(inboxUnread(older, "questions").get("alpha")?.comments).toBe(1);
+    expect(inboxCards(older, "questions").get("alpha")?.picked).toEqual({
+      numbers: [2],
     });
   });
 

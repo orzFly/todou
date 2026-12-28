@@ -1,8 +1,10 @@
-import type {
-  BulkReadInput,
-  IssuesUnread,
-  IssuesUnreadQuery,
-  MemberRole,
+import {
+  type BulkReadInput,
+  type InboxReason,
+  type IssuesUnread,
+  type IssuesUnreadQuery,
+  isInboxFor,
+  type MemberRole,
 } from "@todou/shared";
 import {
   and,
@@ -27,10 +29,17 @@ import {
   issues,
   readFrontiers,
 } from "../db/project-schema.ts";
-import { type ProjectRow, requireCapability, routeInfoOf } from "./access.ts";
+import {
+  type ProjectRow,
+  requireCapabilities,
+  requireCapability,
+  routeInfoOf,
+} from "./access.ts";
 import { visibleProjects } from "./cross-references.ts";
+import { groupInbox } from "./inbox.ts";
 import { issueFilterConditions } from "./issues.ts";
-import { loadMuteContext } from "./mutes.ts";
+import { loadMuteContext, loadMutedProjects } from "./mutes.ts";
+import { readPrefs } from "./prefs.ts";
 import {
   encodeUndo,
   ensureFrontier,
@@ -112,9 +121,16 @@ async function unreadMatching(
   db: Db,
   actor: UserRow,
   { project, role }: { project: ProjectRow; role: MemberRole },
-  { numbers, ...query }: Matching,
-  /** Only the cards whose reader stands before this. */
-  before?: SQL,
+  { numbers, ...query }: Omit<Matching, "inbox">,
+  {
+    before,
+    among,
+  }: {
+    /** Only the cards whose reader stands before this. */
+    before?: SQL;
+    /** Only of these, by id. */
+    among?: readonly number[];
+  } = {},
 ): Promise<{ cards: UnreadCard[]; asOf: string | undefined }> {
   const conditions = await issueFilterConditions(db, project.id, query, {
     actor,
@@ -122,6 +138,7 @@ async function unreadMatching(
   });
   if (conditions === null) return { cards: [], asOf: undefined };
   if (numbers !== undefined) conditions.push(inArray(issues.number, numbers));
+  if (among !== undefined) conditions.push(inArray(issues.id, [...among]));
   if (before !== undefined) {
     conditions.push(
       sql`coalesce(${issueReads.lastSeenAt}, ${readFrontiers.frontierAt}) < ${before}`,
@@ -189,6 +206,39 @@ export async function unreadByStatus(
 }
 
 /**
+ * The cards of one project in its reader's inbox for this reason, past what a
+ * page of the inbox holds: the whole of it is worked out, by the one rule that
+ * decides what is in it (T-1177).
+ */
+async function inInboxFor(
+  ctx: AppContext,
+  db: Db,
+  actor: UserRow,
+  slug: string,
+  reason: InboxReason,
+): Promise<number[]> {
+  const projects = await requireCapabilities(ctx, actor, [slug], "inbox.read");
+  const system = ctx.router.system();
+  const { show_weak_unread: weak } = await readPrefs(system, actor.id);
+  const { items } = await groupInbox(
+    ctx,
+    db,
+    projects,
+    actor,
+    Number.POSITIVE_INFINITY,
+    weak,
+    weak,
+    await visibleProjects(ctx, actor),
+    await loadMutedProjects(
+      system,
+      actor.id,
+      projects.map(({ id }) => id),
+    ),
+  );
+  return items.filter((item) => isInboxFor(item, reason)).map(({ id }) => id);
+}
+
+/**
  * Read every card that matches, to now or to `upTo`. Returns what
  * `POST /me/read/undo` takes, as a sweep of the whole project does: the undo
  * puts back those of the cards that still stand where this put them.
@@ -201,7 +251,7 @@ export async function markMatchingRead(
   ctx: AppContext,
   actor: UserRow,
   slug: string,
-  matching: Matching,
+  { inbox: reason, ...matching }: Matching,
   upTo?: string,
 ): Promise<string> {
   const access = await requireCapability(ctx, actor, slug, "issue.mark_read");
@@ -211,7 +261,13 @@ export async function markMatchingRead(
   const to = upTo === undefined ? sql`now()` : sql`${upTo}::timestamptz`;
   // Not those that stand past it already, by the frontier where they have no
   // position: a first one of their own, set before it, would take them back.
-  const { cards } = await unreadMatching(ctx, db, actor, access, matching, to);
+  const { cards } = await unreadMatching(ctx, db, actor, access, matching, {
+    before: to,
+    among:
+      reason === undefined
+        ? undefined
+        : await inInboxFor(ctx, db, actor, slug, reason),
+  });
   if (cards.length === 0) return encodeUndo([]);
   // Ascending, for the reason `markIssuesRead` gives.
   const ids = cards.map((card) => card.id).sort((a, b) => a - b);

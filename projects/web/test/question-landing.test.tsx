@@ -1007,6 +1007,32 @@ describe("question landing through the real issue route", () => {
     expect(view.router.state.location.hash).toBe(ENTRY);
   });
 
+  it("C8 a card opened again lands at once on a question already drawn, while its timeline is read once more (T-1177)", async () => {
+    const model = card([question(10), question(20)]);
+    const server = serve({ "p/7": model });
+    const scroll = scrolling();
+    const view = renderAt();
+    await landed(view, scroll, 10);
+    await act(async () => {
+      await view.router.navigate({ href: "/source" });
+    });
+    await view.client.invalidateQueries({ refetchType: "none" });
+    const pending = deferred<Response>();
+    model.timelineReply = () => pending.promise;
+    const read = server.timeline().length;
+
+    fireEvent.click(await view.findByText("Questions for card 7"));
+    await landed(view, scroll, 10, 2);
+    expect(server.timeline().length).toBeGreaterThan(read);
+
+    await release(
+      pending,
+      json(timelinePage(model.items, new URL("http://todou.example/?last=1"))),
+    );
+    await waitFor(() => expect(view.client.isFetching()).toBe(0));
+    expect(scroll.reveals("comment-10")).toBe(2);
+  });
+
   it("C8 reentering the same card reveals the same comment again without chasing answers or rerenders", async () => {
     const a = question(10);
     const b = question(20);

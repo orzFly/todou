@@ -16,6 +16,18 @@ const csvSlugs = lazySchema(() =>
     .pipe(z.array(ProjectSlug)),
 );
 
+/**
+ * What a row of the inbox can be there for, as its tabs have it (T-1177).
+ * `isInboxFor` says which of them a row is.
+ */
+export const INBOX_REASONS = [
+  "mentions",
+  "comments",
+  "specs",
+  "questions",
+] as const;
+export type InboxReason = (typeof INBOX_REASONS)[number];
+
 /** Query of GET /me/inbox. `limit` is per project, not global. */
 export const InboxQuery = lazySchema(() =>
   z.object({
@@ -102,6 +114,16 @@ export const InboxPage = lazySchema(() =>
       .record(z.string(), z.number().int().nonnegative())
       .optional(),
     /**
+     * The same by what the rows are there for (`InboxReason`), of each project
+     * whose rows `limit` trimmed (T-1177): what is missing there only the
+     * server can count, and reads by the reason. Every other project's rows
+     * are all here and say it themselves. Absent from an older server, which
+     * does not read by the reason either.
+     */
+    unread_comments_by_reason: z
+      .record(z.string(), z.record(z.string(), z.number().int().nonnegative()))
+      .optional(),
+    /**
      * Each project database's clock before its rows were read, by project
      * (T-1158): the `up_to` that reads what is here and nothing said since.
      * Projects with no rows are omitted. Absent from an older server.
@@ -129,7 +151,8 @@ export const BulkReadInput = lazySchema(() =>
        * Only the cards that match, of the one project named: a list's group
        * or a board's column (T-1140). Their own positions move, and the
        * frontier stays, since the rest of the project is as unread as it was.
-       * The filters are the list's; `numbers` names cards outright.
+       * The filters are the list's; `numbers` names cards outright; `inbox`
+       * is those in the caller's inbox for this reason (T-1177).
        */
       matching: z
         .strictObject({
@@ -138,6 +161,7 @@ export const BulkReadInput = lazySchema(() =>
           assignee: Id.optional(),
           q: z.string().max(200).optional(),
           numbers: z.array(Id).min(1).max(ISSUE_BULK_MAX_NUMBERS).optional(),
+          inbox: z.enum(INBOX_REASONS).optional(),
         })
         .optional(),
     })

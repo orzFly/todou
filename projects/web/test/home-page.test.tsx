@@ -688,7 +688,7 @@ describe("home on a narrow window (T-904)", () => {
 const rowTitles = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      "[data-pane-collection='inbox'] [data-return-id] a[href*='/issues/']:not([href*='#']):not([href*='/spec'])",
+      "[data-pane-collection='inbox'] [data-return-id] a[href*='/issues/']:not([title]):not([href*='/spec'])",
     ),
   ].map((link) => link.textContent);
 

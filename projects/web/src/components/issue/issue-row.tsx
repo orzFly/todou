@@ -43,6 +43,7 @@ import { groupWatchers } from "@/components/shared/watcher-stack.tsx";
 import { actsOn } from "@/lib/acts-on.ts";
 import type { CardFrom } from "@/lib/card-from.ts";
 import { FOCUS_FIRST } from "@/lib/focus-keeper.ts";
+import { UNANSWERED_QUESTIONS_HASH } from "@/lib/question-landing.ts";
 import { pendingReminder } from "@/lib/remind-once.ts";
 
 /**
@@ -137,6 +138,7 @@ export function IssueRow({
   labels,
   trailing,
   readMarker = true,
+  opensOnQuestion = false,
   badges = true,
   blocked = true,
   returnAnchor = true,
@@ -186,6 +188,8 @@ export function IssueRow({
   trailing?: ReactNode;
   /** The unread marker. Off for a list with no read state. */
   readMarker?: boolean;
+  /** The title opens the card on its first unanswered question (T-1177). */
+  opensOnQuestion?: boolean;
   /** Open questions, spec review and mention badges. */
   badges?: boolean;
   /** Both block badges: what this card waits for, and what waits for it. */
@@ -311,6 +315,12 @@ export function IssueRow({
               slug={slug}
               number={issue.number}
               from={from}
+              {...(opensOnQuestion && {
+                hash: UNANSWERED_QUESTIONS_HASH,
+                hashScrollIntoView: false,
+                // Its row is still the open card's.
+                downPage: false,
+              })}
               state={returnState}
               aria-current={current ? "page" : undefined}
               className={clsx("todou-issue-row-title", untitledLine(issue))}
