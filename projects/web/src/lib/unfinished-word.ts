@@ -60,6 +60,18 @@ export function watchWords(doc: Document): void {
   on("pointerdown", () => {
     pressed = performance.now();
   });
+  // A press moves the focus to the button, or to nowhere, and an iPhone ends
+  // the word on its letters with that: the box keeps the focus instead, and
+  // the word can still be picked. The click comes all the same.
+  doc.addEventListener(
+    "mousedown",
+    (event) => {
+      if (open === null || !unconverted(open.text)) return;
+      if ((event.target as Element).closest("button") === null) return;
+      event.preventDefault();
+    },
+    { capture: true },
+  );
   // A word ended by a key was ended on purpose: Enter takes the letters.
   on("keydown", () => {
     pressed = null;
@@ -67,9 +79,9 @@ export function watchWords(doc: Document): void {
 }
 
 /**
- * Asked by a send before it reads the box. A press on the button may have
- * ended the word itself, by taking the focus, and left its letters in the
- * text; the box gets the focus back.
+ * Asked by a send before it reads the box. A browser may have ended the word
+ * on the press all the same, and left its letters in the text; the box gets
+ * the focus back.
  */
 export function wordUnfinished(): boolean {
   if (open !== null) return unconverted(open.text);

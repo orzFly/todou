@@ -20,10 +20,9 @@
  * Sent (T-1234): with 你好吗 not picked yet, the comment went out as the
  * letters `ni hao ma`. In each box they are composed and the button that
  * sends it is pressed, which must send nothing and leave them standing with
- * the focus in the box. Safari leaves the focus where it is on a press, so
- * the word is still open and is picked, and the next press sends 你好吗. Other
- * browsers move the focus and so end the word; there a second press sends the
- * letters, which are the reader's own text by then.
+ * the focus in the box: the word is still open and is picked, and the next
+ * press sends 你好吗. Where the browser ends the word on a press all the same,
+ * a second press sends the letters, which are the reader's own text by then.
  *
  * Every case runs as the page is, and each box once more for either half with
  * a fault, which has to turn it red.
@@ -52,6 +51,8 @@ const { values: args } = parseArgs({
 });
 
 const PHONE = { width: 393, height: 852, deviceScaleFactor: 2, mobile: true };
+/** Where a comment's pencil is out of its menu. */
+const TABLET = { ...PHONE, width: 834, height: 1112 };
 const SLUG = "pinyin";
 const USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1";
@@ -88,6 +89,7 @@ const BOXES = [
   {
     name: "new-card-title",
     label: "Title",
+    field: "#new-issue-title",
     path: async () => `/projects/${SLUG}/issues/new`,
     send: /^Create issue$/,
     plain: true,
@@ -97,6 +99,50 @@ const BOXES = [
     label: "Other / additional thoughts",
     path: async (at) => `/projects/${SLUG}/issues/${await at.asked()}`,
     send: /^Submit answers$/,
+  },
+  {
+    name: "card-title",
+    path: async (at) => `/projects/${SLUG}/issues/${await at.card()}`,
+    opens: /^edit title$/,
+    field: 'form.todou-issue-title-form input[aria-label="Title"]',
+    send: /^save title$/,
+    plain: true,
+  },
+  {
+    name: "card-body",
+    path: async (at) => `/projects/${SLUG}/issues/${await at.card()}`,
+    opens: /^edit body$/,
+    field: '.cm-content[aria-label="Issue description"]',
+    send: /^Save$/,
+    plain: true,
+  },
+  {
+    name: "comment-edit",
+    path: async (at) => `/projects/${SLUG}/issues/${await at.commented()}`,
+    opens: /^edit comment$/,
+    field: '.cm-content[aria-label="Edit comment"]',
+    send: /^Save$/,
+    plain: true,
+  },
+  {
+    name: "spec-comment",
+    path: async (at) => `/projects/${SLUG}/issues/${await at.spec()}/spec`,
+    // By the keys (T-1164): the first passage, taken.
+    keys: ["c", "Enter"],
+    field: '.cm-content[aria-label="Spec comment"]',
+    send: /^Save draft$/,
+    plain: true,
+    // Nothing goes out until the review does: taken, the box closes over it
+    // and this browser keeps it.
+    closes: true,
+  },
+  {
+    name: "review",
+    path: async (at) => `/projects/${SLUG}/issues/${await at.spec()}/spec`,
+    opens: /^Finish review/,
+    field: '.cm-content[aria-label="Review summary"]',
+    send: /^Comment$/,
+    plain: true,
   },
 ];
 
@@ -112,9 +158,15 @@ const askedNothing = () => ({
   to: "export function wordUnfinished() { return false;",
 });
 
-/** Safari's press: the button is clicked and the focus stays where it is. */
-const FOCUS_STAYS = `addEventListener("mousedown", (event) => {
-  if (event.target.closest?.("button")) event.preventDefault();
+const lettingTheFocusGo = () => ({
+  module: "src/lib/unfinished-word.ts",
+  from: "event.preventDefault();",
+  to: "",
+});
+
+/** A browser that ends the word on a press, whatever the page says. */
+const ENDS_THE_WORD = `addEventListener("mousedown", (event) => {
+  if (event.target.closest?.("button")) document.activeElement.blur();
 }, true);`;
 
 /** The bodies of what the page sends, but for reads and what it keeps itself. */
@@ -123,9 +175,8 @@ const SENDS = `(() => {
   const { fetch } = window;
   window.fetch = (input, init) => {
     const method = init?.method ?? input?.method ?? "GET";
-    const url = String(input?.url ?? input);
-    if (method === "POST" && /\\/(comments|issues|answers|commands)([/?]|$)/.test(url))
-      window.__sent.push(String(init?.body ?? ""));
+    const body = String(init?.body ?? "");
+    if (/POST|PATCH/.test(method) && /ni hao|你好/.test(body)) window.__sent.push(body);
     return fetch(input, init);
   };
 })()`;
@@ -214,9 +265,21 @@ async function seed({ serverUrl }) {
     });
     return number;
   };
+  const commented = async () => {
+    const number = await card();
+    await call("POST", `${issues}/${number}/comments`, { body: "Said." });
+    return number;
+  };
+  const spec = async () => {
+    const number = await card();
+    await call("POST", `${issues}/${number}/spec/push`, {
+      files: [{ path: "design.md", body: "# Design\n\nWhat it opens with.\n" }],
+    });
+    return number;
+  };
   // A new one for every page: an answer sent from one takes the questions
   // away from all that show them.
-  return { cookie, card, asked };
+  return { cookie, card, asked, commented, spec };
 }
 
 /** Composes 天气 once; `apart` is the time between a key's two steps. */
@@ -320,24 +383,58 @@ async function once(browser, stack, at, box, fault) {
   }
 }
 
+/** In the page: clicks the button `source` names, once there is one to see. */
+function pressNamed(source) {
+  const button = [...document.querySelectorAll("button")].find(
+    (el) =>
+      new RegExp(source).test(el.ariaLabel ?? el.innerText.trim()) &&
+      el.getBoundingClientRect().width > 0,
+  );
+  button?.click();
+  return button !== undefined;
+}
+
 /** Presses the box's button with its word unfinished; what went wrong, if any. */
-async function press(browser, stack, at, box, { stays, fault }) {
+async function press(browser, stack, at, box, { ends, fault }) {
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
-      viewport: PHONE,
+      viewport: box.opens || box.keys ? TABLET : PHONE,
       cookie: at.cookie,
-      scripts: [AS_IOS, SENDS, ...(stays ? [FOCUS_STAYS] : [])],
+      scripts: [AS_IOS, SENDS, ...(ends ? [ENDS_THE_WORD] : [])],
     });
     await page.send("Emulation.setUserAgentOverride", {
       userAgent: USER_AGENT,
     });
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     if (fault !== undefined) await rewriteModules(page, [fault]);
-    const field = box.plain
-      ? "#new-issue-title"
-      : `.cm-content[aria-label="${box.label}"]`;
+    const field = box.field ?? `.cm-content[aria-label="${box.label}"]`;
     await page.navigate(`${stack.webUrl}${await box.path(at)}`);
+    if (box.opens !== undefined) {
+      await until(page, pressNamed, `what opens ${box.name}`, box.opens.source);
+      await sleep(200);
+    }
+    if (box.keys !== undefined) {
+      await until(
+        page,
+        () =>
+          document.querySelector("[data-testid=annotated-markdown]") !== null,
+        "the document",
+      );
+      await sleep(500);
+      for (const key of box.keys) {
+        const text = key === "Enter" ? "\r" : key;
+        const windowsVirtualKeyCode = text.toUpperCase().charCodeAt(0);
+        for (const type of ["keyDown", "keyUp"])
+          await page.send("Input.dispatchKeyEvent", {
+            type,
+            key,
+            windowsVirtualKeyCode,
+            ...(type === "keyDown" ? { text } : {}),
+          });
+        await sleep(200);
+      }
+    }
     await until(
       page,
       (css) => document.querySelector(css) !== null,
@@ -346,7 +443,15 @@ async function press(browser, stack, at, box, { stays, fault }) {
     );
     if (fault !== undefined && fault.applied !== true)
       throw new Error(`the fault found nothing to rewrite in ${fault.module}`);
-    await evaluate(page, (css) => document.querySelector(css).focus(), field);
+    // What it opened with is typed over.
+    await evaluate(
+      page,
+      (css) => {
+        document.querySelector(css).focus();
+        document.execCommand("selectAll");
+      },
+      field,
+    );
     await sleep(300);
     for (const text of ["n", "ni", "ni h", "ni hao", "ni hao m", "ni hao ma"]) {
       await page.send("Input.imeSetComposition", {
@@ -359,15 +464,21 @@ async function press(browser, stack, at, box, { stays, fault }) {
     const look = () =>
       evaluate(
         page,
-        (css) => {
+        (css, closes) => {
           const el = document.querySelector(css);
           return {
             text: el === null ? null : (el.value ?? el.textContent),
             focused: el !== null && document.activeElement === el,
-            sent: window.__sent,
+            sent:
+              closes && el === null
+                ? Object.values(localStorage).filter((kept) =>
+                    /ni hao|你好/.test(kept),
+                  )
+                : window.__sent,
           };
         },
         field,
+        box.closes === true,
       );
     const click = async () => {
       const spot = await evaluate(
@@ -375,7 +486,7 @@ async function press(browser, stack, at, box, { stays, fault }) {
         (source) => {
           const button = [...document.querySelectorAll("button")].find(
             (el) =>
-              new RegExp(source).test(el.innerText.trim()) &&
+              new RegExp(source).test(el.ariaLabel ?? el.innerText.trim()) &&
               el.getBoundingClientRect().width > 0,
           );
           button?.scrollIntoView({ block: "nearest" });
@@ -399,13 +510,17 @@ async function press(browser, stack, at, box, { stays, fault }) {
     const wrong = [];
     if (held.sent.length > 0) wrong.push("sent with the word unfinished");
     if (held.text !== "ni hao ma" || !held.focused) wrong.push("not left be");
-    const wants = stays ? "你好吗" : "ni hao ma";
+    const wants = ends ? "ni hao ma" : "你好吗";
     if (wrong.length === 0) {
-      if (stays) await page.send("Input.insertText", { text: wants });
+      if (!ends) await page.send("Input.insertText", { text: wants });
       await sleep(100);
       await click();
       const { sent } = await look();
-      if (sent.length !== 1 || !sent[0].includes(wants))
+      if (
+        sent.length !== 1 ||
+        !sent[0].includes(wants) ||
+        (!ends && sent[0].includes("ni hao"))
+      )
         wrong.push("not sent by the next press");
     }
     return wrong.length === 0 ? [] : [{ wrong, held, after: await look() }];
@@ -448,16 +563,17 @@ async function main() {
         const context = await browser.newContext();
         const page = await context.newPage({ cookie: at.cookie });
         await page.navigate(`${stack.webUrl}${path}`);
-        const editor = () =>
-          document.querySelector(".cm-content[aria-label]") !== null;
-        await until(page, editor, `an editor on ${path}`);
+        const drawn = () =>
+          document.querySelector(".cm-content[aria-label], .orz-markdown") !==
+          null;
+        await until(page, drawn, `what stands on ${path}`);
         for (let stood = false; !stood; ) {
           await evaluate(page, () => {
             window.__stood = true;
           });
           await sleep(1500);
           stood = await evaluate(page, () => window.__stood === true);
-          await until(page, editor, `an editor on ${path}`);
+          await until(page, drawn, `what stands on ${path}`);
         }
         await context.close();
       }),
@@ -471,13 +587,23 @@ async function main() {
             run: () => once(browser, stack, at, box, fault),
           }))),
       ...[
-        { stays: true },
-        { stays: false },
-        { stays: false, fault: askedNothing() },
-      ].map(({ stays, fault }) => ({
-        name: `${box.name} sent, focus ${stays ? "stays" : "goes"}${fault ? " / asked-nothing" : ""}`,
+        { name: "sent" },
+        { name: "sent / letting-the-focus-go", fault: lettingTheFocusGo() },
+        // The rest is the module's, which every box asks alike.
+        ...(box.name === "comment"
+          ? [
+              { name: "sent, the word ended", ends: true },
+              {
+                name: "sent, the word ended / asked-nothing",
+                ends: true,
+                fault: askedNothing(),
+              },
+            ]
+          : []),
+      ].map(({ name, ends, fault }) => ({
+        name: `${box.name} ${name}`,
         fault,
-        run: () => press(browser, stack, at, box, { stays, fault }),
+        run: () => press(browser, stack, at, box, { ends, fault }),
       })),
     ]);
     // Side by side: a page to each, and what one page does is its own.

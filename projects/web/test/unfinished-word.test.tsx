@@ -72,6 +72,22 @@ describe("a send with a word unfinished (T-1234)", () => {
     expect(sent).toHaveBeenCalledTimes(1);
   });
 
+  // An iPhone ends the word on its letters as the press moves the focus, and
+  // there is nothing left to pick from.
+  it("keeps the focus, and the word, in the box as the button is pressed", () => {
+    draw();
+    const button = screen.getByRole("button", { name: "Send" });
+    // `fireEvent` answers false for a default that was prevented.
+    expect(fireEvent.mouseDown(button)).toBe(true);
+    compose(box(), "ni hao ma");
+    expect(fireEvent.mouseDown(button)).toBe(false);
+    expect(fireEvent.mouseDown(box())).toBe(true);
+    end(box(), "你好吗");
+    expect(fireEvent.mouseDown(button)).toBe(true);
+    compose(box(), "안녕");
+    expect(fireEvent.mouseDown(button)).toBe(true);
+  });
+
   it("does not take the letters its own press ended the word on", () => {
     const sent = draw();
     compose(box(), "ni hao ma");
