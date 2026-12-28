@@ -43,7 +43,23 @@ export type ReturnEntry = {
    * position tells one account nothing about another.
    */
   place?: CardPlace;
+  /**
+   * How far down the reader had scrolled a page that is neither a collection
+   * nor a card (T-1139). Nobody's in particular, like `place`.
+   */
+  windowPlace?: WindowPlace;
 };
+
+/** A page by its path, and `window.scrollY` on it. */
+export type WindowPlace = { path: string; y: number };
+
+function parseWindowPlace(raw: unknown): WindowPlace | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { path, y } = raw as Record<string, unknown>;
+  if (typeof path !== "string") return null;
+  if (typeof y !== "number" || !Number.isFinite(y) || y < 0) return null;
+  return { path, y };
+}
 
 /** An entry's `openedFrom`, or `undefined` for anything not a whole index. */
 export function readOpenedFrom(state: unknown): number | undefined {
@@ -131,6 +147,7 @@ export function readReturnEntry(
   // this tab, which is no account's to keep from another.
   const openedFrom = readOpenedFrom({ [NAMESPACE]: held });
   const place = parseCardPlace(held.place);
+  const windowPlace = parseWindowPlace(held.windowPlace);
   const view = parseReturnView(held.view, viewerId);
   const origin = parseReturnView(held.origin, viewerId);
   const pendingHeld = held.pending;
@@ -147,6 +164,7 @@ export function readReturnEntry(
     ...(pending === undefined ? {} : { pending }),
     ...(openedFrom === undefined ? {} : { openedFrom }),
     ...(place === null ? {} : { place }),
+    ...(windowPlace === null ? {} : { windowPlace }),
   };
 }
 
@@ -178,13 +196,28 @@ export function readCurrentReturnEntry(
 export function readCardPlace(host: {
   history: RouterHistory;
 }): CardPlace | null {
-  const { history } = host;
-  const held =
+  return parseCardPlace(heldHere(host)?.place);
+}
+
+/** The same for how far down a page was scrolled, where the entry is `path`'s. */
+export function readWindowPlace(host: {
+  history: RouterHistory;
+}): WindowPlace | null {
+  const place = parseWindowPlace(heldHere(host)?.windowPlace);
+  return place?.path === host.history.location.pathname ? place : null;
+}
+
+function heldHere({
+  history,
+}: {
+  history: RouterHistory;
+}): Record<string, unknown> | undefined {
+  return (
     rawEntry(history.location.state) ??
     (sessionEntries.get(indexOf(history)) as
       | Record<string, unknown>
-      | undefined);
-  return parseCardPlace(held?.place);
+      | undefined)
+  );
 }
 
 /**

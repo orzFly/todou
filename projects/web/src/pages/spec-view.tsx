@@ -40,7 +40,12 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import {
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   formatAnchorRange,
   type SpecCommentItem,
@@ -129,6 +134,7 @@ import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import type { ImageText } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { fileDiffOf } from "@/lib/file-diff.ts";
+import { readWindowPlace } from "@/lib/return-view-history.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import {
   acceptsShortcut,
@@ -1866,10 +1872,14 @@ function SpecDiff({
 }) {
   const from = useSuspenseQuery(specFilesQuery(slug, issueNumber, fromVersion));
   const focusRef = useRef<HTMLDivElement>(null);
+  // Focused tests and embeds draw this without a router.
+  const router = useRouter({ warn: false });
   useEffect(() => {
     if (focusPath === undefined) return;
     const el = focusRef.current;
     if (!el) return;
+    // The reader has read on from here since, and is put back there (T-1139).
+    if (router && readWindowPlace(router) !== null) return;
     // Top-aligned whether or not the diff would fit: what the reader came for
     // is the path header under the toolbar (T-190 §5).
     revealBlock(el, { mode: "start" });
@@ -1877,7 +1887,7 @@ function SpecDiff({
     // out asynchronously, so at this point every diff above the target is
     // still ~0px tall and the viewport ends up back at the page top (T-188).
     return holdRevealed(el, el.parentElement ?? el, "start");
-  }, [focusPath]);
+  }, [focusPath, router]);
   const entries = useMemo(
     () => diffEntries(from.data.files, toFiles),
     [from.data.files, toFiles],

@@ -1,7 +1,13 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import { CARD_ROUTE_ID } from "@/lib/card-from.ts";
-import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
+import {
+  BOARD_ROUTE,
+  HOME_ROUTE,
+  LIST_ROUTE,
+  SEARCH_ROUTE,
+  USER_ROUTE,
+} from "@/lib/layout.ts";
 
 /**
  * Whether the browser restores the window's scroll when the reader comes
@@ -21,21 +27,37 @@ import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "@/lib/layout.ts";
  * choosing — before or after the card has put the reader back, and after
  * it the browser's is the wrong place.
  *
- * Every other page keeps the browser's restore. A new entry inherits the
- * value of the one before it, so a page opened from a collection or a card
- * has to say so itself.
+ * The search results and a user's page keep the browser's restore, which their
+ * return view turns off for as long as it has something to put back. A new
+ * entry inherits the value of the one before it, so they have to say so.
+ *
+ * Every other page says no and is put back by the shell (T-1139): the browser
+ * has scrolled by the time a page that is read or loaded first is drawn, and
+ * the router then puts the window at its top.
  */
 export function scrollRestorationFor(
   routeId: string | undefined,
 ): ScrollRestoration {
   switch (routeId) {
+    case undefined:
+    case SEARCH_ROUTE:
+    case USER_ROUTE:
+      return "auto";
+    default:
+      return "manual";
+  }
+}
+
+/** Whether the shell puts the window back on this page: see `useWindowPlace`. */
+export function placedByShell(routeId: string | undefined): boolean {
+  switch (routeId) {
     case HOME_ROUTE:
     case LIST_ROUTE:
     case BOARD_ROUTE:
     case CARD_ROUTE_ID:
-      return "manual";
+      return false;
     default:
-      return "auto";
+      return scrollRestorationFor(routeId) === "manual";
   }
 }
 

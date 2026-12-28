@@ -79,6 +79,7 @@ import {
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
+import { useWindowPlace } from "@/lib/use-window-place.ts";
 
 export function AppShell({
   me,
@@ -229,56 +230,52 @@ export function AppShell({
     // Around the header and `<main>` alike, and here rather than in main.tsx:
     // every test that mounts the shell does so without main.tsx.
     <TooltipProvider>
-      <ScrollRestoration />
+      <ScrollRestoration viewerId={me?.id} />
       <ShellHeaderContext.Provider value={headerRef}>
-        <SpecReviewSessionProvider>
-          {/* Outside the header/`<main>` split on purpose: the collection pages
+        {/* Outside the header/`<main>` split on purpose: the collection pages
           that offer a return origin are inside `<main>`, while the search box
           that consumes one is chrome. A provider around the routed page would
           leave a card opened from the search box with no way back (T-407). */}
-          <ReturnViewProvider viewerId={me?.id}>
-            {chromeless ? (
-              <div
-                data-chromeless=""
-                className="todou-page flex h-dvh flex-col"
-              >
-                {/* Kept: with no header to ride in, it is still the one
+        <ReturnViewProvider viewerId={me?.id}>
+          {chromeless ? (
+            <div data-chromeless="" className="todou-page flex h-dvh flex-col">
+              {/* Kept: with no header to ride in, it is still the one
                 thing saying why the page stopped. */}
-                {notice}
-                {/* As around `<main>` below. */}
-                <DelayedSkeletonProvider>
-                  <Suspense fallback={<PagePending />}>{children}</Suspense>
-                </DelayedSkeletonProvider>
-              </div>
-            ) : (
-              <div
-                data-shell={paneShown || ownSidebar ? "" : undefined}
-                className={clsx(
-                  "todou-page",
-                  fillsViewport
-                    ? "flex h-dvh flex-col"
-                    : alone || ownSidebar
-                      ? "flex min-h-dvh flex-col"
-                      : "min-h-dvh",
-                )}
-              >
-                <UnsavedChangesGuard />
-                {/* Pinned to the visual viewport's top rather than the layout's, so a
+              {notice}
+              {/* As around `<main>` below. */}
+              <DelayedSkeletonProvider>
+                <Suspense fallback={<PagePending />}>{children}</Suspense>
+              </DelayedSkeletonProvider>
+            </div>
+          ) : (
+            <div
+              data-shell={paneShown || ownSidebar ? "" : undefined}
+              className={clsx(
+                "todou-page",
+                fillsViewport
+                  ? "flex h-dvh flex-col"
+                  : alone || ownSidebar
+                    ? "flex min-h-dvh flex-col"
+                    : "min-h-dvh",
+              )}
+            >
+              <UnsavedChangesGuard />
+              {/* Pinned to the visual viewport's top rather than the layout's, so a
               keyboard-panned page keeps it on screen; `--orz-header-hide` is
               the share it has slid away on a phone (T-585, T-594). Full width,
               as the pages that fill the viewport are: a header centred over a
               board starting at the window's edge put the two out of line. */}
-                <Masthead asChild>
-                  <header
-                    ref={headerRef}
-                    data-header-follow=""
-                    data-vt="header"
-                    className="sticky z-40"
-                    style={{
-                      top: "calc(var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
-                    }}
-                  >
-                    {/* How the row gives way as it narrows: the search box down to
+              <Masthead asChild>
+                <header
+                  ref={headerRef}
+                  data-header-follow=""
+                  data-vt="header"
+                  className="sticky z-40"
+                  style={{
+                    top: "calc(var(--orz-vv-top, 0px) - var(--orz-header-hide, 0px))",
+                  }}
+                >
+                  {/* How the row gives way as it narrows: the search box down to
                   its least, then the tabs into their `⋯`, then the project name,
                   then the account name. The tabs take what their links need
                   before anything that grows beside them, and give it up before
@@ -287,117 +284,117 @@ export function AppShell({
                   rest, so it docks against the account cluster. Between the two
                   names, shrink weights decide (T-500). `relative` is the anchor
                   the collapsed search expands against. */}
-                    <div
-                      data-shell-row="primary"
-                      className="todou-masthead-row relative flex items-stretch"
-                    >
-                      <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center overflow-x-clip">
-                        <Link
-                          to="/"
-                          // Only home itself: elsewhere this is the
-                          // first step of a breadcrumb, and the tabs say where
-                          // the reader is.
-                          activeOptions={{ exact: true, includeSearch: false }}
-                          aria-label="todou"
-                          className="todou-masthead-brand relative flex shrink-0 items-center touch:hit-area"
-                        >
-                          <span aria-hidden>🥔</span>
-                          {slug == null && <span>todou</span>}
-                        </Link>
-                        {slug != null && (
-                          <>
-                            <span
-                              aria-hidden
-                              className="todou-masthead-separator"
-                            >
-                              /
-                            </span>
-                            <ProjectLink slug={slug} project={project.data} />
-                            <ProjectSwitcher slug={slug} />
-                          </>
-                        )}
-                      </div>
-                      {slug != null && oneRow && (
-                        <ProjectNav slug={slug} viewerRole={viewerRole} />
+                  <div
+                    data-shell-row="primary"
+                    className="todou-masthead-row relative flex items-stretch"
+                  >
+                    <div className="todou-masthead-breadcrumb flex min-w-0 shrink-[1000] items-center overflow-x-clip">
+                      <Link
+                        to="/"
+                        // Only home itself: elsewhere this is the
+                        // first step of a breadcrumb, and the tabs say where
+                        // the reader is.
+                        activeOptions={{ exact: true, includeSearch: false }}
+                        aria-label="todou"
+                        className="todou-masthead-brand relative flex shrink-0 items-center touch:hit-area"
+                      >
+                        <span aria-hidden>🥔</span>
+                        {slug == null && <span>todou</span>}
+                      </Link>
+                      {slug != null && (
+                        <>
+                          <span
+                            aria-hidden
+                            className="todou-masthead-separator"
+                          >
+                            /
+                          </span>
+                          <ProjectLink slug={slug} project={project.data} />
+                          <ProjectSwitcher slug={slug} />
+                        </>
                       )}
-                      {searchBox && (
-                        <SearchBox
-                          slug={slug}
-                          className="todou-masthead-search ml-auto min-w-32 shrink-0 grow basis-32"
-                          focusWidth="w-80"
-                        />
-                      )}
-                      {/* Shrinkable only because one thing in here has a smaller
+                    </div>
+                    {slug != null && oneRow && (
+                      <ProjectNav slug={slug} viewerRole={viewerRole} />
+                    )}
+                    {searchBox && (
+                      <SearchBox
+                        slug={slug}
+                        className="todou-masthead-search ml-auto min-w-32 shrink-0 grow basis-32"
+                        focusWidth="w-80"
+                      />
+                    )}
+                    {/* Shrinkable only because one thing in here has a smaller
                     form: the account button's name ellipsises (T-486). The rest
                     are icons with nothing to give, and every `Button` is
                     `shrink-0`. */}
-                      <div
-                        className={clsx(
-                          "todou-masthead-actions flex min-w-0 items-center",
-                          !searchBox && "ml-auto",
-                        )}
-                      >
-                        {/* A page outside every project has no second row, so
+                    <div
+                      className={clsx(
+                        "todou-masthead-actions flex min-w-0 items-center",
+                        !searchBox && "ml-auto",
+                      )}
+                    >
+                      {/* A page outside every project has no second row, so
                       its icon stays up here at every width. */}
-                        {!wide &&
-                          maySearch &&
-                          (slug != null ? oneRow : jumpOutside) && (
-                            <SearchToggle slug={slug} />
-                          )}
-                        {slug != null && oneRow && mayCreate && (
-                          <NewIssueButton slug={slug} />
+                      {!wide &&
+                        maySearch &&
+                        (slug != null ? oneRow : jumpOutside) && (
+                          <SearchToggle slug={slug} />
                         )}
-                        <InboxButton />
-                        <ThemeMenu />
-                        <AccountMenu
-                          me={me}
-                          accountUnavailable={accountUnavailable}
-                        />
-                      </div>
+                      {slug != null && oneRow && mayCreate && (
+                        <NewIssueButton slug={slug} />
+                      )}
+                      <InboxButton />
+                      <ThemeMenu />
+                      <AccountMenu
+                        me={me}
+                        accountUnavailable={accountUnavailable}
+                      />
                     </div>
-                    {projectRow && (
-                      <div
-                        data-shell-row="project"
-                        className="todou-masthead-project-row relative flex items-stretch"
-                      >
-                        {/* Mounted rather than hidden by a class, because "exactly
+                  </div>
+                  {projectRow && (
+                    <div
+                      data-shell-row="project"
+                      className="todou-masthead-project-row relative flex items-stretch"
+                    >
+                      {/* Mounted rather than hidden by a class, because "exactly
                       one back control on screen" is the rule this and the
                       page's own copy have to keep between them, and a copy CSS
                       has hidden is still a copy (T-461). */}
-                        {backControl !== undefined && (
-                          <div className="todou-masthead-back flex shrink-0 items-center self-center">
-                            <NavBackControl
-                              kind={backControl}
-                              slug={slug}
-                              number={number}
-                              collection={covers ? cardCollection : null}
-                            />
-                            <span
-                              aria-hidden
-                              className="todou-masthead-separator"
-                            >
-                              |
-                            </span>
-                          </div>
-                        )}
-                        <ProjectNav slug={slug} viewerRole={viewerRole} />
-                        <div className="todou-masthead-actions ml-auto flex shrink-0 items-center">
-                          {maySearch && <SearchToggle slug={slug} />}
-                          {mayCreate && <NewIssueButton slug={slug} iconOnly />}
+                      {backControl !== undefined && (
+                        <div className="todou-masthead-back flex shrink-0 items-center self-center">
+                          <NavBackControl
+                            kind={backControl}
+                            slug={slug}
+                            number={number}
+                            collection={covers ? cardCollection : null}
+                          />
+                          <span
+                            aria-hidden
+                            className="todou-masthead-separator"
+                          >
+                            |
+                          </span>
                         </div>
+                      )}
+                      <ProjectNav slug={slug} viewerRole={viewerRole} />
+                      <div className="todou-masthead-actions ml-auto flex shrink-0 items-center">
+                        {maySearch && <SearchToggle slug={slug} />}
+                        {mayCreate && <NewIssueButton slug={slug} iconOnly />}
                       </div>
-                    )}
-                    {/* The connection banner lives INSIDE the header, not after it:
+                    </div>
+                  )}
+                  {/* The connection banner lives INSIDE the header, not after it:
                   the header is sticky, so a bar after it either scrolls away
                   behind the backdrop-blur or — pinned sticky — lands on the
                   same strip the page's own toolbars pin to and gets covered by
                   them. In here it rides the sticky chrome; the header grows,
                   and every pinned toolbar shifts down with it because they all
                   measure this same element through useHeaderHeight(). */}
-                    {notice}
-                  </header>
-                </Masthead>
-                {/* Drawn below the chrome on purpose: the router's own boundary wraps
+                  {notice}
+                </header>
+              </Masthead>
+              {/* Drawn below the chrome on purpose: the router's own boundary wraps
             the root `<Outlet/>` (`Match.js:144`) above everything here, so a
             page waiting on a cold `useSuspenseQuery` used to take the whole
             shell down with it (T-265). Pages draw further boundaries inside
@@ -412,110 +409,116 @@ export function AppShell({
             drawn, so it comes back as it was left (T-965). `<main>` is the
             same element in the same place either way: crossing a tier lays
             the page out again without mounting it again. */}
-                <CollectionMemoryProvider>
-                  <div
-                    className={clsx(
-                      !paneShown
-                        ? "contents"
-                        : browsing
-                          ? "grid grid-cols-[minmax(0,1fr)]"
-                          : "grid grid-cols-[auto_minmax(0,1fr)]",
-                    )}
-                  >
-                    {/* Outside `<main>`'s boundary, so a page arriving beside it
+              <CollectionMemoryProvider>
+                <div
+                  className={clsx(
+                    !paneShown
+                      ? "contents"
+                      : browsing
+                        ? "grid grid-cols-[minmax(0,1fr)]"
+                        : "grid grid-cols-[auto_minmax(0,1fr)]",
+                  )}
+                >
+                  {/* Outside `<main>`'s boundary, so a page arriving beside it
                   waits on its own skeleton and leaves the collection
                   standing. */}
-                    {paned ? (
-                      <AppPane
-                        ready={me !== undefined}
-                        layout={layout}
-                        hidden={alone}
-                      />
-                    ) : null}
-                    {/* As tall as the pane at least, so the footer stays at the
+                  {paned ? (
+                    <AppPane
+                      ready={me !== undefined}
+                      layout={layout}
+                      hidden={alone}
+                    />
+                  ) : null}
+                  {/* As tall as the pane at least, so the footer stays at the
                   window's foot under a short page. Alone, the opaque page that
                   slides in over the collection, down to the window's foot by
                   the root's flex: a height worked out from the header's
                   fractional one can round a pixel past the foot, and scroll a
                   short card. */}
-                    <PagePaper
-                      bare={!paneShown || browsing}
-                      joined={beside}
-                      // The card's group in a view transition (T-936), as
-                      // `<main>` is where there is no pane.
-                      data-vt={beside || covers ? "card" : undefined}
+                  <PagePaper
+                    bare={!paneShown || browsing}
+                    joined={beside}
+                    // The card's group in a view transition (T-936), as
+                    // `<main>` is where there is no pane.
+                    data-vt={beside || covers ? "card" : undefined}
+                    className={clsx(
+                      alone
+                        ? "todou-page flex-1"
+                        : !paned
+                          ? "contents"
+                          : browsing
+                            ? "hidden"
+                            : clsx(
+                                "flex min-w-0 flex-col",
+                                // It slides over the collection as well.
+                                layout.card === "framed" && "todou-page",
+                              ),
+                    )}
+                  >
+                    {/* A filling page runs from the header to the window's
+                    edges and foot (T-914), its scrollbar along the foot. */}
+                    <main
+                      ref={setMain}
+                      // One element per name in a transition: the layer
+                      // around it holds the name wherever there is one.
+                      data-vt={!paned && !alone ? "card" : undefined}
+                      data-fills-viewport={fillsViewport ? "" : undefined}
                       className={clsx(
-                        alone
-                          ? "todou-page flex-1"
-                          : !paned
-                            ? "contents"
-                            : browsing
-                              ? "hidden"
-                              : clsx(
-                                  "flex min-w-0 flex-col",
-                                  // It slides over the collection as well.
-                                  layout.card === "framed" && "todou-page",
-                                ),
+                        "todou-page-main",
+                        fillsViewport
+                          ? "todou-page flex min-h-0 flex-1 flex-col"
+                          : browsing
+                            ? "flex-1"
+                            : ownSidebar
+                              ? "todou-page-main--own-sidebar flex flex-1"
+                              : paneShown
+                                ? clsx(
+                                    "todou-page-main--reading w-full flex-1",
+                                    beside
+                                      ? "todou-page-main--joined"
+                                      : "mx-auto",
+                                  )
+                                : "todou-page-main--reading mx-auto",
                       )}
                     >
-                      {/* A filling page runs from the header to the window's
-                    edges and foot (T-914), its scrollbar along the foot. */}
-                      <main
-                        ref={setMain}
-                        // One element per name in a transition: the layer
-                        // around it holds the name wherever there is one.
-                        data-vt={!paned && !alone ? "card" : undefined}
-                        data-fills-viewport={fillsViewport ? "" : undefined}
-                        className={clsx(
-                          "todou-page-main",
-                          fillsViewport
-                            ? "todou-page flex min-h-0 flex-1 flex-col"
-                            : browsing
-                              ? "flex-1"
-                              : ownSidebar
-                                ? "todou-page-main--own-sidebar flex flex-1"
-                                : paneShown
-                                  ? clsx(
-                                      "todou-page-main--reading w-full flex-1",
-                                      beside
-                                        ? "todou-page-main--joined"
-                                        : "mx-auto",
-                                    )
-                                  : "todou-page-main--reading mx-auto",
-                        )}
-                      >
-                        <LayoutContext.Provider value={layout}>
-                          <ContentWidthProvider
-                            target={main}
-                            enabled={paneShown && !browsing}
-                          >
-                            {/* One wait for the whole page (T-877): the route's
+                      <LayoutContext.Provider value={layout}>
+                        <ContentWidthProvider
+                          target={main}
+                          enabled={paneShown && !browsing}
+                        >
+                          {/* One wait for the whole page (T-877): the route's
                           skeleton gives way to the page's own and that to its
                           sections', each carrying on the wait rather than
                           fading in from nothing again. An overlay the page
                           opens takes a provider of its own: under this one,
                           its skeleton would skip the wait whenever the page
                           still showed one of its own. */}
-                            <DelayedSkeletonProvider>
+                          <DelayedSkeletonProvider>
+                            {/* Outside the page's wait, which may not reset a
+                            review being sent, and inside everything else:
+                            what it adds round a spec draws anew all it is
+                            given, which was the shell and the list beside
+                            the spec, back at its top (T-1139). */}
+                            <SpecReviewSessionProvider>
                               <Suspense fallback={<PagePending />}>
                                 {children}
                               </Suspense>
-                            </DelayedSkeletonProvider>
-                          </ContentWidthProvider>
-                        </LayoutContext.Provider>
-                      </main>
-                      {/* At the foot of the sidebar where one is drawn. */}
-                      {!fillsViewport &&
-                        !ownSidebar &&
-                        (!layout.sidebar || alone) && <VersionFooter />}
-                    </PagePaper>
-                  </div>
-                </CollectionMemoryProvider>
-                <WindowScrollbar besideColumns={paneShown || ownSidebar} />
-              </div>
-            )}
-          </ReturnViewProvider>
-        </SpecReviewSessionProvider>
+                            </SpecReviewSessionProvider>
+                          </DelayedSkeletonProvider>
+                        </ContentWidthProvider>
+                      </LayoutContext.Provider>
+                    </main>
+                    {/* At the foot of the sidebar where one is drawn. */}
+                    {!fillsViewport &&
+                      !ownSidebar &&
+                      (!layout.sidebar || alone) && <VersionFooter />}
+                  </PagePaper>
+                </div>
+              </CollectionMemoryProvider>
+              <WindowScrollbar besideColumns={paneShown || ownSidebar} />
+            </div>
+          )}
+        </ReturnViewProvider>
       </ShellHeaderContext.Provider>
     </TooltipProvider>
   );
@@ -673,7 +676,8 @@ function AccountMenu({
  * `AppShell`, that drew the header and the collection again each time
  * (T-982).
  */
-function ScrollRestoration() {
+function ScrollRestoration({ viewerId }: { viewerId: number | undefined }) {
   useScrollRestoration();
+  useWindowPlace(viewerId);
   return null;
 }

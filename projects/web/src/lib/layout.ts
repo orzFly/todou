@@ -40,6 +40,7 @@ export const INSIGHTS_ROUTE = "/authed/projects/$slug/insights";
 export const SETTINGS_ROUTE = "/authed/projects/$slug/settings";
 export const NEW_ISSUE_ROUTE = "/authed/projects/$slug/issues/new";
 export const SEARCH_ROUTE = "/authed/projects/$slug/search";
+export const USER_ROUTE = "/authed/users/$ref";
 
 export type Collection =
   | { kind: "inbox" }

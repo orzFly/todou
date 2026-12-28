@@ -113,6 +113,12 @@ window less the scrollbar's gutter):
                 at its end 2500ms after, the comment drawn; so too with the
                 user page reloaded before Back, which reads the card again
                 with the comment in its first read.
+  page-place    At 1600 and 800, a spec read down 400px and left by a link of
+                the header, and then reloaded: back on it, and loaded again,
+                it is scrolled within a pixel of where it was a second later.
+                At 1600, a card with a spec opened beside the inbox, the inbox
+                scrolled 200px, and the card's spec opened from it: the inbox
+                is the same element, scrolled where it was.
   resize        A card open beside the list, the window dragged through
                 1800, 1692, 1691, 1600, 1480, 1479, 1268, 1267, 1152, 1480,
                 1479, 900 and back to 1800: the card and the list stay the
@@ -318,6 +324,8 @@ one at index 0 rather than a history one entry long.
                                 place back once and does not hold it.
   fault-end-dropped             card-place: a place is read as never at
                                 its end.
+  fault-page-place-ignored      page-place: a page returned to is left where
+                                the router puts it, at its top.
   fault-anchor-jumps-again      window-scroll: the router scrolls a
                                 #comment- address's comment into view
                                 again each time the card writes its entry.
@@ -3254,6 +3262,103 @@ async function checkCardPlace(context, fixture, { rewrites = [] } = {}) {
 }
 
 /**
+ * A page that is neither a collection nor a card is put back by the shell
+ * (T-1139). The spec is one that is loaded and read before it is drawn: the
+ * browser has scrolled by then, and the router puts the window at the top
+ * after it. The spec also opens beside a collection, and does not draw the
+ * shell round itself anew, which put the collection back at its top.
+ */
+async function checkPagePlace(context, fixture, { rewrites = [] } = {}) {
+  const failures = [];
+  const measured = {};
+  const { slug, number } = fixture.specCard;
+  const spec = `/projects/${slug}/issues/${number}/spec?v=1&file=design.md`;
+  const elsewhere = `/projects/${slug}/board`;
+  for (const width of [1600, 800]) {
+    const page = await openPage(context, fixture, width, spec, { rewrites });
+    try {
+      await specReady(page);
+      await until(page, "the spec scrolled 400px", () => {
+        window.scrollTo(0, 400);
+        return window.scrollY >= 400;
+      });
+      await sleep(600);
+      const left = await evaluate(page, () => window.scrollY);
+      const link = await until(
+        page,
+        "a link of the header",
+        linkInView,
+        `header a[href="${elsewhere}"]`,
+      );
+      await click(page, link);
+      await until(
+        page,
+        "the other page",
+        (p) => location.pathname === p,
+        elsewhere,
+      );
+      await sleep(800);
+      await evaluate(page, () => history.back());
+      await specReady(page);
+      await sleep(1000);
+      const back = await evaluate(page, () => window.scrollY);
+      await reload(page);
+      await specReady(page);
+      await sleep(1000);
+      const reloaded = await evaluate(page, () => window.scrollY);
+      measured[width] = { left, back, reloaded };
+      if (Math.abs(back - left) > TOLERANCE) {
+        failures.push(`${width}:back-at-${back}-not-${left}`);
+      }
+      if (Math.abs(reloaded - left) > TOLERANCE) {
+        failures.push(`${width}:reloaded-at-${reloaded}-not-${left}`);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  const page = await openPage(context, fixture, 1600, "/", { rewrites });
+  try {
+    const scope = "[data-pane-collection]";
+    await openSpecCardBesideInbox(page, fixture);
+    const before = await evaluate(
+      page,
+      collectionScroll,
+      scope,
+      "y",
+      200,
+      true,
+    );
+    if (before?.value !== 200) {
+      return {
+        failures: [`beside:scrolled-only-${before?.value}`],
+        coverage: true,
+        measured,
+      };
+    }
+    await clickSelector(page, `main a[href*="/issues/${number}/spec"]`);
+    await specReady(page);
+    await sleep(800);
+    const after = await evaluate(
+      page,
+      collectionScroll,
+      scope,
+      "y",
+      null,
+      false,
+    );
+    measured.beside = after;
+    if (!after?.same) failures.push("beside:collection-remounted");
+    if (after?.value !== before.value) {
+      failures.push(`beside:scrolled-200-to-${after?.value}`);
+    }
+  } finally {
+    await page.close();
+  }
+  return { failures, measured };
+}
+
+/**
  * Back and Forward between cards picked beside a collection (T-995): each row
  * picked adds an entry, and Back is the card before, beside the same
  * collection element, put back where it was when the next card was picked.
@@ -6171,6 +6276,7 @@ async function main() {
         ),
       );
       record("card-place", await guard(() => checkCardPlace(context, fixture)));
+      record("page-place", await guard(() => checkPagePlace(context, fixture)));
       record("resize", await guard(() => checkResize(context, fixture)));
       record(
         "pinned-row",
@@ -6561,20 +6667,29 @@ async function main() {
           { fault: true },
         );
         record(
+          "fault-page-place-ignored",
+          await rewritten(checkPagePlace, {
+            module: "use-window-place.ts",
+            from: "if (place === null) return;",
+            to: "return;",
+          }),
+          { fault: true },
+        );
+        record(
           "fault-place-ignored",
           await rewritten(checkCardPlace, {
             module: "use-card-place.ts",
-            from: "const [arrived] = useState(placeHere);",
-            to: "const [arrived] = useState(null);",
+            from: "useState(placeHere)",
+            to: "useState(null)",
           }),
           { fault: true },
         );
         record(
           "fault-place-not-held",
           await rewritten(checkCardPlace, {
-            module: "use-card-place.ts",
-            from: "latestOnPlace.current?.(place);",
-            to: "latestOnPlace.current?.(place); holding.current = false; return;",
+            module: "window-hold.ts",
+            from: "const controller = new AbortController();",
+            to: "return () => {}; const controller = new AbortController();",
           }),
           { fault: true },
         );

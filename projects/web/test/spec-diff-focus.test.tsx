@@ -101,7 +101,7 @@ function mockSpec() {
 }
 
 /** The spec page under a router mirroring the real route ids it reads from. */
-function renderSpecView(search: string) {
+function renderSpecView(search: string, state?: Record<string, unknown>) {
   const rootRoute = createRootRoute();
   const authedRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -132,6 +132,10 @@ function renderSpecView(search: string) {
     }),
     defaultPendingMs: 0,
   });
+  if (state !== undefined) {
+    router.history.replace(router.history.location.href, state as never);
+    router.history.flush();
+  }
   return render(
     <QueryClientProvider client={testQueryClient()}>
       <RouterProvider router={router} />
@@ -194,6 +198,23 @@ describe("spec compare focus anchoring (T-188)", () => {
     expect(column?.style.scrollMarginTop).toBe("");
     expect(focused?.style.scrollMarginTop).toBe("");
     expect(document.documentElement.style.scrollPaddingTop).not.toBe("");
+  });
+
+  it("leaves the page to the place its entry was read to (T-1139)", async () => {
+    mockSpec();
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const scrolls: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolls.push(this);
+    };
+    const view = renderSpecView("?v=2&compare=1&file=b.md", {
+      todouReturn: {
+        windowPlace: { path: "/projects/demo/issues/1/spec", y: 700 },
+      },
+    });
+    await view.findByRole("button", { name: /finish review/i });
+    await waitFor(() => expect(view.getAllByTestId("diff").length).toBe(2));
+    expect(scrolls.length).toBe(0);
   });
 
   it("does not observe when no file is focused", async () => {

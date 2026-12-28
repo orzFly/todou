@@ -1,8 +1,20 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CARD_ROUTE_ID } from "../src/lib/card-from.ts";
-import { BOARD_ROUTE, HOME_ROUTE, LIST_ROUTE } from "../src/lib/layout.ts";
-import { scrollRestorationFor } from "../src/lib/scroll-restoration.ts";
+import { CARD_ROUTE_ID, SPEC_ROUTE_ID } from "../src/lib/card-from.ts";
+import {
+  BOARD_ROUTE,
+  HOME_ROUTE,
+  INSIGHTS_ROUTE,
+  LIST_ROUTE,
+  NEW_ISSUE_ROUTE,
+  SEARCH_ROUTE,
+  SETTINGS_ROUTE,
+  USER_ROUTE,
+} from "../src/lib/layout.ts";
+import {
+  placedByShell,
+  scrollRestorationFor,
+} from "../src/lib/scroll-restoration.ts";
 import { mountPane } from "./pane-fixtures.tsx";
 
 afterEach(() => {
@@ -27,13 +39,34 @@ describe("whether the browser restores a page's scroll (T-962)", () => {
     expect(scrollRestorationFor(CARD_ROUTE_ID)).toBe("manual");
   });
 
-  it("does for every other page", () => {
-    for (const route of [
-      "/authed/projects/$slug/issues/$number/spec",
-      "/authed/projects/$slug/settings",
-      undefined,
-    ]) {
+  // Their return view turns it off for as long as it has a place to put back.
+  it("does for the search results and a user's page", () => {
+    for (const route of [SEARCH_ROUTE, USER_ROUTE]) {
       expect(scrollRestorationFor(route)).toBe("auto");
+      expect(placedByShell(route)).toBe(false);
+    }
+  });
+
+  it("does not for every other page, which the shell puts back (T-1139)", () => {
+    for (const route of [
+      SPEC_ROUTE_ID,
+      INSIGHTS_ROUTE,
+      NEW_ISSUE_ROUTE,
+      SETTINGS_ROUTE,
+    ]) {
+      expect(scrollRestorationFor(route)).toBe("manual");
+      expect(placedByShell(route)).toBe(true);
+    }
+  });
+
+  it("leaves a page the shell does not know to the browser", () => {
+    expect(scrollRestorationFor(undefined)).toBe("auto");
+    expect(placedByShell(undefined)).toBe(false);
+  });
+
+  it("is a collection's and a card's own business", () => {
+    for (const route of [HOME_ROUTE, LIST_ROUTE, BOARD_ROUTE, CARD_ROUTE_ID]) {
+      expect(placedByShell(route)).toBe(false);
     }
   });
 });

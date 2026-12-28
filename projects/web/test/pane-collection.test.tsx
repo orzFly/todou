@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RETURN_VIEW_VERSION } from "../src/lib/return-view.ts";
 import { me, mountPane } from "./pane-fixtures.tsx";
@@ -51,6 +57,30 @@ describe("the list in the pane (T-936)", () => {
     await waitFor(() => expect(view.router.state.location.pathname).toBe(LIST));
     expect(column()).toBe(scroller);
     expect(listRoot()).toBe(before);
+    expect(scroller.scrollTop).toBe(120);
+  });
+
+  it("stays the list it was as a card's spec opens and closes beside it (T-1139)", async () => {
+    const view = mountPane([LIST], 1800);
+    await screen.findByRole("link", { name: /water the potatoes/ });
+    const scroller = column() as HTMLElement;
+    const header = document.querySelector("header");
+    fireEvent.click(screen.getByRole("link", { name: /water the potatoes/ }));
+    await screen.findByTestId("card");
+    scroller.scrollTop = 120;
+
+    await act(async () =>
+      view.router.history.push(`${LIST}/issues/2/spec?from=list`),
+    );
+    await screen.findByTestId("spec");
+    expect(document.querySelector("header")).toBe(header);
+    expect(column()).toBe(scroller);
+    expect(scroller.scrollTop).toBe(120);
+
+    fireEvent.click(screen.getByRole("link", { name: "Back to Issues" }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(LIST));
+    expect(document.querySelector("header")).toBe(header);
+    expect(column()).toBe(scroller);
     expect(scroller.scrollTop).toBe(120);
   });
 

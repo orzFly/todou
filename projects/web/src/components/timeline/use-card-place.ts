@@ -1,4 +1,3 @@
-import { releaseHold } from "@orz/ui/hooks/scroll-insets";
 import { type HistoryLocation, useRouter } from "@tanstack/react-router";
 import {
   type RefObject,
@@ -17,11 +16,10 @@ import {
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { readCardPlace, updateReturnEntry } from "@/lib/return-view-history.ts";
 import { isViewerStep } from "@/lib/viewer-history.ts";
+import { holdWindow } from "@/lib/window-hold.ts";
 
 /** How long after the last scroll event the entry is rewritten; T-407's value. */
 const SCROLL_IDLE_MS = 150;
-/** Inputs that hand the page to the reader; the set `@orz/ui`'s landing hold uses. */
-const READER_INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"];
 
 export type CardPlacing = {
   /** The place the entry carries, until the card is first drawn at it. */
@@ -163,80 +161,24 @@ export function useCardPlace({
   useLayoutEffect(() => {
     const place = placing;
     if (place === null) return;
-    // One hold on the page at a time; the end hold of a card that opened
-    // here before would put the window back on the end.
-    releaseHold();
     holding.current = true;
-    const put = () => {
-      const list = listRef.current;
-      if (list !== null) placeCard(list, place);
-    };
-    put();
+    const stop = holdWindow(router, {
+      put: () => {
+        const list = listRef.current;
+        if (list !== null) placeCard(list, place);
+      },
+      stands: () => placeHere() !== null,
+      letGo: () => {
+        holding.current = false;
+        // Not a newer place started in the same batch.
+        setPlacing((current) => (current === place ? null : current));
+      },
+    });
     latestOnPlace.current?.(place);
-    const controller = new AbortController();
-    // The page goes on growing after the first placement: the units above
-    // the first pass, highlighted code, images, the attachment list.
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(put);
-    observer?.observe(document.body);
-    // The router puts the window at the top, or on the address's hash, once
-    // its render lands; in the same emit, so the frame between never paints.
-    const stopRendered = router.subscribe("onRendered", put);
-    // The card's sticky header registers its inset after the timeline's
-    // layout effects.
-    let frame = requestAnimationFrame(() => {
-      frame = 0;
-      put();
-    });
-    const index = router.history.location.state.__TSR_index;
-    let stopped = false;
-    const stop = () => {
-      if (stopped) return;
-      stopped = true;
+    return () => {
       holding.current = false;
-      observer?.disconnect();
-      stopRendered();
-      if (frame !== 0) cancelAnimationFrame(frame);
-      controller.abort();
-      stopEntry();
-    };
-    const letGo = () => {
       stop();
-      // Not a newer place started in the same batch.
-      setPlacing((current) => (current === place ? null : current));
     };
-    // By what the entry says as well as by its index: an address opened from
-    // outside the page makes an entry without state, which the router counts
-    // as index 0, the same as the one a card opened in a new tab is on. The
-    // reader touches nothing in the page on that way, so no input lets the
-    // hold go either (T-1129).
-    const stopEntry = router.history.subscribe(() => {
-      if (
-        router.history.location.state.__TSR_index !== index ||
-        placeHere() === null
-      ) {
-        letGo();
-      }
-    });
-    // Firefox fires no event for the address the page is already on: the
-    // window scrolls, and the entry has lost its state.
-    if (window.history.state !== null) {
-      window.addEventListener(
-        "scroll",
-        () => {
-          if (window.history.state === null) letGo();
-        },
-        { passive: true, signal: controller.signal },
-      );
-    }
-    for (const type of READER_INPUTS) {
-      window.addEventListener(type, letGo, {
-        capture: true,
-        passive: true,
-        signal: controller.signal,
-      });
-    }
-    return stop;
   }, [placing, router, listRef, placeHere]);
 
   return {

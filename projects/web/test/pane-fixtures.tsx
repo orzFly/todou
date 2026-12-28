@@ -28,6 +28,7 @@ import {
   ContentWidthContext,
   useLayoutContext,
 } from "../src/lib/content-width.tsx";
+import { parseSpecSearch } from "../src/lib/spec-search.ts";
 import { parseViewerSearch } from "../src/lib/viewer-history.ts";
 import { IssueListPage as ListRoute } from "../src/pages/issue-list.tsx";
 import { testQueryClient } from "./render.tsx";
@@ -162,6 +163,19 @@ function CardShim() {
   );
 }
 
+/** The card's spec: it is drawn, and it can be closed. */
+function SpecShim() {
+  const { collection, card } = useLayoutContext();
+  return (
+    <div data-testid="spec">
+      a spec
+      {card === "beside" && collection !== null && (
+        <CollectionCloseLink collection={collection} />
+      )}
+    </div>
+  );
+}
+
 export function mountPane(
   initialEntries: string[],
   width: number,
@@ -210,10 +224,16 @@ export function mountPane(
     validateSearch: parseViewerSearch,
     component: CardShim,
   });
+  const specRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "issues/$number/spec",
+    validateSearch: parseSpecSearch,
+    component: SpecShim,
+  });
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       authedRoute.addChildren([
-        projectRoute.addChildren([listRoute, issueRoute]),
+        projectRoute.addChildren([listRoute, issueRoute, specRoute]),
       ]),
     ]),
     history: createMemoryHistory({ initialEntries }),

@@ -267,8 +267,7 @@ export function useSpecReviewSessionHandle(
   issueNumber: number,
 ): SpecReviewSessionContextValue {
   const value = useContext(SpecReviewSessionContext);
-  // This consumer lives below ReturnViewProvider in the shell; SessionOwner
-  // intentionally lives above it so Suspense cannot reset an in-flight POST.
+  // Taken where the reader submits, as the page has it then.
   const returnState = useReturnLinkState();
   const submitReview = useCallback(
     (input: SubmitReviewInput) =>
