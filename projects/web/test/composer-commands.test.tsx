@@ -979,6 +979,8 @@ describe("Composer folding", () => {
     vi.restoreAllMocks();
   });
 
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
   /** Focus leaving the editor for `next`, as the browser reports it. */
   const leaveFor = (view: { container: HTMLElement }, next: Element | null) => {
     if (next instanceof HTMLElement) next.focus();
@@ -1040,8 +1042,6 @@ describe("Composer folding", () => {
       outside.addEventListener("click", () => seen.push(folded(view)));
       return seen;
     };
-    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
     it("for a mouse, which moves focus while the button is still down", async () => {
       const view = mount();
       cmFocus(view.container);
@@ -1124,6 +1124,42 @@ describe("Composer folding", () => {
     // is the only signal that the reader has left.
     fireEvent.pointerDown(outside);
     fireEvent.pointerUp(outside);
+    await waitFor(() => expect(folded(view)).toBe(true));
+  });
+
+  it("stays open through an iOS tap, which blurs after the finger has lifted (T-1220)", async () => {
+    const view = mount();
+    cmFocus(view.container);
+    await waitFor(() => expect(attachButton(view)).not.toBeNull());
+    const attach = attachButton(view) as HTMLButtonElement;
+    fireEvent.pointerDown(attach);
+    fireEvent.pointerUp(attach);
+    fireEvent.mouseDown(attach);
+    leaveFor(view, null);
+    fireEvent.mouseUp(attach);
+    // Past the fold a blur sets off, and the render that shows it.
+    await act(tick);
+    // The picker the tap opened reports to the input beside the button.
+    expect(folded(view)).toBe(false);
+    expect(attachButton(view)).toBe(attach);
+
+    fireEvent.pointerDown(outside);
+    fireEvent.pointerUp(outside);
+    fireEvent.mouseDown(outside);
+    fireEvent.mouseUp(outside);
+    await waitFor(() => expect(folded(view)).toBe(true));
+  });
+
+  it("folds when the keyboard is put away after a tap inside (T-1220)", async () => {
+    const view = mount();
+    const text = cmView(view.container).contentDOM;
+    fireEvent.pointerDown(text);
+    fireEvent.pointerUp(text);
+    fireEvent.mouseDown(text);
+    cmFocus(view.container);
+    fireEvent.mouseUp(text);
+    await waitFor(() => expect(folded(view)).toBe(false));
+    leaveFor(view, null);
     await waitFor(() => expect(folded(view)).toBe(true));
   });
 

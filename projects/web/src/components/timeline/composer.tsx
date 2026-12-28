@@ -537,7 +537,9 @@ function useCommentDraft(
  *
  * Four ways focus goes missing without the reader having left:
  * - Safari never focuses a clicked button, so pressing the attach button
- *   blurs the editor to nowhere. A press that started inside holds on.
+ *   blurs the editor to nowhere. A press that started inside holds on. On
+ *   iOS the finger is up by then: a tap's mouse events all follow its
+ *   pointerup, and the blur comes between its mousedown and mouseup (T-1220).
  * - Switching tab or app blurs the editor too, and hands focus straight back
  *   on return.
  * - Chromium blurs a focused element on its way out of the DOM, as when
@@ -594,6 +596,12 @@ function useEngaged(root: RefObject<HTMLElement | null>): boolean {
       if (waiting !== null) settle(waiting);
       waiting = null;
     };
+    const mouseDown = (event: MouseEvent) => {
+      pressing = within(event.target);
+    };
+    const mouseUp = () => {
+      pressing = false;
+    };
     const focusIn = (event: FocusEvent) => {
       // The opener is focused by the very press that opens it, and unfolding
       // then would pull it out from under that press before its click
@@ -625,6 +633,8 @@ function useEngaged(root: RefObject<HTMLElement | null>): boolean {
     document.addEventListener("pointerdown", down, listen);
     document.addEventListener("pointerup", up, listen);
     document.addEventListener("pointercancel", up, listen);
+    document.addEventListener("mousedown", mouseDown, listen);
+    document.addEventListener("mouseup", mouseUp, listen);
     host.addEventListener("focusin", focusIn, { signal: controller.signal });
     host.addEventListener("focusout", focusOut, { signal: controller.signal });
     return () => {
