@@ -108,6 +108,7 @@ function SessionHarness() {
             version: 1,
             verdict: "comment",
             drafts: drafts.drafts,
+            onRefused: () => {},
           })
         }
       >

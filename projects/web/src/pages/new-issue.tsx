@@ -99,7 +99,6 @@ import {
   commandCompletion,
   commandMarks,
 } from "@/lib/editor/slash-commands.ts";
-import { toastFailure } from "@/lib/failure-toast.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
@@ -113,6 +112,7 @@ import {
   withoutRanges,
 } from "@/lib/slash-commands.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 // Mirrors the server's choice when no status is sent with a new issue.
 export function pickDefaultStatus(statuses: Status[]): Status | undefined {
@@ -285,7 +285,7 @@ function NewIssueForm({
   // Set by a press of Create issue that the title cannot carry; any typing in
   // the title clears it.
   const [titleMissing, setTitleMissing] = useState(false);
-  const titleInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLInputElement | null>(null);
   const editor = useRef<MarkdownEditorHandle>(null);
   const view = useRef<EditorView | null>(null);
   // Seeded rather than left empty: the live command parsing reads `draft`,
@@ -299,6 +299,7 @@ function NewIssueForm({
   // own: creating with it selected sends nothing.
   const [mute, setMute] = useState<IssueMuteMode | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const refused = useRefusedSave({ fields: ["title", "body"], form: slug });
   const staging = useStagedFiles();
   const blocks = useStagedBlocks();
   // The block the ⋯ is adding to, drawn with its picker open until that
@@ -494,6 +495,7 @@ function NewIssueForm({
       label_ids: canTriage ? fields.labelIds : [],
       assignee_ids: canTriage ? fields.assigneeIds : [],
     };
+    const sent = refused.sending();
     setSubmitting(true);
     try {
       let issue = createdRef.current;
@@ -581,7 +583,8 @@ function NewIssueForm({
     } catch (error) {
       // Past the create, the card exists and the same button finishes the
       // rest; it must not read as though nothing was made.
-      toastFailure(
+      refused.refuse(
+        sent,
         createdRef.current === null
           ? "Couldn't create the issue"
           : "Couldn't finish creating the issue",
@@ -721,6 +724,11 @@ function NewIssueForm({
     </>
   );
 
+  const { ref: refusable, ...marks } = refused.control(
+    "title",
+    titleMissing ? TITLE_ERROR_ID : undefined,
+  );
+
   return (
     // One grid, so each part is in the DOM once: where the page's box is
     // wide enough the details stand beside the form and its buttons;
@@ -747,17 +755,21 @@ function NewIssueForm({
           {/* No `required`: the browser's own bubble would answer the press
               before the form could, and say less than the line below. */}
           <Input
-            ref={titleInput}
+            {...marks}
+            ref={(input) => {
+              titleInput.current = input;
+              refusable(input);
+            }}
             id="new-issue-title"
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
               setTitleMissing(false);
+              refused.edited("title");
             }}
             placeholder="Dig up the potatoes"
             aria-required={requireTitle}
-            aria-invalid={titleMissing}
-            aria-describedby={titleMissing ? TITLE_ERROR_ID : undefined}
+            aria-invalid={titleMissing || marks["aria-invalid"] === true}
             autoFocus
           />
           {titleMissing && (
@@ -769,8 +781,9 @@ function NewIssueForm({
               Add a title.
             </p>
           )}
+          {refused.errorLine("title")}
         </div>
-        <div className="space-y-2">
+        <div ref={refused.box("body")} className="space-y-2">
           {/* A contenteditable is not a labelable element, so the caption
               stands on its own and the editor carries its own name. */}
           <Label>Description</Label>
@@ -797,10 +810,14 @@ function NewIssueForm({
             className="todou-new-issue-field"
             extensions={extensions}
             readOnly={submitting}
-            onChange={setDraft}
+            onChange={(next) => {
+              setDraft(next);
+              refused.edited("body");
+            }}
             onSubmit={() => void submit()}
             staging={staging.editor}
           />
+          {refused.errorLine("body")}
           <CommandErrors broken={verdict.shown} />
           <StagedFileTray
             staged={staging.staged}
@@ -826,43 +843,46 @@ function NewIssueForm({
 
       <div
         className={clsx(
-          "todou-new-issue-actions flex self-start",
+          "min-w-0 space-y-4 self-start",
           wide && "col-start-1 row-start-2",
         )}
       >
-        {/* A toolbar, so that short of room Attach files gives up its words,
-            then goes into the ⋯, rather than pushing the page wider (T-882). */}
-        <Toolbar
-          size="sm"
-          pane={false}
-          aria-label="Description tools"
-          className="todou-new-issue-tools -m-1 flex-1"
-        >
-          <StagedFileUploadButton
-            onFiles={staging.stage}
-            disabled={submitting}
-            label="Attach files"
-          />
-          {!plain && <EditorShortcutsHelp />}
-        </Toolbar>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            // Cancel is still a guarded departure. Keep every staged item
-            // intact until the reader actually chooses to discard it.
-            navigate({ to: "/projects/$slug", params: { slug }, search: {} });
-          }}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          form={FORM_ID}
-          disabled={submitting || verdict.shown.length > 0}
-        >
-          {newIssueSubmitLabel({ submitting, broken: verdict.shown.length })}
-        </Button>
+        {refused.failures}
+        <div className="todou-new-issue-actions flex">
+          {/* A toolbar, so that short of room Attach files gives up its words,
+              then goes into the ⋯, rather than pushing the page wider (T-882). */}
+          <Toolbar
+            size="sm"
+            pane={false}
+            aria-label="Description tools"
+            className="todou-new-issue-tools -m-1 flex-1"
+          >
+            <StagedFileUploadButton
+              onFiles={staging.stage}
+              disabled={submitting}
+              label="Attach files"
+            />
+            {!plain && <EditorShortcutsHelp />}
+          </Toolbar>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              // Cancel is still a guarded departure. Keep every staged item
+              // intact until the reader actually chooses to discard it.
+              navigate({ to: "/projects/$slug", params: { slug }, search: {} });
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={FORM_ID}
+            disabled={submitting || verdict.shown.length > 0}
+          >
+            {newIssueSubmitLabel({ submitting, broken: verdict.shown.length })}
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -782,6 +782,14 @@ const REFUSED = {
     send: [/^save title$/],
     says: "<=300 characters",
   },
+  // Nothing in this form takes the focus while it is sent (`inert`).
+  "new-card-title": {
+    path: () => `${HOME}/issues/new`,
+    field: "#new-issue-title",
+    types: TOO_LONG,
+    send: [/^Create issue$/],
+    says: "<=300 characters",
+  },
   "new-label": {
     path: () => `${HOME}/settings/labels`,
     presses: [/^New label$/],
@@ -884,6 +892,73 @@ for (const [name, how] of Object.entries(REFUSED)) {
     });
   }
 }
+
+// A review whose summary is refused, in a dialog whose middle scrolls: the
+// words are under the summary, in sight, and the focus is back in it (T-1204).
+CASES.push({
+  name: "refused-review",
+  path: (at) => `${HOME}/issues/${at.spec}/spec?v=2&file=design.md`,
+  viewport: PHONE,
+  ready: "[data-testid=annotated-markdown]",
+  run: async (page) => {
+    await sleep(900);
+    await pressOn(page, /^Finish review/, "mouse");
+    await until(
+      page,
+      () => document.querySelector("[role=dialog] .cm-content") !== null,
+      "the summary's editor",
+    );
+    await sleep(400);
+    await evaluate(page, () =>
+      document.querySelector("[role=dialog] .cm-content").focus(),
+    );
+    await page.send("Input.insertText", {
+      text: "A long story. ".repeat(4700),
+    });
+    await sleep(400);
+    await pressOn(page, /^Comment$/, "mouse");
+    await until(
+      page,
+      () => document.querySelector("[role=dialog] [role=alert]") !== null,
+      "what the server said",
+    );
+    await sleep(600);
+    const saw = await evaluate(page, () => {
+      const line = document.querySelector("[role=dialog] [role=alert]");
+      const { left, top, height } = line.getBoundingClientRect();
+      return {
+        says: line.textContent,
+        seen: line.contains(
+          document.elementFromPoint(left + 8, top + height / 2),
+        ),
+        on: document.activeElement.ariaLabel,
+        toasts: document.querySelectorAll("[data-sonner-toast]").length,
+      };
+    });
+    return {
+      ok:
+        saw.says.includes("<=65536 characters") &&
+        saw.seen &&
+        saw.on === "Review summary" &&
+        saw.toasts === 0,
+      saw,
+    };
+  },
+  faults: {
+    "nobody-goes-there": {
+      script: `{
+        const real = HTMLElement.prototype.focus;
+        HTMLElement.prototype.focus = function (how) {
+          if (document.querySelector("[role=dialog] [role=alert]")) return;
+          real.call(this, how);
+        };
+      }`,
+    },
+    "under-the-buttons": {
+      css: "[role=dialog] [role=alert]{position:relative;top:4rem;z-index:-1}",
+    },
+  },
+});
 
 /** A title typed that the server refuses, and pressed Save on. */
 async function sendTitle(page, before) {

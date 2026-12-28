@@ -1673,11 +1673,12 @@ function SpecViewBody({
           pendingVerdict={pendingVerdict}
           onSummaryChange={session.setSummary}
           onClose={() => session.setFinishOpen(false)}
-          onSubmit={(verdict) =>
+          onSubmit={(verdict, onRefused) =>
             submitReview({
               version,
               verdict,
               drafts: stagedDrafts,
+              onRefused,
             })
           }
         />

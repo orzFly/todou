@@ -542,9 +542,11 @@ describe("withdrawal on the actual SpecViewPage and review session", () => {
       const verdict = width < 640 ? "request_changes" : "approve";
       fireEvent.click(width < 640 ? initial.changes : initial.approve);
       await expectRefreshed(page, before, 1, "withdrawn");
-      expect(errorToast).toHaveBeenCalledWith("Couldn't submit the review", {
-        description: "Spec changed during review",
-      });
+      // In the form, which is still open (T-1204).
+      expect(within(dialog).getByRole("alert").textContent).toBe(
+        "Couldn't submit the review.Spec changed during review",
+      );
+      expect(errorToast).not.toHaveBeenCalled();
       expectDrafts(dialog, page.storageKey);
       expect(page.reviews).toEqual([
         { version: 1, verdict, body: SUMMARY, comments: COMMENTS },
@@ -582,9 +584,11 @@ describe("withdrawal on the actual SpecViewPage and review session", () => {
       page.conflictOnReview("newer");
       fireEvent.click(controls(width).approve);
       await expectRefreshed(page, before, 2, "unreviewed");
-      expect(errorToast).toHaveBeenCalledWith("Couldn't submit the review", {
-        description: "Spec changed during review",
-      });
+      // In the form, which is still open (T-1204).
+      expect(within(dialog).getByRole("alert").textContent).toBe(
+        "Couldn't submit the review.Spec changed during review",
+      );
+      expect(errorToast).not.toHaveBeenCalled();
       // The page stays on v1, so the open form still reviews v1 and is stale.
       dialog = await screen.findByRole("dialog", {
         name: "Finish review — spec v1",

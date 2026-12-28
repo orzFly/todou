@@ -20,7 +20,7 @@ import {
   TodouError,
   type TokenListItem,
 } from "@todou/shared";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { insightsSettingsQuery } from "../src/api/insights.ts";
@@ -45,6 +45,7 @@ import { AccountEditDialog } from "../src/components/admin/account-edit-dialog.t
 import { ProjectLimitSection } from "../src/components/admin/project-limit-section.tsx";
 import { SignInSection } from "../src/components/admin/sign-in-section.tsx";
 import { StatusesSection } from "../src/components/settings/statuses-section.tsx";
+import { ReviewSubmitDialog } from "../src/components/spec/review-submit.tsx";
 import { CommentItem } from "../src/components/timeline/comment-item.tsx";
 import { AdminProjectsPage } from "../src/pages/admin-projects.tsx";
 import { AgentTokensSection } from "../src/pages/agent-settings.tsx";
@@ -71,7 +72,8 @@ import { renderWithProviders, testQueryClient } from "./render.tsx";
  * T-1180: a save the server refuses is said where it was made for as long as
  * the form is there — under the field it is about, with the focus on it, else
  * over the buttons — and in a toast once the form is closed or gone. T-1195
- * brought the card page's forms to it.
+ * brought the card page's forms to it, and T-1204 a review of a spec and a new
+ * card, which is in `new-issue-triage`.
  */
 
 const alice = {
@@ -266,6 +268,26 @@ const editing = (pencil: string): Pick<Case, "fill" | "submit" | "close"> => ({
     await press("Discard");
   },
 });
+
+/** The review of a spec, as the button beside its title opens it. */
+function Review() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Finish review
+      </button>
+      <ReviewSubmitDialog
+        slug="todou"
+        issueNumber={7}
+        currentVersion={2}
+        drafts={[]}
+        open={open}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
 
 const CASES: Case[] = [
   {
@@ -557,6 +579,19 @@ const CASES: Case[] = [
     says: "Couldn't save the action",
     close: cancel,
   },
+  {
+    what: "a review",
+    save: "submitSpecReview",
+    ui: <Review />,
+    fill: async () => {
+      await press("Finish review");
+      await waitFor(() => expect(cmCount(document.body)).toBe(1));
+      cmSetValue(document.body, "the second draft");
+    },
+    submit: "Comment",
+    says: "Couldn't submit the review",
+    close: cancel,
+  },
 ];
 
 let refuse: (error: Error) => Promise<void>;
@@ -733,8 +768,10 @@ describe("the mark on a field", () => {
   });
 });
 
-describe("an editor in the timeline", () => {
-  const cases = CASES.filter(({ what }) => /description|a comment/.test(what));
+describe("an editor", () => {
+  const cases = CASES.filter(({ what }) =>
+    /description|a comment|a review/.test(what),
+  );
   const text = () =>
     document.querySelector("[contenteditable=true]") as HTMLElement;
 

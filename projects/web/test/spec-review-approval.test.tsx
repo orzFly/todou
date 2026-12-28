@@ -113,7 +113,7 @@ async function mount(
       summary={summary}
       open
       onClose={onClose}
-      onSubmit={onSubmit}
+      onSubmit={(verdict) => onSubmit(verdict)}
     />,
     client,
   );

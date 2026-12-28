@@ -32,12 +32,12 @@ import {
   useReviewCompletion,
 } from "@/components/spec/use-review-completion.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
-import { toastFailure } from "@/lib/failure-toast.ts";
 import { plural } from "@/lib/plural.ts";
 import {
   confirmSubmittedSpecReviewDrafts,
   type SpecReviewDraft,
 } from "@/lib/spec-drafts.ts";
+import { useRefusedSave } from "@/lib/use-refused-save.tsx";
 
 const PUSHER_TITLE =
   "You pushed this version — its verdict has to come from someone else";
@@ -52,6 +52,7 @@ type LegacySubmit = {
   completion: ReviewCompletion;
   submittedSummary: string;
   submittedDrafts: SpecReviewDraft[];
+  onRefused: (error: unknown) => void;
 };
 
 function submitComments(
@@ -112,7 +113,11 @@ export function ReviewSubmitDialog({
   pendingVerdict?: SpecReviewVerdict | null;
   onSummaryChange?: (summary: string) => void;
   onClose: () => void;
-  onSubmit?: (verdict: SpecReviewVerdict) => void;
+  /** `onRefused` with what came back, for the form to say. */
+  onSubmit?: (
+    verdict: SpecReviewVerdict,
+    onRefused: (error: unknown) => void,
+  ) => void;
   /** Compatibility seam for standalone dialog consumers and focused tests. */
   onSubmitted?: () => void;
 }) {
@@ -121,7 +126,7 @@ export function ReviewSubmitDialog({
     null,
   );
   const editor = useRef<MarkdownEditorHandle>(null);
-  const field = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement | null>(null);
   // An on-screen keyboard takes its room from the dialog, and so from the part
   // that scrolls: the box it came up for would be left under that part's edge.
   useEffect(() => {
@@ -133,6 +138,10 @@ export function ReviewSubmitDialog({
     window.addEventListener(VIEWPORT_CHROME_EVENT, keepInView);
     return () => window.removeEventListener(VIEWPORT_CHROME_EVENT, keepInView);
   }, [open]);
+  const refused = useRefusedSave({
+    fields: ["body"],
+    form: open ? currentVersion : null,
+  });
   const localSubmitting = useRef(false);
   const refCompletion = useRefCompletion(slug, issueNumber);
   const queryClient = useQueryClient();
@@ -193,7 +202,7 @@ export function ReviewSubmitDialog({
       }
       setLocalVerdict(null);
       localSubmitting.current = false;
-      toastFailure("Couldn't submit the review", error);
+      input.onRefused(error);
     },
   });
   const pendingVerdict =
@@ -236,11 +245,14 @@ export function ReviewSubmitDialog({
           : verdictDisabled
     )
       return;
+    if (localSubmitting.current) return;
+    const sent = refused.sending();
+    const onRefused = (error: unknown) =>
+      refused.refuse(sent, "Couldn't submit the review", error);
     if (onSubmit !== undefined) {
-      onSubmit(verdict);
+      onSubmit(verdict, onRefused);
       return;
     }
-    if (localSubmitting.current) return;
     localSubmitting.current = true;
     setLocalVerdict(verdict);
     const submittedSummary =
@@ -261,8 +273,11 @@ export function ReviewSubmitDialog({
         ...draft,
         anchor: { ...draft.anchor },
       })),
+      onRefused,
     });
   };
+
+  const summaryBox = refused.box("body");
 
   return (
     <Dialog
@@ -339,7 +354,12 @@ export function ReviewSubmitDialog({
                 : `${plural(drafts.length, "draft comment")} will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
           </p>
 
-          <div ref={field}>
+          <div
+            ref={(el) => {
+              field.current = el;
+              summaryBox(el);
+            }}
+          >
             <MarkdownEditor
               ref={editor}
               ariaLabel="Review summary"
@@ -349,12 +369,15 @@ export function ReviewSubmitDialog({
               onChange={(value) => {
                 setLocalSummary(value);
                 onSummaryChange?.(value);
+                refused.edited("body");
               }}
               placeholder="Summary (markdown, optional)"
               extensions={refCompletion}
             />
+            {refused.errorLine("body", "mt-1.5")}
           </div>
         </DialogBody>
+        {refused.failures}
 
         {/* On a phone Approve has a line of its own, over the other two
             (T-1191): each is sent as it is pressed. */}

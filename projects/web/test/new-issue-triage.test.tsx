@@ -27,6 +27,7 @@ import type {
   Project,
   Status,
 } from "@todou/shared";
+import { TodouError } from "@todou/shared";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import {
@@ -1051,21 +1052,19 @@ describe("the new-issue page's edited retries (T-477)", () => {
   };
 
   // Every failure here comes after the create, so the card exists and the
-  // toast must not read as though nothing was made (T-859).
+  // form must not read as though nothing was made (T-859).
   const expectFailure = async (
     error: MockInstance<typeof toast.error>,
     message: string,
   ) => {
     await waitFor(() =>
-      expect(error).toHaveBeenLastCalledWith(
-        "Couldn't finish creating the issue",
-        {
-          description: message.startsWith("edge ")
-            ? `#404: ${message}`
-            : message,
-        },
+      expect(screen.getByRole("alert").textContent).toBe(
+        `Couldn't finish creating the issue.${
+          message.startsWith("edge ") ? `#404: ${message}` : message
+        }`,
       ),
     );
+    expect(error).not.toHaveBeenCalled();
     await waitFor(() =>
       expect((submitButtonFor() as HTMLButtonElement).disabled).toBe(false),
     );
@@ -1666,10 +1665,11 @@ describe("the new-issue page's staged files", () => {
 
     fireEvent.click(submitButtonFor());
     await waitFor(() =>
-      expect(error).toHaveBeenLastCalledWith("Couldn't create the issue", {
-        description: "notes.txt: upload unavailable",
-      }),
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Couldn't create the issue.notes.txt: upload unavailable",
+      ),
     );
+    expect(error).not.toHaveBeenCalled();
     await waitFor(() =>
       expect((submitButtonFor() as HTMLButtonElement).disabled).toBe(false),
     );
@@ -1686,6 +1686,116 @@ describe("the new-issue page's staged files", () => {
     expect(createIssue).toHaveBeenCalledExactlyOnceWith(
       SLUG,
       expect.objectContaining({ body: linked }),
+    );
+  });
+});
+
+describe("a new card the server refuses (T-1204)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The form filled in and sent, and what answers it. */
+  const send = async (from: "button" | "editor" = "button") => {
+    const toasts = vi.spyOn(toast, "error").mockReturnValue("refused");
+    let refuse: (error: Error) => void = () => {};
+    const create = vi.spyOn(api, "createIssue").mockImplementation(
+      () =>
+        new Promise((_land, reject) => {
+          refuse = reject;
+        }),
+    );
+    const view = renderAs("admin");
+    const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+    fireEvent.change(title, { target: { value: "Teh potatos" } });
+    cmSetValue(view.container, "They have sprouted.");
+    const text = view.container.querySelector(
+      "[contenteditable=true]",
+    ) as HTMLElement;
+    const button = submitButtonFor();
+    (from === "button" ? button : text).focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    return {
+      ...view,
+      title,
+      text,
+      toasts,
+      refuse: (error: Error) => act(async () => refuse(error)),
+    };
+  };
+  const invalid = (...fields: string[]) =>
+    new TodouError(
+      422,
+      "validation_failed",
+      "prettified",
+      fields.map((path) => ({ path: [path], message: `${path} is too long` })),
+    );
+
+  it("says so under the title, with the focus back in it", async () => {
+    const { container, title, toasts, refuse } = await send();
+    await refuse(invalid("title"));
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    const said = title.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(said)?.textContent).toBe(
+      "title is too long",
+    );
+    expect(document.activeElement).toBe(title);
+    expect(title.value).toBe("Teh potatos");
+    expect(cmGetValue(container)).toBe("They have sprouted.");
+    expect(toasts).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.change(title, { target: { value: "The potatoes" } });
+    expect(title.getAttribute("aria-invalid")).not.toBe("true");
+    expect(screen.queryByText("title is too long")).toBeNull();
+  });
+
+  it("says so under the description, with the focus back in it", async () => {
+    const { container, title, text, toasts, refuse } = await send();
+    await refuse(invalid("body"));
+    expect(screen.getByRole("alert").textContent).toBe("body is too long");
+    expect(document.activeElement).toBe(text);
+    expect(title.getAttribute("aria-invalid")).not.toBe("true");
+    expect(toasts).not.toHaveBeenCalled();
+    cmSetValue(container, "Short.");
+    await waitFor(() =>
+      expect(screen.queryByText("body is too long")).toBeNull(),
+    );
+  });
+
+  it("marks both, and goes to the first of them on the page", async () => {
+    const { title, refuse } = await send("editor");
+    await refuse(invalid("body", "title"));
+    expect(document.activeElement).toBe(title);
+    expect(screen.getByText("title is too long")).toBeTruthy();
+    expect(screen.getByText("body is too long")).toBeTruthy();
+  });
+
+  it("says over the buttons what is about neither, until it is sent again", async () => {
+    const { title, toasts, refuse } = await send();
+    await refuse(new TypeError("Failed to fetch"));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Couldn't create the issue.Failed to fetch",
+    );
+    const create = submitButtonFor();
+    expect(
+      screen.getByRole("alert").compareDocumentPosition(create) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(title.getAttribute("aria-invalid")).not.toBe("true");
+    expect(toasts).not.toHaveBeenCalled();
+    fireEvent.click(create);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("says so in a toast once the page is gone", async () => {
+    const { unmount, toasts, refuse } = await send();
+    unmount();
+    await refuse(invalid("title"));
+    expect(toasts).toHaveBeenCalledExactlyOnceWith(
+      "Couldn't create the issue",
+      { description: expect.any(String) },
     );
   });
 });

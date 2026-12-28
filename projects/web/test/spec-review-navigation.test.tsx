@@ -105,7 +105,8 @@ vi.mock("@pierre/diffs/react", () => ({
  * - fixed 3000ms minimum: quick-missing and retry-success scenarios fail.
  * - Promise.race without retiring its loser: late GET cache-write checks fail.
  * - seed before checking deadline after cancelQueries: expired cache check fails.
- * - completion errors routed to POST failure: toast.error and draft checks fail.
+ * - completion errors routed to POST failure: the toast.error, form and draft
+ *   checks fail.
  * - pathname-only / token-only stale ownership: leave/reenter and same-owner
  *   leave tests fail at the actual route or fresh summary.
  * - replace spec history entry or drop return state: the PUSH/Back observations
@@ -304,7 +305,7 @@ function ordinarySuccess(verdict: SpecReviewVerdict) {
     SUCCESS[verdict],
   ]);
   expect(failure).not.toHaveBeenCalled();
-  expect(document.body.textContent).not.toMatch(/review failed/i);
+  expect(document.body.textContent).not.toMatch(/couldn't submit/i);
   noLocatingCopy();
   expect(
     JSON.parse(localStorage.getItem("todou-spec-review:demo:7") ?? "[]"),
@@ -774,7 +775,12 @@ describe.each(BRANCHES)("%s completion failure boundaries", (branch) => {
     await act(async () => {
       view.response.release(json({ error: "review POST rejected" }, 500));
     });
-    await clockUntil(() => expect(failure).toHaveBeenCalledTimes(1));
+    await clockUntil(() =>
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /^Couldn't submit the review\./,
+      ),
+    );
+    expect(failure).not.toHaveBeenCalled();
     expect(success).not.toHaveBeenCalled();
     expect(server.timelineReads).toHaveLength(0);
     expect(cmGetValue(screen.getByRole("dialog"))).toBe(SUMMARY);

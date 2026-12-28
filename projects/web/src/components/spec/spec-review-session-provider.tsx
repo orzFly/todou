@@ -26,7 +26,6 @@ import {
 } from "@/api/spec.ts";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { useReviewCompletion } from "@/components/spec/use-review-completion.ts";
-import { toastFailure } from "@/lib/failure-toast.ts";
 import type { ReturnLinkState } from "@/lib/return-view-history.ts";
 import {
   confirmSubmittedSpecReviewDrafts,
@@ -48,6 +47,8 @@ type SubmitReviewInput = {
   verdict: SpecReviewVerdict;
   drafts: SpecReviewDraft[];
   returnState?: ReturnLinkState;
+  /** With what came back, or with why nothing was sent. */
+  onRefused: (error: unknown) => void;
 };
 
 type SpecReviewSessionContextValue = {
@@ -106,15 +107,20 @@ function SessionOwner({
   useDirtySource(session.isDirty, survivesNavigation);
 
   const submitReview = useCallback(
-    ({ version, verdict, drafts, returnState }: SubmitReviewInput) => {
+    ({
+      version,
+      verdict,
+      drafts,
+      returnState,
+      onRefused,
+    }: SubmitReviewInput) => {
       const state = session.getSnapshot();
       if (state.pending !== null) return;
       const latest = queryClient.getQueryData(
         specQuery(slug, issueNumber).queryKey,
       );
       if (latest && latest.current_version > version) {
-        toastFailure(
-          "Couldn't submit the review",
+        onRefused(
           state.summary.trim() === "" && drafts.length === 0
             ? `Spec v${version} is no longer current.`
             : `Spec v${version} is no longer current. Your review draft has been kept.`,
@@ -126,10 +132,7 @@ function SessionOwner({
         latest.review_status === "withdrawn" &&
         verdict !== "comment"
       ) {
-        toastFailure(
-          "Couldn't submit the review",
-          `Spec v${version} has been withdrawn.`,
-        );
+        onRefused(`Spec v${version} has been withdrawn.`);
         return;
       }
       if (
@@ -140,8 +143,7 @@ function SessionOwner({
           version,
         )
       ) {
-        toastFailure(
-          "Couldn't submit the review",
+        onRefused(
           `You already approved spec v${version} in the current review round.`,
         );
         return;
@@ -184,7 +186,7 @@ function SessionOwner({
               void invalidateSpecState(queryClient, slug, issueNumber);
             }
             if (isCurrentSpecReviewSession(state.identity, state.token)) {
-              toastFailure("Couldn't submit the review", error);
+              onRefused(error);
             }
           },
         );
