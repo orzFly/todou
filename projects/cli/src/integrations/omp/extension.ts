@@ -262,6 +262,13 @@ function described(
   return built.describe === undefined ? built : built.describe(text);
 }
 
+/**
+ * Puts back what the root session published, where it has gone. Shared by the
+ * instances of one process: a sub-agent's commands report the root's session
+ * over the root's channel, and only the root's instance can make either again.
+ */
+let restoreRoot = async (): Promise<void> => {};
+
 export default function todou(
   pi: ExtensionHost,
   profile: ExtensionProfile = OMP_PROFILE,
@@ -314,7 +321,7 @@ export default function todou(
   const connections = new Set<Socket>();
   let closed = false;
   let subordinate = false;
-  let activeSessionId: string | undefined;
+  let active: SessionIdentity | undefined;
   let generation = 0;
   let lifecycle = Promise.resolve();
 
@@ -359,11 +366,16 @@ export default function todou(
   }
 
   /**
-   * Where this process's pair of files live, created on first use. Undefined
-   * where somebody else made the directory: they could replace the record, and
-   * a link they left under its name would have this write to a file of ours
-   * (T-1063).
+   * Makes `dir` where it is missing. False where somebody else made it: they
+   * could replace the record, and a link they left under its name would have
+   * this write to a file of ours (T-1063).
    */
+  function ready(dir: string): boolean {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return onlyOurs(dir);
+  }
+
+  /** Where this process's pair of files live, where they may be written. */
   function paths(): { state: string; socket: string } | undefined {
     // Not the agent directory: a unix socket path is capped near 108 bytes,
     // and an agent directory holding an encoded project path clears that
@@ -371,8 +383,7 @@ export default function todou(
     // from the sandbox refusing unix sockets — a real degradation this must
     // not be able to imitate.
     const dir = stateDir();
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (!onlyOurs(dir)) return undefined;
+    if (!ready(dir)) return undefined;
     return {
       state: join(dir, `${process.pid}.json`),
       socket: join(dir, `${process.pid}.sock`),
@@ -443,6 +454,38 @@ export default function todou(
     );
     renameSync(temp, statePath);
   }
+
+  function gone(path: string): boolean {
+    return lstatSync(path, { throwIfNoEntry: false }) === undefined;
+  }
+
+  /**
+   * Publishes over an earlier record, and listens again where the socket has
+   * gone: a temporary directory can be emptied while the session is open
+   * (T-1224). The directory is checked every time, because the one there now
+   * need not be the one this made.
+   *
+   * The names and the token stay. Nobody else could read the token, and a
+   * watch that has not looked at the record since goes on over the new socket.
+   */
+  function republish(here: SessionIdentity): void {
+    if (statePath === undefined || socketPath === undefined) return;
+    if (!ready(dirname(statePath))) return;
+    if (gone(socketPath)) {
+      // Before the bind and not after: closing a listener unlinks its path,
+      // even where another socket has taken the name.
+      void unlisten();
+      listen();
+    }
+    publish(here);
+  }
+
+  function restore(): void {
+    if (!owner || active === undefined) return;
+    if (statePath === undefined || socketPath === undefined) return;
+    if (gone(statePath) || gone(socketPath)) republish(active);
+  }
+
   /** Hands one push to the agent; false when it could not be delivered. */
   function deliver(content: string): boolean {
     if (closed) return false;
@@ -639,6 +682,20 @@ export default function todou(
     server = created;
   }
 
+  /** Takes no new connection; those already open are left to finish. */
+  function unlisten(): Promise<void> {
+    const previous = server;
+    server = undefined;
+    return new Promise<void>((resolve) => {
+      if (previous === undefined) return resolve();
+      try {
+        previous.close(() => resolve());
+      } catch {
+        resolve();
+      }
+    });
+  }
+
   async function shutdown(): Promise<void> {
     closed = true;
     generation += 1;
@@ -646,16 +703,7 @@ export default function todou(
     // frame on an old connection must never complete into the next session.
     for (const connection of connections) connection.destroy();
     connections.clear();
-    const previousServer = server;
-    server = undefined;
-    const serverClosed = new Promise<void>((resolve) => {
-      if (previousServer === undefined) return resolve();
-      try {
-        previousServer.close(() => resolve());
-      } catch {
-        resolve();
-      }
-    });
+    const serverClosed = unlisten();
     const previousWatches = [...watches.values()];
     for (const watch of previousWatches) stop(watch, "shutdown");
     watches.clear();
@@ -666,8 +714,14 @@ export default function todou(
     ]);
     // A sub-agent owns its watches, but never the root's manifest or socket.
     if (!owner) return;
-    if (statePath !== undefined) rmSync(statePath, { force: true });
-    if (socketPath !== undefined) rmSync(socketPath, { force: true });
+    try {
+      if (statePath !== undefined && onlyOurs(dirname(statePath))) {
+        rmSync(statePath, { force: true });
+        if (socketPath !== undefined) rmSync(socketPath, { force: true });
+      }
+    } catch {
+      // The directory has gone, and the pair with it.
+    }
     if (process.env[profile.stateEnv] === statePath)
       delete process.env[profile.stateEnv];
     if (process.env.TODOU_MESSAGING_TOKEN === token) {
@@ -703,6 +757,10 @@ export default function todou(
     // the pair above is: one export instead of a record read.
     process.env[profile.toolsEnv] = TOOL_NAME;
     owner = true;
+    restoreRoot = () =>
+      serialize(restore).catch(() => {
+        // Tried again on the next turn.
+      });
     publish(here);
     listen();
   }
@@ -916,6 +974,11 @@ export default function todou(
       parts.push(watch.stderr);
       parts.push("```");
     }
+    // The cursor alone was not enough: told only what had ended, a model
+    // often left it at that (T-1224).
+    parts.push(
+      `Nothing is following it now. To go on, start it again with the same arguments${/^cursor: /m.test(watch.stdout) ? " and that cursor as `since`" : ""}.`,
+    );
     return parts.join("\n\n");
   }
 
@@ -1031,7 +1094,7 @@ export default function todou(
     if (closed) return "could not start — this session is closing.";
     if (
       requested
-        ? requested.id !== activeSessionId
+        ? requested.id !== active?.id
         : requestedGeneration !== generation
     ) {
       return "could not start — the session changed before the watch started.";
@@ -1185,15 +1248,14 @@ export default function todou(
     }
     return serialize(async () => {
       if (!here) return;
-      const changed =
-        activeSessionId !== undefined && here.id !== activeSessionId;
-      if (changed || (replace && activeSessionId !== undefined)) {
+      const changed = active !== undefined && here.id !== active.id;
+      if (changed || (replace && active !== undefined)) {
         await shutdown();
       }
       uiContext = ctx;
-      activeSessionId = here.id;
+      active = here;
       if (owner) {
-        publish(here);
+        republish(here);
       } else if (subordinate) {
         closed = false;
       } else if (mayClaim || changed) {
@@ -1226,6 +1288,9 @@ export default function todou(
     }
   }
   pi.on("agent_start", (_event, ctx) => syncSession(ctx, false, false));
+  // Every request to the model, where `agent_start` is once per prompt: a
+  // session at work for hours has only this one to notice on.
+  pi.on("turn_start", () => restoreRoot());
   pi.on("session_shutdown", () =>
     serialize(shutdown).catch(() => {
       // Leaves a stale record, which the reader rejects on the dead pid.

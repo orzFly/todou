@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import { Option } from "clipanion";
 import type { Clock } from "./clock.ts";
 import { type CodexTarget, openCodex, type QueueRunner } from "./codex-push.ts";
@@ -128,6 +129,27 @@ const SESSION_LEVEL_REFUSALS = new Set(["refused", "denied", "held"]);
 const ESCALATION =
   "if --follow=uds keeps failing this way, report it to the user and offer them " +
   "`todou agent opt-out-uds` — never run that yourself";
+
+/**
+ * What to do once Claude Code's socket has gone, as when the temporary
+ * directory holding it was cleared (T-1224). Claude Code 2.1.358 makes the
+ * socket when it starts and not again on a later turn, while the variable
+ * naming it stays set: a watch started again in the same way ends in the same
+ * way, one batch later.
+ */
+const SOCKET_GONE =
+  "the session's socket is gone, and Claude Code makes it only when it starts: " +
+  "tell the user that pushes need a restart of Claude Code. Until then run the " +
+  "watch without --follow, and start it again from the cursor it prints";
+
+/** Never true on Windows, where the channel is a pipe and not a file. */
+async function isGone(path: string): Promise<boolean> {
+  if (process.platform === "win32") return false;
+  return lstat(path).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+  );
+}
 
 /**
  * One spelling of `--follow` for every command that has it. A factory rather
@@ -464,6 +486,12 @@ export async function openFollow<T>(opts: {
       opts.render(items, since, cursor),
     ]);
 
+  const claudeSocketGone = async () =>
+    opts.transport === "uds" &&
+    opts.messaging.peer !== "omp" &&
+    opts.messaging.peer !== "pi" &&
+    (await isGone(opts.messaging.socket as string));
+
   let opened: PeerPush<T> | null = null;
   if (opts.transport === "codex") {
     if (!opts.messaging.codex) throw new CliError("missing Codex target");
@@ -517,6 +545,9 @@ export async function openFollow<T>(opts: {
         `--follow=uds could not open its push channel (${describeError(error)}) — ` +
           "delivering one batch and exiting, as without --follow",
       );
+      // With its directory gone too, the bind above failed as "permission
+      // denied", which names the wrong thing to look at.
+      if (await claudeSocketGone()) opts.note(SOCKET_GONE);
       return oneShot;
     }
     // Only on this transport: a stdout batch already opens with `label`,
@@ -605,6 +636,8 @@ export async function openFollow<T>(opts: {
         // already carries our hint and the receipt's verbatim reason.
         if (opts.transport === "uds" && SESSION_LEVEL_REFUSALS.has(why.status))
           opts.note(ESCALATION);
+        if (why.status === "unreachable" && (await claudeSocketGone()))
+          opts.note(SOCKET_GONE);
       }
       // Unlike the note above this one is not conditional on the watch
       // stopping badly: a watch that ran twelve hours and exited cleanly is

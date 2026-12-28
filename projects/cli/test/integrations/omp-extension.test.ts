@@ -789,6 +789,10 @@ describe("the todou_watch tool (T-357)", () => {
     process.kill(pid, "SIGKILL");
     await sentCount({ sent }, 1);
     expect(sent[0]?.content).toContain("todou_watch w1 ended");
+    // It printed no cursor, so there is none to name.
+    expect(sent[0]?.content).toMatch(
+      /start it again with the same arguments\.$/,
+    );
     const second = await run({ action: "start" });
     expect(second).toMatch(/^started w2/);
   });
@@ -804,6 +808,9 @@ describe("the todou_watch tool (T-357)", () => {
     await sentCount({ sent }, 1);
     expect(sent[0]?.content).toContain("todou_watch w1 ended");
     expect(sent[0]?.content).toContain("cursor: c1");
+    expect(sent[0]?.content).toMatch(
+      /start it again with the same arguments and that cursor as `since`\.$/,
+    );
   });
 
   it("tells a stop without an id where the ids are", async () => {
@@ -958,6 +965,8 @@ describe("the todou_watch tool (T-357)", () => {
     expect(sent[0]?.content).toContain("w1");
     expect(sent[0]?.content).toContain("w2");
     expect(sent[0]?.content).toContain("cursor: c-all");
+    // The user ended these: the agent is not to bring them back.
+    expect(sent[0]?.content).not.toContain("start it again");
     expect(sent[0]?.content).not.toContain("(nothing was waiting)");
     // §5.9's second half, pinned: the exits deliver the message, so the
     // claim is true — the round that removed it here was over-broad.

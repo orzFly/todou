@@ -135,6 +135,15 @@ explicit setting and a sender that is not a descendant of the session,
 which is what a watch started from an unrelated shell with the socket path
 exported into it looks like.
 
+Claude Code keeps the socket in `$XDG_RUNTIME_DIR/cc-socks`, or in
+`$TMPDIR/cc-socks` where that variable is not set, and makes it only when it
+starts (measured on v2.1.358). If the directory is cleared while the session is
+open, nothing puts the socket back, and `todou agent doctor` reports it as
+`missing`. No activity is lost: a running watch prints the next batch and its
+cursor to stdout and exits, one started afterwards delivers a single batch, and
+both say on stderr that Claude Code has to be restarted for pushes to work
+again.
+
 A pushed batch carries nothing but the activity. To add your own words before
 or after it, set `follow_header` or `follow_footer` on the server's entry in the
 CLI config; the README shows where.

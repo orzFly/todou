@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
+  chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,7 +13,7 @@ import {
 } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ompExtension, {
   type ExtensionHost,
@@ -613,3 +615,131 @@ describe("serialized extension session lifetime", () => {
     expect(subagent.sent).toEqual([]);
   });
 });
+
+describe.skipIf(process.platform === "win32").each(["omp", "pi"] as const)(
+  "%s files deleted while the session is open (T-1224)",
+  (agent) => {
+    const wipe = (channel: Channel) =>
+      rmSync(dirname(channel.state), { recursive: true });
+
+    it.each<[what: string, remove: (channel: Channel) => void]>([
+      ["the directory", wipe],
+      ["the socket", ({ socket }) => rmSync(socket)],
+      ["the record", ({ state }) => rmSync(state)],
+    ])("puts %s back when the next turn starts", async (_, remove) => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const before = channel(agent);
+      remove(before);
+      await session.emit("turn_start");
+      // The same token as well: commands already started hold it.
+      expect(channel(agent)).toEqual({
+        ...before,
+        updated_at: expect.any(String),
+      });
+      await push(before, "over the new socket");
+      expect(session.sent).toEqual(["over the new socket"]);
+    });
+
+    it("does so for a prompt that also brings another session", async () => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const before = channel(agent);
+      wipe(before);
+      await session.emit("agent_start");
+      await push(channel(agent), "same session");
+      wipe(before);
+      await session.emit("agent_start", "after");
+      expect(channel(agent).session_id).toBe("after");
+      await push(channel(agent), "next session");
+      expect(session.sent).toEqual(["same session", "next session"]);
+    });
+
+    it("stops listening on the old socket, and reads out what is on its way", async () => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const before = channel(agent);
+      const old = join(dir, "old.sock");
+      linkSync(before.socket, old);
+      const sending = await open(before.socket);
+      sending.write(auth(before.token));
+      wipe(before);
+      await session.emit("turn_start");
+      await expect(open(old)).rejects.toMatchObject({ code: "ECONNREFUSED" });
+      sending.end(`${frame("sent across the change")}\n`);
+      await vi.waitFor(
+        () => expect(session.sent).toEqual(["sent across the change"]),
+        poll,
+      );
+    });
+
+    it("writes nothing while both are there", async () => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const { state } = channel(agent);
+      writeFileSync(state, "untouched");
+      await session.emit("turn_start");
+      expect(readFileSync(state, "utf8")).toBe("untouched");
+    });
+
+    it("writes nothing into a directory somebody else has made since", async () => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const before = channel(agent);
+      const taken = dirname(before.state);
+      wipe(before);
+      mkdirSync(taken);
+      // Stands for another user's: refused by the same check.
+      chmodSync(taken, 0o777);
+      await session.emit("turn_start");
+      await session.emit("agent_start");
+      expect(readdirSync(taken)).toEqual([]);
+
+      rmSync(taken, { recursive: true });
+      await session.emit("turn_start");
+      await push(channel(agent), "back in a directory of ours");
+      expect(session.sent).toEqual(["back in a directory of ours"]);
+    });
+
+    it("ends in such a directory without deleting what is in it", async () => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const before = channel(agent);
+      const taken = dirname(before.state);
+      wipe(before);
+      mkdirSync(taken);
+      writeFileSync(before.state, "theirs");
+      chmodSync(taken, 0o777);
+      await session.shutdown();
+      expect(readFileSync(before.state, "utf8")).toBe("theirs");
+      expect(process.env.TODOU_MESSAGING_SOCKET).toBeUndefined();
+      expect(() => channel(agent)).toThrow("missing state path");
+    });
+
+    it("leaves nothing behind once the session has ended", async () => {
+      const session = host(agent);
+      await session.emit("session_start");
+      const before = channel(agent);
+      await session.shutdown();
+      await session.emit("turn_start");
+      expect(readdirSync(dirname(before.state))).toEqual([]);
+    });
+  },
+);
+
+it.skipIf(process.platform === "win32")(
+  "a subagent's turn puts back the root's files, under the root's session (T-1224)",
+  async () => {
+    const root = host("omp", "root");
+    await root.emit("session_start");
+    const subagent = host("omp", "subagent");
+    await subagent.emit("session_start");
+    const before = channel("omp");
+    rmSync(dirname(before.state), { recursive: true });
+    await subagent.emit("turn_start");
+    expect(channel("omp").session_id).toBe("root");
+    await push(before, "for the root");
+    expect(root.sent).toEqual(["for the root"]);
+    expect(subagent.sent).toEqual([]);
+  },
+);

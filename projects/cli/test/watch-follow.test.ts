@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { attestedMode, openFollow, outageNotice } from "../src/watch-follow.ts";
 import { runWatchLoop } from "../src/watch-loop.ts";
 import { fakePeerPush } from "./fake-peer-push.ts";
@@ -13,6 +13,7 @@ import {
   sseStub,
   virtualClock,
 } from "./harness.ts";
+import { socketTmpdir } from "./socket-dir.ts";
 
 const entry = (createdAt: string) => ({ created_at: createdAt });
 
@@ -798,6 +799,86 @@ describe("watch --follow=uds escalation (T-259)", () => {
     expect(result.stderr).not.toContain(ESCALATION);
   });
 });
+
+describe.skipIf(process.platform === "win32")(
+  "watch --follow=uds once Claude Code's socket is gone (T-1224)",
+  () => {
+    const dir = mkdtempSync(join(socketTmpdir(), "todou-gone-"));
+    const socks = join(dir, "cc-socks");
+    const socket = join(socks, "4242.sock");
+    const ADVICE = "tell the user that pushes need a restart of Claude Code";
+    afterEach(() => rmSync(socks, { recursive: true, force: true }));
+    afterAll(() => rmSync(dir, { recursive: true }));
+
+    /** One watch handed one comment. */
+    const watch = (openPeerPush?: ReturnType<typeof fakePeerPush>["open"]) => {
+      const clock = virtualClock();
+      const { fetchImpl } = activityRoutes([
+        ...batch([comment(9, 3, clock.iso())], "a1"),
+        quiet,
+        quiet,
+      ]);
+      return runCli(["watch", "-p", "todou", "--since", "a0", "--follow=uds"], {
+        fetchImpl,
+        env: { ...loggedInEnv(), CLAUDE_CODE_MESSAGING_SOCKET: socket },
+        clock,
+        openPeerPush,
+      });
+    };
+
+    it("says what to do when the push finds no socket", async () => {
+      mkdirSync(socks);
+      const result = await watch();
+      expect(result.stderr).toContain("push unreachable");
+      expect(result.stderr).toContain(ADVICE);
+      expect(result.stdout).toContain("cursor: a1");
+    });
+
+    it("says so too when the directory went with it", async () => {
+      const result = await watch();
+      expect(result.stderr).toContain("could not open its push channel");
+      expect(result.stderr).toContain(ADVICE);
+      expect(result.stdout).toContain("cursor: a1");
+    });
+
+    it("does not say so of a socket that is there", async () => {
+      mkdirSync(socks);
+      writeFileSync(socket, "");
+      const rejection = { status: "unreachable", reason: "ECONNREFUSED" };
+      const stopped = await watch(
+        fakePeerPush({ rejectAfter: { send: 1, rejection } }).open,
+      );
+      expect(stopped.stderr).toContain("push unreachable");
+      expect(stopped.stderr).not.toContain(ADVICE);
+      const unopened = await watch(
+        fakePeerPush({ failOpen: new Error("bind EADDRINUSE") }).open,
+      );
+      expect(unopened.stderr).toContain("bind EADDRINUSE");
+      expect(unopened.stderr).not.toContain(ADVICE);
+    });
+
+    it.each(["omp", "pi"] as const)("does not say so to %s", async (peer) => {
+      const notes: string[] = [];
+      await openFollow<string>({
+        transport: "uds",
+        label: "todou watch",
+        subject: "todou",
+        following: "todou",
+        baseline: "a0",
+        intervalSec: 2,
+        wait: undefined,
+        render: (items) => items.join("\n"),
+        emit: () => {},
+        messaging: { peer, socket, token: "token" },
+        session: async () => undefined,
+        clock: virtualClock(),
+        note: (line) => notes.push(line),
+        open: fakePeerPush({ failOpen: new Error("bind failed") }).open,
+      });
+      expect(notes).toEqual([expect.stringContaining("bind failed")]);
+    });
+  },
+);
 
 describe("watch --follow=uds discarded replies (T-258)", () => {
   const udsEnv = {

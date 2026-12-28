@@ -28,7 +28,11 @@
  *              A's comment, and skips only B's own (T-566);
  *   orphan   — the same two sessions, but A exits before B's service starts
  *              and the broker is orphaned: B's service watch still wakes B
- *              and skips B's own comment (T-946).
+ *              and skips B's own comment (T-946);
+ *   cleared  — extension installed, no `XDG_RUNTIME_DIR`, and the temporary
+ *              directory is emptied while the session sits idle: the agent is
+ *              told its watch ended, the turn that starts finds the push
+ *              channel there again, and the watch it starts wakes it (T-1224).
  *
  * Pushed watches run with `--debounce 0`, so a wake is not 60 seconds of
  * batching late. Every watch runs as a non-default account: the default token belongs to
@@ -52,6 +56,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -82,7 +87,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (key in options) options[key] = process.argv[++i];
   else throw new Error(`unknown option ${process.argv[i]}`);
 }
-const CHECKS = ["tool", "batch", "service", "twin", "orphan"];
+const CHECKS = ["tool", "batch", "service", "twin", "orphan", "cleared"];
 if (options.only && !CHECKS.includes(options.only)) {
   throw new Error(`--only takes one of ${CHECKS.join(", ")}`);
 }
@@ -352,7 +357,7 @@ writeFileSync(
 chmodSync(todou, 0o755);
 
 /** One isolated omp home per check, so an extension never leaks across. */
-function home(name, { extension }) {
+function home(name, { extension, runtimeDir = true }) {
   const dir = join(scratch, name);
   const project = join(dir, "project");
   for (const part of ["home", "agent", "config/todou", "cache"]) {
@@ -445,6 +450,10 @@ function home(name, { extension }) {
       delete env[key];
     }
   }
+  if (!runtimeDir) {
+    delete env.XDG_RUNTIME_DIR;
+    env.TMPDIR = runtime;
+  }
   env.TODOU_SMOKE_RUN_ID = runId;
   if (extension) {
     log(
@@ -454,7 +463,7 @@ function home(name, { extension }) {
       }).trim(),
     );
   }
-  return { dir, project, env };
+  return { dir, project, env, runtime };
 }
 
 /** Starts an interactive omp whose first turn is `go`; resolves once idle. */
@@ -568,29 +577,29 @@ const commandMount = (() => {
   return Number(major) > 19 || (Number(major) === 19 && Number(minor) >= 1);
 })();
 
+const startWatch = (since) => {
+  const args = { issue: String(issue), profile: "alt", debounce: "0" };
+  if (since) args.since = since;
+  if (!commandMount) {
+    const content = JSON.stringify({ action: "start", ...args });
+    return { tool: "write", args: { path: "xd://todou_watch", content } };
+  }
+  const flags = Object.entries(args).map(([key, value]) => `--${key} ${value}`);
+  return bash(`todou_watch start ${flags.join(" ")}`);
+};
+
 await check("tool", async () => {
   const where = home("tool", { extension: true });
   script = commandMount
     ? [
         bash("todou agent how-to-watch"),
         bash("todou_watch --help"),
-        bash(`todou_watch start --issue ${issue} --profile alt --debounce 0`),
+        startWatch(),
       ]
     : [
         bash("todou agent how-to-watch"),
         { tool: "read", args: { path: "xd://todou_watch" } },
-        {
-          tool: "write",
-          args: {
-            path: "xd://todou_watch",
-            content: JSON.stringify({
-              action: "start",
-              issue: String(issue),
-              profile: "alt",
-              debounce: "0",
-            }),
-          },
-        },
+        startWatch(),
       ];
   const host = await session("tool", where);
   try {
@@ -828,6 +837,47 @@ await check("orphan", async () => {
   } finally {
     await stop(b);
     if (a.exitCode === null && a.signalCode === null) await stop(a);
+  }
+});
+
+await check("cleared", async () => {
+  const where = home("cleared", { extension: true, runtimeDir: false });
+  script = [startWatch()];
+  const host = await session("cleared", where);
+  try {
+    assert.match(toolResult(0), /^started w1/, "the first watch");
+    const [dir] = readdirSync(where.runtime).filter((name) =>
+      name.startsWith("todou-omp"),
+    );
+    assert.ok(dir, "the extension published in the temporary directory");
+
+    const before = agentRequests.length;
+    script = [
+      bash("todou agent doctor"),
+      () => {
+        const told = agentRequests
+          .slice(before)
+          .map((body) => JSON.stringify(body.messages))
+          .find((text) => text.includes("todou_watch w1 ended"));
+        const cursor = /cursor: ([\w.:-]+)/.exec(told ?? "")?.[1];
+        assert.ok(cursor, `no cursor in ${told}`);
+        return startWatch(cursor);
+      },
+    ];
+    for (const name of readdirSync(where.runtime)) {
+      rmSync(join(where.runtime, name), { recursive: true });
+    }
+    await until(
+      "the agent to be told and to start the watch again",
+      () => script.length === 0 && toolResult(2) !== undefined,
+      20_000,
+    );
+    log(`[cleared doctor]\n${toolResult(1)}`);
+    assert.match(toolResult(1), /push +omp · socket \S+ \(exists\)/, "doctor");
+    assert.match(toolResult(2), /^started w2/, "the second watch");
+    await wakes("cleared");
+  } finally {
+    await stop(host);
   }
 });
 

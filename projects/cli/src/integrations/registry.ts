@@ -47,7 +47,7 @@ export const INTEGRATIONS: readonly Integration[] = [
   {
     id: "omp",
     label: "omp",
-    version: 10,
+    version: 11,
     async tracesOnThisMachine(env, home) {
       const { dir, configRoot } = ompAgentDir(env, home);
       // The config root counts too: a fresh omp that has been configured but
@@ -64,7 +64,7 @@ export const INTEGRATIONS: readonly Integration[] = [
   {
     id: "pi",
     label: "Pi",
-    version: 5,
+    version: 6,
     async tracesOnThisMachine(env, home) {
       const { dir, configRoot } = piAgentDir(env, home);
       // A configured Pi may have a root before its first agent session.

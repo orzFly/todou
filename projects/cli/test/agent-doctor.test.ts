@@ -207,7 +207,7 @@ describe("agent doctor", () => {
       new RegExp(`^published +.*todou-omp: ${fx.ompPid} \\(alive\\)$`, "m"),
     );
     expect(out).toContain(
-      "  omp: installed v1, current is v10 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
+      "  omp: installed v1, current is v11 — reinstall · ~/.omp/agent/extensions/todou-omp-session.ts\n",
     );
     expect(out).toMatch(/^ {2}pi: not installed · /m);
 

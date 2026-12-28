@@ -74,6 +74,14 @@ falls back to the log scan, every command still runs, and only `--follow=uds`
 becomes unavailable. The same fallback covers a broken install — an
 unreadable, malformed or stale record is treated as no record at all.
 
+The record and the push socket are kept in `$XDG_RUNTIME_DIR/todou-omp`, or in
+the temporary directory where that variable is not set. If they are deleted
+while the session is open, the extension puts both back before the next request
+to the model, unless another user has made the directory in the meantime. A
+watch that finds them missing first stops, and one started with `todou_watch`
+tells the session so, with the cursor to resume from. An extension older than
+omp v11 (v6 for Pi) puts nothing back until the agent is restarted.
+
 ### Managing it
 
 ```bash
