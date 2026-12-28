@@ -71,5 +71,16 @@
     .todou-comment-body .orz-markdown-fence > [data-annotation-ui] {
       @apply max-md:mx-2;
     }
+    /* What is asked under it goes all the way, to the card's sides and its
+       foot: a groove of its own inside the card's edge took the options a
+       tenth of their words (T-1183). Round as the card is where the two meet
+       at the foot, and square under the words. */
+    @media (width < 48rem) {
+      .todou-comment-body > .todou-questions-card {
+        margin-inline: --spacing(-3);
+        margin-bottom: calc(-1 * (var(--orz-card-spacing) + --spacing(0.5)));
+        @apply rounded-t-none;
+      }
+    }
   }
 }

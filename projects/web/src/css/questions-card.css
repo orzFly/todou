@@ -150,6 +150,9 @@
       @apply cursor-pointer;
     }
     .todou-question-editor {
+      /* As high as its one line of words, until it is entered. */
+    }
+    .todou-question-editor--entered {
       @apply min-h-14;
     }
   }

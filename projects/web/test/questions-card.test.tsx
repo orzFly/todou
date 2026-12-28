@@ -992,6 +992,27 @@ describe("QuestionsCard's warning frame (T-889)", () => {
     );
   });
 
+  it("says how many of several are answered once one is, a decline among them (T-1183)", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("Awaiting your answer");
+    const lid = view.getByRole("toolbar", { name: "Questions" });
+    const count = within(lid).getByRole("status");
+    expect(count.textContent).toBe("2 questions");
+
+    fireEvent.click(optionButton(view, "dev"));
+    expect(count.textContent).toBe("1 of 2 answered");
+    fireEvent.click(optionButton(view, "prod"));
+    expect(count.textContent).toBe("1 of 2 answered");
+    fireEvent.click(view.getByRole("radio", { name: "Decline to answer" }));
+    expect(count.textContent).toBe("2 of 2 answered");
+
+    fireEvent.click(optionButton(view, "dev"));
+    fireEvent.click(optionButton(view, "prod"));
+    fireEvent.click(view.getByRole("radio", { name: "Decline to answer" }));
+    expect(count.textContent).toBe("2 questions");
+  });
+
   it("sets Skip before the submit on the frame's foot, and Skip asks first", async () => {
     stubFetch();
     const view = renderCard();
@@ -1179,6 +1200,44 @@ describe("QuestionsCard controls (T-800)", () => {
       ),
     ).toHaveLength(2);
     expect(view.queryAllByText("Other")).toHaveLength(0);
+  });
+
+  it("keeps the Other box one line high until it is entered, and open from then on (T-1183)", async () => {
+    stubFetch();
+    const view = renderCard();
+    await view.findByText("Awaiting your answer");
+    const look = await todouLook();
+    const [first, second] = view.getAllByRole("textbox", {
+      name: "Other / additional thoughts",
+    });
+    const box = (input = first) =>
+      input?.closest(".todou-question-editor") as HTMLElement;
+    const height = (input?: HTMLElement) =>
+      look.on(box(input))["min-height"] ?? "none";
+    expect(height()).toBe("none");
+
+    act(() => first?.focus());
+    expect(height()).not.toBe("none");
+    expect(height(second)).toBe("none");
+    // Left empty: closing now would move the option that is being pressed.
+    act(() => first?.blur());
+    fireEvent.click(optionButton(view, "dev"));
+    expect(height()).not.toBe("none");
+  });
+
+  it("opens the Other box that comes with words in it (T-1183)", async () => {
+    stubFetch();
+    writeDraft(questionsDraftKey(42), {
+      schema: { selected: [], declined: false, other: "a third way" },
+    });
+    const view = renderCard();
+    await view.findByText("a third way");
+    const boxes = view.container.querySelectorAll(".todou-question-editor");
+    expect(
+      [...boxes].map((box) =>
+        box.classList.contains("todou-question-editor--entered"),
+      ),
+    ).toEqual([true, false]);
   });
 
   it("draws an answered card's unpicked options in the muted colour, unfaded", async () => {

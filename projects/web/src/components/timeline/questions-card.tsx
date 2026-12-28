@@ -468,19 +468,32 @@ function SettledAt({ at }: { at: string }) {
   return <Timestamp value={at} className="whitespace-nowrap" />;
 }
 
-/** The lid's words on an open card: whom it waits for, and for how much. */
+/**
+ * The lid's words on an open card: whom it waits for, and for how much. Once
+ * one of several is answered, how many are (T-1183), which a screen reader is
+ * told as it changes.
+ */
 function OpenTitle({
   children,
   component,
+  answered = 0,
 }: {
   children: string;
   component: QuestionsComponent;
+  answered?: number;
 }) {
   const count = component.questions.length;
   return (
     <ToolbarItemText>
       <span className="todou-emphasis">{children}</span>
-      {` · ${count} ${count === 1 ? "question" : "questions"}`}
+      {" · "}
+      <span role="status">
+        {count === 1
+          ? "1 question"
+          : answered === 0
+            ? `${count} questions`
+            : `${answered} of ${count} answered`}
+      </span>
     </ToolbarItemText>
   );
 }
@@ -598,14 +611,12 @@ function AnswerForm({
     setDrafts(latest.current);
   };
 
-  const complete = component.questions.every((q) =>
-    resolved(drafts[q.key] ?? emptyDraft()),
-  );
-  const blocked = !complete || submit.isPending;
-  const [forcing, setForcing] = useState(false);
   const openCount = component.questions.filter(
     (q) => !resolved(drafts[q.key] ?? emptyDraft()),
   ).length;
+  const complete = openCount === 0;
+  const blocked = !complete || submit.isPending;
+  const [forcing, setForcing] = useState(false);
 
   // The gated submit's one remaining job: point at the first question this
   // reader has not answered. A native `disabled` button cannot take even
@@ -681,7 +692,12 @@ function AnswerForm({
           )
         }
       >
-        <OpenTitle component={component}>Awaiting your answer</OpenTitle>
+        <OpenTitle
+          component={component}
+          answered={component.questions.length - openCount}
+        >
+          Awaiting your answer
+        </OpenTitle>
       </QuestionsLid>
       <div className="todou-questions-card-body todou-questions-card-body--kind-form">
         {component.questions.map((q) => (
@@ -862,6 +878,10 @@ function QuestionForm({
   const id = useId();
   const legendId = `${id}-question`;
   const refCompletion = useRefCompletion(slug, issueNumber);
+  // The box for other words is one line high until the reader enters it, and
+  // from then on keeps the room it took, left empty or not: closing with the
+  // press that leaves it, it would move what is under that press.
+  const [entered, setEntered] = useState(draft.other !== "");
 
   // Two and four stand in pairs, any other number in threes.
   const across = {
@@ -1001,23 +1021,29 @@ function QuestionForm({
         </RadioGroup>
       )}
       {change !== undefined && (
-        <MarkdownEditor
-          initialValue={draft.other}
-          ownerManagedDirty
-          readOnly={disabled}
-          ariaLabel="Other / additional thoughts"
-          onChange={(text) => {
-            onChange((d) => ({ ...d, other: text }));
-          }}
-          placeholder={
-            draft.declined
-              ? "Why not? (optional, markdown)"
-              : "Other / additional thoughts… (optional, markdown; combines with selections)"
-          }
-          className="todou-question-editor"
-          extensions={refCompletion}
-          onSubmit={onSubmit}
-        />
+        // biome-ignore lint/a11y/noStaticElementInteractions: nothing to press here: it hears that the text box in it was entered, which orz's editor does not tell
+        <div onFocus={() => setEntered(true)}>
+          <MarkdownEditor
+            initialValue={draft.other}
+            ownerManagedDirty
+            readOnly={disabled}
+            ariaLabel="Other / additional thoughts"
+            onChange={(text) => {
+              onChange((d) => ({ ...d, other: text }));
+            }}
+            placeholder={
+              draft.declined
+                ? "Why not? (optional, markdown)"
+                : "Other / additional thoughts…"
+            }
+            className={clsx(
+              "todou-question-editor",
+              entered && "todou-question-editor--entered",
+            )}
+            extensions={refCompletion}
+            onSubmit={onSubmit}
+          />
+        </div>
       )}
     </fieldset>
   );
