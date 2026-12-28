@@ -106,7 +106,7 @@ describe("a scope's chips wrap beside their prefix (T-1004)", () => {
       [...plain.children].map((chip) => chip.getAttribute("title")),
     ).toEqual(["needs-brainstorm"]);
     expect(plain.getAttribute("class")).toBe(
-      "todou-label-chip-group inline-flex min-w-0 items-center",
+      "todou-label-chip-group inline-flex min-w-0 max-w-full items-center",
     );
     expect(look.on(plain)).toMatchObject(look.words("gap-1"));
   });
