@@ -5,6 +5,7 @@ import {
   type CardFrom,
   isCardRoute,
   parseCardFrom,
+  SPEC_ROUTE_ID,
 } from "@/lib/card-from.ts";
 import {
   CARD_MIN_W,
@@ -90,14 +91,15 @@ export function tierOf(width: number, shell: SkinShell = DEFAULT_SHELL): Tier {
 
 /**
  * The pages that stand beside the sidebar and hold no collection of their
- * own: Muted, All projects, and every page a project's header leads to
- * besides its list and board (T-936, T-973). A card is not one of them, nor
- * its spec.
+ * own: Muted, All projects, a person's page, and every page a project's header
+ * leads to besides its list and board (T-936, T-973, T-1186). A card is not
+ * one of them, nor its spec: whether those do is a matter of room.
  */
 function besideSidebar(routeId: string): boolean {
   return (
     routeId === MUTED_ROUTE ||
     routeId === PROJECTS_ROUTE ||
+    routeId === USER_ROUTE ||
     routeId === INSIGHTS_ROUTE ||
     routeId === NEW_ISSUE_ROUTE ||
     routeId === SEARCH_ROUTE ||
@@ -114,9 +116,21 @@ function collectionOf(
   return slug === undefined ? null : { kind: from, slug };
 }
 
-/** Whether a card alone leaves the sidebar where it is. */
-const keepsSidebar = (width: number, shell: SkinShell) =>
-  shell.cardKeepsSidebar && width >= shell.sidebarWidth + CARD_MIN_W;
+/**
+ * Which of a card alone and its spec leave the sidebar where it is: `both`,
+ * the `card` only, or neither. A spec has a column of files before its text,
+ * and gives none of its width away for the sidebar (T-1186).
+ */
+type Keeps = "both" | "card" | "neither";
+
+function keepsSidebar(width: number, shell: SkinShell): Keeps {
+  if (!shell.cardKeepsSidebar) return "neither";
+  const room = width - shell.sidebarWidth;
+  if (room >= Math.max(CARD_MIN_W, shell.pageMaxWidth)) return "both";
+  return room >= CARD_MIN_W ? "card" : "neither";
+}
+
+const isSpec = (routeId: string | undefined) => routeId === SPEC_ROUTE_ID;
 
 const NOTHING = { sidebar: false, collection: null, card: null };
 
@@ -148,8 +162,9 @@ function layoutIn(
   slug: string | undefined,
   from: CardFrom | undefined,
   tier: Tier,
-  framed: boolean,
+  keeps: Keeps,
 ): Layout {
+  const framed = keeps === "both" || (keeps === "card" && !isSpec(routeId));
   if (tier === "narrow") {
     return { ...NOTHING, card: from === undefined ? null : "alone", tier };
   }
@@ -160,8 +175,7 @@ function layoutIn(
     // under a card. The pane keeps holding the collection under a card
     // alone, so it comes back as it was left.
     if (from === "board" || tier === "float") {
-      // Its spec asks for all the width there is, whatever the look.
-      const card = framed && routeId === CARD_ROUTE_ID ? "framed" : "alone";
+      const card = framed ? "framed" : "alone";
       return { sidebar: true, collection, card, tier };
     }
     return { sidebar: tier === "three", collection, card: "beside", tier };
@@ -183,6 +197,7 @@ function layoutIn(
             tier,
           };
     case CARD_ROUTE_ID:
+    case SPEC_ROUTE_ID:
       return { ...NOTHING, sidebar: framed, tier };
     default:
       return routeId !== undefined && besideSidebar(routeId)
@@ -306,7 +321,7 @@ function widthOf(tier: Tier): number {
 const KEY_SEP = "\n";
 
 const readTier = () => tierOf(readLayoutWidth(), readSkinShell());
-const readFramed = () => keepsSidebar(readLayoutWidth(), readSkinShell());
+const readKeeps = () => keepsSidebar(readLayoutWidth(), readSkinShell());
 
 /** Both the window's width and the look that is on decide the layout. */
 function subscribeLayout(onChange: () => void): () => void {
@@ -322,6 +337,33 @@ function subscribeLayout(onChange: () => void): () => void {
  */
 export function useTier(): Tier {
   return useSyncExternalStore(subscribeLayout, readTier, () => "narrow");
+}
+
+/** What a control hung beside the page's column takes of what is there. */
+const HUNG_W = 32;
+
+/**
+ * Whether the column of a page, centred beside the sidebar or without it,
+ * leaves room at its side to hang a control in (T-461, T-1186).
+ */
+export function gutterFits(
+  width: number,
+  sidebar: boolean,
+  { sidebarWidth, pageMaxWidth }: SkinShell = DEFAULT_SHELL,
+): boolean {
+  const room = width - (sidebar ? sidebarWidth : 0);
+  return (room - pageMaxWidth) / 2 >= HUNG_W;
+}
+
+/** The same of the page on screen, by where the shell has put it. */
+export function useGutterFits({ sidebar, card }: Layout): boolean {
+  // Under a page alone the sidebar is still mounted, and not drawn.
+  const drawn = sidebar && card !== "alone";
+  return useSyncExternalStore(
+    subscribeLayout,
+    () => gutterFits(readLayoutWidth(), drawn, readSkinShell()),
+    () => false,
+  );
 }
 
 /**
@@ -346,7 +388,11 @@ export function useLayout(): Layout {
     },
   });
   const tier = useTier();
-  const framed = useSyncExternalStore(subscribeLayout, readFramed, () => false);
+  const keeps = useSyncExternalStore<Keeps>(
+    subscribeLayout,
+    readKeeps,
+    () => "neither",
+  );
   return useMemo(() => {
     const [routeId = "", slug = "", from = ""] = key.split(KEY_SEP);
     return layoutIn(
@@ -354,9 +400,9 @@ export function useLayout(): Layout {
       slug === "" ? undefined : slug,
       parseCardFrom(from),
       tier,
-      framed,
+      keeps,
     );
-  }, [key, tier, framed]);
+  }, [key, tier, keeps]);
 }
 
 /**

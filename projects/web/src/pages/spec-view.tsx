@@ -140,6 +140,7 @@ import { useLayoutContext, useWidthQuery } from "@/lib/content-width.tsx";
 import type { ImageText } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { fileDiffOf } from "@/lib/file-diff.ts";
+import { useGutterFits } from "@/lib/layout.ts";
 import { readWindowPlace } from "@/lib/return-view-history.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { smoothly } from "@/lib/smoothly.ts";
@@ -436,13 +437,15 @@ function SpecViewBody({
   const returnState = useReturnLinkState();
   // Below `sm` the header's nav carries the way back and this toolbar carries
   // none; from there the arrow travels with the identity, and past 1440px it
-  // hangs in the gutter the centred column leaves (T-461).
+  // hangs in the gutter the centred column leaves (T-461), if the sidebar
+  // leaves one too.
   // Beside the collection the card was opened from it carries none: the
   // spec closes with a ✕ at the bar's end instead (T-936).
   const layout = useLayoutContext();
   const withCollection = layout.card === "beside" ? layout.collection : null;
   const toolbarCarriesBack = useMediaQuery(SM_UP) && withCollection === null;
-  const backFloats = useMediaQuery(XL_UP);
+  const gutter = useGutterFits(layout);
+  const backFloats = useMediaQuery(XL_UP) && gutter;
   // Where the file rail joins the layout, and the Files sheet goes. Both this
   // and the next are asked of the box the page is in, which beside the pane
   // is not the window (T-904).

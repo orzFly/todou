@@ -175,7 +175,7 @@
   :is(.todou-inbox, .todou-issue-list--trash) .todou-issue-list-toolbar {
     padding-inline: 12px;
   }
-  .todou-issue-rows.orz-list[data-framed] {
+  .todou-issue-rows.orz-list {
     margin: 0 12px;
     padding: 12px 0 0;
     overflow: visible;
@@ -233,7 +233,7 @@
     color: var(--b);
   }
   /* in a card the card is its box */
-  .orz-card .todou-issue-rows.orz-list[data-framed] {
+  .orz-card .todou-issue-rows.orz-list {
     margin: -9px -13px -11px;
     padding: 0;
   }

@@ -50,21 +50,26 @@ import { pendingReminder } from "@/lib/remind-once.ts";
  * What a group of rows stands in: orz's framed `List`, a groove with the rows
  * as blocks laid in it and the group's head cut into its top (T-1085). A
  * `status`, what the group holds, has its colour mixed into the groove's floor, as a board
- * column's is into its lane.
+ * column's is into its lane. In a card that is all about them the rows stand
+ * on the card's face, `framed={false}`: it is their box already.
  *
  * `beside` always: a row is only ever `current` while its card stands beside
  * the list, and where the card covers the list the list is not drawn.
  */
 export function IssueRows({
   status,
+  framed = true,
   className,
   style,
   ...props
-}: ComponentProps<"div"> & { status?: Pick<Status, "color"> }) {
+}: ComponentProps<"div"> & {
+  status?: Pick<Status, "color">;
+  framed?: boolean;
+}) {
   return (
     <List
       variant="listbox"
-      framed
+      framed={framed}
       beside
       data-colored={status === undefined ? undefined : ""}
       className={clsx("todou-issue-rows", className)}

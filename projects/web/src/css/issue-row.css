@@ -138,6 +138,14 @@
     .todou-issue-rows {
       @apply text-ui;
     }
+    /* On a card's face, out to its edges: the words of a row stand under the
+       card's title, and its ground goes past them on both sides. */
+    .orz-card .todou-issue-rows:not([data-framed]) {
+      @apply -mx-3;
+    }
+    .orz-card .todou-issue-rows:not([data-framed]) .todou-issue-row {
+      @apply px-2;
+    }
     /* As orz rings a row whose link is its child. */
     .todou-issue-row:has(.todou-issue-row-title:focus-visible) {
       @apply z-2 focus-ring-inset;

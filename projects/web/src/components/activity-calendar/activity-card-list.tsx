@@ -130,7 +130,7 @@ export function ActivityCardList({
               <Skeleton className="h-4 w-6" />
             </CardHeader>
             <CardContent>
-              <IssueRows>
+              <IssueRows framed={false}>
                 <ul>
                   {SKELETON_ROWS.map((row) => (
                     <IssueListRowSkeleton
@@ -167,7 +167,7 @@ export function ActivityCardList({
               )
             ) : (
               <TimestampProvider timeZone={timezone}>
-                <IssueRows>
+                <IssueRows framed={false}>
                   <ul ref={rows} style={refWidthStyle(refWidth)}>
                     {selection.items.map((card) => (
                       // The shared row, with every affordance it cannot back switched

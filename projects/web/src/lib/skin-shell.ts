@@ -15,8 +15,14 @@ export type SkinShell = {
    */
   contentMaxWidth: number;
   /**
+   * The widest a page is drawn, padding included, as `todou-page-main--reading`
+   * is in the look's stylesheet.
+   */
+  pageMaxWidth: number;
+  /**
    * Whether the sidebar stays beside a card that has the window to itself,
-   * where the card still gets the width it needs.
+   * where the card still gets the width it needs, and beside its spec, where
+   * that still gets the most it takes (T-1186).
    */
   cardKeepsSidebar: boolean;
   /**
@@ -31,6 +37,7 @@ export const DEFAULT_SHELL: SkinShell = {
   sidebarWidth: 212,
   // As wide as a card opened on its own (`todou-page-main--reading`).
   contentMaxWidth: 1152,
+  pageMaxWidth: 1152,
   // As the design it is drawn to has it (T-1085).
   cardKeepsSidebar: true,
   nativeScrollbars: false,

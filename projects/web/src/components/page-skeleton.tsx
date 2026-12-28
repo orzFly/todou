@@ -42,6 +42,7 @@ export type PageSkeletonKind =
   | "sections"
   | "home"
   | "muted"
+  | "user"
   | "trash"
   | "new-issue"
   | "attachment-frame"
@@ -143,6 +144,8 @@ export function PageSkeleton({
       return <HomeSkeleton />;
     case "muted":
       return <MutedSkeleton />;
+    case "user":
+      return <UserProfileSkeleton />;
     case "trash":
       return <TrashSkeleton />;
     case "new-issue":
@@ -1104,7 +1107,7 @@ export function IssueRowsSkeleton() {
   return (
     <Waits>
       <CardContent aria-hidden data-testid="issue-rows-skeleton">
-        <IssueRows data-loading="">
+        <IssueRows framed={false} data-loading="">
           <ul>
             {ISSUE_ROWS.map((row) => (
               <IssueListRowSkeleton key={row.id} width={row.width} dense />
@@ -1153,7 +1156,8 @@ export function UserProfileSkeleton() {
     <Waits>
       <div
         className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start"
-        data-testid="user-profile-skeleton"
+        data-testid="page-skeleton"
+        data-kind="user"
       >
         <div className="min-w-0 space-y-6">
           <div

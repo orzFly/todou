@@ -578,6 +578,7 @@ const mutedRoute = createRoute({
 const userRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/users/$ref",
+  staticData: { pageSkeleton: "user" },
   component: UserPage,
   validateSearch: userSearchSchema,
   search: { middlewares: [activityDateSearchMiddleware] },

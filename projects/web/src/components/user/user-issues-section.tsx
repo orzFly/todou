@@ -251,7 +251,7 @@ export function UserIssuesSection({
         </CardContent>
       ) : (
         <CardContent className="grid gap-2">
-          <IssueRows>
+          <IssueRows framed={false}>
             <ul ref={rows} style={refWidthStyle(refWidth)}>
               {items.map((item) => (
                 <IssueRow

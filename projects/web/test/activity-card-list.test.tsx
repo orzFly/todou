@@ -271,14 +271,14 @@ describe("ActivityCardList cards", () => {
     ]);
     expect(view.getByRole("heading").textContent).toBe("Jul 2");
     // The day is a card, headed by its name and count (T-755), and its rows
-    // lie in a groove of their own in it, as the other card lists' (T-1085).
+    // stand on the card's face, as the user page's do (T-1186).
     const header = view
       .getByRole("heading")
       .closest("[data-slot=card-header]") as HTMLElement;
     expect(header.closest("[data-slot=card]")).not.toBeNull();
     const rows = cards[0].closest("[data-slot=list]") as HTMLElement;
     partOf(rows, "list");
-    expect(rows.hasAttribute("data-framed")).toBe(true);
+    expect(rows.hasAttribute("data-framed")).toBe(false);
     expect(header.closest("[data-slot=card]")?.contains(rows)).toBe(true);
     expect(rows.contains(header)).toBe(false);
     expect(dayTotal(view)).toBe("17");

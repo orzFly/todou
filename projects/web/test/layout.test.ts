@@ -4,6 +4,7 @@ import {
   cardMove,
   collectionShift,
   coversCollection,
+  gutterFits,
   type Layout,
   layoutOf,
   type Tier,
@@ -19,12 +20,16 @@ import type { SkinShell } from "../src/lib/skin-shell.ts";
  * rules has to change this table too.
  */
 
-const WIDTHS = [900, 1024, 1267, 1268, 1479, 1480, 1691, 1692, 1920] as const;
+const WIDTHS = [
+  900, 1024, 1267, 1268, 1363, 1364, 1479, 1480, 1691, 1692, 1920,
+] as const;
 const TIER: Record<(typeof WIDTHS)[number], Tier> = {
   900: "narrow",
   1024: "float",
   1267: "float",
   1268: "float",
+  1363: "float",
+  1364: "float",
   1479: "float",
   1480: "two",
   1691: "two",
@@ -91,7 +96,7 @@ const PAGES: {
     routeId: "/authed/settings/profile",
     wide: nothing,
   },
-  { name: "a user's page", routeId: "/authed/users/$ref", wide: nothing },
+  { name: "a user's page", routeId: "/authed/users/$ref", wide: sidebarOnly },
   {
     name: "project search",
     routeId: "/authed/projects/$slug/search",
@@ -143,14 +148,14 @@ describe("pages that are not a card", () => {
 /**
  * A card or its spec, by where it was opened from and how wide the window is.
  * From 1268 a card that has the window to itself leaves the sidebar where it
- * is (T-1085); a spec takes the whole of it.
+ * is (T-1085); its spec from 1364, where it is no narrower for it (T-1186).
  */
 function cardShape(
   routeId: string,
   from: string | undefined,
   width: number,
 ): Shape {
-  const framed = routeId === CARD && width >= 1268;
+  const framed = width >= (routeId === CARD ? 1268 : 1364);
   if (from !== "inbox" && from !== "list" && from !== "board") {
     return framed ? sidebarOnly : nothing;
   }
@@ -184,7 +189,7 @@ describe("a card and its spec", () => {
   it("stands in the board's place at every width", () => {
     for (const width of WIDTHS) {
       expect(coversCollection(at(CARD, "board", width)), `${width}`).toBe(true);
-      expect(at(SPEC, "board", width).card, `${width}`).toBe("alone");
+      expect(coversCollection(at(SPEC, "board", width)), `${width}`).toBe(true);
     }
   });
 
@@ -378,10 +383,33 @@ describe("collectionShift (T-962)", () => {
   });
 });
 
+describe("gutterFits (T-1186)", () => {
+  it("hangs a control beside the column wherever the window is 1440px wide", () => {
+    // Less the scrollbar's gutter, with the sidebar and without it.
+    expect(gutterFits(1430, false)).toBe(true);
+    expect(gutterFits(1430, true)).toBe(true);
+  });
+
+  it("does not where the sidebar and the column leave nothing between them", () => {
+    expect(gutterFits(212 + 1152, true)).toBe(false);
+    const wider: SkinShell = {
+      sidebarWidth: 204,
+      contentMaxWidth: Number.POSITIVE_INFINITY,
+      pageMaxWidth: 1240,
+      cardKeepsSidebar: true,
+      nativeScrollbars: true,
+    };
+    expect(gutterFits(1485, true, wider)).toBe(false);
+    expect(gutterFits(1485, false, wider)).toBe(true);
+    expect(gutterFits(1508, true, wider)).toBe(true);
+  });
+});
+
 describe("a look that keeps the sidebar beside a card (T-1075)", () => {
   const shell: SkinShell = {
     sidebarWidth: 200,
     contentMaxWidth: Number.POSITIVE_INFINITY,
+    pageMaxWidth: 1240,
     cardKeepsSidebar: true,
     nativeScrollbars: false,
   };
@@ -419,17 +447,26 @@ describe("a look that keeps the sidebar beside a card (T-1075)", () => {
     expect(under(CARD, "list", ROOM - 1).card).toBe("alone");
   });
 
-  it("leaves a card beside its collection, and a spec, as they are", () => {
+  it("leaves a card beside its collection as it is", () => {
     expect(under(CARD, "list", 2000).card).toBe("beside");
-    expect(under(SPEC, undefined, 2000).sidebar).toBe(false);
-    expect(under(SPEC, "board", 2000).card).toBe("alone");
   });
 
-  it("gives a card the whole window where the look says so", () => {
+  it("gives a spec all it takes first, the more where its pages are wider (T-1186)", () => {
+    const room = 200 + 1240;
+    expect(under(SPEC, undefined, room)).toMatchObject({ sidebar: true });
+    expect(under(SPEC, undefined, room - 1)).toMatchObject({ sidebar: false });
+    expect(under(SPEC, "board", room).card).toBe("framed");
+    expect(under(SPEC, "board", room - 1).card).toBe("alone");
+  });
+
+  it.each([
+    ["a card", CARD],
+    ["a spec", SPEC],
+  ])("gives %s the whole window where the look says so", (_, routeId) => {
     const whole = { ...shell, cardKeepsSidebar: false };
     for (const from of [undefined, "inbox", "list", "board"]) {
       const { sidebar, card } = layoutOf({
-        routeId: CARD,
+        routeId,
         params: { slug: "alpha" },
         search: from === undefined ? {} : { from },
         width: from === "board" || from === undefined ? 2000 : ROOM,

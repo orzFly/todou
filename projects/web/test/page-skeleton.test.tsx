@@ -42,6 +42,7 @@ const KINDS: PageSkeletonKind[] = [
   "sections",
   "home",
   "muted",
+  "user",
   "trash",
   "new-issue",
   "search",
@@ -351,6 +352,14 @@ describe("home's and the muted page's routes (T-797, T-904)", () => {
     expect(router.routesById["/authed/inbox/muted"].options.staticData).toEqual(
       { pageSkeleton: "muted" },
     );
+  });
+});
+
+describe("a user's page's route (T-1186)", () => {
+  it("declares its own shape, so nothing else is drawn before it", () => {
+    expect(router.routesById["/authed/users/$ref"].options.staticData).toEqual({
+      pageSkeleton: "user",
+    });
   });
 });
 

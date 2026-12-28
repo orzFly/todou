@@ -7,6 +7,7 @@ import type { SkinShell } from "@/lib/skin-shell.ts";
 export const LUNA_SHELL: SkinShell = {
   sidebarWidth: 204,
   contentMaxWidth: Number.POSITIVE_INFINITY,
+  pageMaxWidth: 1240,
   cardKeepsSidebar: true,
   nativeScrollbars: true,
 };

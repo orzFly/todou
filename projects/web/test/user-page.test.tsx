@@ -234,7 +234,8 @@ describe("UserProfilePage (T-373)", () => {
       defaultOptions: { queries: { retry: false } },
     });
     const view = renderAt("/users/alice", client);
-    const skeleton = await view.findByTestId("user-profile-skeleton");
+    const skeleton = await view.findByTestId("page-skeleton");
+    expect(skeleton.dataset.kind).toBe("user");
     expect(skeleton.className).toContain("lg:grid-cols-[18rem_minmax(0,1fr)]");
     expect(skeleton.children).toHaveLength(2);
     expect(
@@ -299,10 +300,13 @@ describe("UserProfilePage (T-373)", () => {
       within(cards).getByTestId("issue-rows-skeleton"),
     ).getAllByTestId("issue-list-row-skeleton");
     expect(rows).toHaveLength(5);
-    // Each a real row, in the real rows' groove (T-1085), with what that holds
-    // in the same two places (T-935): the title, then the ref and the status.
+    // Each a real row, on the card's face as the real ones are (T-1186), with
+    // what that holds in the same two places (T-935): the title, then the ref
+    // and the status.
     for (const row of rows) {
-      expect(row.closest(".todou-issue-rows")).not.toBeNull();
+      expect(
+        row.closest(".todou-issue-rows:not([data-framed])"),
+      ).not.toBeNull();
       expect([...row.classList]).toContain("todou-issue-row");
       expect(row.children).toHaveLength(2);
       const [title, ref] = [
