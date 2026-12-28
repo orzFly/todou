@@ -200,6 +200,10 @@ window less the scrollbar's gutter):
                 reloaded: the row that was at the top of the screen comes
                 back within 2px of where it was, once the page has stopped
                 growing.
+  reload-frame  At 1600 and 800, the inbox and alpha's list without groups
+                scrolled 400px and reloaded, with every frame the app asks
+                for a frame late: the first frame that shows a row shows the
+                row that was first on screen first on screen.
   inbox-row     At 1880 and in the 424px column beside a card, the inbox's
                 labelled rows wear their labels, and every row the picker;
                 a picture of each is kept beside the report.
@@ -288,6 +292,8 @@ one at index 0 rather than a history one entry long.
                                 screen is still being captured.
   fault-restore-not-held        reload: the restore is not held past its
                                 first placement.
+  fault-restore-a-frame-late    reload-frame: a restore is first placed on the
+                                frame after the rows are drawn.
   fault-reads-at-render         one-switch: opening a card sends none of its
                                 reads, which the card sends as it renders.
   fault-no-reads-wait           one-switch: the card's transition renders it
@@ -5488,6 +5494,88 @@ async function checkReload(context, fixture, { rewrites = [] } = {}) {
 }
 
 /**
+ * Each frame the page asks for comes a frame late, and what is first on screen
+ * is read once each frame is painted. Rows drawn just ahead of a frame are
+ * painted before anything left to a frame can place them, which on its own
+ * happens to one reload in five or so (T-1151); late, it is every one.
+ */
+const FRAMES_LATE = `(() => {
+  const rowOnTop = ${rowOnTop};
+  const frame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (run) => frame(() => frame(run));
+  window.__rowsPainted = [];
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    const row = rowOnTop("");
+    const last = window.__rowsPainted.at(-1);
+    if (row && row.id !== last?.id) {
+      window.__rowsPainted.push({ id: row.id, top: row.top });
+    }
+    frame(() => port2.postMessage(0));
+  };
+  frame(() => port2.postMessage(0));
+})();`;
+
+/** A list read down and reloaded is not seen at its top first (T-1151). */
+async function checkReloadFrame(context, fixture, { rewrites = [] } = {}) {
+  const failures = [];
+  const measured = {};
+  for (const width of [1600, 800]) {
+    for (const [kind, path] of [
+      ["inbox", "/"],
+      ["list", "/projects/alpha?group=none"],
+    ]) {
+      const where = `${width}:${kind}`;
+      const page = await openPage(context, fixture, width, path, { rewrites });
+      try {
+        const pane = width === 1600 ? "[data-pane-collection]" : null;
+        await collectionReady(page, pane ?? "main");
+        await evaluate(
+          page,
+          (selector) => {
+            if (selector === null) window.scrollTo(0, 400);
+            else document.querySelector(selector).scrollTop = 400;
+          },
+          pane,
+        );
+        const { scroll } = await regionAtRest(page, pane);
+        const before = await evaluate(page, rowOnTop, "");
+        if (scroll < 300 || !before) {
+          return {
+            failures: [`${where}:scrolled-only-${scroll}`],
+            coverage: true,
+            measured,
+          };
+        }
+        await page.send("Page.addScriptToEvaluateOnNewDocument", {
+          source: FRAMES_LATE,
+        });
+        await reload(page);
+        await collectionReady(page, pane ?? "main");
+        await regionAtRest(page, pane);
+        const painted = await evaluate(page, () => window.__rowsPainted);
+        measured[where] = { before, painted };
+        if (painted.length === 0) {
+          return {
+            failures: [`${where}:no-row-painted`],
+            coverage: true,
+            measured,
+          };
+        }
+        if (painted[0].id !== before.id) {
+          failures.push(
+            `${where}:first-painted-${painted[0].id}-not-${before.id}`,
+          );
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  }
+  return { failures, measured };
+}
+
+/**
  * Wait until the scroll of `scroller` (the window's for null) and the height
  * it scrolls over have held for 1.5s, and return both. Longer than the gap
  * between a restore's first placement and the growth after it, which the
@@ -6124,6 +6212,10 @@ async function main() {
       );
       record("reload", await guard(() => checkReload(context, fixture)));
       record(
+        "reload-frame",
+        await guard(() => checkReloadFrame(context, fixture)),
+      );
+      record(
         "inbox-row",
         await guard(() =>
           checkInboxRow(context, fixture, { artifactDir: stack.dir }),
@@ -6382,6 +6474,15 @@ async function main() {
             module: "use-return-view.ts",
             from: "if (hold?.restore === owedTo) hold.watch();",
             to: "",
+          }),
+          { fault: true },
+        );
+        record(
+          "fault-restore-a-frame-late",
+          await rewritten(checkReloadFrame, {
+            module: "use-return-view.ts",
+            from: "awaitingSettle() || hasRendered(router.state)",
+            to: "awaitingSettle()",
           }),
           { fault: true },
         );

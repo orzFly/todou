@@ -189,10 +189,17 @@ export function useRegisterReturnLane(lane: ReturnLane | null): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies(lane?.loaded): what the announcement is FOR — the values the page reads out of the registry, which the effect body reaches through the registry rather than through a closure.
   // biome-ignore lint/correctness/useExhaustiveDependencies(lane?.canLoadMore): as above.
   // biome-ignore lint/correctness/useExhaustiveDependencies(lane?.exhausted): as above.
+  // biome-ignore lint/correctness/useExhaustiveDependencies(lane?.failed): as above.
   useEffect(() => {
     if (registry === undefined) return;
     announce(registry);
-  }, [registry, lane?.loaded, lane?.canLoadMore, lane?.exhausted]);
+  }, [
+    registry,
+    lane?.loaded,
+    lane?.canLoadMore,
+    lane?.exhausted,
+    lane?.failed,
+  ]);
   useEffect(() => {
     if (registry === undefined || name === undefined) return;
     return () => {

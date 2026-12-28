@@ -49,7 +49,12 @@ export type ReturnCollection = {
   tab?: InboxTab;
   /** Who a user page is about, for the back link's accessible name. */
   userLabel?: string;
-  /** Whether the page's own rows are on screen and measurable. */
+  /**
+   * Whether the page's own rows are on screen and measurable. A body that
+   * reports this up to its page does so in a layout effect: left to an effect
+   * after the paint, each step up is a frame in which the rows are seen at
+   * their top (T-1151).
+   */
   ready: boolean;
 };
 
@@ -231,6 +236,14 @@ function placeRegions(
   else requestAnimationFrame(attempt);
 }
 
+/** Whether the router has rendered the address it stands on. */
+function hasRendered(state: {
+  location: { href: string };
+  resolvedLocation?: { href: string };
+}): boolean {
+  return state.resolvedLocation?.href === state.location.href;
+}
+
 /** Inputs that hand the page to the reader; the set `@orz/ui`'s landing hold uses. */
 const READER_INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"];
 
@@ -333,6 +346,11 @@ function holdPlace(
   return { restore, watch, track, release };
 }
 
+/** Whether `view` was left scrolled at all. */
+function readDown(view: ReturnView): boolean {
+  return view.scroll.some(({ y }) => y > 0);
+}
+
 function sameTarget(a: ReturnTarget, b: ReturnTarget): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -345,6 +363,12 @@ function sameTarget(a: ReturnTarget, b: ReturnTarget): boolean {
 export function useReturnView(collection: ReturnCollection): {
   /** A restore is still owed something. */
   restoring: boolean;
+  /**
+   * The rows that are in are not to be drawn yet, but the page's placeholder:
+   * the place to put back is further down than they go, or among rows still
+   * to come, and drawn they would be seen at their top first (T-1151).
+   */
+  withheld: boolean;
   /**
    * Retire the restore outright, for the actions that mean the reader has
    * taken over the view: a filter, a group, a tab, a Load more of their own.
@@ -447,7 +471,15 @@ export function useReturnView(collection: ReturnCollection): {
    * state from the render before — and it would strip a target it has not
    * seen yet out of the entry it is meant to preserve.
    */
-  const pendingNow = useRef<{ view: ReturnView; locate: boolean } | null>(null);
+  const pendingNow = useRef<{
+    view: ReturnView;
+    locate: boolean;
+    /** Its rows have been drawn, and are not taken away again. */
+    drawn: boolean;
+  } | null>(null);
+  const [withheld, setWithheld] = useState(false);
+  const withheldNow = useRef(withheld);
+  withheldNow.current = withheld;
   /**
    * How deep each lane was when it was last asked for a page. A lane reports
    * itself loadable again the moment its request resolves, which is a render
@@ -478,6 +510,7 @@ export function useReturnView(collection: ReturnCollection): {
     held.current?.release();
     asked.current.clear();
     setPending(null);
+    setWithheld(false);
     reportPlaced();
   }, [reportPlaced]);
   if (registry !== undefined) registry.cancel = cancel;
@@ -500,6 +533,7 @@ export function useReturnView(collection: ReturnCollection): {
    */
   const takeOver = useCallback(() => {
     if (pendingNow.current !== null) pendingNow.current.locate = false;
+    setWithheld(false);
     setPending((value) =>
       value === null || !value.locate ? value : { ...value, locate: false },
     );
@@ -532,7 +566,7 @@ export function useReturnView(collection: ReturnCollection): {
       placing.current = false;
       const locate = entry.pending?.locate ?? true;
       asked.current.clear();
-      const restore = { view, locate };
+      const restore = { view, locate, drawn: false };
       pendingNow.current = restore;
       if (locate && view.scroll.length > 0) stood.current = view.scroll;
       held.current?.release();
@@ -545,6 +579,9 @@ export function useReturnView(collection: ReturnCollection): {
       setPending({ view, locate, generation: generation.current });
     };
     read();
+    // Not left to the render that `read` asks for: a transition closing a card
+    // waits for the place a while and no longer (T-962).
+    if (awaitingSettle()) step.current();
     let { href } = router.history.location;
     return router.history.subscribe(({ action }) => {
       const before = href;
@@ -679,6 +716,15 @@ export function useReturnView(collection: ReturnCollection): {
     // that failed and is waiting on the reader's Retry — is still owed, and
     // falling through here would throw away the record of what it owes.
     const waiting = owed.filter((lane) => !lane.exhausted);
+    /** Something is still to come before the place can be put back. */
+    const wait = () => {
+      // A read that failed is said where its rows go, with a Retry.
+      const failed = [...(registry?.lanes.values() ?? [])].some(
+        (lane) => lane.failed,
+      );
+      if (failed) owedTo.drawn = true;
+      setWithheld(!owedTo.drawn && owedTo.locate && readDown(owedTo.view));
+    };
     const reachable = waiting.filter(
       (lane) =>
         lane.canLoadMore && asked.current.get(lane.lane) !== lane.loaded,
@@ -688,10 +734,19 @@ export function useReturnView(collection: ReturnCollection): {
         asked.current.set(lane.lane, lane.loaded);
         lane.loadMore();
       }
+      wait();
       return;
     }
-    if (waiting.length > 0) return;
-    if (!latest.current.ready) return;
+    if (waiting.length > 0 || !latest.current.ready) {
+      wait();
+      return;
+    }
+    // Drawn by the render this asks for, whose step then places them.
+    owedTo.drawn = true;
+    if (withheldNow.current) {
+      setWithheld(false);
+      return;
+    }
     if (!owedTo.locate) {
       // Nothing left to position, and the pages are in: the entry now
       // describes the page as it stands rather than as it was asked to be.
@@ -729,10 +784,14 @@ export function useReturnView(collection: ReturnCollection): {
         const hold = held.current;
         if (hold?.restore === owedTo) hold.watch();
       },
-      // While a transition closing a card waits for this page, the browser
-      // runs no frames: a first attempt left to one would come only after the
+      // Rows that come in just ahead of a frame are seen at their top in it,
+      // unless they are placed in the commit that draws them (T-1151). Not
+      // where the router has yet to put the window at the top, as it does once
+      // a page it opened has rendered: that would undo this. And while a
+      // transition closing a card waits for this page, the browser runs no
+      // frames: a first attempt left to one would come only after the
       // transition had drawn the page where it mounted (T-962).
-      now: awaitingSettle(),
+      now: awaitingSettle() || hasRendered(router.state),
     });
   };
 
@@ -743,8 +802,10 @@ export function useReturnView(collection: ReturnCollection): {
     }, []),
   );
   // Also after every render of this page, which is what carries the first
-  // step: on the render a snapshot is read, nothing has announced yet.
-  useEffect(() => {
+  // step: on the render a snapshot is read, nothing has announced yet. Before
+  // the browser paints that render: left until after, a list whose rows came
+  // in just ahead of a frame was seen at its top first (T-1151).
+  useLayoutEffect(() => {
     step.current();
   });
 
@@ -774,5 +835,5 @@ export function useReturnView(collection: ReturnCollection): {
     });
   }, [pending, router, viewerId, sample]);
 
-  return { restoring: pending !== null, cancel };
+  return { restoring: pending !== null, withheld, cancel };
 }

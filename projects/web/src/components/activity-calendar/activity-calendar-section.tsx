@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { ActivityCalendarResponse } from "@todou/shared";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   loadMoreProjectActivityCalendar,
   loadMoreUserActivityCalendar,
@@ -140,7 +140,7 @@ export function ActivityCalendarSection(props: ActivityCalendarSectionProps) {
       initial.data !== undefined &&
       props.onInvalidDay
     );
-  useEffect(() => {
+  useLayoutEffect(() => {
     props.onReady?.(ready);
     return () => props.onReady?.(false);
   }, [props.onReady, ready]);

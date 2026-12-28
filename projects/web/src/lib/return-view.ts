@@ -216,6 +216,8 @@ export type ReturnLane = {
    * and one flag cannot say both.
    */
   exhausted: boolean;
+  /** A read of this lane failed, and the reader's Retry is what goes on. */
+  failed?: boolean;
   loadMore: () => void;
 };
 

@@ -128,6 +128,7 @@ export function returnLane(
   list: {
     data?: IssuePages;
     isPlaceholderData: boolean;
+    isError: boolean;
   },
   more: MoreIssues,
   narrowing = false,
@@ -139,6 +140,7 @@ export function returnLane(
     canLoadMore:
       !exhausted && !more.pending && more.error === null && !narrowing,
     exhausted,
+    failed: more.error !== null || (list.data === undefined && list.isError),
     loadMore: more.loadNextPage,
   };
 }

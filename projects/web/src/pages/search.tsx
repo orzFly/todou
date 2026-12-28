@@ -35,7 +35,7 @@ import {
   SearchIcon,
   SearchXIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useRefPlacement } from "@/api/prefs.ts";
 import { type JumpRow, useJumpRows } from "@/api/ref-jump.ts";
 import {
@@ -198,7 +198,7 @@ export function SearchResults({
   // not ready on purpose — the restore keeps waiting, so a reader who hits
   // Retry still lands where they left off (T-407).
   const rowsReady = q === "" || hasContent;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onReady?.(rowsReady);
   }, [onReady, rowsReady]);
 

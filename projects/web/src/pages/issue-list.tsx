@@ -46,6 +46,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -219,7 +220,10 @@ export function ProjectIssueListPage({
   const [bodyReady, setBodyReady] = useState(false);
 
   const ready = counts.data !== undefined && bodyReady;
-  useReturnView({ target: { kind: "list", slug, search: shown }, ready });
+  const { withheld } = useReturnView({
+    target: { kind: "list", slug, search: shown },
+    ready,
+  });
 
   const grouped = isGroupedList(search);
 
@@ -370,6 +374,7 @@ export function ProjectIssueListPage({
                     search={search}
                     typed={typed}
                     onCreateLabel={canCreateLabels ? createLabel : undefined}
+                    withheld={withheld}
                     onReady={setBodyReady}
                   />
                 ) : (
@@ -380,6 +385,7 @@ export function ProjectIssueListPage({
                     search={search}
                     typed={typed}
                     onCreateLabel={canCreateLabels ? createLabel : undefined}
+                    withheld={withheld}
                     onReady={setBodyReady}
                   />
                 )}
@@ -456,7 +462,7 @@ export function TrashView({
   });
   // Past its skeleton once the rows are in; a failed read stays not ready,
   // so a Retry can still put the reader back.
-  useReturnView({
+  const { withheld } = useReturnView({
     target: { kind: "list", slug, search: keyword.shown },
     ready: issues.data !== undefined && !project.isPending,
   });
@@ -577,7 +583,7 @@ export function TrashView({
           retrying={issues.isFetching}
           className="py-16"
         />
-      ) : issues.data === undefined || project.isPending ? (
+      ) : issues.data === undefined || project.isPending || withheld ? (
         <TrashBodySkeleton />
       ) : shown.length > 0 || narrowing ? (
         rows()
@@ -629,6 +635,7 @@ export function FlatIssueList({
   search,
   typed,
   onCreateLabel,
+  withheld = false,
   onReady,
 }: {
   slug: string;
@@ -637,6 +644,8 @@ export function FlatIssueList({
   search: IssueSearch;
   typed: string;
   onCreateLabel?: (name: string) => Promise<Label>;
+  /** Draw the placeholder still; see `useReturnView`'s `withheld`. */
+  withheld?: boolean;
   /** Whether this body is past its skeleton; see `useReturnView`'s `ready`. */
   onReady?: (ready: boolean) => void;
 }) {
@@ -648,6 +657,13 @@ export function FlatIssueList({
   const more = useMoreIssues(query.queryKey, issues);
   const data = issues.data;
   const hasContent = data !== undefined;
+  const narrowing = isNarrowing(typed, search, issues.isPlaceholderData);
+  // Here rather than with the rows: a return may have pages to read before
+  // any row is drawn.
+  useRegisterReturnLane({
+    lane: "flat",
+    ...returnLane(issues, more, narrowing),
+  });
   // A Load more that failed answers at the foot, where it was asked; the same
   // error is the query's too.
   const { replace, notice } = useReadFailure(
@@ -659,7 +675,7 @@ export function FlatIssueList({
   // A failed read stays "not ready" on purpose: the restore keeps waiting, so
   // a reader who hits Retry still lands where they left off instead of at the
   // top of a list that finally loaded (T-407).
-  useEffect(() => {
+  useLayoutEffect(() => {
     onReady?.(hasContent);
   }, [onReady, hasContent]);
 
@@ -680,7 +696,7 @@ export function FlatIssueList({
   // in flight. Query core drops that placeholder if the new request fails:
   // rows answered for the old filter are not content for the failed key and
   // must not survive underneath a refresh notice.
-  if (!hasContent) return <IssueListBodySkeleton flat />;
+  if (!hasContent || withheld) return <IssueListBodySkeleton flat />;
   return (
     <div className="space-y-3">
       {notice && (
@@ -698,8 +714,7 @@ export function FlatIssueList({
         allLabels={allLabels}
         search={search}
         typed={typed}
-        narrowing={isNarrowing(typed, search, issues.isPlaceholderData)}
-        placeholder={issues.isPlaceholderData}
+        narrowing={narrowing}
         more={more}
         onCreateLabel={onCreateLabel}
       />
@@ -719,6 +734,7 @@ export function GroupedIssueList({
   search,
   typed = "",
   onCreateLabel,
+  withheld = false,
   onReady,
 }: {
   slug: string;
@@ -729,6 +745,8 @@ export function GroupedIssueList({
   /** What the search box holds; see `narrowByTitle`. */
   typed?: string;
   onCreateLabel?: (name: string) => Promise<Label>;
+  /** Draw the placeholder still; see `useReturnView`'s `withheld`. */
+  withheld?: boolean;
   /** Whether this body is past its skeleton; see `useReturnView`'s `ready`. */
   onReady?: (ready: boolean) => void;
 }) {
@@ -753,7 +771,7 @@ export function GroupedIssueList({
     });
   }, []);
   const allAnswered = groups.every((status) => answered.has(status.id));
-  useEffect(() => {
+  useLayoutEffect(() => {
     onReady?.(allAnswered);
   }, [onReady, allAnswered]);
 
@@ -774,6 +792,7 @@ export function GroupedIssueList({
           search={search}
           typed={typed}
           onCreateLabel={onCreateLabel}
+          withheld={withheld}
           onAnswered={markAnswered}
         />
       ))}
@@ -925,6 +944,7 @@ function IssueGroup({
   search,
   typed,
   onCreateLabel,
+  withheld,
   onAnswered,
 }: {
   slug: string;
@@ -935,6 +955,8 @@ function IssueGroup({
   search: IssueSearch;
   typed: string;
   onCreateLabel?: (name: string) => Promise<Label>;
+  /** Draw the placeholder still; see `useReturnView`'s `withheld`. */
+  withheld: boolean;
   /** Whether this group's own first page has landed; see `GroupedIssueList`. */
   onAnswered?: (statusId: number, answered: boolean) => void;
 }) {
@@ -945,7 +967,11 @@ function IssueGroup({
   });
   const more = useMoreIssues(query.queryKey, group);
   const narrowing = isNarrowing(typed, search, group.isPlaceholderData);
-  const shown = useShownRows(group.data, typed, narrowing);
+  const shown = useShownRows(
+    withheld ? undefined : group.data,
+    typed,
+    narrowing,
+  );
   useReportShown(`status:${status.id}`, shown);
   const selection = useContext(SelectionContext);
   const numbers = useMemo(() => shown.map((issue) => issue.number), [shown]);
@@ -955,14 +981,14 @@ function IssueGroup({
     numbers.map((number) => ({ slug, number })),
   );
   const hasAnswered = group.data !== undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onAnswered?.(status.id, hasAnswered);
   }, [onAnswered, status.id, hasAnswered]);
   // Groups come and go with the status filter. One left behind as answered
   // would let the page start locating rows while a group that has just
   // remounted is still empty (T-407). Its deps are stable, so this cleanup is
   // the unmount and nothing else.
-  useEffect(
+  useLayoutEffect(
     () => () => onAnswered?.(status.id, false),
     [onAnswered, status.id],
   );
@@ -1018,7 +1044,7 @@ function IssueGroup({
           )}
         </IssueListHead>
         <ul ref={rows} style={refWidthStyle(refWidth)}>
-          {group.isPending && (
+          {(group.isPending || (withheld && hasAnswered)) && (
             <IssueListRowSkeleton select={selection !== null} />
           )}
           {group.isError && more.error === null && (
@@ -1047,7 +1073,7 @@ function IssueGroup({
         {/* Hidden while the first stage holds the screen: this button pages
             the query for the previous search word, and the count beside it is
             counting that word's matches. Both come back with the answer. */}
-        {!narrowing && group.data !== undefined && (
+        {!narrowing && !withheld && group.data !== undefined && (
           <GroupFoot
             page={group.data}
             remaining={total - shown.length}
@@ -1117,7 +1143,6 @@ function IssueList({
   search,
   typed,
   narrowing,
-  placeholder,
   more,
   onCreateLabel,
 }: {
@@ -1130,8 +1155,6 @@ function IssueList({
   typed: string;
   /** Whether `page` is still the previous search word's answer. */
   narrowing: boolean;
-  /** Whether `page` is the last filter's, up until this one's lands. */
-  placeholder: boolean;
   more: MoreIssues;
   onCreateLabel?: (name: string) => Promise<Label>;
 }) {
@@ -1142,15 +1165,6 @@ function IssueList({
   const refWidth = useRefColumnWidth(
     shown.map((issue) => ({ slug, number: issue.number })),
   );
-  useRegisterReturnLane({
-    lane: "flat",
-    ...returnLane(
-      { data: page, isPlaceholderData: placeholder },
-      more,
-      narrowing,
-    ),
-  });
-
   // Only once the server has answered may the screen say there is nothing:
   // while the first stage holds it, an empty list is a missing answer.
   if (shown.length === 0 && !narrowing) {

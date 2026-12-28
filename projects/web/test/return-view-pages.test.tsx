@@ -1068,15 +1068,38 @@ describe("the three ways a reader takes a restore over", () => {
       );
       if (timing === "committed gesture") {
         await restoreAnotherEntry();
-        await waitFor(() => expect(frames.size).toBeGreaterThan(0));
-        act(runFrame);
-        await waitFor(() =>
-          expect(entryOf(view.router).pending).toBeUndefined(),
-        );
+        await waitFor(() => {
+          act(runFrame);
+          expect(entryOf(view.router).pending).toBeUndefined();
+        });
         expect(restoreScrolls(scrollTo)).toEqual([{ top: 1_200 }]);
       }
     },
   );
+
+  it("is put back in the commit that draws the rows, before any frame (T-1151)", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+      5_000,
+    );
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+    const server = flatServer();
+    server.hold("c60");
+    const view = mountFlat(2, {
+      pending: snapshot({
+        pages: [{ lane: "flat", extraPages: 2 }],
+        scroll: [region({ region: "window", y: 900 })],
+      }),
+    });
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c60"]));
+    await settle(150);
+    expect(restoreScrolls(scrollTo)).toEqual([]);
+    // No frame ever runs from here: whatever places the list is the commit.
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    await act(async () => server.release("c60"));
+    await waitFor(() => expect(rowIds(view.container)).toEqual(ids(101, 90)));
+    expect(restoreScrolls(scrollTo)).toEqual([{ top: 900 }]);
+  });
 
   it("a filter change stops the replay outright", async () => {
     const server = flatServer({
@@ -1114,11 +1137,13 @@ describe("the three ways a reader takes a restore over", () => {
     const server = flatServer();
     // The second replayed page is still out, so the click lands while the
     // restore is mid-replay — the only moment at which the two can collide.
+    // Left at its top, since a list read down shows no button before the
+    // place in it can be put back (T-1151).
     server.hold("c90");
     const view = mountFlat(3, {
       pending: snapshot({
         pages: [{ lane: "flat", extraPages: 3 }],
-        scroll: [region({ region: "window", y: 900 })],
+        scroll: [region({ region: "window", y: 0 })],
       }),
     });
     // Named by the word it wears mid-replay, which is the premise rather than
@@ -1149,6 +1174,88 @@ describe("the three ways a reader takes a restore over", () => {
     expect(cursorsOf(server)).toEqual(["c60", "c90"]);
     expect(entryOf(view.router).pending).toBeUndefined();
     expect(restoreScrolls(scrollTo)).toEqual([]);
+  });
+});
+
+// ————— what is seen before the place can be put back —————
+
+describe("a list read down is not seen at its top while the rest arrives (T-1151)", () => {
+  const readTo = (extraPages: number, y: number) =>
+    snapshot({
+      pages: [{ lane: "flat", extraPages }],
+      scroll: [region({ region: "window", y })],
+    });
+  const placeholder = (view: { container: HTMLElement }) =>
+    view.container.querySelector("[data-slot=skeleton]") !== null;
+
+  it("draws its rows with the last page the place is owed", async () => {
+    const server = flatServer();
+    server.hold("c60");
+    server.hold("c90");
+    const view = mountFlat(3, { pending: readTo(3, 900) });
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c60"]));
+    await waitFor(() => expect(placeholder(view)).toBe(true));
+    expect(rowIds(view.container)).toEqual([]);
+    await act(async () => server.release("c60"));
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c60", "c90"]));
+    expect(rowIds(view.container)).toEqual([]);
+    await act(async () => server.release("c90"));
+    await waitFor(() => expect(rowIds(view.container)).toEqual(ids(101, 120)));
+    expect(placeholder(view)).toBe(false);
+  });
+
+  it("draws them as they come where it was left at its top", async () => {
+    const server = flatServer();
+    server.hold("c90");
+    const view = mountFlat(3, { pending: readTo(3, 0) });
+    await waitFor(() => expect(cursorsOf(server)).toEqual(["c60", "c90"]));
+    expect(rowIds(view.container)).toEqual(ids(101, 90));
+  });
+
+  it("draws what is in once the reader scrolls", async () => {
+    const server = flatServer();
+    server.hold("c60");
+    const view = mountFlat(3, { pending: readTo(3, 900) });
+    await waitFor(() => expect(placeholder(view)).toBe(true));
+    act(() => {
+      window.dispatchEvent(new Event("wheel"));
+    });
+    expect(rowIds(view.container)).toEqual(ids(101, 60));
+  });
+
+  it("draws what is in once a page fails, and its Retry with it", async () => {
+    const server = flatServer();
+    server.failing.add("c60");
+    const view = mountFlat(3, { pending: readTo(3, 900) });
+    await view.findByRole("button", { name: "Retry" });
+    expect(rowIds(view.container)).toEqual(ids(101, 60));
+  });
+
+  it("waits for every group, and not for one that failed", async () => {
+    const answers = new Map<number, () => void>();
+    const fails = new Set<number>();
+    vi.spyOn(api, "listIssues").mockImplementation(async (_slug, params) => {
+      const [status] = (params?.status ?? []) as number[];
+      const own = status === next.id ? cards(301, next) : cards(101, todo);
+      await new Promise<void>((resolve) => {
+        answers.set(status ?? 0, resolve);
+      });
+      if (fails.has(status ?? 0)) throw new Error("the server had a problem");
+      return page(own.slice(0, 5), null);
+    });
+    const pending = snapshot({
+      target: { kind: "list", slug: "alpha", search: {} },
+      scroll: [region({ region: "window", y: 900 })],
+    });
+    const view = mountList({ path: "/projects/alpha", pending });
+    await waitFor(() => expect(answers.size).toBe(2));
+    await act(async () => answers.get(next.id)?.());
+    await settle();
+    expect(rowIds(view.container)).toEqual([]);
+
+    fails.add(todo.id);
+    await act(async () => answers.get(todo.id)?.());
+    await waitFor(() => expect(rowIds(view.container)).toEqual(ids(301, 5)));
   });
 });
 

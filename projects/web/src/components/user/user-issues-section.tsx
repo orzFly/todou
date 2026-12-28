@@ -23,7 +23,7 @@ import type {
   UserIssueState,
 } from "@todou/shared";
 import { ListTodoIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import {
   hasMoreIssues,
   isFillFailure,
@@ -157,14 +157,14 @@ export function UserIssuesSection({
   // too — the restore keeps waiting, so Retry still lands them where they
   // were (T-407).
   const rowsReady = hasContent && !more.pending;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onReady?.(rowsReady);
   }, [onReady, rowsReady]);
   // A section that has gone back to its skeleton — the page's own read reset,
   // a logout — must not leave the page above it describing itself as
   // measurable. Its dep is stable, so this cleanup is the unmount and nothing
   // else.
-  useEffect(() => () => onReady?.(false), [onReady]);
+  useLayoutEffect(() => () => onReady?.(false), [onReady]);
 
   return (
     <Card ref={rootRef} role="region" aria-labelledby={headingId}>
