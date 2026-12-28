@@ -7,7 +7,10 @@
  * reader reads has one title for each page and a name for the field a title
  * is changed in, a control that takes itself off the page hands the focus on,
  * with a ring for the keyboard alone and without moving the page, and a save
- * that is refused leaves the focus in the field it was refused for.
+ * that is refused leaves the focus in the field it was refused for. A page read
+ * half way stays where it is as Tab goes along what is pinned to it, an overlay
+ * hands the focus back as it begins to close, and no toast lies on the box a
+ * comment is written in.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -35,6 +38,7 @@ const { values: args } = parseArgs({
 });
 
 const DESK = { width: 1280, height: 800 };
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 /** WCAG 2.2 SC 1.4.10's window. */
 const NARROW = { width: 320, height: 640 };
 const SLUG = "keys";
@@ -246,7 +250,8 @@ for (const [name, path] of Object.entries(TITLED)) {
     name,
     path,
     viewport: DESK,
-    ready: "h1, [role=heading][aria-level='1']",
+    // Not by the role, which the fault takes.
+    ready: "h1, [aria-level='1']",
     run: async (page) => {
       await sleep(600);
       const titles = (await told(page))
@@ -453,6 +458,315 @@ for (const [name, { path, presses, back, alone }] of Object.entries(RETURNS)) {
 }
 
 /**
+ * Tab along the header, the bar under it and the comment box, from the middle
+ * of the page (T-1194): each is in sight there, and nothing has to scroll.
+ */
+const BARS = {
+  "bars-of-a-spec": {
+    path: (at) => `${HOME}/issues/${at.spec}/spec?v=2&file=design.md`,
+    ready: "[data-testid=annotated-markdown] p",
+  },
+  "bars-of-a-card": {
+    path: (at) => `${HOME}/issues/${at.long}`,
+    ready: "[data-testid=floating-title-bar]",
+  },
+};
+for (const [name, { path, ready }] of Object.entries(BARS)) {
+  CASES.push({
+    name,
+    path,
+    ready,
+    viewport: DESK,
+    run: async (page) => {
+      await until(
+        page,
+        () => document.documentElement.scrollHeight > innerHeight * 2,
+        "a page to scroll",
+      );
+      await sleep(500);
+      const count = await evaluate(page, () => {
+        const all = [
+          ...document.querySelectorAll(
+            "a[href],button,input,textarea,[contenteditable=true],[tabindex]",
+          ),
+        ].filter(
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.disabled &&
+            el.closest("[inert]") === null &&
+            el.checkVisibility({ visibilityProperty: true }),
+        );
+        window.__stops = all.flatMap((el, i) =>
+          i > 0 &&
+          el.closest("header.sticky, .todou-spec-toolbar, .todou-issue-dock")
+            ? [[all[i - 1], el]]
+            : [],
+        );
+        return window.__stops.length;
+      });
+      const middle = await evaluate(page, () =>
+        Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6),
+      );
+      const moved = [];
+      let reached = 0;
+      for (let i = 0; i < count; i++) {
+        await evaluate(
+          page,
+          (i, top) => {
+            window.__stops[i][0].focus({ preventScroll: true });
+            scrollTo({ top, behavior: "instant" });
+          },
+          i,
+          middle,
+        );
+        await sleep(80);
+        await press(page, "Tab");
+        await sleep(120);
+        const at = await evaluate(
+          page,
+          (i) => ({
+            there: window.__stops[i][1] === document.activeElement,
+            y: Math.round(scrollY),
+            name: (
+              window.__stops[i][1].ariaLabel ?? window.__stops[i][1].innerText
+            ).slice(0, 30),
+          }),
+          i,
+        );
+        if (at.there) reached++;
+        if (at.y !== middle) moved.push(`${at.name}: ${at.y}`);
+      }
+      return {
+        // One of a group of tabs is not a stop of Tab's own.
+        ok: moved.length === 0 && reached > 10 && reached >= count - 1,
+        saw: { middle, count, reached, moved },
+      };
+    },
+    faults: {
+      "the-padding-stays": {
+        css: "html{scroll-padding:140px 0 100px!important}",
+      },
+    },
+  });
+}
+
+/**
+ * Where the focus is from an overlay beginning to close to its having gone: on
+ * what opened it, and never on nothing, nor on what a screen reader is still
+ * kept from. The sheet stands beside the page and the dialog over it.
+ */
+const HANDED_BACK = {
+  "a-sheet-hands-back": {
+    path: (at) => `${HOME}/issues/${at.noted}/spec?file=design.md`,
+    viewport: PHONE,
+    opener: ".todou-block-comment-trigger",
+  },
+  "metadata-hands-back": {
+    path: (at) => `${HOME}/issues/${at.noted}`,
+    viewport: DESK,
+    opener: '[aria-label="Edit metadata"]',
+  },
+};
+for (const [name, { path, viewport, opener }] of Object.entries(HANDED_BACK)) {
+  CASES.push({
+    name,
+    path,
+    viewport,
+    ready: opener,
+    run: async (page) => {
+      await sleep(600);
+      await evaluate(page, (q) => document.querySelector(q).focus(), opener);
+      await press(page, "Enter");
+      await until(
+        page,
+        () =>
+          document
+            .querySelector("[role=dialog][data-state=open]")
+            ?.contains(document.activeElement),
+        "the focus in what opened",
+      );
+      await sleep(400);
+      await evaluate(
+        page,
+        (q) => {
+          const opener = document.querySelector(q);
+          window.__seen = [];
+          const look = () => {
+            const el = document.activeElement;
+            const closing = document.querySelector("[role=dialog]");
+            if (closing?.dataset.state !== "open") {
+              const now =
+                el === document.body
+                  ? "nothing"
+                  : el !== opener
+                    ? "something else"
+                    : el.closest("[aria-hidden=true]")
+                      ? "the opener, hidden"
+                      : "the opener";
+              if (window.__seen.at(-1) !== now) window.__seen.push(now);
+            }
+            requestAnimationFrame(look);
+          };
+          look();
+        },
+        opener,
+      );
+      await press(page, "Escape");
+      await sleep(900);
+      const saw = await evaluate(page, () => window.__seen);
+      return { ok: saw.join() === "the opener", saw };
+    },
+    faults: {
+      // As it was handed back before UI-685.
+      "once-it-has-gone": {
+        script: `{
+          const real = HTMLElement.prototype.focus;
+          HTMLElement.prototype.focus = function (how) {
+            const closing = document.querySelector("[role=dialog][data-state=closed]");
+            if (closing === null) return real.call(this, how);
+            requestAnimationFrame(() => this.focus(how));
+          };
+        }`,
+      },
+    },
+  });
+}
+
+/** Where the toast is, and what it has under it of what is pinned to the foot. */
+const overTheBox = (page) =>
+  evaluate(page, () => {
+    const toast = document
+      .querySelector("[data-sonner-toast]")
+      ?.getBoundingClientRect();
+    const foot = [
+      ...document.querySelectorAll(
+        ".todou-issue-dock, .todou-composer-opener-layer:not([inert])",
+      ),
+    ]
+      .map((el) => [el.className.split(" ")[0], el.getBoundingClientRect()])
+      .filter(([, box]) => box.width > 0 && box.top < innerHeight);
+    return {
+      toast: toast && [Math.round(toast.top), Math.round(toast.bottom)],
+      foot: foot.map(([name, box]) => [name, Math.round(box.top)]),
+      under: foot
+        .filter(
+          ([, box]) =>
+            toast &&
+            toast.bottom > box.top &&
+            toast.top < box.bottom &&
+            toast.right > box.left &&
+            toast.left < box.right,
+        )
+        .map(([name]) => name),
+    };
+  });
+/**
+ * A toast stands over the box a comment is written in, or over the button that
+ * stands in for it on a phone, and goes up as the box grows (T-1187).
+ */
+for (const [name, viewport] of [
+  ["toast-over-the-box", DESK],
+  ["toast-over-the-button", PHONE],
+]) {
+  CASES.push({
+    name,
+    path: (at) => `${HOME}/issues/${at.long}`,
+    viewport,
+    touch: viewport === PHONE,
+    ready: "[aria-label='description actions']",
+    run: async (page) => {
+      await until(
+        page,
+        () => document.documentElement.scrollHeight > innerHeight * 2,
+        "a page to scroll",
+      );
+      await sleep(600);
+      await pressOn(page, /^description actions$/, "key");
+      await sleep(400);
+      await pressOn(page, /^Copy link$/, "mouse");
+      await until(
+        page,
+        () => document.querySelector("[data-sonner-toast]") !== null,
+        "a toast",
+      );
+      await sleep(900);
+      const folded = await overTheBox(page);
+      if (viewport === PHONE) await pressOn(page, /^Comment$/, "mouse");
+      await until(
+        page,
+        () => {
+          const box = document.querySelector(
+            ".todou-issue-dock [contenteditable=true]",
+          );
+          box?.focus();
+          return box !== null && box === document.activeElement;
+        },
+        "the box to write in",
+      );
+      await page.send("Input.insertText", {
+        text: "One\nTwo\nThree\nFour\nFive\nSix",
+      });
+      await sleep(900);
+      const draft = await overTheBox(page);
+      return {
+        ok: [folded, draft].every(
+          ({ toast, foot, under }) =>
+            toast && foot.length > 0 && under.length === 0,
+        ),
+        saw: { folded, draft },
+      };
+    },
+    faults: {
+      "in-the-corner": {
+        css: "[data-sonner-toaster]{translate:none!important}",
+      },
+    },
+  });
+}
+
+/**
+ * The newer version's toast has room under the last lines of an old one, and
+ * stays in it: it would keep off that as off any bar, and lie on the lines.
+ */
+CASES.push({
+  name: "toast-in-its-own-room",
+  path: (at) => `${HOME}/issues/${at.spec}/spec?v=1&file=design.md`,
+  viewport: DESK,
+  ready: "[data-sonner-toast]",
+  run: async (page) => {
+    await until(
+      page,
+      () => document.documentElement.scrollHeight > innerHeight * 2,
+      "a page to scroll",
+    );
+    await evaluate(page, () =>
+      scrollTo({
+        top: document.documentElement.scrollHeight,
+        behavior: "instant",
+      }),
+    );
+    await sleep(1200);
+    const saw = await evaluate(page, () => ({
+      toast: Math.round(
+        document.querySelector("[data-sonner-toast]").getBoundingClientRect()
+          .top,
+      ),
+      words: Math.round(
+        [...document.querySelectorAll("[data-testid=annotated-markdown] p")]
+          .at(-1)
+          .getBoundingClientRect().bottom,
+      ),
+    }));
+    return { ok: saw.words > 0 && saw.words <= saw.toast, saw };
+  },
+  faults: {
+    "off-its-room-too": {
+      css: "[data-testid=newer-version-room]{width:100%!important}",
+    },
+  },
+});
+
+/**
  * What the focus is in once a save has been refused, and what that field says
  * of itself (T-1180). The button that sent it was disabled meanwhile, and a
  * dialog that closes hands the focus back by itself: neither may have it.
@@ -605,6 +919,23 @@ async function seed(stack) {
     `# Design\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1}, ${i % 4 === 0 ? word : "the same"}, with words enough to push its link over to the right, to where the toast stands: [link ${i + 1}](https://example.com/${i}).`).join("\n\n")}\n`;
   await push(lines("old"), "The first round.");
   await push(lines("new"), "The second round.");
+  const noted = await issue("A card with a comment on its spec");
+  await call("POST", `/projects/${SLUG}/issues/${noted}/spec/push`, {
+    files: [{ path: "design.md", body: "# Design\n\nWhat it says.\n" }],
+  });
+  await call("POST", `/projects/${SLUG}/issues/${noted}/spec/reviews`, {
+    version: 1,
+    verdict: "comment",
+    comments: [
+      {
+        anchor: { version: 1, path: "design.md", line_start: 3, line_end: 3 },
+        body: "Which one?",
+      },
+    ],
+  });
+  await call("PATCH", `/projects/${SLUG}/issues/${noted}/metadata`, {
+    entries: [{ namespace: "demo", key: "one", value: "two" }],
+  });
   // Its text opens with a link, which is not what an editor goes back to.
   const text = "[a link](https://example.com) and some words.";
   const linked = await issue("A card to edit", text);
@@ -623,7 +954,7 @@ async function seed(stack) {
   await call("PATCH", `/projects/${SLUG}`, {
     block_clear_status_id: statuses.at(-2).id,
   });
-  return { cookie, at: { long, spec, linked } };
+  return { cookie, at: { long, spec, linked, noted } };
 }
 
 /** `picture`: where to leave what the case ended on. */

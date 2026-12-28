@@ -400,7 +400,7 @@
     margin: 0;
     padding-left: 21px;
   }
-  .orz-markdown li.task-list-item > input {
+  .orz-markdown li.task-list-item input[type="checkbox"] {
     float: left;
     appearance: none;
     display: grid;
@@ -411,7 +411,7 @@
     border: 1px solid var(--face-edge);
     background: linear-gradient(135deg, var(--face-dark), var(--paper) 75%);
   }
-  .orz-markdown li.task-list-item > input:checked::before {
+  .orz-markdown li.task-list-item input[type="checkbox"]:checked::before {
     content: "";
     width: 10px;
     height: 8px;

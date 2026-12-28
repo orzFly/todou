@@ -135,10 +135,9 @@ diffs-container > [slot^="annotation-"] {
 
 /* A card opening beside or in place of the collection it was opened from,
    and closing back to it (T-936). The router names the move with a
-   view transition type (`transitionTypes` in `lib/layout.ts`); nothing else
-   starts a view transition. The header rides above every group, which is
-   where it stands on the page: a scrolled card's snapshot reaches up under
-   it. */
+   view transition type (`transitionTypes` in `lib/layout.ts`). The header
+   rides above every group, which is where it stands on the page: a scrolled
+   card's snapshot reaches up under it. */
 [data-vt="header"] {
   view-transition-name: todou-header;
 }
@@ -150,6 +149,24 @@ diffs-container > [slot^="annotation-"] {
 }
 [data-vt="card"] {
   view-transition-name: todou-card;
+}
+/* orz starts a transition too, to fade the page over to another theme, and
+   names no type. A part with a name is lifted out of the page for as long as
+   one is on, over the menu the theme is picked in, which was gone until the
+   page had changed. What a name has a part stand as, it stands as meanwhile. */
+html:active-view-transition:not(
+    :active-view-transition-type(
+        card-open-three,
+        card-open-two,
+        card-close-three,
+        card-close-two,
+        card-slide-in,
+        card-slide-out
+      )
+  )
+  [data-vt] {
+  view-transition-name: none;
+  isolation: isolate;
 }
 /* What fades by itself as the card scrolls, the title mirror, is drawn as it
    stands once the card has landed: a fade of its own on top of the
@@ -170,7 +187,14 @@ diffs-container > [slot^="annotation-"] {
 /* The page around the groups, and every group's own size and place, change
    at once: what moves is said below, per group, with transform and opacity
    alone. */
-::view-transition-old(root) {
+html:active-view-transition-type(
+    card-open-three,
+    card-open-two,
+    card-close-three,
+    card-close-two,
+    card-slide-in,
+    card-slide-out
+  )::view-transition-old(root) {
   display: none;
 }
 ::view-transition-new(root),

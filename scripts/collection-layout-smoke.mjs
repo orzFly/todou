@@ -17,6 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { rewriteModules } from "./lib/rewrite-modules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const NAME = "collection-layout-smoke";
@@ -155,6 +156,11 @@ window less the scrollbar's gutter):
                 card fades out. Frames at 0, 100 and 200ms of each are kept
                 beside the report. Asked for less motion, no animation in the
                 transition moves anything.
+  theme         At 1880 with a card beside the list, and at 1280 on the
+                list: another theme picked in the menu lifts no part of the
+                page over it. orz fades the page over with a transition of
+                its own, and a part named for the card's is drawn on top of
+                everything for as long as one is on.
   window-scroll Beside the list, alone over it and on a narrow window: a
                 #comment- address puts its comment in the middle of the
                 strip the page leaves between its pinned layers and its
@@ -295,6 +301,8 @@ one at index 0 rather than a history one entry long.
   fault-content-unbounded       centred: the content's width is unbounded.
   fault-collection-still        motion: the collection's slide is set to
                                 nothing.
+  fault-named-throughout        theme: the page's parts keep the names of the
+                                card's transition in every other.
   fault-no-capture-wait         capture: a commit goes ahead while the old
                                 screen is still being captured.
   fault-restore-not-held        reload: the restore is not held past its
@@ -713,67 +721,6 @@ function keepRecords(page) {
         .map((arg) => arg.value ?? arg.description ?? arg.unserializableValue)
         .join(" "),
     );
-  });
-}
-
-/**
- * The page served one of the app's modules with a string in it replaced: a
- * self-test fault in the app's own code, out of reach of a page script.
- * The dev server serves each module as a file of its own, so the fault is
- * exactly the edit, and reaches only this page. Each rewrite notes whether
- * it found its string, so a fault that was never injected is not taken for
- * one no check caught.
- */
-async function rewriteModules(page, rewrites) {
-  await page.send("Network.enable");
-  await page.send("Network.setCacheDisabled", { cacheDisabled: true });
-  await page.send("Fetch.enable", {
-    patterns: rewrites.map(({ module }) => ({
-      urlPattern: `*/${module}*`,
-      requestStage: "Response",
-    })),
-  });
-  page.on("Fetch.requestPaused", (event) => {
-    void (async () => {
-      const { requestId } = event;
-      const rewrite = rewrites.find(({ module }) =>
-        new URL(event.request.url).pathname.endsWith(`/${module}`),
-      );
-      try {
-        if (!rewrite || event.responseStatusCode !== 200) {
-          await page.send("Fetch.continueRequest", { requestId });
-          return;
-        }
-        const { body, base64Encoded } = await page.send(
-          "Fetch.getResponseBody",
-          { requestId },
-        );
-        const text = base64Encoded
-          ? Buffer.from(body, "base64").toString("utf8")
-          : body;
-        rewrite.applied = text.includes(rewrite.from);
-        await page.send("Fetch.fulfillRequest", {
-          requestId,
-          responseCode: 200,
-          // Not cached under its own validators, so no later page is
-          // served the fault from the cache.
-          responseHeaders: [
-            ...event.responseHeaders.filter(
-              ({ name }) =>
-                !/^(etag|last-modified|cache-control|content-length)$/i.test(
-                  name,
-                ),
-            ),
-            { name: "Cache-Control", value: "no-store" },
-          ],
-          body: Buffer.from(text.replace(rewrite.from, rewrite.to)).toString(
-            "base64",
-          ),
-        });
-      } catch {
-        // The page closed under it.
-      }
-    })();
   });
 }
 
@@ -5501,6 +5448,92 @@ async function checkCloseRestyle(context, fixture, { scripts = [] } = {}) {
   return { failures, read };
 }
 
+/** The names the page's parts have as each transition that names no type starts. */
+const READ_NAMES = `(() => {
+  window.__untyped = [];
+  const start = document.startViewTransition;
+  if (!start) return;
+  document.startViewTransition = function (arg) {
+    const transition = start.call(document, arg);
+    if (!arg?.types?.length) {
+      window.__untyped.push(
+        [...document.querySelectorAll("[data-vt]")].map((part) => [
+          part.dataset.vt,
+          getComputedStyle(part).viewTransitionName,
+        ]),
+      );
+    }
+    return transition;
+  };
+})();`;
+
+const NAMED_THROUGHOUT = injectStyle(
+  ["header", "sidebar", "collection", "card"]
+    .map(
+      (part) =>
+        `[data-vt="${part}"][data-vt] { view-transition-name: todou-${part} !important; }`,
+    )
+    .join("\n"),
+);
+
+/**
+ * Another theme picked where the page's parts have names for the card's
+ * transition (T-1194): the menu it was picked in was gone from the list's page
+ * until the page had changed.
+ */
+async function checkTheme(context, fixture, { scripts = [] } = {}) {
+  const failures = [];
+  const read = {};
+  for (const [width, path] of [
+    [1880, `/projects/alpha/issues/${fixture.deepCard.number}?from=list`],
+    [1280, "/projects/alpha"],
+  ]) {
+    const page = await openPage(context, fixture, width, path, {
+      scripts: [READ_NAMES, ...scripts],
+    });
+    try {
+      await collectionReady(page);
+      await sleep(500);
+      const menu = await evaluate(page, linkInView, '[aria-label="Theme"]');
+      if (!menu) return { failures: [`${width}:no-menu`], coverage: true };
+      await click(page, menu);
+      await until(
+        page,
+        "the themes",
+        () => document.querySelector('[aria-label="Mode"] button') !== null,
+      );
+      await sleep(300);
+      const dark = await evaluate(
+        page,
+        linkInView,
+        '[aria-label="Mode"] button:nth-of-type(3)',
+      );
+      if (!dark) return { failures: [`${width}:no-dark`], coverage: true };
+      await click(page, dark);
+      await sleep(900);
+      const [parts, ...more] = await evaluate(page, () => {
+        // The pages of a context share it, and the next one picks this too.
+        localStorage.removeItem("todou-theme");
+        return window.__untyped;
+      });
+      // No transition, or a page with none of the parts on it, says nothing.
+      if (!parts?.some(([part]) => part === "collection") || more.length > 0) {
+        return {
+          failures: [`${width}:not-read`],
+          coverage: true,
+          timelines: { parts, more },
+        };
+      }
+      read[width] = parts;
+      for (const [part, name] of parts)
+        if (name !== "none") failures.push(`${width}:${part}-is-${name}`);
+    } finally {
+      await page.close();
+    }
+  }
+  return { failures, read };
+}
+
 /** A `::selection` rule that reaches the root, as orz's did before orzui UI-519. */
 const SELECTION_ON_ROOT = injectStyle(
   "::selection { color: var(--orz-selection-foreground); }",
@@ -6308,6 +6341,7 @@ async function main() {
           checkMotion(context, fixture, { artifactDir: stack.dir }),
         ),
       );
+      record("theme", await guard(() => checkTheme(context, fixture)));
       record(
         "window-scroll",
         await guard(() => checkWindowScroll(context, fixture)),
@@ -6511,6 +6545,15 @@ async function main() {
               checkCloseRestyle(context, fixture, {
                 scripts: [SELECTION_ON_ROOT],
               }),
+            ),
+          ),
+          { fault: true },
+        );
+        record(
+          "fault-named-throughout",
+          caught(
+            await guard(() =>
+              checkTheme(context, fixture, { scripts: [NAMED_THROUGHOUT] }),
             ),
           ),
           { fault: true },

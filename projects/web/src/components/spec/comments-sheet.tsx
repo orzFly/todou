@@ -56,14 +56,6 @@ export function CommentsSheet({
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
-        // Where the focus already went with the press that closed it, to
-        // another block's count or to the composer, it stays: handed back to
-        // this block's, it would close that one's sheet as it opened.
-        onCloseAutoFocus={(event) => {
-          const { activeElement, body } = document;
-          if (activeElement !== null && activeElement !== body)
-            event.preventDefault();
-        }}
         // Over an on-screen keyboard, as the review's dialog is (T-1191), and
         // never so high that the block has no room over it.
         data-vv-follow=""
@@ -183,7 +175,12 @@ export function useCommentsFoot(): { room: ReactNode; foot: CommentsFoot } {
       under.height === 0
         ? null
         : createPortal(
-            <div ref={room} aria-hidden style={{ height: under.height }} />,
+            // No width: the toasts keep off the sheet, and not off its room.
+            <div
+              ref={room}
+              aria-hidden
+              style={{ height: under.height, width: 0 }}
+            />,
             document.body,
           ),
     foot,

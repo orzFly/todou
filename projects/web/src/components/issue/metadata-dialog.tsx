@@ -481,12 +481,12 @@ export function MetadataDialog({
           // never had, leaving focus on body — with nothing left on screen to
           // hand it to, there is no landing to prefer over that (T-430).
           if (trigger === null) return;
-          // Radix takes the focus back after this handler runs, so handing it
-          // over synchronously here would be overwritten; a frame later the
-          // dialog is gone and the trigger keeps it.
           event.preventDefault();
+          // Now, not a frame later: the page is hidden from a screen reader
+          // until the dialog has gone, and orz shows it again at what takes
+          // the focus in here (UI-685).
           // Bare focus can scroll the trigger into view via html scroll-padding (T-388).
-          requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+          trigger.focus({ preventScroll: true });
         }}
       >
         <DialogHeader>

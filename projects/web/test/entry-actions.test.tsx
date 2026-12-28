@@ -375,6 +375,15 @@ function referenceRow(): HTMLElement {
 }
 
 /**
+ * The submenu, a search box over a list. It carries the name for both: a
+ * screen reader said it twice where its list had it as well (UI-688).
+ */
+const SUBMENU = { name: "Reference in a new issue" } as const;
+const projectList = () =>
+  within(screen.getByRole("dialog", SUBMENU)).getByRole("listbox");
+const queryProjectList = () => screen.queryByRole("dialog", SUBMENU);
+
+/**
  * Open the `…`, then the Reference submenu, and return its listbox.
  *
  * With `→`, not a click: a click on that row now files the card in this
@@ -383,9 +392,7 @@ function referenceRow(): HTMLElement {
 async function openQuoteTargets(view: View) {
   await openMenu(view);
   fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
-  return waitFor(() =>
-    screen.getByRole("listbox", { name: "Reference in a new issue" }),
-  );
+  return waitFor(() => projectList());
 }
 
 function quoteParams(option: HTMLElement): URLSearchParams {
@@ -437,9 +444,7 @@ describe("Reference in a new issue", () => {
     // Radix closes a submenu on ArrowLeft; inside a text box past its start
     // that key moves the caret, so the menu has to stay standing.
     expect(listbox.isConnected).toBe(true);
-    expect(
-      screen.queryByRole("listbox", { name: "Reference in a new issue" }),
-    ).toBeTruthy();
+    expect(queryProjectList()).toBeTruthy();
   });
 
   it("filters the destinations by name", async () => {
@@ -516,9 +521,7 @@ describe("Reference in a new issue", () => {
     fireEvent.click(other, { ctrlKey: true });
     expect(view.router.state.location.pathname).toBe("/");
     expect(screen.getByRole("menu")).toBeTruthy();
-    expect(
-      screen.getByRole("listbox", { name: "Reference in a new issue" }),
-    ).toBeTruthy();
+    expect(projectList()).toBeTruthy();
   });
 
   it("puts this project first, marked (current), and only once", async () => {
@@ -614,9 +617,7 @@ describe("Reference in a new issue, from a project the reader only reads", () =>
 
     // Every way in opens the list, the mouse's click with it.
     fireEvent.click(row);
-    const listbox = await waitFor(() =>
-      screen.getByRole("listbox", { name: "Reference in a new issue" }),
-    );
+    const listbox = await waitFor(() => projectList());
     expect(view.router.state.location.pathname).toBe("/");
     const options = within(listbox).getAllByRole("option");
     expect(options.map(targetSlug).sort()).toEqual(["other", "third"]);
@@ -633,9 +634,7 @@ describe("Reference in a new issue, from a project the reader only reads", () =>
     });
     await openMenu(view);
     fireEvent.keyDown(referenceRow(), { key: "Enter" });
-    await waitFor(() =>
-      screen.getByRole("listbox", { name: "Reference in a new issue" }),
-    );
+    await waitFor(() => projectList());
     expect(view.router.state.location.pathname).toBe("/");
   });
 
@@ -694,9 +693,7 @@ describe("the Reference row itself", () => {
 
     // Read before awaiting the navigation: opening the submenu is synchronous,
     // while afterwards the whole tree is gone and nothing could be found.
-    expect(
-      screen.queryByRole("listbox", { name: "Reference in a new issue" }),
-    ).toBeNull();
+    expect(queryProjectList()).toBeNull();
     await waitFor(() =>
       expect(view.router.state.location.pathname).toBe(
         "/projects/p/issues/new",
@@ -712,9 +709,7 @@ describe("the Reference row itself", () => {
     row.focus();
     fireEvent.keyDown(row, { key: "Enter" });
 
-    expect(
-      screen.queryByRole("listbox", { name: "Reference in a new issue" }),
-    ).toBeNull();
+    expect(queryProjectList()).toBeNull();
     await waitFor(() =>
       expect(view.router.state.location.pathname).toBe(
         "/projects/p/issues/new",
@@ -736,11 +731,7 @@ describe("the Reference row itself", () => {
     fireEvent.pointerDown(row, { pointerType: "touch" });
     fireEvent.click(row);
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("listbox", { name: "Reference in a new issue" }),
-      ).toBeTruthy(),
-    );
+    await waitFor(() => expect(projectList()).toBeTruthy());
     expect(view.router.state.location.pathname).toBe("/");
   });
 
@@ -753,9 +744,7 @@ describe("the Reference row itself", () => {
     expect(screen.getByRole("menu")).toBeTruthy();
     // Radix would open the submenu on this click, and the list pulls focus
     // into its search box — out of the tab the reader is still standing in.
-    expect(
-      screen.queryByRole("listbox", { name: "Reference in a new issue" }),
-    ).toBeNull();
+    expect(queryProjectList()).toBeNull();
   });
 
   // Nothing here resets the submenu when the menu closes, and nothing needs
@@ -771,9 +760,7 @@ describe("the Reference row itself", () => {
     // Radix — which only opens what is closed — takes nothing from the flag
     // that ⌘-click sets. Left standing, it eats a later honest open.
     fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
-    await waitFor(() =>
-      screen.getByRole("listbox", { name: "Reference in a new issue" }),
-    );
+    await waitFor(() => projectList());
     fireEvent.click(referenceRow(), { metaKey: true });
 
     press(trigger);
@@ -782,29 +769,21 @@ describe("the Reference row itself", () => {
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
     fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("listbox", { name: "Reference in a new issue" }),
-      ).toBeTruthy(),
-    );
+    await waitFor(() => expect(projectList()).toBeTruthy());
   });
 
   it("comes back with the project list closed", async () => {
     const view = renderComment();
     const trigger = await openMenu(view);
     fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
-    await waitFor(() =>
-      screen.getByRole("listbox", { name: "Reference in a new issue" }),
-    );
+    await waitFor(() => projectList());
 
     press(trigger);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     press(trigger);
     await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
 
-    expect(
-      screen.queryByRole("listbox", { name: "Reference in a new issue" }),
-    ).toBeNull();
+    expect(queryProjectList()).toBeNull();
   });
 });
 
@@ -904,9 +883,7 @@ describe("EntryActionsMenu on the issue body", () => {
     expect(row.has("quote_comment")).toBe(false);
 
     fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
-    const listbox = await waitFor(() =>
-      screen.getByRole("listbox", { name: "Reference in a new issue" }),
-    );
+    const listbox = await waitFor(() => projectList());
     const option = quoteParams(within(listbox).getAllByRole("option")[0]);
     expect(option.get("quote_issue")).toBe("7");
     expect(option.has("quote_comment")).toBe(false);

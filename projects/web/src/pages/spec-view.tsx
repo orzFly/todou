@@ -1685,13 +1685,15 @@ function SpecViewBody({
 
       {/* Room for the last lines to come out from under the toast. It stays
           once the toast is closed, or a reader at the page's end would see
-          the page fall; it only stops being counted. */}
+          the page fall; it only stops being counted. A height and no width:
+          the toasts keep off what `useScrollInsets` is told of across from
+          them, and this one would keep off its own room, over the last lines. */}
       {!isCurrent && (
         <div
           ref={newerToastOpen ? newerCoverRef : undefined}
           aria-hidden
           data-testid="newer-version-room"
-          style={{ height: newerCover }}
+          style={{ height: newerCover, width: 0 }}
         />
       )}
     </div>

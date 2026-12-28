@@ -4,7 +4,8 @@
  * dragging over other rows selects them (or deselects, starting on a checked
  * box), on the issue list, the board and the attachment list — with real
  * mouse input, against what only a real browser decides: hit testing, text
- * selection, the click a release sends, and the Board's card drag.
+ * selection, the click a release sends, and the Board's card drag, to a column
+ * that only peeks in at the window's edge as well (T-1175).
  * Usage: node scripts/sweep-select-smoke.mjs [--keep] [--shots DIR] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
@@ -16,6 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { rewriteModules } from "./lib/rewrite-modules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const HELP = `sweep-select-smoke — drag across checkboxes to select (T-772)
@@ -27,10 +29,11 @@ board and an issue's attachments: a sweep from an unchecked box adds the rows it
 crosses, one from a checked box removes them, a release back on the first box
 keeps it, a press that never moves is a click, a drag from a title still selects
 text, a sweep across board cards never picks a card up, and a drag from a card's
-body still moves it.
+body still moves it, into a column of which only an edge is in the window too.
 
 Then a fault run strips every sweep start marker, and every sweep case must
-turn red, so a pass is evidence the checks can fail.
+turn red, so a pass is evidence the checks can fail. A second one has the board
+pass over a column less than half in view, for the drop on such a one.
 
 --keep        Retain isolated artifacts under .tmp/ after cleanup.
 --shots DIR   Write a PNG per step into DIR.
@@ -38,6 +41,12 @@ Exit codes: 0 pass, 1 assertion, 2 infrastructure error.
 `;
 
 const VIEWPORT = { width: 1280, height: 900, deviceScaleFactor: 1 };
+/** The board as it was before UI-691: near its end only a column half in view is a target. */
+const HALF_IN_VIEW = {
+  module: "@orz_ui_components_board.js",
+  from: "if (!end.scrolled) return at;",
+  to: "",
+};
 const FAULT = `(() => {
   const strip = () => {
     for (const el of document.querySelectorAll("[data-sweep-start]"))
@@ -206,6 +215,23 @@ function cardBody(key) {
   return { point, hit: describe(document.elementFromPoint(at.x, at.y)) };
 }
 
+const innerEdge = VIEWPORT.width;
+/** The board's column that the window's right edge cuts, by its status's name. */
+function peeking() {
+  for (const head of document.querySelectorAll("[data-slot=board] h2")) {
+    const { left, right } = head
+      .closest("[data-slot=board-column]")
+      .getBoundingClientRect();
+    if (left < innerWidth && right > innerWidth)
+      return {
+        name: head.textContent.trim(),
+        left: Math.round(left),
+        share: (innerWidth - left) / (right - left),
+      };
+  }
+  return null;
+}
+
 function pageState() {
   return {
     selection: window.getSelection()?.toString() ?? "",
@@ -273,7 +299,7 @@ function withMouse(dir, chromium) {
   return launcher;
 }
 
-async function openPage(context, fixture, url, fault, scope) {
+async function openPage(context, fixture, url, fault, scope, rewrites = []) {
   const equals = fixture.cookie.indexOf("=");
   const page = await context.newPage({
     viewport: VIEWPORT,
@@ -284,6 +310,7 @@ async function openPage(context, fixture, url, fault, scope) {
     },
     scripts: fault ? [FAULT] : [],
   });
+  if (rewrites.length > 0) await rewriteModules(page, rewrites);
   await page.navigate(url);
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
@@ -564,8 +591,63 @@ async function main() {
       record(tag, results, fault ? SWEEP_CASES : []);
     };
 
+    // A card let go at once on a column that only peeks in.
+    const peek = async (fault) => {
+      const rewrites = fault ? [structuredClone(HALF_IN_VIEW)] : [];
+      const context = await browser.newContext();
+      try {
+        const page = await openPage(
+          context,
+          fixture,
+          fixture.boardUrl,
+          false,
+          undefined,
+          rewrites,
+        );
+        const mouse = new Mouse(page);
+        const column = await evaluate(page, peeking);
+        const [card] = await evaluate(page, rows);
+        const body = await evaluate(page, cardBody, card.key);
+        const to = column && { x: (column.left + innerEdge) / 2, y: 400 };
+        if (column && body.point) {
+          await mouse.press(body.point);
+          await mouse.move(to, 16);
+          await mouse.release();
+          await sleep(800);
+        }
+        const { items } = await fixture.call(
+          "GET",
+          `/projects/${fixture.slug}/issues?limit=50`,
+        );
+        const landed = items.find((i) => String(i.number) === card.key).status
+          .name;
+        record(
+          fault ? "peek-fault" : "peek",
+          [
+            {
+              name: "board:lands-where-it-peeks",
+              // Under half of it, or the board never passed over it.
+              ok: column?.share < 0.5 && landed === column.name,
+              detail: { column, to, landed, from: card.key },
+            },
+            ...rewrites.map(({ module, applied }) => ({
+              name: "fault-injected",
+              ok: applied !== true,
+              detail: { module, applied },
+            })),
+          ],
+          fault ? ["board:lands-where-it-peeks", "fault-injected"] : [],
+        );
+        await page.close();
+      } finally {
+        await context.close();
+      }
+    };
+
     await pass(false);
     await pass(true);
+    await peek(false);
+    await peek(true);
   } catch (error) {
     exitCode = 2;
     runs.push({ name: "runner-error", status: "fail", error: String(error) });

@@ -12,6 +12,7 @@ import {
   SplitButtonAction,
   SplitButtonMenu,
 } from "@orz/ui/components/split-button";
+import { useKeepClear } from "@orz/ui/lib/toast-clearance";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import { EditorShortcutsHelp } from "@orz/ui-codemirror/components/editor-shortcuts-help";
 import { revealBrokenCommands } from "@orz/ui-codemirror/extensions/slash-commands";
@@ -686,6 +687,10 @@ export function Composer({
   const afterComposing = useRef<(() => void) | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const engaged = useEngaged(root);
+  // The dock is an overlay of the page's, which the toasts keep off as it is.
+  // This one is over the page with the dock out of sight.
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  useKeepClear(opener);
   const staging = useStagedFiles();
   // Commands on their way: the box holds their only copy until they land. The
   // text of a box at rest is kept, and files not sent yet ask for themselves.
@@ -1221,6 +1226,7 @@ export function Composer({
             an open menu (T-1128). */}
             {!expanded && (
               <div
+                ref={setOpener}
                 inert={openerHidden}
                 data-state={openerHidden ? "hidden" : "shown"}
                 data-vv-follow=""
