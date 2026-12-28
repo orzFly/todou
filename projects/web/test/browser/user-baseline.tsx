@@ -298,8 +298,10 @@ function markRows(commentId?: number, annotationId?: number) {
   };
   markHover("comment-hover-card", commentId);
   markHover("spec-annotation-hover-card", annotationId);
+  // Beside the block from `md` up, and in a sheet from the window's foot below
+  // it (T-1178).
   const locate = document.querySelector(
-    '[data-slot="popover-content"] button[title="Scroll to what this points at"]',
+    '[role="dialog"] button[title="Scroll to what this points at"]',
   );
   // The locate control's own span, which T-435 stripped the `title` from:
   // the creation time it used to hide is visible beside it now.
