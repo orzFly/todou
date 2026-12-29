@@ -35,13 +35,13 @@ import {
   activityEventPredicate,
   activityMalformedEventPredicate,
   activityRevisionEvidence,
-} from "./evidence.ts";
+} from "./evidence-sql.ts";
 import {
   type ActivityEvidenceSource,
   activityLegacyRevisionBoundaryPredicate,
   activityLiveCandidatePredicate,
   activityMembershipPredicate,
-} from "./membership.ts";
+} from "./membership-sql.ts";
 import { OneAtATime } from "./one-at-a-time.ts";
 
 type Scope = { type: "project" | "user"; id: number };

@@ -1,263 +1,201 @@
-import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
+/**
+ * What counts as activity: the one statement of the rule, for writing, for
+ * filling in and for checking alike (T-1226). Raise `INSIGHTS_VERSION` when it
+ * changes, so that what is stored is worked out again.
+ */
+type Payload = Record<string, unknown>;
+type Check = (value: unknown) => boolean;
 
-/** Only these persisted events are evidence. New event kinds stay excluded. */
-export const ACTIVITY_EVENT_TYPES = [
-  "opened",
-  "closed",
-  "reopened",
-  "status_changed",
-  "title_changed",
-  "label_added",
-  "label_removed",
-  "assigned",
-  "unassigned",
-  "attachment_added",
-  "question_answered",
-  "spec_pushed",
-  "spec_review",
-  "spec_comments_resolved",
-  "block_added",
-  "block_removed",
-] as const;
+/**
+ * Why an event is or is not evidence. `excluded` ones are well formed and left
+ * out on purpose: a question closed by hiding it, a title set to itself.
+ * `malformed` ones are of a kind that counts, with a payload no writer of ours
+ * produces; they are logged by the check, and never fail a read.
+ */
+export type Verdict = "counts" | "excluded" | "malformed";
 
-const field = (value: SQLWrapper, key: string) => sql`(${value} -> ${key})`;
-const text = (value: SQLWrapper) => sql`(${value} #>> '{}')`;
-const object = (value: SQLWrapper) => sql`jsonb_typeof(${value}) = 'object'`;
-const string = (value: SQLWrapper) => sql`jsonb_typeof(${value}) = 'string'`;
-const nonempty = (value: SQLWrapper) =>
-  sql`(${string(value)} AND length(${text(value)}) > 0)`;
-const nullableString = (value: SQLWrapper) =>
-  sql`(${string(value)} OR ${value} = 'null'::jsonb)`;
+const isObject = (value: unknown): value is Payload =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isString: Check = (value) => typeof value === "string";
+const isText: Check = (value) => typeof value === "string" && value.length > 0;
+const isId: Check = (value) => Number.isSafeInteger(value) && Number(value) > 0;
+const isCount: Check = (value) =>
+  Number.isSafeInteger(value) && Number(value) >= 0;
+const has = (value: Payload, key: string) => Object.hasOwn(value, key);
 
-// CASE, not AND, guards casts and set-returning JSON functions: PostgreSQL may
-// reorder boolean expressions. Malformed historical payloads must never throw.
-function integer(value: SQLWrapper, minimum = 1): SQL {
-  return sql`(CASE WHEN jsonb_typeof(${value}) = 'number' THEN
-    (${text(value)})::numeric BETWEEN ${minimum} AND 9007199254740991
-    AND trunc((${text(value)})::numeric) = (${text(value)})::numeric
-    ELSE false END)`;
-}
+/** Absent is fine; present, it has to be right. */
+const optional = (value: Payload, key: string, check: Check) =>
+  !has(value, key) || check(value[key]);
 
-function array(value: SQLWrapper): SQL {
-  return sql`(CASE WHEN jsonb_typeof(${value}) = 'array'
-    THEN ${value} ELSE '[]'::jsonb END)`;
-}
+const listOf = (value: unknown, check: Check): value is unknown[] =>
+  Array.isArray(value) && value.every(check);
 
-function onlyKeys(value: SQLWrapper, keys: string[]): SQL {
-  return sql`(CASE WHEN ${object(value)} THEN
-    ${value} - ARRAY[${sql.join(
-      keys.map((key) => sql`${key}`),
-      sql`, `,
-    )}]::text[] = '{}'::jsonb
-    ELSE false END)`;
-}
+const onlyKeys = (value: unknown, keys: readonly string[]): value is Payload =>
+  isObject(value) && Object.keys(value).every((key) => keys.includes(key));
 
-function arrayOf(
-  value: SQLWrapper,
-  valid: (item: SQLWrapper) => SQL,
-  nonEmpty = false,
-): SQL {
-  const item = sql`activity_item.value`;
-  return sql`(jsonb_typeof(${value}) = 'array'
-    ${nonEmpty ? sql`AND jsonb_array_length(${array(value)}) > 0` : sql``}
-    AND NOT EXISTS (
-      SELECT 1 FROM jsonb_array_elements(${array(value)}) AS activity_item(value)
-      WHERE (${valid(item)}) IS NOT TRUE
-    ))`;
-}
+const isStatus = (value: unknown): value is Payload =>
+  isObject(value) && isId(value.id) && isText(value.name);
+const isLabel: Check = (value) =>
+  isObject(value) &&
+  isId(value.id) &&
+  optional(value, "name", isText) &&
+  optional(value, "color", isString);
+const isUser: Check = (value) =>
+  isObject(value) && isId(value.id) && isText(value.login);
 
-function questionPredicate(payload: SQLWrapper, validityOnly: boolean): SQL {
-  const answers = field(payload, "answers");
-  const via = field(payload, "via");
-  const validAnswers = arrayOf(
-    answers,
-    (answer) => {
-      const selected = field(answer, "selected");
-      const other = field(answer, "other");
-      const declined = field(answer, "declined");
-      return sql`(${onlyKeys(answer, ["key", "selected", "other", "declined"])}
-        AND ${string(field(answer, "key"))}
-        AND ${text(field(answer, "key"))} ~ '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$'
-        AND ${arrayOf(
-          selected,
-          (selection) => sql`(
-          ${onlyKeys(selection, ["index", "label"])}
-          AND ${integer(field(selection, "index"), 0)}
-          AND ${string(field(selection, "label"))}
-        )`,
-        )}
-        AND (${other} = 'null'::jsonb OR ${nonempty(other)})
-        AND jsonb_typeof(${declined}) = 'boolean'
-        AND CASE WHEN ${declined} = 'true'::jsonb
-          THEN jsonb_array_length(${array(selected)}) = 0
-          ELSE jsonb_array_length(${array(selected)}) > 0 OR ${nonempty(other)} END
-      )`;
-    },
-    true,
+const judged = (wellFormed: boolean, counts = true): Verdict =>
+  !wellFormed ? "malformed" : counts ? "counts" : "excluded";
+
+const statusChange = (p: Payload): Verdict => {
+  const { from, to } = p;
+  if (!isStatus(to)) return "malformed";
+  if (from === null) return "counts";
+  return isStatus(from) ? judged(true, from.id !== to.id) : "malformed";
+};
+
+const labelChange = (p: Payload) => judged(isLabel(p.label));
+const assigneeChange = (p: Payload) => judged(isUser(p.user));
+
+const blockChange = (p: Payload) =>
+  judged(
+    isId(p.edge_id) &&
+      (p.role === "blocked" || p.role === "blocker") &&
+      isId(p.other_project_id) &&
+      isId(p.other_number),
   );
-  const marker = validityOnly
-    ? sql`(NOT (${payload} ? 'via') OR ${via} IN ('"answer"'::jsonb, '"hide"'::jsonb))`
-    : sql`(
-      ${via} = '"answer"'::jsonb
-      OR (NOT (${payload} ? 'via') AND EXISTS (
-        SELECT 1 FROM jsonb_array_elements(${array(answers)}) AS activity_answer(value)
-        WHERE activity_answer.value -> 'declined' = 'false'::jsonb
-      ))
-    )`;
-  return sql`(${onlyKeys(payload, ["comment_id", "answers", "via"])}
-    AND ${integer(field(payload, "comment_id"))}
-    AND ${validAnswers} AND ${marker})`;
+
+const isSelection: Check = (value) =>
+  onlyKeys(value, ["index", "label"]) &&
+  isCount(value.index) &&
+  isString(value.label);
+
+const isAnswer = (value: unknown): value is Payload => {
+  if (!onlyKeys(value, ["key", "selected", "other", "declined"])) return false;
+  const { key, selected, other, declined } = value;
+  if (typeof key !== "string") return false;
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(key)) return false;
+  if (!listOf(selected, isSelection)) return false;
+  if (other !== null && !isText(other)) return false;
+  if (declined === true) return selected.length === 0;
+  return declined === false && (selected.length > 0 || isText(other));
+};
+
+function questionAnswered(p: Payload): Verdict {
+  if (!onlyKeys(p, ["comment_id", "answers", "via"])) return "malformed";
+  const { answers } = p;
+  if (!isId(p.comment_id)) return "malformed";
+  if (!listOf(answers, isAnswer) || answers.length === 0) return "malformed";
+  // Before `via` was written, hiding a question left all of it declined, which
+  // cannot be told from somebody declining it.
+  if (!has(p, "via"))
+    return judged(
+      true,
+      answers.some((answer) => (answer as Payload).declined === false),
+    );
+  return judged(p.via === "answer" || p.via === "hide", p.via === "answer");
+}
+
+function specPushed(p: Payload): Verdict {
+  const files = [p.added, p.changed, p.removed];
+  return judged(
+    onlyKeys(p, ["version", "message", "added", "changed", "removed"]) &&
+      isId(p.version) &&
+      (p.message === null || isString(p.message)) &&
+      files.every((list) => listOf(list, isString)),
+    files.some((list) => Array.isArray(list) && list.length > 0),
+  );
+}
+
+const VERDICTS: readonly unknown[] = ["approve", "request_changes", "comment"];
+
+const specReview = (p: Payload) =>
+  judged(
+    onlyKeys(p, ["version", "verdict", "comment_id", "annotation_count"]) &&
+      isId(p.version) &&
+      VERDICTS.includes(p.verdict) &&
+      (p.comment_id === null || isId(p.comment_id)) &&
+      isCount(p.annotation_count),
+  );
+
+const specCommentsResolved = (p: Payload) =>
+  judged(
+    listOf(p.comment_ids, isId) &&
+      optional(p, "paths", (paths) => listOf(paths, isString)) &&
+      optional(p, "via", (via) => via === "hide"),
+    !has(p, "via") && Array.isArray(p.comment_ids) && p.comment_ids.length > 0,
+  );
+
+// `{}` before T-605, the opening status, labels and assignees since.
+const opened = (p: Payload) =>
+  judged(
+    Object.keys(p).length === 0 ||
+      (onlyKeys(p, ["status", "labels", "assignees"]) &&
+        isStatus(p.status) &&
+        listOf(p.labels, isLabel) &&
+        listOf(p.assignees, isUser)),
+  );
+
+const titleChanged = (p: Payload) =>
+  judged(isText(p.from) && isText(p.to), p.from !== p.to);
+
+const attachmentAdded = ({ attachment }: Payload) =>
+  judged(
+    isObject(attachment) &&
+      isId(attachment.id) &&
+      isText(attachment.filename) &&
+      isCount(attachment.size),
+  );
+
+/**
+ * Only these events can be evidence; a new kind stays out until it is put here.
+ * A Map, so that a kind called `constructor` finds nothing.
+ */
+const RULES: ReadonlyMap<string, (payload: Payload) => Verdict> = new Map([
+  ["opened", opened],
+  ["closed", statusChange],
+  ["reopened", statusChange],
+  ["status_changed", statusChange],
+  ["title_changed", titleChanged],
+  ["label_added", labelChange],
+  ["label_removed", labelChange],
+  ["assigned", assigneeChange],
+  ["unassigned", assigneeChange],
+  ["attachment_added", attachmentAdded],
+  ["question_answered", questionAnswered],
+  ["spec_pushed", specPushed],
+  ["spec_review", specReview],
+  ["spec_comments_resolved", specCommentsResolved],
+  ["block_added", blockChange],
+  ["block_removed", blockChange],
+]);
+
+export const ACTIVITY_EVENT_TYPES: readonly string[] = [...RULES.keys()];
+
+export function judgeActivity(type: string, payload: unknown): Verdict {
+  const rule = RULES.get(type);
+  if (rule === undefined) return "excluded";
+  return isObject(payload) ? rule(payload) : "malformed";
 }
 
 /**
- * A SQL predicate over issue_events.type/payload, suitable for the common
- * evidence CTE used by both counts and selections. This never joins comments:
- * independently surviving question/spec events remain evidence after deletion.
- * Unknown kinds and unrecognizable payloads evaluate to false, never SQL NULL.
- * Malformed diagnostics use activityMalformedEventPredicate, so intentional
- * exclusions (hide, legacy declines, no-ops) do not generate warnings.
+ * Whether an event of this kind and payload is activity. Comments are never
+ * looked at: an answered question and a pushed spec stay evidence after the
+ * comment that went with them is deleted.
  */
-export function activityEventPredicate(columns: {
-  type: SQLWrapper;
-  payload: SQLWrapper;
-}): SQL {
-  return eventPredicate(columns, false);
-}
-
-/** Batch/group this predicate by event type; never log the payload itself. */
-export function activityMalformedEventPredicate(columns: {
-  type: SQLWrapper;
-  payload: SQLWrapper;
-}): SQL {
-  return sql`(${columns.type} IN (${sql.join(
-    ACTIVITY_EVENT_TYPES.map((kind) => sql`${kind}`),
-    sql`, `,
-  )}) AND NOT ${eventPredicate(columns, true)})`;
-}
-
-function eventPredicate(
-  columns: { type: SQLWrapper; payload: SQLWrapper },
-  validityOnly: boolean,
-): SQL {
-  const p = columns.payload;
-  const from = field(p, "from");
-  const to = field(p, "to");
-  const status = (value: SQLWrapper) => sql`(${object(value)}
-    AND ${integer(field(value, "id"))} AND ${nonempty(field(value, "name"))})`;
-  const label = field(p, "label");
-  const user = field(p, "user");
-  const attachment = field(p, "attachment");
-  const changedFiles = ["added", "changed", "removed"].map((key) =>
-    field(p, key),
-  );
-  const labelShaped = (value: SQLWrapper) => sql`(${object(value)}
-    AND ${integer(field(value, "id"))}
-    AND (NOT (${value} ? 'name') OR ${nonempty(field(value, "name"))})
-    AND (NOT (${value} ? 'color') OR ${string(field(value, "color"))}))`;
-  const userShaped = (value: SQLWrapper) => sql`(${object(value)}
-    AND ${integer(field(value, "id"))} AND ${nonempty(field(value, "login"))})`;
-  const rules: Record<(typeof ACTIVITY_EVENT_TYPES)[number], SQL> = {
-    // `{}` before T-605, the opening status/labels/assignees since.
-    opened: sql`(${p} = '{}'::jsonb OR (${onlyKeys(p, ["status", "labels", "assignees"])}
-      AND ${status(field(p, "status"))}
-      AND ${arrayOf(field(p, "labels"), labelShaped)}
-      AND ${arrayOf(field(p, "assignees"), userShaped)}))`,
-    closed: sql`((${from} = 'null'::jsonb OR ${status(from)})
-      AND ${status(to)} AND (${validityOnly} OR ${from} = 'null'::jsonb
-        OR ${field(from, "id")} <> ${field(to, "id")}))`,
-    reopened: sql`false`,
-    status_changed: sql`false`,
-    title_changed: sql`(${nonempty(from)} AND ${nonempty(to)} AND (${validityOnly} OR ${from} <> ${to}))`,
-    label_added: labelShaped(label),
-    label_removed: sql`false`,
-    assigned: userShaped(user),
-    unassigned: sql`false`,
-    attachment_added: sql`(${object(attachment)}
-      AND ${integer(field(attachment, "id"))}
-      AND ${nonempty(field(attachment, "filename"))}
-      AND ${integer(field(attachment, "size"), 0)})`,
-    question_answered: questionPredicate(p, validityOnly),
-    spec_pushed: sql`(${onlyKeys(p, ["version", "message", "added", "changed", "removed"])}
-      AND ${integer(field(p, "version"))} AND ${nullableString(field(p, "message"))}
-      AND ${sql.join(
-        changedFiles.map((value) => arrayOf(value, string)),
-        sql` AND `,
-      )}
-      AND (${validityOnly} OR (${sql.join(
-        changedFiles.map((value) => sql`jsonb_array_length(${array(value)})`),
-        sql` + `,
-      )}) > 0))`,
-    spec_review: sql`(${onlyKeys(p, ["version", "verdict", "comment_id", "annotation_count"])}
-      AND ${integer(field(p, "version"))}
-      AND ${field(p, "verdict")} IN ('"approve"'::jsonb, '"request_changes"'::jsonb, '"comment"'::jsonb)
-      AND (${field(p, "comment_id")} = 'null'::jsonb OR ${integer(field(p, "comment_id"))})
-      AND ${integer(field(p, "annotation_count"), 0)})`,
-    spec_comments_resolved: sql`(${arrayOf(field(p, "comment_ids"), (id) => integer(id), !validityOnly)}
-      AND (NOT (${p} ? 'paths') OR ${arrayOf(field(p, "paths"), string)})
-      AND (NOT (${p} ? 'via') OR (${validityOnly} AND ${field(p, "via")} = '"hide"'::jsonb)))`,
-    block_added: sql`(${integer(field(p, "edge_id"))}
-      AND ${field(p, "role")} IN ('"blocked"'::jsonb, '"blocker"'::jsonb)
-      AND ${integer(field(p, "other_project_id"))}
-      AND ${integer(field(p, "other_number"))})`,
-    block_removed: sql`false`,
-  };
-  rules.reopened = rules.closed;
-  rules.status_changed = rules.closed;
-  rules.label_removed = rules.label_added;
-  rules.unassigned = rules.assigned;
-  rules.block_removed = rules.block_added;
-  return sql`COALESCE((${object(p)} AND CASE ${columns.type}
-    ${sql.join(
-      ACTIVITY_EVENT_TYPES.map((kind) => sql`WHEN ${kind} THEN ${rules[kind]}`),
-      sql` `,
-    )}
-    ELSE false END), false)`;
-}
-
-/** undefined is project scope; a person/machine is matched by its own id. */
-export function activityActorPredicate(
-  actor: SQLWrapper,
-  actorId?: number,
-): SQL {
-  return actorId === undefined ? sql`true` : sql`${actor} = ${actorId}`;
-}
-
-/** Read creation evidence even for hidden comments; editedAt is not evidence. */
-export function activityCommentEvidence(columns: {
-  id: SQLWrapper;
-  issueId: SQLWrapper;
-  authorId: SQLWrapper;
-  createdAt: SQLWrapper;
-}) {
-  return {
-    id: columns.id,
-    issueId: columns.issueId,
-    actorId: columns.authorId,
-    occurredAt: columns.createdAt,
-  };
+export function countsAsActivity(type: string, payload: unknown): boolean {
+  return judgeActivity(type, payload) === "counts";
 }
 
 /**
- * Caller joins the existing comment to this same project/issue before supplying
- * commentId. A deleted comment cannot lend its revisions to another card.
- * The revision row itself proves a diff; neither body nor updatedAt is needed.
+ * The project whose readers alone are told who wrote this event, or null when
+ * every reader of the card is. This is `authorHiddenCondition` for the one kind
+ * of evidence it is about: an edge dropped from the card at its other end
+ * (T-1055).
  */
-export function activityRevisionEvidence(
-  columns: {
-    id: SQLWrapper;
-    subjectType: SQLWrapper;
-    subjectId: SQLWrapper;
-    actorId: SQLWrapper;
-    createdAt: SQLWrapper;
-  },
-  target: { issueId: SQLWrapper; commentId?: SQLWrapper },
-) {
-  return {
-    id: columns.id,
-    issueId: target.issueId,
-    actorId: columns.actorId,
-    occurredAt: columns.createdAt,
-    predicate: sql`((${columns.subjectType} = 'issue_body' AND ${columns.subjectId} = ${target.issueId})
-      OR (${columns.subjectType} = 'comment' AND ${columns.subjectId} = ${target.commentId ?? sql`NULL::bigint`}))`,
-  };
+export function authorKeptTo(type: string, payload: unknown): number | null {
+  if (type !== "block_removed" || !isObject(payload)) return null;
+  if (String(payload.from_here) === "true") return null;
+  return isId(payload.other_project_id)
+    ? (payload.other_project_id as number)
+    : null;
 }
