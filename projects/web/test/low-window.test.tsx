@@ -120,6 +120,21 @@ describe("a window left low by the keyboard (T-1232)", () => {
     expect(insets()).toEqual([60, 80]);
   });
 
+  it("does not go by a height that cannot be, as an iPhone is folded (T-1235)", () => {
+    render(<Page />);
+    typeIn("comment");
+    leave(-73);
+    expect(low()).toBe(false);
+    leave(SIDEWAYS);
+    expect(low()).toBe(true);
+    leave(-132);
+    expect(
+      screen.getByTestId("shell").style.getPropertyValue("--low-window"),
+    ).toBe("126px");
+    leave(UPRIGHT);
+    expect(low()).toBe(false);
+  });
+
   it("keeps the one that is typed in", () => {
     render(<Page />);
     typeIn("comment");

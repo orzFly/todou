@@ -73,6 +73,9 @@ export function useLowWindow(
         set(null, height);
         return;
       }
+      // An iPhone that is folded with its keyboard up says less than nothing is
+      // left, until the page or the keyboard moves again (T-1235).
+      if (height <= 0) return;
       const at = document.activeElement;
       // One in a menu or a dialog lies over the bars already.
       const field = at?.matches(CARET) && page.contains(at) ? at : null;
