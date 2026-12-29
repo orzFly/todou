@@ -46,7 +46,8 @@ export function SearchToggle({ slug }: { slug?: string }) {
   useLayoutEffect(() => {
     if (open || !refocus.current) return;
     refocus.current = false;
-    trigger.current?.focus();
+    // The header is pinned over the page, which Chromium scrolls for it (T-1236).
+    trigger.current?.focus({ preventScroll: true });
   }, [open]);
 
   // Following an offer navigates without unmounting the header, and the

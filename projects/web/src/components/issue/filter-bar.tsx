@@ -503,7 +503,9 @@ export function TextFilter({
         className="todou-filter-bar-popover flex w-72 items-center"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          input.current?.focus();
+          // Safari on a phone would scroll the page to it, as it does for the
+          // header's search (T-1236).
+          input.current?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={(event) => {
           if (fromMore.current) {

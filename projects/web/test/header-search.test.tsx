@@ -395,6 +395,20 @@ describe("the header's search, narrow", () => {
     expect(boxes(rows(view).first)).toHaveLength(0);
   });
 
+  // Safari on a phone scrolls the page to a field that is focused any other
+  // way, and leaves it there (T-1236).
+  it("asks for the page to be left where it is", async () => {
+    const view = renderShellAt(390);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    fireEvent.click(await view.findByRole("button", { name: "Search" }));
+    const box = await view.findByLabelText("Search this project");
+    expect(document.activeElement).toBe(box);
+    const asked = focus.mock.calls.filter(
+      (_, i) => focus.mock.contexts[i] === box,
+    );
+    expect(asked).toEqual([[{ preventScroll: true }]]);
+  });
+
   it("expands on `/` without going through the icon first", async () => {
     const view = renderShellAt(390);
     await view.findAllByRole("link", { name: "List" });

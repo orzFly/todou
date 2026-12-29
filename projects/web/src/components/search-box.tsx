@@ -23,7 +23,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type Label, SEARCH_SCHEMA, type Status } from "@todou/shared";
 import { clsx } from "clsx";
 import { ArrowRightIcon, ExternalLinkIcon, SearchIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   labelsQuery,
   membersQuery,
@@ -253,6 +253,13 @@ export function SearchBox({
   const slot = useRef<HTMLDivElement>(null);
   // `QueryBox` keeps its input to itself; the slot is where to find it.
   const input = () => slot.current?.querySelector("input") ?? null;
+  // Not the input's own `autoFocus`: as its keyboard comes up, Safari on a
+  // phone scrolls the page until the field is halfway up what is left, a field
+  // in a pinned header too, and leaves the page there (T-1236).
+  useLayoutEffect(() => {
+    if (autoFocus)
+      slot.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [autoFocus]);
 
   const outside = slug === undefined;
   const schema: CompiledQuerySchema = outside ? JUMP_SCHEMA : SEARCH_SCHEMA;
@@ -845,7 +852,6 @@ export function SearchBox({
                 enterKeyHint: "go",
               }
             : { "aria-label": "Search this project", placeholder: "Search…" }),
-          autoFocus,
           "aria-keyshortcuts": "/",
           "aria-invalid": invalid || undefined,
           "aria-describedby": describedBy,

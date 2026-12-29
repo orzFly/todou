@@ -19,7 +19,8 @@
  * there, wherever on the app's pages, has no pinned bar over it in the little
  * that an on-screen keyboard leaves of the window, and what a menu's filter
  * finds is seen there with it; no headless browser raises one, so the visual
- * viewport says what it would, or the window is that low.
+ * viewport says what it would, or the window is that low. Nor does the search in
+ * the header move the page as a phone's keyboard comes for it, or as it goes.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -1104,10 +1105,11 @@ async function tap(page, selector) {
 /**
  * The keyboard up over the foot of the page, or gone where `left` is left out.
  * `overlaid`: as on iOS, where it lies over a window that keeps its height,
- * panned to its foot. Else the window is that much lower, as in some browsers
- * on Android, and Chromium itself scrolls to what is typed.
+ * panned to its foot unless `panned` says otherwise. Else the window is that
+ * much lower, as in some browsers on Android, and Chromium itself scrolls to
+ * what is typed.
  */
-async function keyboard(page, view, left, overlaid) {
+async function keyboard(page, view, left, overlaid, panned = true) {
   if (!overlaid)
     await page.send("Emulation.setDeviceMetricsOverride", {
       screenWidth: view.width,
@@ -1130,7 +1132,7 @@ async function keyboard(page, view, left, overlaid) {
       },
       left === undefined
         ? null
-        : { height: left, offsetTop: view.height - left },
+        : { height: left, offsetTop: panned ? view.height - left : 0 },
     );
   await sleep(400);
 }
@@ -1274,6 +1276,88 @@ CASES.push(
     editor: "[aria-label='Description']",
   }),
 );
+
+/** Once the page is long enough to go there, and stays. */
+async function downTo(page, to) {
+  await sleep(600);
+  await until(
+    page,
+    (to) => {
+      if (scrollY === to) return true;
+      scrollTo({ top: to, behavior: "instant" });
+      return false;
+    },
+    `the page ${to}px down`,
+    to,
+  );
+  await sleep(300);
+}
+/** What an iPhone's keyboard and the bar on it leave of a phone held upright. */
+const UPRIGHT_LEFT = 460;
+/**
+ * Safari on a phone: as the keyboard comes for a field, the page is scrolled
+ * until that field is halfway up what is left of it, seen before or not, unless
+ * the focus was given with `preventScroll` (WebKit's `_zoomToFocusRect`).
+ */
+const SAFARI_REVEALS = `{
+  const focus = HTMLElement.prototype.focus;
+  let still = null;
+  HTMLElement.prototype.focus = function (how) {
+    still = how?.preventScroll ? this : null;
+    focus.call(this, how);
+  };
+  addEventListener("focusin", ({ target }) => {
+    if (!target.matches("input, textarea, [contenteditable]") || still === target) return;
+    setTimeout(() => {
+      const { top, height } = target.getBoundingClientRect();
+      scrollBy({ top: top - (${UPRIGHT_LEFT} - height) / 2, behavior: "instant" });
+    }, 200);
+  }, true);
+}`;
+CASES.push({
+  name: "search-leaves-the-page",
+  path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+  viewport: PHONE,
+  touch: true,
+  script: SAFARI_REVEALS,
+  ready: "[data-loc]",
+  run: async (page) => {
+    await downTo(page, 900);
+    // Not `pressOn`, which brings to the middle what is up in a header.
+    const click = (label) =>
+      evaluate(
+        page,
+        (label) =>
+          document.querySelector(`header [aria-label="${label}"]`).click(),
+        label,
+      );
+    const saw = await steps(page, async () => {
+      await click("Search");
+      await until(
+        page,
+        () => document.activeElement.matches("header input"),
+        "the search box",
+      );
+      await sleep(300);
+      await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+      await click("Close search");
+      await keyboard(page, PHONE, undefined, true);
+    });
+    return { ok: saw.length === 1 && saw[0] === 900, saw };
+  },
+  faults: {
+    "as-it-gives-the-focus-itself": {
+      module: "src/components/search-box.tsx",
+      from: "focus({ preventScroll: true })",
+      to: "focus()",
+    },
+    "as-it-gives-it-back": {
+      module: "src/components/search-toggle.tsx",
+      from: "focus({ preventScroll: true })",
+      to: "focus()",
+    },
+  },
+});
 
 /**
  * What a menu's filter finds is under it in the little that a keyboard leaves
