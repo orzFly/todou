@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -103,6 +103,7 @@ describe("issue list cursors across sub-millisecond rows", () => {
         sql`update issues set created_at = ${at}::timestamptz, updated_at = ${at}::timestamptz where title = ${`i${n}`}`,
       );
     }
+    await settleInsights(t.ctx);
     items = (await list("?sort=number&order=asc&limit=100")).items;
     expect(items.map((i) => i.number)).toEqual(layout.map((l) => l.n));
   });
@@ -229,6 +230,7 @@ describe("issue list cursors across identical timestamps", () => {
     await db.execute(
       sql`update issues set created_at = ${AT}::timestamptz, updated_at = ${AT}::timestamptz where project_id = (select id from projects where slug = ${slug})`,
     );
+    await settleInsights(t.ctx);
   });
 
   afterAll(async () => {

@@ -3,7 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issues } from "../src/db/project-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -244,6 +249,7 @@ describe("cross-project references T-150", () => {
           eq(issues.number, source),
         ),
       );
+    await settleInsights(t.ctx);
     const res = await t.app.request(`/api/projects/${SRC}/issues/${source}`, {
       method: "PATCH",
       headers: headers(),

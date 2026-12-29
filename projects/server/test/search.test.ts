@@ -5,6 +5,7 @@ import {
   addUserWithToken,
   countStatements,
   makeTestApp,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -1351,6 +1352,7 @@ describe("a project with many specs (T-1174)", () => {
           else 'everywhere' end, 1
       from spec_versions v join issues i on i.id = v.issue_id, generate_series(1, 4) as f
       where v.project_id = ${project}`);
+    await settleInsights(t.ctx);
   });
   afterAll(() => t.cleanup());
 

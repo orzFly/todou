@@ -10,6 +10,7 @@ import {
   makeTestApp,
   type PlacementMode,
   type StatementLog,
+  skipInsightsCheck,
   type TestApp,
 } from "./helpers.ts";
 import { testTmpDir } from "./setup.ts";
@@ -282,6 +283,7 @@ describe("what the shadow check still refuses", () => {
         .update(projects)
         .set({ databaseUrl: "postgres://u:p@127.0.0.1:1/nope" })
         .where(eq(projects.id, dead[0]?.id as number));
+      skipInsightsCheck(t, "one of its databases does not answer");
 
       expect((await patch("ok-a", { slug: "ok-a2" })).status).toBe(200);
       expect((await patch("ok-a2", { slug: "zz" })).status).toBe(422);
@@ -334,6 +336,7 @@ async function seedWithUnopenableDatabase(): Promise<{
   const dir = testTmpDir("todou-autolink-shadow-");
   // A plain file where pglite wants a data directory: `openDb`'s mkdir fails
   // with EEXIST before any query is sent.
+  skipInsightsCheck(t, "one of its databases does not open");
   writeFileSync(join(dir, "not-a-dir"), "");
   const broken = await t.ctx.router
     .system()
