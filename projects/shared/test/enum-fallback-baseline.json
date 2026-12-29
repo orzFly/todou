@@ -150,14 +150,6 @@
       "guarded": false
     },
     {
-      "id": "projects/server/src/services/activity-calendar/evidence.ts :: mapping rules #1",
-      "guarded": true
-    },
-    {
-      "id": "projects/server/src/services/activity-calendar/evidence.ts :: read rules[kind] #1",
-      "guarded": false
-    },
-    {
       "id": "projects/server/src/services/agents.ts :: read ROLE_RANK[role] #1",
       "guarded": false
     },
@@ -589,7 +581,6 @@
     "projects/server/src/http/content-type.ts :: read KEPT_TYPES[base] #1",
     "projects/server/src/http/content-type.ts :: read TEXT_LIKE_APPLICATION[base] #1",
     "projects/server/src/http/content-type.ts :: read VIEWABLE_TYPES[base] #1",
-    "projects/server/src/services/activity-calendar/evidence.ts :: read rules[kind] #1",
     "projects/server/src/services/agents.ts :: read ROLE_RANK[role] #1",
     "projects/server/src/services/attachment-names.ts :: read COMPOUND_EXTENSIONS[`${before}.${last}`.toLowerCase()] #1",
     "projects/server/src/services/attachment-names.ts :: read COMPRESSION_SUFFIXES[last] #1",

@@ -68,8 +68,6 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Membership predicate, not an enum label: parser-derived MIME base is compared to true and unknown media types fall through to OCTET_STREAM.",
   "projects/server/src/http/content-type.ts :: read VIEWABLE_TYPES[base] #1":
     "Membership predicate, not an enum label: parser-derived MIME base is compared to true and unknown media types fall through to OCTET_STREAM.",
-  "projects/server/src/services/activity-calendar/evidence.ts :: read rules[kind] #1":
-    "Closed server producer: ACTIVITY_EVENT_TYPES.map supplies kind from the local literal allowlist, and rules is a total Record of that list. Persisted columns.type is only the SQL CASE operand; unknown types reach ELSE false, never index rules.",
   "projects/server/src/services/agents.ts :: read ROLE_RANK[role] #1":
     "Same-version server DB role: project_members.role is written by this server from parsed MemberRole requests; listing sort trusts that internal invariant. Drizzle enum is NOT a runtime parse or DB CHECK.",
   "projects/server/src/services/attachment-names.ts :: read COMPOUND_EXTENSIONS[`${before}.${last}`.toLowerCase()] #1":
@@ -370,11 +368,13 @@ describe("repository enum fallback source guard", () => {
     // T-1043 stopped comparing ranks in members.ts. One of each fewer because
     // T-1041 left it to the server which account a CLI login is for, and one
     // more because T-1177 moved what the inbox's tabs hold to shared, where
-    // the server reads by it too. The revision stays at the commit the census
-    // was measured on.
+    // the server reads by it too. Two sites and one declaration fewer because
+    // T-1226 keeps the rule of each kind of activity in a Map, in which a kind
+    // it does not know finds nothing. The revision stays at the commit the
+    // census was measured on.
     expect(baseline.revision).toBe("5db8c5c");
-    expect(baseline.sites).toHaveLength(143);
-    expect(baseline.declared).toHaveLength(63);
+    expect(baseline.sites).toHaveLength(141);
+    expect(baseline.declared).toHaveLength(62);
     const sites = new Map(scanSources(sources).map((site) => [site.id, site]));
     expect(
       baseline.sites.map(({ id }) => {
