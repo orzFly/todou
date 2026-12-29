@@ -75,7 +75,6 @@ describe("security headers (T-633)", () => {
       `script-src 'self' 'wasm-unsafe-eval' ${sha256(THEME_GUARD)}`,
     );
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-(inline|eval)'/);
-    expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'self'");
   });
 
@@ -157,6 +156,7 @@ describe("the shell's policy, by deployment (T-1021)", () => {
     media: string;
     connect: string;
     frame: string;
+    object: string;
   }) =>
     [
       "default-src 'self'",
@@ -168,7 +168,7 @@ describe("the shell's policy, by deployment (T-1021)", () => {
       `connect-src 'self' data: blob:${part.connect}`,
       `frame-src 'self' blob:${part.frame}`,
       "worker-src 'self'",
-      "object-src 'none'",
+      `object-src 'self' blob:${part.object}`,
       "base-uri 'self'",
       "frame-ancestors 'none'",
     ].join("; ");
@@ -181,7 +181,18 @@ describe("the shell's policy, by deployment (T-1021)", () => {
     try {
       const res = await t.app.request("/");
       expect(res.status).toBe(200);
-      return res.headers.get("content-security-policy");
+      const policy = res.headers.get("content-security-policy") ?? "";
+      // An `<embed>` has no sandbox attribute to hold what it shows (T-1244).
+      const sources = (name: string) =>
+        policy
+          .split("; ")
+          .find((one) => one.startsWith(`${name} `))
+          ?.split(" ")
+          .slice(1);
+      expect(sources("frame-src")).toEqual(
+        expect.arrayContaining(sources("object-src") ?? []),
+      );
+      return policy;
     } finally {
       await t.cleanup();
     }
@@ -189,7 +200,13 @@ describe("the shell's policy, by deployment (T-1021)", () => {
 
   it("holds everything but images to todou on file storage", async () => {
     expect(await shellOf({})).toBe(
-      policy({ img: " http: https:", media: "", connect: "", frame: "" }),
+      policy({
+        img: " http: https:",
+        media: "",
+        connect: "",
+        frame: "",
+        object: "",
+      }),
     );
   });
 
@@ -207,6 +224,7 @@ describe("the shell's policy, by deployment (T-1021)", () => {
           media: bucket,
           connect: bucket,
           frame: bucket,
+          object: bucket,
         }),
       );
     } finally {
@@ -226,6 +244,7 @@ describe("the shell's policy, by deployment (T-1021)", () => {
         media: "",
         connect: "",
         frame: " https://*.uc.test",
+        object: "",
       }),
     );
   });
@@ -247,6 +266,7 @@ describe("the shell's policy, by deployment (T-1021)", () => {
         media: "",
         connect: "",
         frame: "",
+        object: "",
       }),
     );
   });

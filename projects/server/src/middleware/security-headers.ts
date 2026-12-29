@@ -78,7 +78,10 @@ export function shellPolicy({
       ...usercontentHosts(config.http.usercontent_origin),
     ),
     "worker-src 'self'",
-    "object-src 'none'",
+    // The `<embed>` an iPhone gets a PDF in (T-1244). `frame-src` but for the
+    // user content site, which is handed no PDF. What else an address here
+    // may answer with is held by its type and its own policy, as in a frame.
+    directive("object-src", "'self'", "blob:", ...files),
     "base-uri 'self'",
     "frame-ancestors 'none'",
   ].join("; ");

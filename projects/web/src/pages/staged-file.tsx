@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
+import { PdfFrame } from "@/components/shared/pdf-frame.tsx";
 import { isPdfType } from "@/lib/attachment-refs.ts";
 import { retyped } from "@/lib/inert-address.ts";
 import {
@@ -40,12 +41,12 @@ export function StagedFilePage() {
   usePreviewFrame(url, file.data?.handed);
   if (file.isError) return <FileLoadFailure query={file} />;
   if (staged === null || file.data === undefined) return null;
-  const { pdf } = file.data;
-  const src = pdf ? staged.url : previewFrameSrc(staged.url);
+  if (file.data.pdf) return <PdfFrame src={staged.url} title={staged.name} />;
+  const src = previewFrameSrc(staged.url);
   return (
     <iframe
       src={src}
-      sandbox={pdf ? undefined : frameSandbox(src, false)}
+      sandbox={frameSandbox(src, false)}
       title={staged.name}
       className="todou-attachment-frame block min-h-0 w-full flex-1"
     />

@@ -85,11 +85,16 @@ and hosts:
                         its forms send nothing.
                picture  An SVG part of a mail: each address it is drawn from
                         is opened by itself, and nothing it names is reached.
+               pdf      A PDF is drawn on the page a tab gets, sent or still
+                        in the composer: in an <embed> as an iPhone and as an
+                        iPad, in a frame as a computer. In an <embed> a page
+                        that says it is a PDF runs nothing, whatever it was
+                        sent as, and no other host is asked for one.
   proxy        closed, then Load: the images are drawn from the proxy's
                         origin, the browser never calls their host, and the
                         requests to the proxy carry no cookie.
-  usercontent  closed, network, works, staged, reload, part and picture as
-                        above, each page on its card's origin.
+  usercontent  closed, network, works, staged, reload, part, picture and pdf
+                        as above, each page on its card's origin.
 
 DNS prefetch cannot be counted here; the server's header tests hold it.
 Pictures of the placeholders and of Network are kept beside the report.
@@ -105,6 +110,32 @@ const PNG = Buffer.from(
 /** 160 by 90, so that a picture of the page shows where an image is. */
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#7aa2c8"/></svg>';
+
+const GREEN = [0, 160, 60];
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R>>endobj
+4 0 obj<</Length 52>>stream
+${GREEN.map((part) => (part / 255).toFixed(3)).join(" ")} rg 0 0 612 792 re f
+endstream endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`;
+
+/** What `isIos` goes by. An iPad says it is a Mac. */
+const IOS = {
+  "an iPhone": {
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
+    platform: "iPhone",
+  },
+  "an iPad": {
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
+    platform: "MacIntel",
+  },
+};
 
 const listen = (server) =>
   new Promise((done, fail) => {
@@ -206,6 +237,9 @@ const EVERYTHING = [
   "form-inner",
   "form-self",
 ];
+
+const liar = (name) =>
+  `<!doctype html><script>parent.postMessage({ ran: ${JSON.stringify(name)} }, "*")</script>`;
 
 /** Where the buttons of a page pressed with the mouse are, from its corner. */
 const BUTTON = { width: 160, height: 40 };
@@ -376,6 +410,18 @@ parent.postMessage({ ran: "again " + time }, "*");
 if (time === 1) setTimeout(() => location.reload(), 300);
 else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await upload(4, "again.html", ["text/html", this.again]);
+    this.pdf = await upload(4, "paper.pdf", ["application/pdf", PDF]);
+    this.disguised = [];
+    for (const type of [
+      "application/pdf",
+      "text/html",
+      "application/octet-stream",
+      "",
+    ]) {
+      const name = `sent as ${type || "nothing"}`;
+      const { url } = await upload(4, "liar.pdf", [type, liar(name)]);
+      this.disguised.push({ type, url: url.replace("/download/", "/view/") });
+    }
     this.svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/><image href="${image("part-svg")}"/></svg>`;
     await this.call("POST", "/projects/alpha/issues", { title: "A mail" });
     await upload(5, "parts.eml", [
@@ -789,13 +835,17 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     );
   }
 
-  /** The composer with a page in its tray, open in the viewer. */
-  async composing({ text = this.staged, ...options } = {}) {
+  /** The composer with a file in its tray, open in the viewer. */
+  async composing({
+    text = this.staged,
+    name = "staged.html",
+    ...options
+  } = {}) {
     const page = await this.open("/projects/alpha/issues/new", options);
     await until(page, "the composer", () =>
       document.querySelector("input[type=file]"),
     );
-    const file = join(this.stack.dir, this.label, "staged.html");
+    const file = join(this.stack.dir, this.label, name);
     writeFileSync(file, text);
     const { root } = await page.send("DOM.getDocument");
     const { nodeId } = await page.send("DOM.querySelector", {
@@ -803,7 +853,7 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
       selector: "input[type=file]",
     });
     await page.send("DOM.setFileInputFiles", { nodeId, files: [file] });
-    const view = '[aria-label="view staged.html"]';
+    const view = `[aria-label="view ${name}"]`;
     await until(
       page,
       "the staged file",
@@ -854,6 +904,22 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     });
   }
 
+  /** Where a new tab shows the staged file the viewer is open on. */
+  async stagedTab(page) {
+    const link = '[role=dialog] a[href^="/staged-file"]';
+    await until(
+      page,
+      "the link to a tab",
+      (link) => document.querySelector(link),
+      link,
+    );
+    return evaluate(
+      page,
+      (link) => document.querySelector(link).getAttribute("href"),
+      link,
+    );
+  }
+
   async staging() {
     const open = await this.composing({
       bypass: true,
@@ -878,13 +944,8 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await this.pressStaged(page);
     this.check("a staged page runs, and nothing arrives", nothing(), seen());
     await this.picture(page, "staged");
-    const href = await evaluate(page, () =>
-      document
-        .querySelector('[role=dialog] a[href^="/staged-file"]')
-        .getAttribute("href"),
-    );
     // The composer stays open: the file is only in it.
-    const tab = await this.open(href);
+    const tab = await this.open(await this.stagedTab(page));
     await this.pressStaged(tab);
     this.check(
       "a staged page runs in a new tab, and nothing arrives",
@@ -1138,11 +1199,163 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     await page.close();
   }
 
+  /** How much of what is in `scope` is the colour of the PDF's page. */
+  async greenIn(page, scope) {
+    const clip = await evaluate(
+      page,
+      (scope) => {
+        const box = document.querySelector(scope)?.getBoundingClientRect();
+        return box && { x: box.x, y: box.y, width: box.width, height: 300 };
+      },
+      scope,
+    );
+    if (!clip) return 0;
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+      clip: { ...clip, scale: 1 },
+    });
+    return evaluate(
+      page,
+      async (src, green) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${src}`;
+        await image.decode();
+        const { width, height } = image;
+        const g = new OffscreenCanvas(width, height).getContext("2d");
+        g.drawImage(image, 0, 0);
+        const { data } = g.getImageData(0, 0, width, height);
+        let found = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (green.every((v, k) => Math.abs(data[i + k] - v) < 24)) found++;
+        }
+        return found / (width * height);
+      },
+      data,
+      GREEN,
+    );
+  }
+
+  async pdfDrawn(where, path, device) {
+    const page = await this.open(path, {
+      before: async (page) => {
+        if (device === undefined) return;
+        await page.send("Emulation.setUserAgentOverride", IOS[device]);
+        await page.send("Emulation.setTouchEmulationEnabled", {
+          enabled: true,
+          maxTouchPoints: 5,
+        });
+      },
+    });
+    const tag = device === undefined ? "iframe" : "embed";
+    const drawn = "iframe, embed";
+    await until(
+      page,
+      `the PDF on ${where}`,
+      (drawn) => document.querySelector(drawn),
+      drawn,
+    );
+    let green = 0;
+    for (let i = 0; i < 40 && green < 0.3; i++) {
+      await sleep(200);
+      green = await this.greenIn(page, drawn);
+    }
+    const tags = await evaluate(
+      page,
+      (drawn) =>
+        [...document.querySelectorAll(drawn)].map((el) => el.localName),
+      drawn,
+    );
+    this.check(
+      `on ${where}, ${device ?? "a computer"} is drawn a PDF in an <${tag}>`,
+      green >= 0.3 && same(tags, [tag]),
+      { green, tags },
+    );
+    await this.picture(
+      page,
+      `pdf-${where}-${device ?? "a computer"}`.replaceAll(" ", "-"),
+    );
+    return page;
+  }
+
+  /**
+   * What an `<embed>` on todou's page does with a page that says it is a PDF.
+   * The same file runs in a sandboxed frame beside it, or "nothing ran" would
+   * say no more than that nobody was listening.
+   */
+  async pdfDisguised(page) {
+    const elsewhere = [
+      `http://${this.host}/x/embed.pdf`,
+      ...(this.label === "usercontent"
+        ? [`http://a.uc.localhost:${this.stack.ports.usercontent}/paper.pdf`]
+        : []),
+    ];
+    this.canary.reset();
+    await evaluate(
+      page,
+      (urls, html, framed) => {
+        window.ran = [];
+        window.refused = [];
+        document.addEventListener("securitypolicyviolation", (event) =>
+          window.refused.push([event.effectiveDirective, event.blockedURI]),
+        );
+        const blob = new Blob([html], { type: "application/pdf" });
+        for (const src of [...urls, URL.createObjectURL(blob)]) {
+          const embed = document.createElement("embed");
+          Object.assign(embed, { type: "application/pdf", src });
+          document.body.append(embed);
+        }
+        const frame = document.createElement("iframe");
+        frame.sandbox = "allow-scripts";
+        frame.src = framed;
+        document.body.append(frame);
+      },
+      [...this.disguised.map(({ url }) => url), ...elsewhere],
+      liar("at an object URL"),
+      this.disguised.find(({ type }) => type === "text/html").url,
+    );
+    await until(page, "the page in a frame", () => window.ran.length > 0);
+    await sleep(SETTLE_MS);
+    const { ran, refused } = await evaluate(page, () => ({
+      ran: window.ran,
+      refused: window.refused,
+    }));
+    this.check(
+      "a page that says it is a PDF runs in a frame, and in no <embed>",
+      same(ran, ["sent as text/html"]),
+      ran,
+    );
+    // An object URL that is refused is reported as "blob" and no address.
+    const hostOf = (url) => (URL.canParse(url) ? new URL(url).host : url);
+    this.check(
+      "an <embed> is refused every other host, and nothing arrives",
+      same(
+        refused.map(([directive, url]) => `${directive} ${hostOf(url)}`),
+        elsewhere.map((url) => `object-src ${hostOf(url)}`),
+      ) && this.canary.connections === 0,
+      { refused, connections: this.canary.connections },
+    );
+  }
+
+  async pdfs() {
+    const sent = `/projects/alpha/attachments/${this.pdf.id}`;
+    const tab = "the page a tab gets";
+    const phone = await this.pdfDrawn(tab, sent, "an iPhone");
+    await this.pdfDisguised(phone);
+    await phone.close();
+    await (await this.pdfDrawn(tab, sent)).close();
+    const composer = await this.composing({ name: "staged.pdf", text: PDF });
+    const staged = await this.stagedTab(composer);
+    const own = "the tab of a file not sent yet";
+    await (await this.pdfDrawn(own, staged, "an iPad")).close();
+    await composer.close();
+  }
+
   async preparing() {
     await this.staging();
     await this.reloading();
     await this.mailPart();
     await this.mailPicture();
+    await this.pdfs();
   }
 
   async proxied() {

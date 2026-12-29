@@ -2558,6 +2558,27 @@ describe("frame-only types on /view (T-652)", () => {
     },
   );
 
+  // An `<embed type="application/pdf">` runs whatever is answered as HTML, so
+  // the type and the policy of the answer are all that holds one of these.
+  it.each([
+    ["application/pdf", "application/pdf"],
+    ["application/pdf; charset=utf-7", "application/pdf"],
+    ["application/octet-stream", "application/octet-stream"],
+    ["", "application/octet-stream"],
+  ])(
+    "answers an <embed> of a page sent as %j by %s, and held to it (T-1244)",
+    async (type, served) => {
+      const { url } = await upload(slug, "paper.pdf", type, HTML_BODY);
+      const res = await view(`${viewOf(url)}/paper.pdf`, "embed");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe(served);
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("content-security-policy")).toBe(
+        "sandbox allow-scripts; frame-ancestors 'self'",
+      );
+    },
+  );
+
   it("treats a missing header as top-level over HTTPS only", async () => {
     const file = await upload(slug, HTML_NAME, HTML_TYPE, HTML_BODY);
     const url = viewOf(file.url);

@@ -176,6 +176,22 @@ that text came from:
   an SVG or an attachment.
 - A page shown in the attachment sandbox reads neither todou's cookies, DOM and API, nor the files
   of another card.
+- **A file that says it is a PDF runs nothing as a page, whatever is in it.** A PDF is the one
+  attachment todou frames without a `sandbox` on the element, because Chromium's PDF viewer does not
+  load in one. The element is an `<iframe>`, or an `<embed>` on an iPhone or an iPad, where an
+  `<iframe>` shows only the first page.
+  - What holds it is the type the file is answered with. The `type` on an `<embed>` holds nothing: a
+    browser that is answered `text/html` runs the page whatever the element says. todou draws a file
+    this way only when the file's type is `application/pdf`. `/view` then answers with that type,
+    with `nosniff`, and under a `sandbox` policy without `allow-same-origin`. The storage bucket,
+    where browsers fetch from it directly, answers from an origin of its own with the type that the
+    signed address names. A file that has not been sent yet, or a part of a mail, is at an object
+    URL whose type todou set.
+  - A browser asks `object-src` about an `<embed>`, not `frame-src`. On todou's own pages
+    `object-src` names todou, object URLs and the storage bucket, and nothing that `frame-src` does
+    not name. It lets nothing in on a page that somebody else wrote while that page's network is
+    off: an attachment, a file previewed before it is sent, a mail, and everything on the user
+    content domain.
 - Another website cannot write through a signed-in browser, and cannot frame todou's pages.
 - **Opening a card sends no request to a host its authors chose, until the reader allows it.** This
   covers markdown images, the HTML, XML and SVG attachments embedded in the text, and anything else

@@ -21,6 +21,7 @@ import { PagePending } from "@/components/page-skeleton.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { IssueTitle } from "@/components/shared/issue-title.tsx";
 import { NetworkToggle } from "@/components/shared/network-toggle.tsx";
+import { PdfFrame } from "@/components/shared/pdf-frame.tsx";
 import { SiteLogo } from "@/components/shared/site-logo.tsx";
 import {
   isAudioOrVideo,
@@ -45,10 +46,11 @@ import { namesAttachment } from "@/lib/viewer-history.ts";
  * sandbox from `frameSandbox`: it can never navigate this page or open
  * windows, and without `allowfullscreen` it cannot cover the bar either.
  *
- * A PDF's frame has no `sandbox` attribute at all, as the viewer's has none
- * (T-950): under either sandbox `frameSandbox` gives, Chromium shows an
- * error page in place of its PDF viewer. What the frame then holds is that
- * viewer's own document, which cannot reach this page.
+ * A PDF is in a `PdfFrame`, which has no sandbox, as the viewer's has none
+ * (T-950): under either that `frameSandbox` gives, Chromium shows an error
+ * page in place of its PDF viewer. What it then holds is that viewer's own
+ * document, which cannot reach this page. `/view` answers by the stored type,
+ * so a file framed that way is answered as a PDF.
  *
  * Audio and video are not framed but sent on to their `/view` (T-949). A tab
  * plays them in the browser's own media document, which can pass for nothing,
@@ -327,21 +329,22 @@ function FramedFile({
         would run on an opaque origin and be refused every file it loads.
         A frame of its own for each side of Network: one whose `src` changed
         would take the browser's Back for itself. */}
-        {!version.isPending && network?.settled !== false && (
-          <iframe
-            key={open ? "open" : "closed"}
-            src={open ? withNetwork(src) : src}
-            sandbox={
-              page
-                ? frameSandbox(
-                    src,
-                    version.data?.usercontent_origin !== undefined,
-                  )
-                : undefined
-            }
-            title={attachment.filename}
-            className="todou-attachment-frame block min-h-0 w-full flex-1"
-          />
+        {page ? (
+          !version.isPending &&
+          network?.settled !== false && (
+            <iframe
+              key={open ? "open" : "closed"}
+              src={open ? withNetwork(src) : src}
+              sandbox={frameSandbox(
+                src,
+                version.data?.usercontent_origin !== undefined,
+              )}
+              title={attachment.filename}
+              className="todou-attachment-frame block min-h-0 w-full flex-1"
+            />
+          )
+        ) : (
+          <PdfFrame src={src} title={attachment.filename} />
         )}
       </main>
     </>

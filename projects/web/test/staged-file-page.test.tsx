@@ -14,6 +14,7 @@ import {
   restoreAppRouterPage,
   teardownAppRouter,
 } from "./app-router.tsx";
+import { browsersOf, pretend } from "./browsers.ts";
 import { testQueryClient } from "./render.tsx";
 
 const ME = {
@@ -65,6 +66,7 @@ function open(href: string, files: Record<string, Blob>) {
 }
 
 const frame = () => document.querySelector("iframe");
+const embed = () => document.querySelector("embed");
 
 describe("the tab a file not sent yet opens in (T-1080)", () => {
   it("frames the file, sandboxed, and hands it over when asked", async () => {
@@ -109,6 +111,31 @@ describe("the tab a file not sent yet opens in (T-1080)", () => {
     await waitFor(() => expect(frame()).not.toBeNull());
     expect(frame()?.getAttribute("src")).toBe(url);
     expect(frame()?.hasAttribute("sandbox")).toBe(false);
+  });
+
+  it.each(browsersOf(true).map((browser, i) => [browser, i] as const))(
+    "embeds a PDF at its own URL on %s, which frames the first page alone (T-1244)",
+    async (browser, i) => {
+      pretend(browser);
+      const url = `blob:http://localhost:3000/6666666${i}`;
+      const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+      open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: file });
+      await waitFor(() => expect(embed()).not.toBeNull());
+      expect(embed()?.getAttribute("src")).toBe(url);
+      expect(embed()?.getAttribute("type")).toBe("application/pdf");
+      expect(embed()?.title).toBe("a.pdf");
+      expect(frame()).toBeNull();
+    },
+  );
+
+  it("embeds no file on an iPhone that only its address calls a PDF (T-1244)", async () => {
+    pretend("Safari on an iPhone");
+    const url = "blob:http://localhost:3000/77777777";
+    open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: PAGE });
+    await waitFor(() => expect(frame()).not.toBeNull());
+    expect(frame()?.getAttribute("src")).toBe(`${PREVIEW_FRAME_PATH}#${url}`);
+    expect(frame()?.hasAttribute("sandbox")).toBe(true);
+    expect(embed()).toBeNull();
   });
 
   it.each([
