@@ -12,7 +12,9 @@
  * top of the column or of the phone's Details sheet (T-891). The comment
  * editor's completion panel, placed against the window, stays out of the
  * empty gutter beside a page that does not scroll, where nothing fixed is
- * drawn (T-896).
+ * drawn (T-896). A reader at the end of a page is still there once a menu has
+ * opened: a page laid out wider for a moment is shorter by the lines that then
+ * fit, and is left scrolled that much up (T-1283).
  * Usage: node scripts/page-scrollbar-smoke.mjs [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes. Unlike them it
@@ -48,9 +50,11 @@ the top edge of anything that clips it: in the details column at 1280, and
 in the Details sheet opened at 390. In a 390-wide desktop window, on an
 issue that fits it, the comment editor's # completion panel must lie
 within where a fixed full-window box reaches, and its right edge must be
-what a pointer there hits.
+what a pointer there hits. In that window too, at the end of a spec whose
+lines break elsewhere on a page 10px wider, the account menu must not scroll
+the page.
 
-Then seven fault runs each take away one part of the fix and must turn the
+Then eight fault runs each take away one part of the fix and must turn the
 checks that part answers for red, so a pass is evidence the checks can fail.
 
 All of that is with the browser's own bar, which a window has where its
@@ -114,6 +118,7 @@ const SAMPLES = {
     state: "complete",
     narrow: true,
   },
+  "spec-wrapped:end": { page: "spec-wrapped", state: "end", narrow: true },
   "board:idle": { page: "board", state: "idle" },
   "spec-short:menu": { page: "spec-short", state: "menu" },
   "spec-long:menu": { page: "spec-long", state: "menu" },
@@ -147,9 +152,16 @@ const FAULTS = {
     ],
   },
   "no-margin": {
-    css: "html body[data-scroll-locked] { margin-right: 0 !important; }",
+    // In the layer of the rule it is to win over, as this is `!important`.
+    css: "@layer base { html body[data-scroll-locked][data-scroll-locked][data-scroll-locked] { margin-right: 0 !important; } }",
     samples: [REFERENCE, ...LOCKED],
     red: LOCKED.map((name) => `column-steady:${name}`),
+  },
+  // While orz's mark for a gutter that stays is on the body, as the lock comes.
+  "no-margin-at-first": {
+    css: "@layer base { html body[data-orz-gutter][data-scroll-locked][data-scroll-locked] { margin-right: 0 !important; } }",
+    samples: [REFERENCE, "spec-wrapped:end"],
+    red: ["end-stays:spec-wrapped:end"],
   },
   // The part of the fix that answers for the rail is orz's own (UI-432): this
   // puts back its old drop line, drawn 3px past every row with no drag going.
@@ -287,6 +299,27 @@ async function seed(stack) {
       { path: "design.md", body: longFile },
     ],
   });
+  // Of a spec, as a card keeps a reader at its end there by itself. From one
+  // word to ninety: some of them need a line less on a wider page.
+  const wrappedIssue = await call("POST", `/projects/${slug}/issues`, {
+    title: "Spec with long lines",
+    body: "One line.",
+  });
+  await call(
+    "POST",
+    `/projects/${slug}/issues/${wrappedIssue.number}/spec/push`,
+    {
+      message: "v1",
+      files: [
+        {
+          path: "design.md",
+          body: Array.from({ length: 90 }, (_, i) =>
+            Array.from({ length: i + 1 }, (_, j) => `word${j}`).join(" "),
+          ).join("\n\n"),
+        },
+      ],
+    },
+  );
   if (!cookie.includes("="))
     throw new Error("seed did not receive an auth cookie");
   const project = `${stack.webUrl}/projects/${slug}`;
@@ -307,6 +340,10 @@ async function seed(stack) {
       "issue-short": {
         url: `${project}/issues/${shortIssue.number}`,
         ready: "Short enough to fit the window.",
+      },
+      "spec-wrapped": {
+        url: `${project}/issues/${wrappedIssue.number}/spec?v=1&file=design.md`,
+        ready: "word0 word1",
       },
       board: { url: `${project}/board`, ready: "Long issue" },
       list: { url: project, ready: "Long issue" },
@@ -622,8 +659,19 @@ async function sample(browser, fixture, name, fault) {
         completion: await openCompletion(page, name),
       };
     }
-    const at = await evaluate(page, opener, state);
-    if (!at) throw new Error(`${name}: nothing opens the ${state}`);
+    const surface = state === "end" ? "menu" : state;
+    const scrolled = () =>
+      evaluate(page, () => ({
+        y: scrollY,
+        height: document.body.scrollHeight,
+      }));
+    if (state === "end") {
+      await evaluate(page, () => scrollTo(0, document.body.scrollHeight));
+      await stableMeasure(page, name);
+    }
+    const from = await scrolled();
+    const at = await evaluate(page, opener, surface);
+    if (!at) throw new Error(`${name}: nothing opens the ${surface}`);
     // Radix opens a menu on pointerdown, which an element.click() never sends.
     for (const type of ["mousePressed", "mouseReleased"])
       await page.send("Input.dispatchMouseEvent", {
@@ -633,12 +681,13 @@ async function sample(browser, fixture, name, fault) {
         button: "left",
         clickCount: 1,
       });
-    await until(page, opened, state, `${name} to open and lock scrolling`);
+    await until(page, opened, surface, `${name} to open and lock scrolling`);
     const after = await stableMeasure(page, name);
     return {
       name,
       before,
       after,
+      end: state === "end" ? { from, to: await scrolled() } : undefined,
       ring: ring ? await measureRing(page) : undefined,
     };
   } finally {
@@ -727,7 +776,7 @@ function checks(results) {
   const ref = results[REFERENCE].before;
   const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
   const out = [];
-  for (const [name, { before, after, ring, completion }] of Object.entries(
+  for (const [name, { before, after, ring, completion, end }] of Object.entries(
     results,
   )) {
     const { page, state, phone, narrow } = SAMPLES[name];
@@ -744,6 +793,12 @@ function checks(results) {
           detail: ring,
         },
       );
+    if (end)
+      out.push({
+        name: `end-stays:${name}`,
+        ok: end.from.y > 0 && near(end.from.y, end.to.y),
+        detail: end,
+      });
     if (completion)
       out.push(
         {

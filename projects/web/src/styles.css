@@ -38,10 +38,16 @@ html:has(body[data-scroll-locked]) {
 /* The body takes the gutter's width as a right margin instead, so nothing
    behind the scrim moves. The lock writes a margin of its own, measured as
    `innerWidth - clientWidth`: 0 on a page that does not scroll while a gutter
-   is reserved, and the gutter again on top of itself on one that does. One
-   more type selector outranks it, both being `!important`. */
-html body[data-scroll-locked] {
-    margin-right: var(--page-scrollbar-width, 0px) !important;
+   is reserved, and the gutter again on top of itself on one that does. orz
+   writes none at all, for a root whose gutter stays, until it has seen that this
+   one's has gone: laid out in between, the page was 15px wider and a line
+   shorter, and a reader at its end was left a line above it (T-1283). In orz's
+   layer, as the `!important` of a layer wins over one outside, and with a class
+   more than its rule has. */
+@layer base {
+    html body[data-scroll-locked][data-scroll-locked] {
+        margin-right: var(--page-scrollbar-width, 0px) !important;
+    }
 }
 
 /* A chromeless page (T-652) is exactly the viewport and never scrolls — the
