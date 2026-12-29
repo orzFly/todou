@@ -6,6 +6,7 @@ import {
   SheetTitle,
 } from "@orz/ui/components/sheet";
 import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
+import { sel } from "@orz/ui/names";
 import {
   type ReactNode,
   useCallback,
@@ -20,6 +21,20 @@ import { smoothly } from "@/lib/smoothly.ts";
 
 /** Between the block and the sheet under it. */
 const APART = 12;
+
+/**
+ * For what comments are read in, when the focus leaves it. A file opened from
+ * one of them is shown over the window, and closed, gives the focus back to
+ * the comment it was opened from, which has to be there still. No other dialog
+ * can come up over them: the press that opens one closes them first.
+ */
+export function stayUnderDialog(event: Event): void {
+  if (
+    event.target instanceof Element &&
+    event.target.closest(sel("orz-dialog-content")) !== null
+  )
+    event.preventDefault();
+}
 
 /** Told how much of the window's foot is covered for `block`, and when it is not. */
 export type CommentsFoot = {
@@ -56,6 +71,7 @@ export function CommentsSheet({
       <SheetContent
         side="bottom"
         aria-describedby={undefined}
+        onFocusOutside={stayUnderDialog}
         // Over an on-screen keyboard, as the review's dialog is (T-1191), and
         // never so high that the block has no room over it.
         data-vv-follow=""

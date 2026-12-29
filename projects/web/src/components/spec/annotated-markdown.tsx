@@ -27,11 +27,7 @@ import {
   rehypeSourceLines,
   SOURCE_LINE_ATTR,
 } from "@orz/ui-markdown/lib/rehype-source-lines";
-import {
-  formatAnchorRange,
-  referencesAsTyped,
-  type SpecCommentItem,
-} from "@todou/shared";
+import { formatAnchorRange, type SpecCommentItem } from "@todou/shared";
 import { clsx } from "clsx";
 import type { Element as HastElement, Root as HastRoot } from "hast";
 import { CheckIcon, MessageSquareTextIcon } from "lucide-react";
@@ -63,8 +59,13 @@ import {
 } from "@/components/shared/markdown-view.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
 import {
+  AnnotationBody,
+  DraftBody,
+} from "@/components/spec/annotation-body.tsx";
+import {
   type CommentsFoot,
   CommentsSheet,
+  stayUnderDialog,
   useCommentsFoot,
 } from "@/components/spec/comments-sheet.tsx";
 import {
@@ -1111,9 +1112,7 @@ const AnnotationChip = memo(function AnnotationChip({
             Discard
           </Button>
         </div>
-        <p className="todou-spec-thread-body whitespace-pre-wrap">
-          {item.draft.body}
-        </p>
+        <DraftBody>{item.draft.body}</DraftBody>
       </div>
     ) : (
       <div
@@ -1159,9 +1158,11 @@ const AnnotationChip = memo(function AnnotationChip({
             </CommentHeaderMeta>
           </CommentHeaderLine>
         </div>
-        <p className="todou-spec-thread-body whitespace-pre-wrap">
-          {referencesAsTyped(item.item.body)}
-        </p>
+        <AnnotationBody
+          slug={slug}
+          issueNumber={issueNumber}
+          annotation={item.item}
+        />
       </div>
     ),
   );
@@ -1186,6 +1187,7 @@ const AnnotationChip = memo(function AnnotationChip({
       {trigger}
       <PopoverContent
         aria-label={named}
+        onFocusOutside={stayUnderDialog}
         side="left"
         align="start"
         className="todou-spec-thread-list todou-block-comment-list max-h-96 w-102 overflow-y-auto"

@@ -1,3 +1,4 @@
+import { sel } from "@orz/ui-markdown/names";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -254,17 +255,26 @@ async function page(search: string) {
 }
 
 /**
- * These boxes show an annotation's source rather than drawing it, and what is
- * stored has every reference written out as a link (T-1281). All of them show
- * it as it was typed.
+ * A comment on a spec is drawn with the markdown of the card's timeline
+ * wherever the page has it (T-1282); it was shown as its source, which since
+ * T-1281 has every reference written out as a link.
  */
-describe("an annotation's references read as typed (T-1281)", () => {
+describe("an annotation is drawn as the timeline draws it (T-1282)", () => {
   const STORED =
-    "[@alice](/users/1): see [T-12](/projects/2/issues/12), [the log](/x)";
-  const TYPED = "@alice: see T-12, [the log](/x)";
-  const said = (scope: Element) =>
-    scope.querySelector(".todou-spec-thread-body")?.textContent;
-  const drawn = async (view: { container: HTMLElement }, testid: string) =>
+    "[@alice](/users/1): see [T-12](/projects/2/issues/12), run `pnpm test`\n\n- **one**\n- two";
+  /** The one comment in `scope`, by what of markdown it is made of. */
+  const expectDrawn = (scope: Element) => {
+    const body = scope.querySelector(".todou-spec-thread-body");
+    expect(body?.querySelector(sel("orz-markdown"))).not.toBeNull();
+    expect(body?.textContent).toContain("@alice: see T-12, run pnpm test");
+    expect(body?.querySelector("a[href='/projects/2/issues/12']")).not.toBe(
+      null,
+    );
+    expect(body?.querySelector("code")?.textContent).toBe("pnpm test");
+    expect(body?.querySelectorAll("li")).toHaveLength(2);
+    expect(body?.querySelector("strong")?.textContent).toBe("one");
+  };
+  const placed = async (view: { container: HTMLElement }, testid: string) =>
     waitFor(() => {
       const el = view.container.querySelector(`[data-testid='${testid}']`);
       expect(el).not.toBeNull();
@@ -275,7 +285,14 @@ describe("an annotation's references read as typed (T-1281)", () => {
     mockSpec([{ ...FILE_LEVEL, body: STORED }]);
     const view = await page("?v=2&view=rendered&file=design.md");
     await view.findByText("File comments");
-    expect(said(view.container)).toBe(TYPED);
+    expectDrawn(view.container);
+  });
+
+  it("where it has no place in this version", async () => {
+    mockSpec([{ ...OUTDATED, body: STORED }]);
+    const view = await page("?v=2&view=rendered&file=design.md");
+    await view.findByText(/Comments without a place in v2/);
+    expectDrawn(view.container);
   });
 
   it("in the rendered document's bubble", async () => {
@@ -287,7 +304,7 @@ describe("an annotation's references read as typed (T-1281)", () => {
       expect(el).not.toBeNull();
       return el as HTMLElement;
     });
-    expect(said(popover)).toBe(TYPED);
+    expectDrawn(popover);
     fireEvent.keyDown(popover, { key: "Escape" });
     await waitFor(() =>
       expect(
@@ -299,7 +316,7 @@ describe("an annotation's references read as typed (T-1281)", () => {
   it("under a line of the source", async () => {
     mockSpec([{ ...ON_DESIGN, body: STORED }]);
     const view = await page("?v=2&compare=1&view=source");
-    expect(said(await drawn(view, "diff-view-annotation"))).toBe(TYPED);
+    expectDrawn(await placed(view, "diff-view-annotation"));
   });
 });
 

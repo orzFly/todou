@@ -47,7 +47,6 @@ import {
 } from "@tanstack/react-router";
 import {
   formatAnchorRange,
-  referencesAsTyped,
   type SpecCommentItem,
   type SpecFile,
   type SpecInfo,
@@ -105,6 +104,10 @@ import {
   AnnotatedMarkdown,
   type DisplayedAnnotation,
 } from "@/components/spec/annotated-markdown.tsx";
+import {
+  AnnotationBody,
+  DraftBody,
+} from "@/components/spec/annotation-body.tsx";
 import {
   NewerVersionCard,
   useNewerVersionToast,
@@ -1822,7 +1825,7 @@ function DraftThread({
           {draft.quote}
         </blockquote>
       )}
-      <p className="todou-spec-thread-body whitespace-pre-wrap">{draft.body}</p>
+      <DraftBody inPage>{draft.body}</DraftBody>
     </div>
   );
 }
@@ -1889,9 +1892,12 @@ function UnplacedComment({
           {item.anchor.quote}
         </div>
       )}
-      <p className="todou-spec-thread-body whitespace-pre-wrap">
-        {referencesAsTyped(item.body)}
-      </p>
+      <AnnotationBody
+        slug={slug}
+        issueNumber={issueNumber}
+        annotation={item}
+        inPage
+      />
     </div>
   );
 }
@@ -2645,9 +2651,12 @@ function DiffAnnotation({
           />
         </CommentHeaderLine>
       </div>
-      <p className="todou-spec-thread-body whitespace-pre-wrap">
-        {referencesAsTyped(item.body)}
-      </p>
+      <AnnotationBody
+        slug={slug}
+        issueNumber={issueNumber}
+        annotation={item}
+        inPage
+      />
     </div>
   );
 }

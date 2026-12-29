@@ -34,6 +34,15 @@
     .todou-spec-thread-body {
       /* As large as the comment around it. */
     }
+    /* What scrolls clips at its sides too: this much, which its margin takes
+       back, is for a list's numbers and a link's ring to reach out into. */
+    .todou-spec-thread-body--place-page {
+      @apply -mx-2 px-2;
+    }
+    /* There is more of it to scroll to. */
+    .todou-spec-thread-body[data-more] {
+      mask-image: linear-gradient(to top, transparent, black --spacing(8));
+    }
   }
 
   @layer context {
