@@ -238,10 +238,19 @@ const WATCH = `(() => {
   };
 })()`;
 
+const SEEN_WITHIN_MS = 40_000;
+
 async function until(page, fn, what, ...given) {
-  for (const end = Date.now() + 40_000; Date.now() < end; await sleep(50))
+  const end = Date.now() + SEEN_WITHIN_MS;
+  for (; Date.now() < end; await sleep(50))
     if (await evaluate(page, fn, ...given)) return;
-  throw new Error(`never saw ${what}`);
+  // A page still on its way, or one that says it could not be drawn.
+  const instead = await evaluate(page, () =>
+    document.readyState === "complete"
+      ? document.body.innerText.replace(/\s+/g, " ").slice(0, 200)
+      : "a page still loading",
+  );
+  throw new Error(`never saw ${what}, but ${instead}`);
 }
 
 async function seed({ serverUrl }) {
@@ -563,8 +572,48 @@ async function press(browser, stack, at, box, { ends, fault }) {
   }
 }
 
+/**
+ * Opens a box's page until it has stood for a while: Vite finds a page's
+ * dependencies as it is visited, the late ones too, and reloads every page
+ * over each. Answers how long the page took to be drawn.
+ */
+async function warm(browser, stack, at, box) {
+  const path = await box.path(at);
+  const context = await browser.newContext();
+  const page = await context.newPage({ cookie: at.cookie });
+  const from = Date.now();
+  await page.navigate(`${stack.webUrl}${path}`);
+  const drawn = () =>
+    document.querySelector(".cm-content[aria-label], .orz-markdown") !== null;
+  await until(page, drawn, `what stands on ${path}`);
+  const took = Date.now() - from;
+  for (let stood = false; !stood; ) {
+    await evaluate(page, () => {
+      window.__stood = true;
+    });
+    await sleep(1500);
+    stood = await evaluate(page, () => window.__stood === true);
+    await until(page, drawn, `what stands on ${path}`);
+  }
+  await context.close();
+  return took;
+}
+
 /** At most this many pages at once. */
 const AT_ONCE = 6;
+
+/** What `doIt` answers for each of `all`, with so many of them under way. */
+async function inTurns(all, atOnce, doIt) {
+  const answers = [];
+  const left = [...all.entries()];
+  await Promise.all(
+    Array.from({ length: atOnce }, async () => {
+      for (let next = left.shift(); next; next = left.shift())
+        answers[next[0]] = await doIt(next[1]);
+    }),
+  );
+  return answers;
+}
 
 async function main() {
   const boxes = BOXES.filter(({ name }) => new RegExp(args.only).test(name));
@@ -589,29 +638,21 @@ async function main() {
     });
     stack.addCleanup(() => browser.close());
     const at = await seed(stack);
-    // Vite finds a page's dependencies as it is visited, the late ones too,
-    // and reloads every page over each: until one has stood for a while.
-    await Promise.all(
-      boxes.map(async (box) => {
-        const path = await box.path(at);
-        const context = await browser.newContext();
-        const page = await context.newPage({ cookie: at.cookie });
-        await page.navigate(`${stack.webUrl}${path}`);
-        const drawn = () =>
-          document.querySelector(".cm-content[aria-label], .orz-markdown") !==
-          null;
-        await until(page, drawn, `what stands on ${path}`);
-        for (let stood = false; !stood; ) {
-          await evaluate(page, () => {
-            window.__stood = true;
-          });
-          await sleep(1500);
-          stood = await evaluate(page, () => window.__stood === true);
-          await until(page, drawn, `what stands on ${path}`);
-        }
-        await context.close();
-      }),
+    // Each page asks Vite's one process for the whole client, a thousand
+    // files, and waits for what the others have asked too: nine at once on a
+    // busy machine, and none was drawn in time (T-1292). So the first is alone
+    // while Vite transforms the client, the second says how long a page takes
+    // by itself, and from there on there are as many at once as are drawn in
+    // half of the time each has.
+    const [first, second, ...others] = boxes;
+    let took = await warm(browser, stack, at, first);
+    if (second) took = await warm(browser, stack, at, second);
+    const atOnce = Math.min(
+      AT_ONCE,
+      Math.max(1, Math.floor(SEEN_WITHIN_MS / 2 / took)),
     );
+    console.log(`a page by itself: ${took} ms; ${atOnce} at once`);
+    await inTurns(others, atOnce, (box) => warm(browser, stack, at, box));
     const runs = boxes.flatMap((box) => [
       ...(box.plain
         ? []
@@ -648,13 +689,7 @@ async function main() {
       })),
     ]);
     // Side by side: a page to each, and what one page does is its own.
-    const seen = [];
-    for (let i = 0; i < runs.length; i += AT_ONCE)
-      seen.push(
-        ...(await Promise.all(
-          runs.slice(i, i + AT_ONCE).map(({ run }) => run()),
-        )),
-      );
+    const seen = await inTurns(runs, atOnce, ({ run }) => run());
     for (const [i, { name, fault }] of runs.entries()) {
       const red = seen[i].length > 0;
       const expected = red === (fault !== undefined);
