@@ -23,7 +23,9 @@
  * words are in the page's own ink, and all of them can be read at rest, under
  * a pointer and held down (T-1223). The time and the menu in the first line of
  * a comment that follows another can be pressed wherever they are, whatever
- * the comment opens with (T-1230).
+ * the comment opens with (T-1230). The bar that comes to selected text stands
+ * under its last letter and points at it, one box with nothing solid in it, and
+ * on a phone it is in the middle of the window's foot (T-1277).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -871,6 +873,115 @@ function png(width, height) {
   ]);
 }
 
+/** The bar at the words a mouse was drawn over, or at the foot of a phone. */
+async function quoteBar(page, _at, foot) {
+  if (foot) {
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "pointer", value: "coarse" },
+        { name: "hover", value: "none" },
+      ],
+    });
+  }
+  /** The ends of "own text, whose" in the card's own text. */
+  const letters = await evaluate(page, () => {
+    const text = document.querySelector(
+      ".todou-issue-description p",
+    ).firstChild;
+    text.parentElement.scrollIntoView({ block: "center" });
+    return [4, 18].map((i) => {
+      const range = document.createRange();
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const { x, y, width, height, bottom } = range.getBoundingClientRect();
+      return { x, y: y + height / 2, width, bottom };
+    });
+  });
+  const [first, last] = letters;
+  if (foot) {
+    // The handles of the platform's own selection tell the page nothing else.
+    await evaluate(page, () => {
+      const text = document.querySelector(
+        ".todou-issue-description p",
+      ).firstChild;
+      getSelection().setBaseAndExtent(text, 4, text, 19);
+    });
+  } else {
+    const mouse = (type, x, y, buttons) =>
+      page.send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    await mouse("mousePressed", first.x + 1, first.y, 1);
+    await mouse("mouseMoved", last.x, last.y, 1);
+    await mouse("mouseMoved", last.x + last.width - 1, last.y, 1);
+    await mouse("mouseReleased", last.x + last.width - 1, last.y, 0);
+  }
+  const look = () => {
+    const bar = document.querySelector("[data-selection-action]");
+    if (bar === null) return null;
+    const button = bar.querySelector("button");
+    const point = bar.querySelector(".orz-selection-action-point");
+    const box = bar.getBoundingClientRect();
+    const tip = point?.getBoundingClientRect();
+    /** Alpha of the ground of `el`, on a canvas, which knows every spelling. */
+    const ground = (el) => {
+      const pen = document.createElement("canvas").getContext("2d");
+      pen.fillStyle = getComputedStyle(el).backgroundColor;
+      pen.fillRect(0, 0, 1, 1);
+      return pen.getImageData(0, 0, 1, 1).data[3];
+    };
+    return {
+      words: String(getSelection()),
+      top: box.top,
+      foot: innerHeight - box.bottom,
+      middle: box.x + box.width / 2 - document.documentElement.clientWidth / 2,
+      tip: tip && {
+        middle: tip.x + tip.width / 2,
+        joined: tip.bottom >= box.top,
+        drawn: getComputedStyle(point, "::before").content !== "none",
+      },
+      high: button.getBoundingClientRect().height,
+      grounds: [ground(bar), ground(button)],
+    };
+  };
+  let saw = null;
+  for (const end = Date.now() + 5_000; saw === null; await sleep(50)) {
+    if (Date.now() > end) throw new Error("no bar came to the words");
+    saw = await evaluate(page, look);
+  }
+  const one = saw.grounds[0] === 255 && saw.grounds[1] === 0;
+  if (foot) {
+    return {
+      ok:
+        one &&
+        saw.tip === undefined &&
+        Math.abs(saw.middle) <= 1 &&
+        saw.high >= 44 &&
+        saw.foot >= 8 &&
+        saw.foot <= 40,
+      saw,
+    };
+  }
+  const off = saw.tip.middle - (last.x + last.width / 2);
+  const gap = saw.top - last.bottom;
+  return {
+    ok:
+      one &&
+      saw.tip.drawn &&
+      saw.tip.joined &&
+      Math.abs(off) <= 1 &&
+      gap > 0 &&
+      gap <= 16,
+    saw: { ...saw, off, gap },
+  };
+}
+
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
 const CASES = [
   ...Object.entries(PLACES).flatMap(([name, place]) => [
@@ -1027,6 +1138,43 @@ const CASES = [
       },
     },
   ]),
+  ...["desk", "luna"].map((name) => ({
+    name: `quote-points-at-the-last-letter-${name}`,
+    place: PLACES[name],
+    path: card,
+    run: quoteBar,
+    faults: {
+      "a-block-in-the-box": {
+        css: ".orz-selection-action .orz-button { background: black !important }",
+      },
+      "no-box": {
+        css: ".orz-selection-action { background: none !important }",
+      },
+      "no-point": {
+        css: ".orz-selection-action-point::before { content: none !important }",
+      },
+      "at-the-side-of-the-text": {
+        css: ".orz-selection-action { translate: 200px }",
+      },
+    },
+  })),
+  ...Object.entries({
+    phone: PLACES.phone,
+    "luna-phone": { ...PLACES.phone, theme: PLACES.luna.theme },
+  }).map(([name, place]) => ({
+    name: `quote-at-the-foot-${name}`,
+    place,
+    path: card,
+    run: (page, at) => quoteBar(page, at, true),
+    faults: {
+      "as-low-as-under-a-mouse": {
+        css: ".orz-selection-action .orz-button { min-height: 0 !important; height: 26px !important }",
+      },
+      "from-side-to-side": {
+        css: ".orz-selection-action { margin-inline: 0 !important }",
+      },
+    },
+  })),
   ...["desk", "phone", "luna"].map((name) => ({
     name: `corner-is-on-top-${name}`,
     place: PLACES[name],

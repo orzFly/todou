@@ -217,7 +217,7 @@ describe("floating Quote reply (T-723)", () => {
     );
   });
 
-  it("pins a full-width bar to the viewport's foot for touch", async () => {
+  it("stands at the window's foot for touch", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query !== POINTER_FINE,
       media: query,
@@ -229,8 +229,8 @@ describe("floating Quote reply (T-723)", () => {
     const alpha = textOf(first, "p[data-loc]");
     select(alpha, 0, alpha, 5);
     const button = await view.findByRole("button", { name: "Quote reply" });
-    // A touch action is a bar of orz's; beside a mouse's selection it floats.
+    // At the window's foot, clear of the platform's own menu at the words.
     const bar = button.closest("[data-slot=selection-action]");
-    expect(partOf(bar, "pane").variant).toBe("toolbar");
+    expect(bar?.getAttribute("data-form")).toBe("foot");
   });
 });

@@ -15,7 +15,6 @@
     .todou-issue-list-bar,
     .todou-board-bar,
     .orz-selection-bar[data-selecting],
-    .orz-pane.orz-selection-action,
     .orz-table-head,
     .orz-table-head:last-child,
     .todou-issue-return-row[data-state="shown"],
@@ -81,6 +80,28 @@
       background: Highlight;
       box-shadow: none;
       text-shadow: none;
+      color: HighlightText;
+    }
+
+    /* The bar at selected text has the line round it: the system draws every
+       border, and one round the button in it is a frame in a frame. */
+    .orz-selection-action .orz-button {
+      border-color: Canvas;
+    }
+    @media (hover: hover) {
+      .orz-selection-action .orz-button:hover {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background: Highlight;
+        box-shadow: none;
+        color: HighlightText;
+      }
+    }
+    .orz-selection-action .orz-button:active {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      box-shadow: none;
       color: HighlightText;
     }
 

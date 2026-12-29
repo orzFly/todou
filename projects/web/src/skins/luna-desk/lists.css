@@ -1374,26 +1374,40 @@
     font-variant-numeric: tabular-nums;
   }
   .orz-selection-action {
-    display: flex;
-    gap: 6px;
-  }
-  .orz-selection-action:not(.orz-pane) {
     --orz-background: var(--paper);
+    --orz-selection-action-corner: 3px;
+    display: flex;
+    gap: 5px;
     padding: 2px;
     border: 1px solid var(--b-edge);
-    border-radius: 3px;
+    border-radius: var(--orz-selection-action-corner);
     background: var(--paper);
     box-shadow: var(--drop);
   }
-  .orz-pane.orz-selection-action {
-    --orz-background: var(--bar);
-    padding: 8px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--face-edge);
-    background: var(--bar);
+  /* Two sides of a square on its corner. What is under them covers the bar's
+     own line where the two open into each other. */
+  .orz-selection-action-point {
+    z-index: -1;
   }
-  .orz-pane.orz-selection-action > * {
-    flex: 1;
+  .orz-selection-action-point::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border: solid var(--b-edge);
+    border-width: 1px 0 0 1px;
+    background: var(--paper);
+    rotate: 45deg;
+  }
+  .orz-selection-action .orz-button svg {
+    color: var(--navy);
+  }
+  .orz-selection-action[data-form="foot"] .orz-button {
+    gap: 7px;
+    padding: 0 20px 0 18px;
+    font-size: 14px;
   }
 
   .orz-toolbar-separator {

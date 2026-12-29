@@ -635,7 +635,7 @@ describe("AnnotatedMarkdown reverse mapping by block kind", () => {
 // case here is a path that event never saw — and the touchscreen half is
 // the reason the button did not exist there at all: a long press is a
 // selection gesture, for which no compatibility mouse event is synthesised.
-/** The action beside a selection; on touch it is a toolbar pane of orz's. */
+/** The bar an action stands in, beside a selection or at the window's foot. */
 const selectionAction = (inside: Element) =>
   inside.closest("[data-slot=selection-action]") as Element;
 
@@ -795,7 +795,7 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const desktop = await mount();
     select(textOf(desktop.container, 1), 0, textOf(desktop.container, 1), 4);
     const rail = await desktop.view.findByText(/Comment L3:1–4/);
-    expect(readPart(selectionAction(rail), "pane")).toBeNull();
+    expect(selectionAction(rail)?.hasAttribute("data-form")).toBe(false);
     fireEvent.click(rail);
     cleanup();
 
@@ -803,7 +803,7 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const touch = await mount();
     select(textOf(touch.container, 1), 0, textOf(touch.container, 1), 4);
     const bar = await touch.view.findByText(/Comment L3:1–4/);
-    expect(partOf(selectionAction(bar), "pane").variant).toBe("toolbar");
+    expect(selectionAction(bar)?.getAttribute("data-form")).toBe("foot");
     fireEvent.click(bar);
 
     expect(touch.onStage.mock.calls).toEqual(desktop.onStage.mock.calls);
@@ -822,7 +822,7 @@ describe("AnnotatedMarkdown selection triggers (T-384)", () => {
     const { view, container } = await mount();
     select(textOf(container, 0), 0, textOf(container, 0), 5);
     const bar = await view.findByText(/Comment L1:1–5/);
-    expect(partOf(selectionAction(bar), "pane").variant).toBe("toolbar");
+    expect(selectionAction(bar)?.getAttribute("data-form")).toBe("foot");
   });
 });
 

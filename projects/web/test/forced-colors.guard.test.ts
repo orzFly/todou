@@ -169,12 +169,12 @@ const PINNED: Record<string, { html: string; ground: string }> = {
     ground: ".todou-activity-calendar-label",
   },
   "orz's selection action": {
-    html: `<div class="${PANE} orz-selection-action"></div>`,
-    ground: ".orz-selection-action",
-  },
-  "orz's selection action, floating": {
     html: `<div class="orz-selection-action"></div>`,
     ground: ".orz-selection-action",
+  },
+  "the point of orz's selection action": {
+    html: `<div class="orz-selection-action"><span class="orz-selection-action-point"></span></div>`,
+    ground: ".orz-selection-action-point::before",
   },
   "orz's sheet": {
     html: `<div class="orz-sheet-content"></div>`,

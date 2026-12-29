@@ -25,7 +25,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { SelectionButton } from "@/components/shared/selection-button.tsx";
 import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { type PierreLines, sourcePassages } from "@/lib/source-passages.ts";
 import {
@@ -96,10 +95,10 @@ export function PassageButton({
   onClick: () => void;
 }) {
   return (
-    <SelectionButton onClick={onClick}>
+    <Button variant="ghost" size="sm" onClick={onClick}>
       <MessageSquarePlusIcon />
       Comment {label}
-    </SelectionButton>
+    </Button>
   );
 }
 

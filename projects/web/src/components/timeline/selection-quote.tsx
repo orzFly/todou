@@ -1,6 +1,6 @@
+import { Button } from "@orz/ui/components/button";
 import { SelectionAction } from "@orz/ui/components/selection-action";
 import { TextQuoteIcon } from "lucide-react";
-import { SelectionButton } from "@/components/shared/selection-button.tsx";
 import {
   type QuoteRegion,
   useQuoteReply,
@@ -26,7 +26,9 @@ export function SelectionQuote() {
           lines === null ? "" : sourceLines(value.body, lines.start, lines.end);
         if (markdown === "") return null;
         return (
-          <SelectionButton
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => {
               quote(markdown);
               dismiss();
@@ -34,7 +36,7 @@ export function SelectionQuote() {
           >
             <TextQuoteIcon />
             Quote reply
-          </SelectionButton>
+          </Button>
         );
       }}
     </SelectionAction>
