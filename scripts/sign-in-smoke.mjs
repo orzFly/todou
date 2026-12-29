@@ -18,6 +18,12 @@
  * and has it back once it is let in again. The answer reaches the page
  * through a proxy and in a batch, and the unit tests go round both.
  *
+ * And of an invite link (T-674), which has to outlive a sign-in at another
+ * site: that the address an admin copies leads somebody with no account
+ * through the provider and back, and into the project; that it does so by way
+ * of a refusal as well, and of another account; and that the provider is never
+ * told the address it came from.
+ *
  * The web client is built, and served by the server, with an identity
  * provider of the server tests' own in front of it, or a proxy of this file's
  * own. The browser reaches it at `localhost`, where it takes a Secure cookie
@@ -213,7 +219,266 @@ const uncoded = (text) =>
     '"forbidden"',
   );
 
+/** Presses the button or the link of that name, as a mouse does. */
+async function click(page, name) {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const at = await evaluate(
+      page,
+      (name) => {
+        const control = [...document.querySelectorAll("button, a[href]")].find(
+          (el) =>
+            (el.getAttribute("aria-label") ?? el.textContent).trim() === name,
+        );
+        if (!control || control.disabled) return null;
+        const { x, y, width, height } = control.getBoundingClientRect();
+        const spot = [x + width / 2, y + height / 2];
+        // Not through a dialog that is still on its way in.
+        return control.contains(document.elementFromPoint(...spot))
+          ? spot
+          : null;
+      },
+      name,
+    ).catch(() => null);
+    if (at) {
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await page.send("Input.dispatchMouseEvent", {
+          type,
+          x: at[0],
+          y: at[1],
+          button: "left",
+          clickCount: 1,
+        });
+      }
+      return;
+    }
+    if (Date.now() > deadline) {
+      const saw = await evaluate(page, () => [
+        location.href,
+        document.body?.innerText.slice(0, 400),
+      ]).catch(() => null);
+      throw new Error(
+        `nothing to press called ${name}: ${JSON.stringify(saw)}`,
+      );
+    }
+    await sleep(50);
+  }
+}
+
+/** Does what leads to another page, and waits until that one is there. */
+async function onward(page, go) {
+  await evaluate(page, () => {
+    window.leaving = true;
+  });
+  await go();
+  const deadline = Date.now() + 10_000;
+  while (
+    await evaluate(
+      page,
+      () => window.leaving === true || document.readyState !== "complete",
+    ).catch(() => true)
+  ) {
+    if (Date.now() > deadline) throw new Error("the page never went on");
+    await sleep(50);
+  }
+}
+
+/** What the invite page says once it says anything, and where the page is. */
+async function invitation(page) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    // By its words: a build gives the classes short names.
+    const saw = await evaluate(page, () => ({
+      at: location.pathname,
+      title: location.pathname.startsWith("/invite/")
+        ? (document.querySelector("h1")?.textContent ?? null)
+        : null,
+      login: document.body?.innerText.match(/^@\S+$/m)?.[0] ?? null,
+    })).catch(() => ({ at: null, title: null }));
+    if (saw.title !== null || Date.now() > deadline) return saw;
+    await sleep(50);
+  }
+}
+
+let turn = Promise.resolve();
+/** One at a time, for what the cases under way together have but one of. */
+const alone = (act) => {
+  const done = turn.then(act);
+  turn = done.catch(() => {});
+  return done;
+};
+
+/** Goes through the provider as `name`, whom it has signed in already. */
+const signIn = (home, name, page, go) =>
+  alone(async () => {
+    home.subject = `sub-${name}`;
+    home.idTokenClaims = { preferred_username: name };
+    await onward(page, go);
+  });
+
+let projects = 0;
+/** An admin makes a link by hand and copies it, as they would to send it. */
+async function invite({ context, page, server, home }) {
+  await signIn(home, "alice", page, () =>
+    page.navigate(`${server}/api/auth/login/oidc`),
+  );
+  const slug = `invited-${projects++}`;
+  await evaluate(
+    page,
+    async (slug) => {
+      const made = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slug, name: "Potato field" }),
+      });
+      if (!made.ok) throw new Error(`no project: ${made.status}`);
+    },
+    slug,
+  );
+  await page.navigate(`${server}/projects/${slug}/settings/members`);
+  await click(page, "Add person");
+  await click(page, "With a link");
+  await click(page, "Create link");
+  await page.cdp.send("Browser.grantPermissions", {
+    origin: server,
+    browserContextId: context.browserContextId,
+    permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+  });
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // There is one clipboard to the browser.
+  const link = await alone(async () => {
+    await click(page, "Copy link");
+    await sleep(200);
+    return evaluate(page, () => navigator.clipboard.readText());
+  });
+  await click(page, "Done");
+  return { slug, link };
+}
+
+const INVITED = "alice invited you to Potato field";
+/** A way in that has lost where it was to lead back to. */
+const NO_WAY_BACK = `document.addEventListener("click", (event) => {
+  const link = event.target.closest?.('a[href*="/api/auth/login"]');
+  if (link) link.href = link.href.replace(/[?].*/, "");
+}, true);`;
+
 const CASES = [
+  {
+    name: "an-invite-leads-through-the-sign-in-into-the-project",
+    run: async (at, { script }) => {
+      const { slug, link } = await invite(at);
+      const guest = await at.visit({ script });
+      await guest.navigate(link);
+      const saw = { link: link.slice(0, -26), before: await invitation(guest) };
+      if (saw.before.title === INVITED) {
+        await signIn(at.home, `newcomer-${slug}`, guest, () =>
+          click(guest, "Sign in with Home SSO"),
+        );
+        saw.after = await invitation(guest);
+      }
+      if (saw.after?.title === INVITED) {
+        await click(guest, "Join Potato field");
+        const deadline = Date.now() + 5_000;
+        do {
+          await sleep(50);
+          saw.landed = await evaluate(guest, () => location.pathname);
+        } while (saw.landed !== `/projects/${slug}` && Date.now() < deadline);
+        saw.open = await evaluate(
+          guest,
+          async (slug) => (await fetch(`/api/projects/${slug}`)).status,
+          slug,
+        );
+      }
+      return {
+        ok:
+          saw.after?.login === `@newcomer-${slug}` &&
+          saw.landed === `/projects/${slug}` &&
+          saw.open === 200,
+        saw,
+      };
+    },
+    faults: {
+      "not-all-of-the-link-is-copied": {
+        own: `{
+          const write = Clipboard.prototype.writeText;
+          Clipboard.prototype.writeText = function (text) { return write.call(this, text.slice(0, -1)); };
+        }`,
+      },
+      "the-way-back-is-forgotten": { script: NO_WAY_BACK },
+    },
+  },
+  {
+    name: "the-provider-is-not-told-of-the-invite",
+    run: async (at, { script }) => {
+      const { slug, link } = await invite(at);
+      const guest = await at.visit({ script });
+      const told = [];
+      guest.on("Network.requestWillBeSentExtraInfo", ({ headers }) => {
+        const host = headers.Host ?? headers.host ?? headers[":authority"];
+        if (`http://${host}` !== at.home.origin) return;
+        told.push(headers.Referer ?? headers.referer ?? null);
+      });
+      await guest.navigate(link);
+      await invitation(guest);
+      await signIn(at.home, `newcomer-${slug}`, guest, () =>
+        click(guest, "Sign in with Home SSO"),
+      );
+      await invitation(guest);
+      return {
+        ok: told.length > 0 && !told.some((from) => from?.includes("/invite/")),
+        saw: told.map((from) => from?.replace(/\w{26}$/, "…") ?? null),
+      };
+    },
+    faults: {
+      "a-page-that-tells-where-it-is": {
+        script: `document.addEventListener("click", (event) => {
+          event.target.closest?.("a")?.setAttribute("referrerpolicy", "unsafe-url");
+        }, true);`,
+      },
+    },
+  },
+  {
+    name: "a-refusal-still-leads-back-to-the-invite",
+    run: async (at, { script }) => {
+      const { slug, link } = await invite(at);
+      const guest = await at.visit({ script });
+      await guest.navigate(link);
+      await invitation(guest);
+      await onward(guest, () => click(guest, "Sign in with Cloud SSO"));
+      const saw = { refused: (await refusal(guest)).subject };
+      await signIn(at.home, `newcomer-${slug}`, guest, () =>
+        click(guest, "Sign in with Home SSO"),
+      );
+      saw.after = await invitation(guest);
+      return {
+        ok: saw.refused === SUBJECT && saw.after.title === INVITED,
+        saw: { ...saw, after: saw.after.title },
+      };
+    },
+    faults: { "the-way-back-is-forgotten": { script: NO_WAY_BACK } },
+  },
+  {
+    name: "another-account-comes-back-to-the-invite",
+    run: async (at, { script }) => {
+      const { slug, link } = await invite(at);
+      const guest = await at.visit({ script });
+      await signIn(at.home, `first-${slug}`, guest, () =>
+        guest.navigate(`${at.server}/api/auth/login/oidc`),
+      );
+      await onward(guest, () => guest.navigate(link));
+      const saw = { first: (await invitation(guest)).login };
+      await click(guest, "Switch account");
+      await signIn(at.home, `second-${slug}`, guest, () =>
+        click(guest, "Sign in with Home SSO"),
+      );
+      saw.second = (await invitation(guest)).login;
+      return {
+        ok: saw.first === `@first-${slug}` && saw.second === `@second-${slug}`,
+        saw,
+      };
+    },
+    faults: { "the-way-back-is-forgotten": { script: NO_WAY_BACK } },
+  },
   {
     name: "whoever-was-refused-keeps-their-subject",
     run: async ({ context, page, server }, { forget }) => {
@@ -576,15 +841,31 @@ async function main() {
           ...Object.entries(test.faults),
         ]) {
           const context = await browser.newContext();
+          const visitors = [];
           let result;
           try {
+            // An invite's fault is in the browser of whoever is invited, and
+            // `own` is one in the browser of whoever sends it.
+            const own = test.name.includes("invite") ? how.own : how.script;
             const page = await context.newPage({
               viewport: VIEWPORT,
-              scripts: how.script === undefined ? [] : [how.script],
+              scripts: own === undefined ? [] : [own],
             });
+            const visit = async ({ script }) => {
+              const other = await browser.newContext();
+              visitors.push(other);
+              return other.newPage({
+                viewport: VIEWPORT,
+                scripts: script === undefined ? [] : [script],
+              });
+            };
             const { origin: server, site } = sites[test.on ?? "oidc"];
-            result = await test.run({ context, page, server, site }, how);
+            result = await test.run(
+              { context, page, server, site, home, visit },
+              how,
+            );
           } finally {
+            for (const visitor of visitors) await visitor.close();
             await context.close();
           }
           const { ok, saw } = result;
