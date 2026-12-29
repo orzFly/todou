@@ -157,7 +157,7 @@ export function titleFor(
     case "/authed/cli-auth":
       return `CLI auth · ${site}`;
     case "/authed/grant-access":
-      return `Access request · ${site}`;
+      return `Give an agent access · ${site}`;
     case "/login":
       return `Log in · ${site}`;
     default:

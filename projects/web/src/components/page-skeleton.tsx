@@ -1690,6 +1690,7 @@ function GrantAccessSkeleton() {
         data-testid="page-skeleton"
         data-kind="grant-access"
       >
+        <Skeleton className="mb-1 h-8 w-54 self-center sm:mb-2 sm:h-9 sm:w-68" />
         <GrantCardSkeleton />
       </div>
     </Waits>
@@ -1703,13 +1704,21 @@ export function GrantCardSkeleton() {
   const [agent, project] = GRANT_SIDES.map((side) => (
     <div
       key={side}
-      className="todou-grant-access-side flex min-w-0 flex-col items-center"
+      className={clsx(
+        "todou-grant-access-side row-start-1 flex min-w-0 flex-col items-center",
+        side === "agent" ? "col-start-1" : "col-start-2",
+      )}
       data-loading=""
     >
-      <Skeleton className="size-12 shrink-0" />
-      <Skeleton className="h-5 w-28 max-w-full" />
-      <Skeleton className="h-4.5 w-20 max-w-full" />
-      {side === "agent" ? <Skeleton className="h-4.5 w-16" /> : null}
+      <Skeleton className="todou-grant-access-face" />
+      <div
+        className="todou-grant-access-names flex flex-col items-center self-stretch"
+        data-loading=""
+      >
+        <Skeleton className="h-5 w-32 max-w-full sm:h-5.5" />
+        <Skeleton className="h-4.5 w-24 max-w-full" />
+        {side === "agent" ? <Skeleton className="h-4.5 w-16" /> : null}
+      </div>
       <Skeleton className={clsx(CONTROL_SM, "mt-auto w-20")} />
     </div>
   ));
@@ -1720,23 +1729,32 @@ export function GrantCardSkeleton() {
           className="todou-auth-page-body flex flex-col"
           data-loading=""
         >
-          <Skeleton className="h-5.5 w-56 max-w-full self-center" />
           <div
-            className="todou-grant-access-pair grid grid-cols-[minmax(0,1fr)_1.25rem_minmax(0,1fr)]"
+            className="todou-grant-access-pair grid grid-cols-2"
             data-loading=""
+            data-way="role"
           >
             {agent}
-            <span />
+            <div
+              className="todou-grant-access-way col-span-full row-start-1 flex flex-col items-center justify-self-center"
+              data-loading=""
+            >
+              <div
+                className="todou-grant-access-road flex items-center justify-center self-stretch"
+                data-loading=""
+              >
+                <Skeleton className="h-control-lg w-22 sm:w-28" />
+              </div>
+            </div>
             {project}
           </div>
           <div
-            className="todou-grant-access-as flex items-center justify-between"
+            className="todou-auth-page-head flex flex-col items-center"
             data-loading=""
           >
-            <Skeleton className={clsx(CONTROL_SM, "w-34")} />
-            <Skeleton className="h-6 w-32" />
+            <Skeleton className="h-6 w-56 max-w-full" />
           </div>
-          <Skeleton className="h-control-lg w-full touch:h-field-touch" />
+          <Skeleton className="h-10 w-full" />
           <div
             className="todou-grant-access-decline flex justify-center"
             data-loading=""

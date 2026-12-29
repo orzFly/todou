@@ -500,6 +500,27 @@
   .todou-auth-page-body:has(.todou-auth-page-title) {
     padding-top: 0;
   }
+  /* The question an agent's access is stands under the two it is about; as a
+     window's caption it is over them. */
+  .todou-auth-page--kind-grant .todou-auth-page-head {
+    order: -1;
+  }
+  @media (width >= 40rem) {
+    .todou-auth-page--kind-grant .todou-auth-page-body {
+      padding-inline: 24px;
+    }
+  }
+  .todou-grant-access-role {
+    height: 36px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .todou-grant-access-note {
+    margin-top: 0;
+  }
+  .todou-grant-access-way .todou-role-permissions-trigger {
+    color: var(--dim);
+  }
   .todou-auth-page-text {
     font-size: 13px;
     line-height: 18px;

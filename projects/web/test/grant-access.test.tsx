@@ -212,8 +212,9 @@ function open(link: string, over: Partial<World> = {}) {
 
 const LINK = "?target=mine&login=bot&uid=5";
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
+/** The card's title: its question, or the answer. */
 const title = (name: string | RegExp) =>
-  screen.findByRole("heading", { level: 1, name });
+  screen.findByRole("heading", { level: 2, name });
 
 async function choose(trigger: string, option: RegExp) {
   fireEvent.click(await button(trigger));
@@ -223,6 +224,76 @@ async function choose(trigger: string, option: RegExp) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("what the page is for", () => {
+  it("is said over the card, whatever has become of the question", async () => {
+    const said = () =>
+      screen.getByRole("heading", { level: 1, name: "Give an agent access" });
+    const { unmount } = open(LINK);
+    await title("Add this agent to Mine?");
+    said();
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 5 is a writer in Mine");
+    said();
+    unmount();
+    vi.restoreAllMocks();
+
+    open("");
+    await title("Add an agent to a project");
+    said();
+  });
+});
+
+describe("the role an agent goes over as", () => {
+  const way = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".todou-grant-access-way");
+
+  it("stands between the two, with what each role can do under it", async () => {
+    const { container } = open(LINK);
+    await title("Add this agent to Mine?");
+    const between = within(way(container) as HTMLElement);
+    between.getByRole("combobox", { name: "Role in Mine" });
+    between.getByRole("button", { name: "What can each role do?" });
+    // Between them for a keyboard and a screen reader as well.
+    expect(
+      screen
+        .getAllByRole("button")
+        .concat(screen.getAllByRole("combobox"))
+        .sort((a, b) =>
+          a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+            ? -1
+            : 1,
+        )
+        .slice(0, 4)
+        .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+    ).toEqual([
+      "Change agent",
+      "Role in Mine",
+      "What can each role do?",
+      "Change project",
+    ]);
+  });
+
+  it("gives its place to the answer, and is not there where none can be given", async () => {
+    const { container, unmount } = open(LINK);
+    fireEvent.click(await button("Add to Mine as writer"));
+    await title("Agent 5 is a writer in Mine");
+    expect(way(container)?.dataset.mark).toBe("done");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByText("What can each role do?")).toBeNull();
+    fireEvent.click(await button("Undo"));
+    fireEvent.click(await button("Decline"));
+    await title("Declined");
+    expect(way(container)?.dataset.mark).toBe("no");
+    unmount();
+    vi.restoreAllMocks();
+
+    const blank = open("");
+    await title("Add an agent to a project");
+    expect(way(blank.container)?.dataset.mark).toBeUndefined();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
 });
 
 describe("a link opened by the agent's owner", () => {
@@ -549,9 +620,7 @@ describe("a link that names several things", () => {
   it("asks of each project by itself, under one title", async () => {
     const { writes } = open("?target=mine&target=shared&login=bot&uid=5");
     fireEvent.click(await button("Add to Shared as writer"));
-    await screen.findByRole("heading", {
-      name: "Agent 5 is a writer in Shared",
-    });
+    await title("Agent 5 is a writer in Shared");
     await button("Add to Mine as writer");
     expect(writes).toEqual(["set shared 5 writer"]);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);

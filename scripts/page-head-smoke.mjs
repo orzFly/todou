@@ -22,6 +22,10 @@
  *               agent and of the project are on one line under their pictures,
  *               and both answers are in a phone's window as it opens, whatever
  *               number of agents there is (T-1225)
+ *   in-the-arrow  on that card the role stands in the arrow between the two
+ *               pictures, clear of both at 320px, and all of it can be
+ *               pressed; the answer comes in its place, and neither the page's
+ *               title nor the pictures move (T-1225)
  *   one-row     where a label or a status is written, the button of its colour
  *               stands beside its name's box, and is as high (T-1199)
  *   in-step     in the header, the mark and the name of the site are on the
@@ -408,6 +412,51 @@ async function cardRoom(page) {
   return { ok: room.every((side) => Math.abs(side - 24) <= LEAST), saw: room };
 }
 
+/** Each run gives a role to an agent of its own. */
+let spare = 2;
+async function inTheArrow(page) {
+  await go(page, `/grant-access?target=heads&login=bot-${spare++}`);
+  const look = (answered) => {
+    // Its placeholder has the pictures' places too, and no title.
+    const h1 = document.querySelector("main h1");
+    if (!h1) return null;
+    const [agent, project] = [
+      ...document.querySelectorAll(".todou-grant-access-face"),
+    ].map((el) => el.getBoundingClientRect());
+    const way = document.querySelector(".todou-grant-access-way");
+    if (!project || (way.dataset.mark === "done") !== answered) return null;
+    const still = [h1.getBoundingClientRect(), agent, project].map(
+      ({ top }) => top,
+    );
+    if (answered) return { still };
+    const role = way.querySelector("[role=combobox]");
+    if (!role) return null;
+    const { left, right, top, bottom, width } = role.getBoundingClientRect();
+    return {
+      still,
+      clear: [left - agent.right, project.left - right],
+      pressed: [0.05, 0.5, 0.95].map((part) =>
+        role.contains(
+          document.elementFromPoint(left + width * part, (top + bottom) / 2),
+        ),
+      ),
+    };
+  };
+  const asked = await settled(page, look, "a role in the arrow", false);
+  await evaluate(page, () =>
+    [...document.querySelectorAll("main button")]
+      .find((button) => button.innerText === "Add to Heads as writer")
+      .click(),
+  );
+  const answered = await settled(page, look, "the answer in its place", true);
+  return {
+    ok:
+      asked.clear.every((room) => room >= 8) &&
+      asked.pressed.every(Boolean) &&
+      asked.still.every((top, i) => Math.abs(top - answered.still[i]) <= LEAST),
+    saw: { asked, answered },
+  };
+}
 async function whoAndWhere(page) {
   await go(page, "/grant-access?target=heads&login=bot-one");
   const saw = await settled(
@@ -711,9 +760,21 @@ const CASES = [
     touch: true,
     run: whoAndWhere,
     faults: {
-      "each-as-high-as-it-is-drawn":
-        ".todou-grant-access-seat{height:auto!important}",
+      "a-hexagon-as-high-as-beside-a-name":
+        ".todou-grant-access-face[data-machine]{margin-block:-2px!important}",
       "every-agent-in-between": ".todou-grant-access-pair{margin-bottom:600px}",
+    },
+  },
+  {
+    name: "in-the-arrow",
+    viewport: { width: 320, height: 700 },
+    touch: true,
+    run: inTheArrow,
+    faults: {
+      "as-wide-as-elsewhere":
+        ".todou-grant-access-role{flex-shrink:0!important}",
+      "under-the-project": ".todou-grant-access-side{z-index:1!important}",
+      "the-question-over-them": ".todou-auth-page-head{order:-1!important}",
     },
   },
   {
@@ -774,7 +835,10 @@ async function seed(stack) {
   await call("POST", "/projects/heads/labels", { name: "area:web" });
   // More than a window holds, for a page that would list them.
   for (let n = 2; n <= 24; n++)
-    await call("POST", "/agents", { login: `bot-${n}`, display_name: `Bot` });
+    await call("POST", "/agents", {
+      login: `bot-${n}`,
+      display_name: "A bot whose name is long",
+    });
   await call("POST", "/agents", { login: "bot-one", display_name: "Bot One" });
   const macro = { kind: "comment", name: "Close it", body: "/close" };
   await call("POST", "/me/macros", { ...macro, project_id: null });

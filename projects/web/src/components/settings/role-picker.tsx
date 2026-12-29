@@ -25,6 +25,7 @@ export function RolePicker({
   ceiling,
   ceilingSuffix,
   disabled,
+  size = "sm",
   className,
   "aria-label": label,
 }: {
@@ -39,6 +40,8 @@ export function RolePicker({
    */
   ceilingSuffix?: string;
   disabled?: boolean;
+  /** `default` where the role is what the page is about, not one of a row. */
+  size?: "sm" | "default";
   className?: string;
   "aria-label": string;
 }) {
@@ -50,7 +53,7 @@ export function RolePicker({
       onValueChange={(next) => onValueChange(next as MemberRole)}
     >
       <SelectTrigger
-        size="sm"
+        size={size}
         className={clsx("w-28", className)}
         aria-label={label}
       >

@@ -9,7 +9,7 @@
       @apply px-4 py-20;
     }
     .todou-auth-page--kind-grant {
-      @apply gap-4 px-4 py-8 sm:py-16;
+      @apply gap-4 py-8 sm:py-16;
     }
 
     .todou-auth-page-head {
@@ -77,6 +77,14 @@
     /* The same room on every side of what is in it. */
     .todou-auth-page > .orz-card {
       --orz-card-spacing: --spacing(6);
+    }
+    .todou-auth-page--kind-grant > .orz-card {
+      --orz-card-spacing: --spacing(7);
+    }
+    @media (width < 40rem) {
+      .todou-auth-page--kind-grant > .orz-card {
+        --orz-card-spacing: --spacing(4);
+      }
     }
     .todou-auth-page-body {
       @apply gap-5;

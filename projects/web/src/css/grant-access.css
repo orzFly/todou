@@ -1,15 +1,32 @@
 @layer components {
   @layer default {
-    /* Who goes where: an agent, an arrow, a project. The arrow turns into a
-       tick, or a cross, as the question is answered. */
+    /* What the page is for. The card under it is all there is here, so it is
+       larger than the name of a page that has a list to leave room for. */
+    .todou-grant-access-title {
+      @apply text-center font-heading text-heading-2 font-semibold tracking-tight text-balance sm:text-heading-1;
+    }
+
+    /* Who goes where: an agent, an arrow with the role it goes as set into it,
+       a project. The arrow turns into a tick, or a cross, as the question is
+       answered, and nothing round it moves. */
     .todou-grant-access-pair {
-      @apply gap-3 text-center;
+      --grant-face: --spacing(18);
+      --grant-air: --spacing(3);
+      --grant-between: 12%;
+      @apply gap-x-(--grant-between) py-2 text-center;
     }
     .todou-grant-access-side {
-      @apply gap-1;
+      @apply gap-2;
+    }
+    /* Under a role there is a line of words between the two faces. */
+    .todou-grant-access-names {
+      @apply mt-3 gap-0.5;
+    }
+    .todou-grant-access-pair[data-way="open"] .todou-grant-access-names {
+      @apply mt-2;
     }
     .todou-grant-access-name {
-      @apply max-w-full text-ui font-medium text-balance wrap-anywhere;
+      @apply max-w-full text-title font-semibold text-balance wrap-anywhere;
     }
     /* The words under a name tell apart two accounts that share it. */
     .todou-grant-access-login,
@@ -24,24 +41,71 @@
       @apply text-ui text-foreground;
     }
 
-    .todou-grant-access-seat {
-      @apply size-12;
-    }
     /* Where a face would be: nobody chosen yet, or none to be shown. */
     .todou-grant-access-slot {
-      @apply size-12 rounded-control border-2 border-dashed border-input text-title text-muted-foreground;
+      width: var(--grant-face);
+      height: var(--grant-face);
+      @apply rounded-control border-2 border-dashed border-input text-heading-2 text-muted-foreground;
     }
     .todou-grant-access-slot--of-agent {
       @apply rounded-full;
     }
-    .todou-grant-access-mark {
-      @apply h-12 text-muted-foreground;
+
+    /* From one face to the other, a little short of both. */
+    .todou-grant-access-way {
+      width: calc(
+        (100% + var(--grant-between)) /
+        2 -
+        var(--grant-face) -
+        2 *
+        var(--grant-air)
+      );
+      @apply text-muted-foreground;
     }
-    .todou-grant-access-mark > svg {
-      @apply size-5;
+    .todou-grant-access-pair[data-way="open"] .todou-grant-access-way {
+      @apply max-w-16;
     }
-    .todou-grant-access-mark[data-mark="done"] {
+    .todou-grant-access-road {
+      height: var(--grant-face);
+    }
+    .todou-grant-access-arrow {
+      @apply h-5 min-w-4;
+    }
+    .todou-grant-access-way[data-mark] svg {
+      @apply size-9;
+    }
+    .todou-grant-access-way[data-mark="done"] {
       @apply text-success-ink;
+    }
+
+    /* On a narrow card the faces are smaller, and the names go nearer to its
+       edges than anything else does. */
+    @media (width < 40rem) {
+      .todou-grant-access-pair {
+        --grant-face: --spacing(13);
+        --grant-air: --spacing(2);
+        --grant-between: 16%;
+      }
+      .todou-grant-access-names {
+        @apply -mx-2.5 mt-6;
+      }
+      .todou-grant-access-name {
+        @apply text-prose-sm;
+      }
+    }
+    @media (width < 23rem) {
+      .todou-grant-access-pair {
+        --grant-face: --spacing(11);
+        --grant-air: --spacing(1);
+        --grant-between: 24%;
+      }
+      /* With no role between them, room for the buttons that fill them. */
+      .todou-grant-access-pair[data-way="open"] {
+        --grant-between: 8%;
+      }
+      .todou-grant-access-arrow {
+        @apply min-w-2;
+      }
     }
 
     .todou-grant-access-says {
@@ -50,14 +114,11 @@
     .todou-grant-access-ask {
       @apply gap-1;
     }
-    .todou-grant-access-as {
-      @apply gap-2;
-    }
-    .todou-grant-access-role {
-      @apply gap-2 text-ui font-medium;
-    }
     .todou-grant-access-note {
-      @apply text-ui text-muted-foreground;
+      @apply text-center text-ui text-muted-foreground;
+    }
+    .todou-grant-access-failure {
+      @apply text-center;
     }
     .todou-grant-access-choices {
       @apply gap-2;
@@ -65,9 +126,38 @@
   }
 
   @layer context {
-    /* On orz's avatar, in place of the size it has beside a name. */
+    /* The title of the card, under the pair it is about, and nearer to the
+       words about it than to anything else. */
+    .todou-auth-page--kind-grant .todou-auth-page-title {
+      @apply text-heading-3 leading-6 max-sm:text-prose;
+    }
+    .todou-grant-access-note {
+      @apply -mt-4;
+    }
+    .todou-grant-access-says {
+      @apply -mt-3;
+    }
+
+    /* On orz's avatar, in place of the size it has beside a name: one height
+       for a hexagon and a square, so that the names under them line up. */
     .todou-grant-access-face {
-      @apply size-12;
+      @apply my-0;
+      width: var(--grant-face);
+      height: var(--grant-face);
+    }
+    /* As high as the button that takes it, not as a control among others. */
+    .todou-grant-access-role {
+      @apply h-control-lg text-title font-semibold text-foreground max-sm:gap-1 max-sm:px-2 max-sm:text-ui;
+    }
+    .todou-grant-access-way .todou-role-permissions-trigger {
+      @apply -mt-2.5 text-muted-foreground underline underline-offset-3 hover:text-foreground max-sm:mt-0;
+    }
+    .todou-grant-access-change {
+      @apply max-w-full max-sm:max-w-[calc(100%+--spacing(6))] max-sm:gap-1 max-sm:px-1.5;
+    }
+    /* All of what it does, on as many lines as the names take. */
+    .todou-grant-access-add {
+      @apply h-auto min-h-10 py-2 text-balance wrap-anywhere whitespace-normal;
     }
     .todou-grant-access-next {
       @apply gap-2 p-3 text-ui;

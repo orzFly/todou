@@ -18,12 +18,8 @@ import {
   type ReferenceDirectory,
   type UserRef,
 } from "@todou/shared";
-import {
-  ArrowRightIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  XIcon,
-} from "lucide-react";
+import { clsx } from "clsx";
+import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   accessDenialsQuery,
@@ -76,9 +72,10 @@ import { useReadFailure } from "@/lib/use-read-failure.ts";
 /**
  * Where the link a failed CLI command printed lands (T-280): an agent could
  * not read some project, and somebody who can decides — a role here, or no.
- * One card asks one question about one agent and one project, and turns into
- * its answer where it stands (T-1225). Both sides can be changed, so the page
- * opened without a link asks the same question from the start.
+ * The title says what the page is for. Under it one card asks one question
+ * about one agent and one project, and turns into its answer where it stands
+ * (T-1225). Both sides can be changed, so the page opened without a link asks
+ * the same question from the start.
  *
  * The page implements no visibility policy of its own. What the opener may
  * see comes from the projects they can already list, so a target outside
@@ -88,6 +85,9 @@ import { useReadFailure } from "@/lib/use-read-failure.ts";
 function PageShell({ children }: { children: ReactNode }) {
   return (
     <div className="todou-auth-page todou-auth-page--kind-grant mx-auto flex max-w-lg flex-col">
+      <h1 className="todou-grant-access-title mb-1 sm:mb-2">
+        Give an agent access
+      </h1>
       {children}
     </div>
   );
@@ -105,7 +105,6 @@ type Given = {
 export function GrantAccessCard({
   search,
   target,
-  first = true,
   reason,
   me,
   agents,
@@ -117,8 +116,6 @@ export function GrantAccessCard({
   search: GrantSearch;
   /** The project as the link spells it; undefined where it names none. */
   target: string | undefined;
-  /** A page has one title, whatever number of cards a link asks for. */
-  first?: boolean;
   reason: string | null;
   me: Me;
   agents: Agent[];
@@ -273,7 +270,6 @@ export function GrantAccessCard({
     requester !== undefined &&
     subject?.kind !== "person" &&
     can(role, "access_denial.set");
-  const Title = first ? "h1" : "h2";
 
   const openProject = (
     <Button asChild variant="outline">
@@ -309,9 +305,28 @@ export function GrantAccessCard({
       </Frame>
     ) : null;
 
+  const rolePicker = (at: GrantStage & { kind: "ready" }) => (
+    <RolePicker
+      value={nextRole ?? at.role}
+      onValueChange={(to) => setPickedRole({ pair, role: to })}
+      ceiling={at.ceiling}
+      ceilingSuffix={
+        subject?.kind === "theirs" ? "— above the owner" : "— above your role"
+      }
+      disabled={busy}
+      size="default"
+      className="todou-grant-access-role shrink"
+      aria-label={`Role in ${projectName}`}
+    />
+  );
+
   const said = ((): {
     title: string;
     mark?: "done" | "no";
+    /** What it goes over as, set into the arrow. */
+    as?: ReactNode;
+    /** More about the title, right under it. */
+    notes?: string[];
     body?: ReactNode;
   } => {
     if (answer !== null) {
@@ -322,7 +337,11 @@ export function GrantAccessCard({
           <>
             {tellIt(answer.role)}
             {undo.isError ? (
-              <ActionFailure message="Couldn't undo it." detail={undo.error} />
+              <ActionFailure
+                className="todou-grant-access-failure"
+                message="Couldn't undo it."
+                detail={undo.error}
+              />
             ) : null}
             <div className="todou-auth-page-actions flex flex-wrap justify-between">
               <Button
@@ -459,6 +478,7 @@ export function GrantAccessCard({
               </p>
               {decline.isError ? (
                 <ActionFailure
+                  className="todou-grant-access-failure"
                   message="Couldn't undo it."
                   detail={decline.error}
                 />
@@ -495,6 +515,9 @@ export function GrantAccessCard({
         return {
           title: `Add this agent to ${projectName}?`,
           // What the owner may give there is in the list of members alone.
+          as: members.isError ? undefined : (
+            <Skeleton className="h-control-lg w-28 shrink" />
+          ),
           body: members.isError ? (
             <LoadFailure
               orientation="horizontal"
@@ -504,10 +527,7 @@ export function GrantAccessCard({
               retrying={members.isFetching}
             />
           ) : (
-            <>
-              <Skeleton className="h-control-sm w-36 touch:h-field-touch" />
-              <Skeleton className="h-control-lg w-full touch:h-field-touch" />
-            </>
+            <Skeleton className="h-10 w-full" />
           ),
         };
       case "ready": {
@@ -522,40 +542,22 @@ export function GrantAccessCard({
             stage.held === null
               ? `Add this agent to ${projectName}?`
               : nowHolds(stage.held),
+          as: rolePicker(stage),
+          notes: [
+            // The link's word, and no more than that: the role in the arrow is
+            // what it would be without the link.
+            ...(stage.asked === null
+              ? []
+              : [`The link asks for ${stage.asked}.`]),
+            ...(joins
+              ? [`This also adds you to ${projectName} as ${next}.`]
+              : []),
+          ],
           body: (
             <>
-              <div className="todou-grant-access-as flex flex-wrap items-center justify-between">
-                <span className="todou-grant-access-role flex items-center">
-                  as
-                  <RolePicker
-                    value={next}
-                    onValueChange={(to) => setPickedRole({ pair, role: to })}
-                    ceiling={stage.ceiling}
-                    ceilingSuffix={
-                      subject?.kind === "theirs"
-                        ? "— above the owner"
-                        : "— above your role"
-                    }
-                    disabled={busy}
-                    aria-label={`Role in ${projectName}`}
-                  />
-                </span>
-                <RolePermissionsDialog />
-                {/* The link's word, and no more than that: the role above is
-                    what it would be without the link. */}
-                {stage.asked === null ? null : (
-                  <p className="todou-grant-access-note basis-full">
-                    The link asks for {stage.asked}.
-                  </p>
-                )}
-                {joins ? (
-                  <p className="todou-grant-access-note basis-full">
-                    This also adds you to {projectName} as {next}.
-                  </p>
-                ) : null}
-              </div>
               {add.isError ? (
                 <ActionFailure
+                  className="todou-grant-access-failure"
                   message={
                     stage.held === null
                       ? "Couldn't add the agent."
@@ -565,19 +567,14 @@ export function GrantAccessCard({
                 />
               ) : decline.isError ? (
                 <ActionFailure
+                  className="todou-grant-access-failure"
                   message="Couldn't decline the request."
                   detail={decline.error}
                 />
               ) : null}
               <Button
                 size="lg"
-                className="w-full"
-                // In two boxes, so that a long name is cut and the role is not.
-                aria-label={
-                  stage.held === null
-                    ? `Add to ${projectName} as ${next}`
-                    : undefined
-                }
+                className="todou-grant-access-add w-full"
                 disabled={busy || next === stage.held}
                 onClick={() =>
                   slug !== undefined &&
@@ -585,18 +582,11 @@ export function GrantAccessCard({
                   add.mutate({ slug, userId, role: next, before: stage.held })
                 }
               >
-                {stage.held !== null ? (
-                  next === stage.held ? (
-                    "Change role"
-                  ) : (
-                    `Change to ${next}`
-                  )
-                ) : (
-                  <span className="flex min-w-0">
-                    <span className="truncate">Add to {projectName}</span>
-                    <span className="shrink-0 whitespace-pre"> as {next}</span>
-                  </span>
-                )}
+                {stage.held === null
+                  ? `Add to ${projectName} as ${next}`
+                  : next === stage.held
+                    ? "Change role"
+                    : `Change to ${next}`}
               </Button>
             </>
           ),
@@ -608,15 +598,10 @@ export function GrantAccessCard({
   return (
     <Card>
       <CardContent className="todou-auth-page-body flex flex-col">
-        {/* The question becomes its answer in place, and a screen reader hears
-            it. Said round the title: on it, it would be more than a heading. */}
         <div
-          aria-live="polite"
-          className="todou-auth-page-head flex flex-col text-center text-balance"
+          className="todou-grant-access-pair grid grid-cols-2"
+          data-way={said.mark ?? (said.as === undefined ? "open" : "role")}
         >
-          <Title className="todou-auth-page-title">{said.title}</Title>
-        </div>
-        <div className="todou-grant-access-pair grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           <AgentSide
             subject={subject}
             agents={agents}
@@ -628,19 +613,7 @@ export function GrantAccessCard({
               )
             }
           />
-          <span
-            className="todou-grant-access-mark flex items-center"
-            data-mark={said.mark}
-            aria-hidden
-          >
-            {said.mark === "done" ? (
-              <CheckIcon />
-            ) : said.mark === "no" ? (
-              <XIcon />
-            ) : (
-              <ArrowRightIcon />
-            )}
-          </span>
+          <Way mark={said.mark} as={said.as} />
           <ProjectSide
             place={place}
             projects={projects}
@@ -658,6 +631,19 @@ export function GrantAccessCard({
             </p>
           </Frame>
         )}
+        {/* The question becomes its answer in place, and a screen reader hears
+            it. Said round the title: on it, it would be more than a heading. */}
+        <div
+          aria-live="polite"
+          className="todou-auth-page-head flex flex-col text-center text-balance"
+        >
+          <h2 className="todou-auth-page-title">{said.title}</h2>
+        </div>
+        {said.notes?.map((note) => (
+          <p key={note} className="todou-grant-access-note">
+            {note}
+          </p>
+        ))}
         {said.body}
         {mayDecline &&
         (stage.kind === "ready" ||
@@ -715,9 +701,60 @@ function WhomToAsk({ name, admins }: { name: string; admins: UserRef[] }) {
   );
 }
 
-const SIDE = "todou-grant-access-side flex min-w-0 flex-col items-center";
-/** One height for a hexagon and a square, so the names under them line up. */
-const SEAT = "todou-grant-access-seat grid place-items-center";
+const SIDE =
+  "todou-grant-access-side row-start-1 flex min-w-0 flex-col items-center";
+const NAMES =
+  "todou-grant-access-names flex flex-col items-center self-stretch";
+
+/** As long as its room: what does not fit is cut at the end without a point. */
+function Arrow({ point }: { point: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 240 20"
+      preserveAspectRatio={point ? "xMaxYMid slice" : "xMinYMid slice"}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      className="todou-grant-access-arrow flex-1"
+      aria-hidden="true"
+    >
+      <path d={point ? "M0 10H239M233 4l6 6-6 6" : "M0 10H240"} />
+    </svg>
+  );
+}
+
+/**
+ * The way from the agent to the project: an arrow, with the role it goes over
+ * as set into it (T-1225), and the answer's mark in its place once there is
+ * one. In the first row with the two faces, over the room between them.
+ */
+function Way({ mark, as }: { mark?: "done" | "no"; as?: ReactNode }) {
+  return (
+    <div
+      className="todou-grant-access-way col-span-full row-start-1 flex flex-col items-center justify-self-center"
+      data-mark={mark}
+    >
+      <div className="todou-grant-access-road flex items-center justify-center self-stretch">
+        {mark === "done" ? (
+          <CheckIcon aria-hidden />
+        ) : mark === "no" ? (
+          <XIcon aria-hidden />
+        ) : as === undefined ? (
+          <Arrow point />
+        ) : (
+          <>
+            <Arrow point={false} />
+            {as}
+            <Arrow point />
+          </>
+        )}
+      </div>
+      {mark === undefined && as !== undefined ? (
+        <RolePermissionsDialog />
+      ) : null}
+    </div>
+  );
+}
 
 /** What a side is changed with, or filled with where it is empty. */
 function PickButton({
@@ -734,7 +771,8 @@ function PickButton({
     <Button
       variant={chosen ? "ghost" : "outline"}
       size="sm"
-      className="mt-auto max-w-full"
+      // Chosen, it stands level with the other side's; empty, under its face.
+      className={clsx("todou-grant-access-change", chosen ? "mt-auto" : "mt-2")}
       disabled={busy}
       aria-label={chosen ? `Change ${noun}` : undefined}
       {...props}
@@ -780,7 +818,7 @@ function AgentSide({
   const id = userIdOf(subject);
   const nobodyElse = users.every((user) => user.id === id);
   return (
-    <div className={SIDE}>
+    <div className={clsx(SIDE, "col-start-1")}>
       {subject === null || subject.kind === "unseen" ? (
         <>
           <span
@@ -790,31 +828,33 @@ function AgentSide({
             {subject === null ? null : "?"}
           </span>
           {subject?.login === undefined ? null : (
-            <span className="todou-grant-access-raw">@{subject.login}</span>
+            <span className={NAMES}>
+              <span className="todou-grant-access-raw">@{subject.login}</span>
+            </span>
           )}
         </>
       ) : (
         <>
-          <span className={SEAT}>
-            <UserAvatar
-              user={subject.user}
-              className="todou-grant-access-face"
-              aria-hidden
-            />
-          </span>
-          <span className="todou-grant-access-name">
-            {displayNameOf(subject.user)}
-          </span>
-          <span className="todou-grant-access-login">
-            @{subject.user.login}
-          </span>
-          {subject.kind === "person" ? null : (
-            <span className="todou-grant-access-owner">
-              {subject.kind === "theirs"
-                ? `@${subject.owner.login}’s agent`
-                : "your agent"}
+          <UserAvatar
+            user={subject.user}
+            className="todou-grant-access-face"
+            aria-hidden
+          />
+          <span className={NAMES}>
+            <span className="todou-grant-access-name">
+              {displayNameOf(subject.user)}
             </span>
-          )}
+            <span className="todou-grant-access-login">
+              @{subject.user.login}
+            </span>
+            {subject.kind === "person" ? null : (
+              <span className="todou-grant-access-owner">
+                {subject.kind === "theirs"
+                  ? `@${subject.owner.login}’s agent`
+                  : "your agent"}
+              </span>
+            )}
+          </span>
         </>
       )}
       {active.length === 0 && subject === null ? (
@@ -895,7 +935,7 @@ function ProjectSide({
       : [{ id: candidate.slug, project: candidate, prefix, match }];
   });
   return (
-    <div className={SIDE}>
+    <div className={clsx(SIDE, "col-start-2")}>
       {project === undefined ? (
         <>
           <span
@@ -905,20 +945,22 @@ function ProjectSide({
             {place === null ? null : "?"}
           </span>
           {place === null || place.kind === "project" ? null : (
-            <span className="todou-grant-access-raw">{place.raw}</span>
+            <span className={NAMES}>
+              <span className="todou-grant-access-raw">{place.raw}</span>
+            </span>
           )}
         </>
       ) : (
         <>
-          <span className={SEAT}>
-            <PlaceIcon
-              project={project}
-              directory={directory}
-              className="todou-grant-access-face"
-            />
+          <PlaceIcon
+            project={project}
+            directory={directory}
+            className="todou-grant-access-face"
+          />
+          <span className={NAMES}>
+            <span className="todou-grant-access-name">{project.name}</span>
+            <span className="todou-grant-access-raw">{project.slug}</span>
           </span>
-          <span className="todou-grant-access-name">{project.name}</span>
-          <span className="todou-grant-access-raw">{project.slug}</span>
         </>
       )}
       {candidates.every(
@@ -1045,7 +1087,6 @@ export function GrantAccessPage() {
           key={target ?? ""}
           search={search}
           target={target}
-          first={index === 0}
           reason={index === 0 ? reason : null}
           me={me.data as Me}
           agents={agents.data as Agent[]}

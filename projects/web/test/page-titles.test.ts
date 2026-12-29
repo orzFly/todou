@@ -42,6 +42,14 @@ const WEIGHT =
  */
 const DECLARED: Array<{ file: string; className: string; reason: string }> = [
   {
+    file: "pages/grant-access.tsx",
+    className: "todou-grant-access-title mb-1 sm:mb-2",
+    reason:
+      "a page of one card, whose title says what the page is for over the " +
+      "question the card asks; the user chose the picture it is drawn from " +
+      "(T-1225)",
+  },
+  {
     file: "pages/issue-detail.tsx",
     className: "todou-issue-title wrap-anywhere",
     reason:
@@ -165,7 +173,7 @@ describe("page titles (T-760)", () => {
       '  className="truncate font-heading text-title font-semibold"',
       ">",
       '<h1 className="todou-page-title truncate">Tokens</h1>',
-      '<h1 className="todou-auth-page-title">Access request</h1>',
+      '<h1 className="todou-auth-page-title">Authorize todou CLI</h1>',
       '<h1 className="todou-account-header-name truncate">Alice</h1>',
       '<h2 className="text-lg font-semibold">Their cards</h2>',
       '<h1 className="todou-issue-title wrap-anywhere">A card</h1>',
