@@ -16,8 +16,8 @@ import { type ProjectRow, routeInfoOf } from "../access.ts";
 import { type Settled, settleCards } from "./settle.ts";
 import { INSIGHTS_VERSION } from "./version.ts";
 
-/** One transaction's worth: about sixty milliseconds on PGlite. */
-const CARDS_AT_A_TIME = 25;
+/** One transaction's worth, which on PGlite everybody waits for: some 30 ms. */
+const CARDS_AT_A_TIME = 10;
 
 /** How long a card somebody is writing to is left before it is tried again. */
 const BUSY_WAIT_MS = 100;

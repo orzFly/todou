@@ -3,7 +3,12 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { UserRow } from "../src/auth/pat.ts";
 import { comments, issueEvents, issues } from "../src/db/project-schema.ts";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (response: Response): Promise<any> => response.json();
@@ -436,6 +441,8 @@ describe.skipIf(!PG_URL)("question settlement races on PostgreSQL", () => {
       } finally {
         await holder.query("ROLLBACK");
         await pending;
+        // A card marked as moved keeps nothing for the insights.
+        await settleInsights(t.ctx);
       }
     },
   );

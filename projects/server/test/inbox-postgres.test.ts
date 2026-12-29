@@ -1,6 +1,11 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -78,6 +83,7 @@ describe.skipIf(!PG_URL)("inbox unread candidates on real postgres", () => {
       await db.execute(
         sql`update comments set created_at = ${at}::timestamptz where id = ${id}`,
       );
+      await settleInsights(t.ctx);
     }
     // Park the issue's own events well before the read position so only
     // the planted comments decide the outcome. The database persists
@@ -92,6 +98,7 @@ describe.skipIf(!PG_URL)("inbox unread candidates on real postgres", () => {
                              where project_id = ${project.id}
                                and number = ${number})`,
     );
+    await settleInsights(t.ctx);
 
     const read = await t.app.request(
       `/api/projects/${slug}/issues/${number}/read`,
@@ -174,6 +181,7 @@ describe.skipIf(!PG_URL)("inbox unread candidates on real postgres", () => {
                                where project_id = ${project.id}
                                  and number = ${number})`,
       );
+      await settleInsights(t.ctx);
       const read = await t.app.request(
         `/api/projects/${slug}/issues/${number}/read`,
         {
@@ -290,6 +298,7 @@ describe.skipIf(!PG_URL)("inbox unread candidates on real postgres", () => {
         await db.execute(
           sql`update comments set created_at = ${at}::timestamptz where id = ${id}`,
         );
+        await settleInsights(t.ctx);
       }
 
       const project = await json(
@@ -301,6 +310,7 @@ describe.skipIf(!PG_URL)("inbox unread candidates on real postgres", () => {
                                where project_id = ${project.id}
                                  and number = ${number})`,
       );
+      await settleInsights(t.ctx);
 
       // "Mark all read" is the only way to a frontier with microseconds in
       // it, and it leaves no issue_reads row for a card alice never opened,
