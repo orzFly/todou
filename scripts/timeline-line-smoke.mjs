@@ -25,7 +25,10 @@
  * a comment that follows another can be pressed wherever they are, whatever
  * the comment opens with (T-1230). The bar that comes to selected text stands
  * under its last letter and points at it, one box with nothing solid in it, and
- * on a phone it is in the middle of the window's foot (T-1277).
+ * on a phone it is in the middle of the window's foot (T-1277). It comes to a
+ * card's own text picked whole by three clicks, whose end is past the text, and
+ * in a table on a phone no word of what stands in for a picture is broken that
+ * has room in one line (T-1288).
  *
  * In Luna Desk too, whose rows and faces have sizes of their own.
  *
@@ -982,6 +985,61 @@ async function quoteBar(page, _at, foot) {
   };
 }
 
+/** The bar at a text of one paragraph, all of it picked by three clicks. */
+async function quoteWhole(page) {
+  const at = await evaluate(page, () => {
+    const text = document.querySelector(".todou-issue-description p");
+    text.scrollIntoView({ block: "center" });
+    const { x, y, height } = text.getBoundingClientRect();
+    return { x: x + 40, y: y + height / 2 };
+  });
+  for (const clickCount of [1, 2, 3])
+    for (const type of ["mousePressed", "mouseReleased"])
+      await page.send("Input.dispatchMouseEvent", {
+        type,
+        ...at,
+        button: "left",
+        clickCount,
+      });
+  await sleep(700);
+  const saw = await evaluate(page, () => {
+    const selection = getSelection();
+    const text = document.querySelector(".todou-issue-description p");
+    return {
+      words: String(selection).trim() === text.textContent.trim(),
+      past: !text.contains(selection.getRangeAt(0).endContainer),
+      bar: document.querySelector("[data-selection-action]") !== null,
+    };
+  });
+  return { ok: saw.words && saw.past && saw.bar, saw };
+}
+
+/** The words in a table that are on two lines, beside a picture not loaded. */
+async function wordsAreWhole(page) {
+  const saw = await evaluate(page, () => {
+    const broken = [];
+    for (const cell of document.querySelectorAll("td")) {
+      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let text = walk.nextNode(); text; text = walk.nextNode())
+        for (const { 0: word, index } of text.data.matchAll(/[\w./]{2,}/g)) {
+          const range = document.createRange();
+          range.setStart(text, index);
+          range.setEnd(text, index + word.length);
+          const lines = new Set(
+            [...range.getClientRects()].map(({ top }) => Math.round(top)),
+          );
+          if (lines.size > 1) broken.push(word);
+        }
+    }
+    const title = document.querySelector("td .orz-empty-state-title");
+    return { broken, title: title?.textContent };
+  });
+  return {
+    ok: saw.title?.startsWith("screenshot.png") && saw.broken.length === 0,
+    saw,
+  };
+}
+
 const card = (at) => `/projects/${SLUG}/issues/${at.card}`;
 const CASES = [
   ...Object.entries(PLACES).flatMap(([name, place]) => [
@@ -1175,6 +1233,29 @@ const CASES = [
       },
     },
   })),
+  {
+    name: "quote-for-a-text-picked-whole",
+    place: PLACES.desk,
+    path: card,
+    run: quoteWhole,
+    // All that keeps it is orz's own: red before `gc1f24bc` (UI-764).
+    faults: {},
+  },
+  ...Object.entries({
+    phone: PLACES.phone,
+    "luna-phone": { ...PLACES.phone, theme: PLACES.luna.theme },
+  }).map(([name, place]) => ({
+    name: `words-are-whole-in-a-table-${name}`,
+    place,
+    path: (at) => `/projects/${SLUG}/issues/${at.table}`,
+    units: 1,
+    run: wordsAreWhole,
+    faults: {
+      "breaks-where-it-ends": {
+        css: ".orz-empty-state-title { overflow-wrap: anywhere !important }",
+      },
+    },
+  })),
   ...["desk", "phone", "luna"].map((name) => ({
     name: `corner-is-on-top-${name}`,
     place: PLACES[name],
@@ -1352,10 +1433,16 @@ async function seed(stack) {
       body: body(url),
     });
   }
+  const picture = "![screenshot.png](https://example.com/screenshot.png)";
+  const table = await make(
+    "A picture in a narrow table",
+    `| a picture | what it is | and one more |\n|---|---|---|\n| ${picture} | some words about the picture that is here, and then more of them | configuration |`,
+  );
   return {
     cookie,
     at: {
       card: number,
+      table: table.number,
       opens: opens.number,
       tall: tall.id,
       act: act.id,
