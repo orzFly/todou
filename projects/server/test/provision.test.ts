@@ -467,7 +467,8 @@ describe("provisionUser", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(ProvisionError);
     expect(error.status).toBe(403);
-    expect(error.code).toBe("forbidden");
+    expect(error.code).toBe("provision_denied");
+    expect(error.details).toEqual({ subject: "sub-x" });
   });
 });
 

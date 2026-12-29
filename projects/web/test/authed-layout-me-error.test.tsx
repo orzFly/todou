@@ -467,6 +467,35 @@ describe("/api/me failing while a draft is on screen", () => {
     expect(await screen.findByLabelText("Title")).toBeTruthy();
   });
 
+  // The shell reads the project for the tab's title while there is no account,
+  // and a page that finds that read failed says so instead of asking.
+  it("asks anew for what failed along with the account", async () => {
+    const client = testQueryClient();
+    client.setQueryData(projectsQuery.queryKey, [project]);
+    const meSpy = failingSpy("me", 502);
+    const projectSpy = failingSpy("getProject", 502);
+    await startAtDraftPage();
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const retry = await findRetryButton();
+    await waitFor(() =>
+      expect(client.getQueryState(projectQuery("p").queryKey)?.status).toBe(
+        "error",
+      ),
+    );
+
+    for (const method of ["listStatuses", "listLabels", "listMembers"] as const)
+      vi.spyOn(api, method).mockResolvedValue([]);
+    projectSpy.mockResolvedValue(project);
+    meSpy.mockResolvedValue(me);
+    fireEvent.click(retry);
+
+    expect(await screen.findByLabelText("Title")).toBeTruthy();
+  });
+
   it("hands a cold start over to /login once the failure turns 401", async () => {
     const view = await mountColdStart();
     const retry = await findRetryButton();

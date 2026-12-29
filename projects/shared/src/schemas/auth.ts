@@ -37,6 +37,16 @@ export const AuthMode = lazySchema(() =>
 );
 export type AuthMode = z.infer<typeof AuthMode>;
 
+/**
+ * The error codes of a 403 that is about whoever asks, whatever it was they
+ * asked for: `forward` mode knows who that is, and does not let them in. The
+ * oidc callback gives the login page the same codes, in `?error=`.
+ */
+export const IdentityRefusal = lazySchema(() =>
+  z.enum(["provision_denied", "admission_denied", "account_disabled"]),
+);
+export type IdentityRefusal = z.infer<typeof IdentityRefusal>;
+
 export const Identity = lazySchema(() =>
   z.object({
     provider: z.string(),

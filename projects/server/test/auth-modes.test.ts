@@ -327,6 +327,10 @@ describe("forward mode admission settings", () => {
     async (_label, extra) => {
       const res = await me({ "Remote-User": "mallory", ...extra });
       expect(res.status).toBe(403);
+      // Which check it was is for the log alone.
+      const { error } = await json(res);
+      expect(error.code).toBe("admission_denied");
+      expect(error.details).toBeUndefined();
       expect(await subjectRows("mallory")).toHaveLength(0);
     },
   );
@@ -569,7 +573,7 @@ const forwardMe = (t: TestApp, headers: Record<string, string>) =>
   t.app.request("/api/me", { headers }, fromPeer("127.0.0.1"));
 
 describe("forward mode disabled accounts (T-909)", () => {
-  it("403s a disabled account with the plain message", async () => {
+  it("403s a disabled account with the plain message and a code of its own", async () => {
     const t = await freshForward();
     try {
       await seedUser(t, {
@@ -579,9 +583,43 @@ describe("forward mode disabled accounts (T-909)", () => {
       });
       const res = await forwardMe(t, { "Remote-User": "parted" });
       expect(res.status).toBe(403);
-      expect((await json(res)).error.message).toBe(
-        'account "parted" is deactivated',
+      // No subject: it is bound already, and nothing an admin could use.
+      expect((await json(res)).error).toEqual({
+        code: "account_disabled",
+        message: 'account "parted" is deactivated',
+      });
+    } finally {
+      await t.cleanup();
+    }
+  });
+});
+
+describe("forward mode without auto_create", () => {
+  it("403s an unknown user with the subject an admin would bind", async () => {
+    // As the proxy sent it: a number would lose its last digits.
+    const subject = "104273519846120384756";
+    const t = await freshForward(SUBJECT_TOML, "auto_create = false");
+    try {
+      const headers = { "Remote-User": "newcomer", "X-Uid": subject };
+      const res = await forwardMe(t, headers);
+      expect(res.status).toBe(403);
+      const { error } = await json(res);
+      expect(error.code).toBe("provision_denied");
+      expect(error.details).toEqual({ subject });
+      // The web reads the account in a batch.
+      const batch = await t.app.request(
+        "/api/batch",
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ requests: [{ url: "/me" }] }),
+        },
+        fromPeer("127.0.0.1"),
       );
+      expect((await json(batch)).responses[0]).toMatchObject({
+        status: 403,
+        body: { error },
+      });
     } finally {
       await t.cleanup();
     }

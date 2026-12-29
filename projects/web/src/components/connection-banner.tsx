@@ -25,10 +25,13 @@ import { Button } from "@orz/ui/components/button";
  */
 export function ConnectionBanner({
   message,
+  refusal,
   onRetry,
 }: {
   /** What failed, in the client's own words (`TodouError.message`). */
   message: string;
+  /** The server did answer, and does not let this person in any more. */
+  refusal?: string;
   onRetry: () => void;
 }) {
   return (
@@ -37,8 +40,8 @@ export function ConnectionBanner({
       className="todou-connection-banner flex flex-wrap items-baseline justify-between touch:items-center"
     >
       <span>
-        Couldn't reach the todou server ({message}) — showing saved data until
-        it answers again.
+        {refusal ??
+          `Couldn't reach the todou server (${message}) — showing saved data until it answers again.`}
       </span>
       <Button variant="outline" size="xs" onClick={onRetry}>
         Retry now

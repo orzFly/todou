@@ -1,10 +1,10 @@
 import { randomInt } from "node:crypto";
-import { Login, LoginInput } from "@todou/shared";
+import { type IdentityRefusal, Login, LoginInput } from "@todou/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/driver.ts";
 import { userIdentities, users } from "../db/system-schema.ts";
-import { ForbiddenError } from "../errors.ts";
+import { DomainError } from "../errors.ts";
 import type { UserRow } from "./pat.ts";
 
 /** Arbitrary, fixed key for the first-human-is-admin advisory lock. */
@@ -16,18 +16,23 @@ const FIRST_ADMIN_LOCK = 631_632;
  * asks the person to send an admin their subject, which is wrong advice for
  * the second.
  */
-export type ProvisionErrorReason = "provision_denied" | "account_disabled";
+export type ProvisionErrorReason = Exclude<IdentityRefusal, "admission_denied">;
 
 /**
  * Kept as a class (not a bare 403) so the oidc callback can turn the reason
- * into a redirect code without parsing message strings; forward mode
- * rethrows it as a plain 403.
+ * into a redirect code without parsing message strings; forward mode answers
+ * with it as it is, and the web tells the reasons apart by the code (T-1300).
+ * `details` are for the person refused to see.
  */
-export class ProvisionError extends ForbiddenError {
+export class ProvisionError extends DomainError {
   readonly reason: ProvisionErrorReason;
 
-  constructor(reason: ProvisionErrorReason, message: string) {
-    super(message);
+  constructor(
+    reason: ProvisionErrorReason,
+    message: string,
+    details?: { subject: string },
+  ) {
+    super(403, reason, message, details);
     this.reason = reason;
   }
 }
@@ -193,6 +198,7 @@ export async function provisionUser(
     throw new ProvisionError(
       "provision_denied",
       `no account for identity "${input.login}" (subject "${input.subject}") and auto_create is disabled`,
+      { subject: input.subject },
     );
   }
 

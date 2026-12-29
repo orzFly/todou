@@ -1366,7 +1366,11 @@ settings above are set. `allowed_groups` reads `groups_header` as a
 comma-separated list, the form oauth2-proxy and Authelia send;
 `allowed_email_domains` reads `email_header`. The server refuses to
 start with either list set but its header not. A refused request gets a
-403, with the reason in the server log.
+403 `admission_denied`, with the reason in the server log; the person
+sees only that they have no access. With `auto_create = false`, somebody
+without an account gets a 403 `provision_denied` and sees the subject to
+send you, which `user bind-subject` or Administration → Users binds to an
+account.
 
 Because forward mode has no sessions, the check runs on every request,
 so an account the proxy stops vouching for loses web access straight

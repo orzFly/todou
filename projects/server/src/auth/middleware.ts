@@ -1,8 +1,12 @@
-import { ACT_AS_HEADER, type AgentContext } from "@todou/shared";
+import {
+  ACT_AS_HEADER,
+  type AgentContext,
+  type IdentityRefusal,
+} from "@todou/shared";
 import { createMiddleware } from "hono/factory";
 import type { AppContext } from "../bootstrap.ts";
 import type { Config } from "../config.ts";
-import { ForbiddenError, UnauthorizedError } from "../errors.ts";
+import { DomainError, UnauthorizedError } from "../errors.ts";
 import { peerTrust, type RequestLike } from "../http/proxy.ts";
 import { resolveActAs } from "./act-as.ts";
 import { admissionRefusal, forwardAdmissionPolicy } from "./admission.ts";
@@ -174,7 +178,9 @@ async function forwardUser(c: RequestLike, ctx: AppContext): Promise<UserRow> {
     console.error(
       `forward auth: admission refused ${JSON.stringify(login)}: ${refusal}`,
     );
-    throw new ForbiddenError(
+    throw new DomainError(
+      403,
+      "admission_denied" satisfies IdentityRefusal,
       "this identity is not admitted by the auth.forward admission settings (the server log has the reason)",
     );
   }

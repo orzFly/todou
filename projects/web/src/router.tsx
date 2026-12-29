@@ -47,10 +47,12 @@ import {
   PagePending,
   type PageSkeletonKind,
 } from "@/components/page-skeleton.tsx";
+import { RefusedPage, refusalTitle } from "@/components/refused-page.tsx";
 import type { BackControlKind } from "@/components/shared/return-link.tsx";
 import { AppShell } from "@/components/shell.tsx";
 import { TitleController } from "@/components/title-controller.tsx";
 import { activityDateSearchMiddleware } from "@/lib/activity-calendar-search.ts";
+import { useSiteName } from "@/lib/branding.ts";
 import { openingOf, readOpeningCard } from "@/lib/card-reads.ts";
 import { expectSettle, holdCommits } from "@/lib/card-transition.ts";
 import { statusOf } from "@/lib/http-status.ts";
@@ -63,9 +65,11 @@ import {
   transitionTypes,
 } from "@/lib/layout.ts";
 import { readLayoutWidth } from "@/lib/layout-width.ts";
+import { refusedBy } from "@/lib/refused.ts";
 import { INBOX_TABS, type InboxTab } from "@/lib/return-view.ts";
 import { readSkinShell } from "@/lib/skin-shell.ts";
 import { parseSpecSearch } from "@/lib/spec-search.ts";
+import { useAccountWatch } from "@/lib/use-account-watch.ts";
 import { draftOnPage } from "@/lib/use-kept-draft.ts";
 import { parseViewerSearch } from "@/lib/viewer-history.ts";
 import { AdminBrandingPage } from "@/pages/admin-branding.tsx";
@@ -178,6 +182,8 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
         : false,
   });
   const margin = useNoticeMargin();
+  const site = useSiteName();
+  useAccountWatch();
 
   // Read once, on the render the 401 arrived in: this is the last moment the
   // content is known to still exist (T-317's premise). Later renders reuse
@@ -192,12 +198,14 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
     announced: boolean;
   } | null>(null);
   const errored401 = me.isError && statusOf(me.error) === 401;
-  if (errored401 && sessionLoss === null) {
+  // A 401 does not know who is asking; a refusal knows, and says no (T-1300).
+  const shutOut = errored401 || refusedBy(me.error) !== null;
+  if (shutOut && sessionLoss === null) {
     setSessionLoss({
       hadUnsavedWork: hasUnsavedWork() || draftOnPage(),
       announced: false,
     });
-  } else if (!errored401 && me.isSuccess && sessionLoss !== null) {
+  } else if (!shutOut && me.isSuccess && sessionLoss !== null) {
     // The session came back (re-login in another tab): back to a clean
     // slate, so a later loss can be announced again.
     setSessionLoss(null);
@@ -211,11 +219,13 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   // the whole failure screen would flip to page skeletons and back — every
   // 15s unattended, and again under the click of the Retry button the user is
   // aiming at. Derived during render for the same reason `sessionLoss` is.
-  const [coldStartFailure, setColdStartFailure] = useState<string | null>(null);
-  if (me.isError && !errored401 && me.data === undefined) {
-    if (me.error.message !== coldStartFailure) {
-      setColdStartFailure(me.error.message);
-    }
+  //
+  // An account that was shut out, with nothing of theirs on screen to keep, is
+  // no account to show saved data to, whatever the next attempt runs into.
+  const [coldStartFailure, setColdStartFailure] = useState<Error | null>(null);
+  const account = sessionLoss?.hadUnsavedWork === false ? undefined : me.data;
+  if (me.isError && !errored401 && account === undefined) {
+    if (me.error !== coldStartFailure) setColdStartFailure(me.error);
   } else if (me.data !== undefined && coldStartFailure !== null) {
     // The account arrived, so the latch is what retires the panel — and the
     // only thing that does. Reading `me.data === undefined` at the branch
@@ -224,6 +234,17 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
     // this branch and "drops the panel when a retry finally brings the
     // account" goes red.
     setColdStartFailure(null);
+  }
+
+  const refused = refusedBy(me.error ?? coldStartFailure);
+  if (refused !== null && account === undefined) {
+    return (
+      <RefusedPage
+        refused={refused}
+        onRetry={() => me.refetch()}
+        retrying={me.isFetching}
+      />
+    );
   }
 
   if (coldStartFailure !== null && !errored401) {
@@ -236,7 +257,7 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
           orientation="vertical"
           icon={ServerOffIcon}
           message="Couldn't reach the todou server"
-          detail={coldStartFailure}
+          detail={coldStartFailure.message}
           onRetry={() => me.refetch()}
           retrying={me.isFetching}
           className={clsx("py-16", margin)}
@@ -317,6 +338,7 @@ function AuthedLayout({ children = <Outlet /> }: { children?: ReactNode }) {
         warmFailure ? (
           <ConnectionBanner
             message={me.error?.message ?? "network error"}
+            refusal={refused ? refusalTitle(refused.reason, site) : undefined}
             onRetry={() => me.refetch()}
           />
         ) : undefined
