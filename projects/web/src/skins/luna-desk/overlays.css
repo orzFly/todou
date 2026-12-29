@@ -66,15 +66,28 @@
     outline: none;
   }
   /* A word longer than the row breaks in it. What stands beside the words, a
-     count or a shortcut, keeps to its own longest word. */
+     count or a shortcut, keeps to its own longest word, and is the first to
+     give way down to that. */
   :is(
     .orz-dropdown-menu-item,
     .orz-dropdown-menu-checkbox-item,
     .orz-dropdown-menu-radio-item,
     .orz-dropdown-menu-sub-trigger,
-    .orz-filter-menu-row
-  ) > :not(.orz-filter-menu-submenu-action, .orz-matched-text) {
+    .orz-filter-menu-row,
+    .orz-filter-menu-submenu-action
+  ) > :not(.orz-filter-menu-submenu-action, .orz-matched-text),
+  .orz-select-item > span:not(.orz-select-item-indicator) > * {
     overflow-wrap: break-word;
+  }
+  :is(
+      .orz-dropdown-menu-item,
+      .orz-dropdown-menu-checkbox-item,
+      .orz-dropdown-menu-radio-item,
+      .orz-filter-menu-row,
+      .orz-filter-menu-submenu-action
+    )
+    > .orz-matched-text {
+    flex-shrink: 1;
   }
   :is(
       .orz-dropdown-menu-item,
@@ -412,11 +425,22 @@
   /* Their words are an item of a row, which is as wide as the longest of them:
      one that is longer than the line, a file's name, breaks. */
   .orz-dialog-title:not([data-in-bar]),
-  .orz-sheet-title,
+  .orz-sheet-title {
+    overflow-wrap: anywhere;
+  }
+  /* And these may be narrower than their longest word, but ask for it: a
+     table's cell or a row leaves one that fits whole (UI-760). */
+  .orz-dialog-content,
+  .orz-popover-content,
+  .orz-sheet-content,
   .orz-card-title,
+  .orz-preview-card-title,
+  .orz-preview-card-description,
+  .orz-link-card-title,
+  .orz-link-card-description,
   .orz-empty-state-title,
   .orz-empty-state-description {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .orz-dialog-title-bar {
     display: flex;
@@ -626,10 +650,13 @@
     border-radius: 0;
     background: var(--pane);
     box-shadow: none;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     font-size: 13px;
     line-height: 18px;
     color: var(--ink);
+  }
+  .orz-banner > * {
+    overflow-wrap: break-word;
   }
   .orz-empty-state {
     --orz-background: var(--paper);
@@ -974,6 +1001,7 @@
     background: var(--pane);
   }
   .orz-link-card--variant-row {
+    grid-template-columns: 100%;
     gap: 2px 24px;
     padding: 6px 8px;
     border-bottom: 1px solid var(--face-dark);
@@ -1464,6 +1492,7 @@
   }
   .orz-empty-state-body {
     display: grid;
+    grid-template-columns: 100%;
   }
   .orz-empty-state--orientation-vertical {
     display: flex;

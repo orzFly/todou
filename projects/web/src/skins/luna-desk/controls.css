@@ -671,6 +671,12 @@
     line-height: 18px;
     font-weight: 400;
   }
+  /* Of words alone it is a block, or they were an item no rule reaches. */
+  .orz-label:not(:has(> *)) {
+    display: block;
+    align-content: center;
+    overflow-wrap: break-word;
+  }
 
   /* ---- the other fields: a box that holds its input and its buttons ---- */
   .orz-number-input,
@@ -799,6 +805,7 @@
 
   .orz-field--variant-form {
     display: grid;
+    grid-template-columns: 100%;
     gap: 3px;
   }
   .orz-field--variant-setting {
@@ -812,15 +819,19 @@
     align-items: center;
     gap: 4px;
   }
-  /* A word longer than the field breaks, `anywhere`: the column these stand in
-     is as wide as its longest word. */
-  .orz-field-head > .orz-label,
+  /* A word longer than the field breaks, and one that fits never does. Words
+     beside an icon are an item of their own, narrow only if they may break
+     `anywhere`. */
   .orz-field-description,
   .orz-field-error {
+    overflow-wrap: break-word;
+  }
+  .orz-field-head > .orz-label:has(> *) {
     overflow-wrap: anywhere;
   }
   .orz-field-body {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 2px;
   }
   .orz-field-description {
@@ -1382,11 +1393,9 @@
 
   /* ---- a finger's room: what a mouse needs less of ---- */
   /* Words are what is selected, and not the parts one works the page with. */
-  .orz-button,
   .orz-avatar,
   .orz-toolbar,
   .orz-nav-list-link,
-  .orz-tree-item,
   .orz-dropdown-menu-item,
   .orz-select-trigger,
   .orz-fence-tools {
