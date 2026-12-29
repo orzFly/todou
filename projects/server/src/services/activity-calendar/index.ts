@@ -21,7 +21,7 @@ import {
   routeInfoOf,
 } from "../access.ts";
 import { PREVIEW_SOURCE_CHARS, previewOf } from "../body-preview.ts";
-import { localDateBoundarySql, rowsFrom } from "../calendar.ts";
+import { rowsFrom } from "../calendar.ts";
 import { turnsOf } from "../insights-store/turns.ts";
 import { ensureFilled, isFilled } from "../insights-store/upkeep.ts";
 import { currentPrefixes } from "../reference-directory.ts";
@@ -33,6 +33,13 @@ import {
 } from "./cursor.ts";
 import { activityLiveCandidatePredicate } from "./membership.ts";
 import { OneAtATime } from "./one-at-a-time.ts";
+
+/**
+ * A run of local days by its two instants. As values, not worked out in the
+ * statement: the planner would then take the year for a hundredth of itself,
+ * and be twice as long over it.
+ */
+type Window = Pick<ActivityBucketPlan, "timezone" | "from" | "to">;
 
 type Scope = { type: "project" | "user"; id: number };
 type Candidate = ActivityCard & { project_id: number };
@@ -58,7 +65,7 @@ function cardDayRelation(input: {
   person?: Person;
   bornAt: string;
   cutoff: string;
-  plan: Pick<ActivityBucketPlan, "timezone" | "fromDate" | "toDate">;
+  plan: Window;
 }): SQL {
   const { projectIds, person, bornAt, cutoff, plan } = input;
   // An event whose author the timeline keeps from this viewer cannot count as
@@ -70,8 +77,6 @@ function cardDayRelation(input: {
       : sql`and e.actor_id = ${person.id}
         and (e.other_project_id is null or e.actor_id = ${person.viewerId}
           or e.other_project_id in (${idList(person.readable)}))`;
-  const startOf = (date: string) =>
-    localDateBoundarySql(sql`${date}`, plan.timezone, { earliest: true });
   return sql`
     with activity_card_days as (
       select timezone(${plan.timezone}, e.at)::date as date,
@@ -81,7 +86,7 @@ function cardDayRelation(input: {
       where e.project_id in (${idList(projectIds)})
         and ${activityLiveCandidatePredicate({ deletedAt: sql`i.deleted_at`, movedAt: sql`i.moved_at` })}
         ${byPerson}
-        and e.at >= ${startOf(plan.fromDate)} and e.at < ${startOf(plan.toDate)}
+        and e.at >= ${plan.from}::timestamptz and e.at < ${plan.to}::timestamptz
         and e.at >= ${bornAt}::timestamptz and e.at < ${cutoff}::timestamptz
       group by 1, e.issue_id
     )`;
@@ -92,20 +97,13 @@ function cardDayRelation(input: {
  * either side of it, since a clock set back across midnight has an hour of the
  * day before after the day has begun.
  */
-function aroundDay(
-  plan: ActivityBucketPlan,
-  day: string,
-): Pick<ActivityBucketPlan, "timezone" | "fromDate" | "toDate"> {
-  const at = (days: number) =>
-    new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-  const from = at(-1);
-  const to = at(2);
+function aroundDay(plan: ActivityBucketPlan, day: string): Window {
+  const { timezone, buckets } = plan;
+  const at = buckets.findIndex((bucket) => bucket.date === day);
   return {
-    timezone: plan.timezone,
-    fromDate: from > plan.fromDate ? from : plan.fromDate,
-    toDate: to < plan.toDate ? to : plan.toDate,
+    timezone,
+    from: buckets[at - 1]?.start ?? plan.from,
+    to: buckets[at + 1]?.end ?? plan.to,
   };
 }
 

@@ -48,7 +48,7 @@ type MutableFlow = {
   reasons: Set<CoverageReason>;
 };
 
-type TimedPoint = ReplayPoint & { issueId: number };
+type TimedPoint = { point: ReplayPoint; issueId: number; at: number };
 
 const FLOW_KEYS = [
   "completed",
@@ -339,7 +339,7 @@ function unknownStateReason(
 }
 
 function applyPoint(
-  point: TimedPoint,
+  { point, issueId }: TimedPoint,
   state: State,
   statusById: Map<number, RoleEntry>,
   flow?: MutableFlow,
@@ -416,7 +416,7 @@ function applyPoint(
         ? undefined
         : statusById.get(point.afterStatusId);
     if (!point.known || from === undefined || to === undefined) {
-      markUnknown(flow, TRANSITION_UNKNOWN_KEYS, point.issueId);
+      markUnknown(flow, TRANSITION_UNKNOWN_KEYS, issueId);
       const missingDefinition =
         (point.beforeStatusId !== null &&
           !statusById.has(point.beforeStatusId)) ||
@@ -440,7 +440,7 @@ function applyPoint(
         );
       }
     } else {
-      classifyTransition(flow, point.issueId, from, to);
+      classifyTransition(flow, issueId, from, to);
     }
   }
   state.statusId = point.afterStatusId;
@@ -471,28 +471,29 @@ export function aggregateInsights(input: AggregateInput): {
   );
   const states = new Map<number, State>();
   const stock: Stock = { byStatus: new Map(), unknown: new Set() };
-  const points: TimedPoint[] = input.issues
-    .flatMap((issue) =>
-      issue.points.map((point) => ({ ...point, issueId: issue.issueId })),
-    )
-    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.id - b.id);
+  const points: TimedPoint[] = [];
+  for (const { issueId, points: own } of input.issues) {
+    for (const point of own) {
+      points.push({ point, issueId, at: point.at.getTime() });
+    }
+  }
+  points.sort((a, b) => a.at - b.at || a.point.id - b.point.id);
   const reasons = new Set<CoverageReason>();
   let cursor = 0;
-  /** Everything before an instant, told to `flowOf` where it belongs in one. */
-  const advance = (
-    until: Date,
-    flowOf?: (at: Date) => MutableFlow | undefined,
-  ) => {
+  /** Take in the points before `until`; `flow` is told of those since `since`. */
+  const advance = (until: Date, flow?: MutableFlow, since?: Date) => {
+    const end = until.getTime();
+    const start = since?.getTime() ?? end;
     for (; cursor < points.length; cursor++) {
-      const point = points[cursor] as TimedPoint;
-      if (point.at >= until) return;
-      let state = states.get(point.issueId);
+      const timed = points[cursor] as TimedPoint;
+      if (timed.at >= end) return;
+      let state = states.get(timed.issueId);
       if (state === undefined) {
         state = { present: false, statusId: null, order: states.size };
-        states.set(point.issueId, state);
+        states.set(timed.issueId, state);
       }
       count(stock, state, statusById, -1);
-      applyPoint(point, state, statusById, flowOf?.(point.at));
+      applyPoint(timed, state, statusById, timed.at < start ? undefined : flow);
       count(stock, state, statusById, 1);
     }
   };
@@ -518,7 +519,7 @@ export function aggregateInsights(input: AggregateInput): {
       continue;
     }
     const flow = emptyFlow();
-    advance(boundary.end, (at) => (at >= boundary.start ? flow : undefined));
+    advance(boundary.end, flow, boundary.start);
     const snapshot = snapshotOf(stock, input.statuses);
     const bucketReasons = new Set<CoverageReason>([
       ...flow.reasons,
