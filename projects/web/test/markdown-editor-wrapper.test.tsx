@@ -212,8 +212,8 @@ describe("a host that draws itself again on every keystroke (T-1229)", () => {
     );
   }
 
-  // A write of the page's own between an input method's change and the frame
-  // CodeMirror reads it in puts the old text back (iOS).
+  // On iOS such a write put the old text back over what an input method had
+  // just typed; orz's editor keeps from both, the write and the loss (UI-739).
   it("writes nothing to the editor but what was typed", () => {
     const updates: ViewUpdate[] = [];
     const { container } = render(<Host updates={updates} />);

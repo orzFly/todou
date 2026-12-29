@@ -9,13 +9,16 @@
  * iOS writes a key in two steps, the letter and then the word cut into
  * syllables again, so `ti an` becomes `tian` a few milliseconds later. On iOS
  * CodeMirror reads a composition that got shorter a frame late, and a write
- * of the page's own inside that frame puts the longer text back. Chromium,
- * told that it is iOS Safari, takes the same path.
+ * of the page's own inside that frame puts the longer text back, unless orz's
+ * editor has read it by then (UI-739). Chromium, told that it is iOS Safari,
+ * takes the same path.
  *
  * In each box, `tianqi` is composed ROUNDS times over with the two steps a
- * different while apart, and 天气 picked. Each round has to end on 天气, with
- * nothing typed put back and, whatever the timing did this once, with the
- * editor not reconfigured while composing.
+ * different while apart, and 天气 picked. A completion writes to the editor
+ * whether or not it has anything to offer, a while after the last key: here it
+ * writes once more after every step, where one that answers late would
+ * (T-1267). Each round has to end on 天气, with nothing typed put back and with
+ * the editor not reconfigured while composing.
  *
  * Sent (T-1234): with 你好吗 not picked yet, the comment went out as the
  * letters `ni hao ma`. In each box they are composed and the button that
@@ -31,8 +34,7 @@
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
  * (default /usr/bin/chromium) as the other browser smokes.
  * Exit: 0 every box as expected; 1 an assertion; 2 the infrastructure failed.
- * Limitations: Chromium's composition, not the iOS keyboard. A completion
- * writes to the editor too, and is kept out of it here (T-1267).
+ * Limitations: Chromium's composition, not the iOS keyboard.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -146,10 +148,10 @@ const BOXES = [
   },
 ];
 
-const redrawnOnEveryKey = () => ({
+const extensionsMadeAnew = () => ({
   module: "src/components/shared/markdown-editor.tsx",
-  from: "memo(OrzMarkdownEditor)",
-  to: "((props) => OrzMarkdownEditor({ ...props }))",
+  from: 'imagePairOffers: "staged"',
+  to: 'imagePairOffers: "staged", extensions: [props.extensions]',
 });
 
 const askedNothing = () => ({
@@ -181,6 +183,18 @@ const SENDS = `(() => {
   };
 })()`;
 
+/** In the page: CodeMirror left to read what is typed in its own time. */
+function readsLate(label) {
+  const api = window.__pinyin;
+  const { observer } = api.view(label);
+  const { forceFlush } = observer;
+  observer.forceFlush = function () {
+    if (/^(input|compositionend)$/.test(window.event?.type))
+      api.readLate = true;
+    else forceFlush.call(this);
+  };
+}
+
 /** What the page's own code writes to an editor while a word is composed. */
 const WATCH = `(() => {
   const api = (window.__pinyin = { putBack: [], reconfigured: 0 });
@@ -208,12 +222,19 @@ const WATCH = `(() => {
       if (transactions.some((t) => t.reconfigured)) api.reconfigured++;
       if (unread && text() !== typed) api.putBack.push(typed + " → " + text());
     };
-    // Not a completion's own write, which is orz's to keep out (UI-739): it
-    // comes 100 ms after a key, and now and then undoes what was picked.
+    // A completion's own write says nothing but what it found.
     view.dispatchTransactions = (transactions) => {
-      if (api.composing && transactions.every((t) => !t.docChanged && !t.selection && !t.reconfigured)) return;
+      if (api.composing && transactions.every((t) => t.effects.length > 0 && !t.docChanged && !t.selection && !t.reconfigured))
+        api.found = transactions.flatMap((t) => t.effects);
       view.update(transactions);
     };
+    // In a task of its own, as an answer comes: after the change has been
+    // noticed, and before the next frame.
+    view.contentDOM.addEventListener("input", () => {
+      setTimeout(() => {
+        if (api.composing && api.found) view.update([view.state.update({ effects: api.found })]);
+      });
+    });
   };
 })()`;
 
@@ -290,7 +311,7 @@ async function compose(page, label, apart) {
       const api = window.__pinyin;
       const view = api.view(l);
       view.dispatch({ changes: { from: 0, to: view.state.doc.length } });
-      Object.assign(api, { putBack: [], reconfigured: 0 });
+      Object.assign(api, { putBack: [], reconfigured: 0, found: null });
     },
     label,
   );
@@ -305,8 +326,15 @@ async function compose(page, label, apart) {
       selectionStart: text.length,
       selectionEnd: text.length,
     });
-  for (const [letter, recut] of KEYS) {
+  for (const [i, [letter, recut]] of KEYS.entries()) {
     await step(letter);
+    // The first letter stands until a completion has looked for it.
+    if (i === 0)
+      await until(
+        page,
+        () => window.__pinyin.found !== null,
+        `a completion's write in ${label}`,
+      );
     if (recut !== undefined) {
       await sleep(apart);
       await step(recut);
@@ -334,7 +362,7 @@ async function compose(page, label, apart) {
   );
 }
 
-async function once(browser, stack, at, box, fault) {
+async function once(browser, stack, at, box, { fault, late } = {}) {
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
@@ -364,6 +392,7 @@ async function once(browser, stack, at, box, fault) {
       },
       box.label,
     );
+    if (late) await evaluate(page, readsLate, box.label);
     await sleep(300);
     const wrong = [];
     for (const apart of ROUNDS) {
@@ -377,6 +406,11 @@ async function once(browser, stack, at, box, fault) {
         break;
       }
     }
+    if (
+      late &&
+      !(await evaluate(page, () => window.__pinyin.readLate === true))
+    )
+      throw new Error("nothing read early that could have been read late");
     return wrong;
   } finally {
     await context.close();
@@ -581,10 +615,17 @@ async function main() {
     const runs = boxes.flatMap((box) => [
       ...(box.plain
         ? []
-        : [undefined, redrawnOnEveryKey()].map((fault) => ({
-            name: `${box.name} typed${fault ? " / redrawn-on-every-key" : ""}`,
-            fault,
-            run: () => once(browser, stack, at, box, fault),
+        : [
+            { name: "typed" },
+            { name: "typed / read-late", late: true },
+            {
+              name: "typed / extensions-made-anew",
+              fault: extensionsMadeAnew(),
+            },
+          ].map(({ name, ...how }) => ({
+            name: `${box.name} ${name}`,
+            fault: how.late ?? how.fault,
+            run: () => once(browser, stack, at, box, how),
           }))),
       ...[
         { name: "sent" },
