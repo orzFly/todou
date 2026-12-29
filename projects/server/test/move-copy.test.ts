@@ -449,10 +449,12 @@ describe("copyIssueTree", () => {
     // Both halves read this list; a table added to the schema and forgotten
     // here leaves rows under a tombstone permanently.
     expect(ISSUE_CHILD_TABLES.map((entry) => entry.name).sort()).toEqual([
+      "activity_evidence",
       "attachments",
       "comments",
       "issue_assignees",
       "issue_events",
+      "issue_histories",
       "issue_labels",
       "issue_mentions",
       "issue_metadata",
@@ -466,6 +468,8 @@ describe("copyIssueTree", () => {
     expect(
       ISSUE_CHILD_TABLES.filter((entry) => !entry.copied).map((e) => e.name),
     ).toEqual([
+      "activity_evidence",
+      "issue_histories",
       "issue_reads",
       "issue_mutes",
       "issue_mentions",

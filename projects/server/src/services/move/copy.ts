@@ -2,10 +2,12 @@ import { and, eq, inArray, max, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/driver.ts";
 import {
+  activityEvidence,
   attachments,
   comments,
   issueAssignees,
   issueEvents,
+  issueHistories,
   issueLabels,
   issueMentions,
   issueMetadata,
@@ -86,6 +88,21 @@ export const ISSUE_CHILD_TABLES: ReadonlyArray<{
     // inserted after this runs, so a replay still leaves exactly one.
     clearSource: (db, id) =>
       db.delete(issueEvents).where(eq(issueEvents.issueId, id)),
+  },
+  {
+    // This and the next follow from the history, and what they hold of the
+    // card before the move is not the destination's to count: there they are
+    // worked out afresh, once `moved_in` is written (T-1226).
+    name: "activity_evidence",
+    copied: false,
+    clearSource: (db, id) =>
+      db.delete(activityEvidence).where(eq(activityEvidence.issueId, id)),
+  },
+  {
+    name: "issue_histories",
+    copied: false,
+    clearSource: (db, id) =>
+      db.delete(issueHistories).where(eq(issueHistories.issueId, id)),
   },
   {
     name: "spec_version_files",

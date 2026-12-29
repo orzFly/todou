@@ -211,6 +211,13 @@
       "when": 1798442305836,
       "tag": "0029_rare-events",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798566943939,
+      "tag": "0030_insights-store",
+      "breakpoints": true
     }
   ]
 }

@@ -68,6 +68,9 @@ export const projectMeta = pgTable("project_meta", {
   blockClearStatusId: bigint("block_clear_status_id", { mode: "number" }),
   // Read inside the issue transaction that the rule guards (T-785).
   requireTitle: boolean("require_title").notNull().default(false),
+  // Which `INSIGHTS_VERSION` the two tables below were last filled in by, for
+  // the whole project (T-1226). Behind the code's own, they are not to be read.
+  insightsVersion: integer("insights_version").notNull().default(0),
 });
 
 export const insightsSettings = pgTable(
@@ -671,4 +674,69 @@ export const issueMentions = pgTable(
     index("issue_mentions_user_created_idx").on(t.userId, t.createdAt),
     index("issue_mentions_issue_idx").on(t.issueId),
   ],
+);
+
+// Everything the activity calendar counts, a row each, written in the same
+// transaction as the event, comment or revision it stands for (T-1226). Only
+// `services/insights-store/` writes here, by a rule that is kept in JS.
+//
+// What is kept is the instant and not the day: which day it falls on is the
+// reader's time zone's business. Rows of a card in the trash stay, and are left
+// out when reading.
+export const activityEvidence = pgTable(
+  "activity_evidence",
+  {
+    source: text("source", {
+      enum: ["event", "comment", "revision"],
+    }).notNull(),
+    /** The id of that row, in the table `source` names. */
+    sourceId: bigint("source_id", { mode: "number" }).notNull(),
+    projectId: projectId(),
+    issueId: bigint("issue_id", { mode: "number" })
+      .notNull()
+      .references(() => issues.id, { onDelete: "cascade" }),
+    // The comment, or the one a revision is of. No key: a comment is deleted
+    // along with its rows here, by `forgetComment`.
+    commentId: bigint("comment_id", { mode: "number" }),
+    actorId: bigint("actor_id", { mode: "number" }).notNull(),
+    // Set where only those who can read that project are told who did it: an
+    // edge dropped from the card at its other end (T-1055).
+    otherProjectId: bigint("other_project_id", { mode: "number" }),
+    // The source row's `created_at`, copied inside the database: a Date would
+    // cut it to milliseconds.
+    at: timestamp("at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId] }),
+    index("activity_evidence_issue_idx").on(t.issueId),
+    index("activity_evidence_project_at_idx").on(t.projectId, t.at),
+  ],
+);
+
+/** One `ReplayPoint`, as `insights-store/points.ts` writes and reads it. */
+export type StoredPoint = [
+  /** Milliseconds since the epoch. */
+  at: number,
+  /** The event's id; 0 for the creation of the card, which has none. */
+  id: number,
+  /** Where the kind stands in `POINT_KINDS`. */
+  kind: number,
+  beforeStatusId: number | null,
+  afterStatusId: number | null,
+  known: 0 | 1,
+  reason?: string,
+];
+
+// What the charts need to know of a card: its replayed history, a row a card
+// (T-1226).
+export const issueHistories = pgTable(
+  "issue_histories",
+  {
+    issueId: bigint("issue_id", { mode: "number" })
+      .primaryKey()
+      .references(() => issues.id, { onDelete: "cascade" }),
+    projectId: projectId(),
+    points: jsonb("points").$type<StoredPoint[]>().notNull(),
+  },
+  (t) => [index("issue_histories_project_idx").on(t.projectId)],
 );
