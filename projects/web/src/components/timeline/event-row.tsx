@@ -6,6 +6,7 @@ import {
   formatAnchorRange,
   formatRef,
   isHidden,
+  referencesAsTyped,
   resolveSlugAt,
   type SlugClaimEntry,
   type SpecCommentItem,
@@ -170,7 +171,10 @@ const SNIPPET_MAX = 60;
  * the preview to the row's available width; the hover card keeps the full body.
  */
 function snippetOf(body: string): string {
-  const line = body.split("\n").find((l) => l.trim() !== "") ?? "";
+  const line =
+    referencesAsTyped(body)
+      .split("\n")
+      .find((l) => l.trim() !== "") ?? "";
   const collapsed = line.replace(/\s+/g, " ").trim();
   return collapsed.length > SNIPPET_MAX
     ? `${collapsed.slice(0, SNIPPET_MAX)}…`

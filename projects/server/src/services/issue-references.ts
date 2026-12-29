@@ -16,6 +16,7 @@ import {
   crossRefVisibleCondition,
   visibleProjects,
 } from "./cross-references.ts";
+import { settlementFor, settlingEvents } from "./questions.ts";
 import type { Address } from "./relocation.ts";
 import { assertIssueReadable, gateColumns } from "./trash.ts";
 
@@ -199,19 +200,37 @@ export async function getIssueReferences(
     .select({
       id: comments.id,
       body: comments.body,
+      component: comments.component,
       createdAt: comments.createdAt,
     })
     .from(comments)
     .where(eq(comments.issueId, issue.id))
     .orderBy(asc(comments.createdAt), asc(comments.id));
+  const asked = commentRows.filter((c) => c.component?.type === "questions");
+  const settling = asked.length === 0 ? [] : await settlingEvents(db, issue.id);
   const texts = [
     { commentId: null, body: issue.body, createdAt: issue.createdAt },
     ...commentRows.map((c) => ({
       commentId: c.id,
-      body: c.body,
+      body: [
+        c.body,
+        ...(c.component?.type === "questions"
+          ? c.component.questions.map((q) => q.question)
+          : []),
+      ].join("\n\n"),
       createdAt: c.createdAt,
     })),
-  ];
+    // An answer is read at the question it answers (T-1281).
+    ...asked.flatMap((c) => {
+      const settled = settlementFor(settling, c.id);
+      if (settled?.kind !== "answered") return [];
+      return settled.payload.answers.map((answer) => ({
+        commentId: c.id,
+        body: answer.other ?? "",
+        createdAt: settled.row.createdAt,
+      }));
+    }),
+  ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const linksTo: Occurrence[] = [];
   for (const text of texts) {
     for (const link of findMarkdownLinks(text.body, {

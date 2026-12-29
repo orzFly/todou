@@ -48,7 +48,15 @@ import { projectForRead, requireCapability, routeInfoOf } from "./access.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
 import { signedImages } from "./external-image/read.ts";
-import { resolveContent } from "./resolve-pass.ts";
+import {
+  contentResolver,
+  owedOnce,
+  type ResolveResult,
+  recordCrossReferences,
+  recordIssueMentions,
+  recordLocalReferences,
+  resolveContent,
+} from "./resolve-pass.ts";
 import { regionsInTurns } from "./spec-regions.ts";
 import { microIso } from "./timeline.ts";
 import {
@@ -787,6 +795,27 @@ export async function submitSpecReview(
     assertIssueWritable,
   );
 
+  const resolve = await contentResolver({
+    ctx,
+    db,
+    project,
+    actor,
+    inputs: await loadReferenceInputs(ctx, db, project.id),
+    self: { projectId: project.id, number: issueNumber },
+  });
+  // The summary first, although it is written last: it speaks for the whole
+  // review, so whom it names is called there and not at an annotation.
+  const written = [
+    ...(input.body === undefined ? [] : [input.body]),
+    ...input.comments.map((comment) => comment.body),
+  ];
+  const resolved: ResolveResult[] = [];
+  for (const text of written) resolved.push(await resolve(text, null));
+  const annotations = owedOnce(resolved);
+  const summary = input.body === undefined ? undefined : annotations.shift();
+  /** What each comment of the review owes, once it has an id. */
+  const owed: Array<{ commentId: number; texts: ResolveResult }> = [];
+
   const events: ChangeEvent[] = [];
   const result = await db.transaction(async (tx) => {
     // Same lock as pushSpec: a review and a push racing on one issue
@@ -832,7 +861,7 @@ export async function submitSpecReview(
     };
 
     const anchored: Array<{ anchor: SpecCommentAnchor; body: string }> = [];
-    for (const comment of input.comments) {
+    for (const [index, comment] of input.comments.entries()) {
       const files = await fileMap(comment.anchor.version);
       const body = files.get(comment.anchor.path);
       if (body === undefined) {
@@ -886,7 +915,7 @@ export async function submitSpecReview(
               ? quoteLines(body, lineStart, lineEnd, colStart, colEnd)
               : "",
         },
-        body: comment.body,
+        body: annotations[index]?.storedText ?? comment.body,
       });
     }
 
@@ -904,9 +933,11 @@ export async function submitSpecReview(
             agentContext,
           })),
         )
-        .returning();
-      for (const row of inserted) {
+        .returning({ id: comments.id });
+      for (const [index, row] of inserted.entries()) {
         commentIds.push(row.id);
+        const texts = annotations[index];
+        if (texts !== undefined) owed.push({ commentId: row.id, texts });
         events.push({
           entity: "timeline",
           id: row.id,
@@ -917,26 +948,45 @@ export async function submitSpecReview(
     }
 
     let summaryCommentId: number | null = null;
-    if (input.body !== undefined) {
+    if (summary !== undefined) {
       const inserted = await tx
         .insert(comments)
         .values({
           projectId: project.id,
           issueId: issue.id,
           authorId: actor.id,
-          body: input.body,
+          body: summary.storedText,
           agentContext,
         })
-        .returning();
-      const summary = inserted[0];
-      if (!summary) throw new Error("summary comment insert returned no row");
-      summaryCommentId = summary.id;
+        .returning({ id: comments.id });
+      const row = inserted[0];
+      if (!row) throw new Error("summary comment insert returned no row");
+      summaryCommentId = row.id;
+      owed.push({ commentId: row.id, texts: summary });
       events.push({
         entity: "timeline",
-        id: summary.id,
+        id: row.id,
         action: "created",
         issue_number: issueNumber,
       });
+    }
+
+    for (const { commentId, texts } of owed) {
+      events.push(
+        ...(await recordLocalReferences(
+          tx,
+          project,
+          actor.id,
+          { issueNumber, commentId },
+          texts.local,
+          agentContext,
+        )),
+      );
+      await recordIssueMentions(
+        tx,
+        { project, actorId: actor.id, issueId: issue.id, commentId },
+        texts.mentions,
+      );
     }
 
     const eventRows = await tx
@@ -1008,6 +1058,16 @@ export async function submitSpecReview(
   });
 
   for (const e of events) ctx.bus.publish(project.id, e);
+  for (const { commentId, texts } of owed) {
+    await recordCrossReferences(
+      ctx,
+      actor,
+      project,
+      { issueNumber, commentId },
+      texts.cross,
+      agentContext,
+    );
+  }
   return result;
 }
 

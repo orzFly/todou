@@ -685,10 +685,12 @@ export async function createIssue(
     );
     await recordIssueMentions(
       tx,
-      project,
-      actor.id,
-      issue.id,
-      undefined,
+      {
+        project,
+        actorId: actor.id,
+        issueId: issue.id,
+        commentId: null,
+      },
       resolved.mentions,
     );
     events.push(
@@ -1324,10 +1326,12 @@ export async function updateIssue(
       );
       await recordIssueMentions(
         tx,
-        project,
-        actor.id,
-        before.id,
-        undefined,
+        {
+          project,
+          actorId: actor.id,
+          issueId: before.id,
+          commentId: null,
+        },
         resolved.mentions,
       );
       events.push(

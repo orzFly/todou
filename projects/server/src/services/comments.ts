@@ -35,12 +35,15 @@ import { componentTexts, signedImages } from "./external-image/read.ts";
 import {
   canonicalizeComponent,
   questionCount,
+  resolveQuestions,
   settlementFor,
   settlingEvents,
 } from "./questions.ts";
 import { currentRefPrefix } from "./references.ts";
 import { throwIfCommentAliased } from "./relocation.ts";
 import {
+  contentResolver,
+  owedTogether,
   recordCrossReferences,
   recordIssueMentions,
   recordLocalReferences,
@@ -186,10 +189,7 @@ export async function insertCommentInTx(
   timeline.push(...refs);
   await recordIssueMentions(
     tx,
-    project,
-    actorId,
-    issue.id,
-    comment.id,
+    { project, actorId, issueId: issue.id, commentId: comment.id },
     mentions,
   );
   timeline.push(
@@ -222,22 +222,25 @@ export async function createComment(
   const issue = await loadIssue(db, project.id, issueNumber);
   assertIssueWritable(issue, actor, role);
 
-  const component =
+  const asked =
     input.component === undefined
       ? null
       : canonicalizeComponent(input.component);
 
-  const refInputs = await loadReferenceInputs(ctx, db, project.id);
-  const resolved = await resolveContent({
+  const resolve = await contentResolver({
     ctx,
     db,
     project,
     actor,
-    inputs: refInputs,
-    text: input.kind === "action" ? input.body.trim() : input.body,
+    inputs: await loadReferenceInputs(ctx, db, project.id),
     self: { projectId: project.id, number: issueNumber },
-    replaces: null,
   });
+  const resolved = await resolve(
+    input.kind === "action" ? input.body.trim() : input.body,
+    null,
+  );
+  const { component, texts } = await resolveQuestions(asked, resolve);
+  const owed = owedTogether([resolved, ...texts]);
   const events: ChangeEvent[] = [];
   const { row, ts } = await db.transaction(async (tx) => {
     const result = await insertCommentInTx(tx, {
@@ -245,8 +248,8 @@ export async function createComment(
       issue: { id: issue.id, number: issueNumber },
       actorId: actor.id,
       body: resolved.storedText,
-      localRefs: resolved.local,
-      mentions: resolved.mentions,
+      localRefs: owed.local,
+      mentions: owed.mentions,
       component,
       kind: input.kind,
       agentContext,
@@ -278,7 +281,7 @@ export async function createComment(
     actor,
     project,
     { issueNumber, commentId: row.id },
-    resolved.cross,
+    owed.cross,
     agentContext,
   );
   return {
@@ -489,10 +492,12 @@ export async function updateComment(
     );
     await recordIssueMentions(
       tx,
-      project,
-      actor.id,
-      row.issueId,
-      row.id,
+      {
+        project,
+        actorId: actor.id,
+        issueId: row.issueId,
+        commentId: row.id,
+      },
       resolved.mentions,
     );
     const drafts = await commitDraftAttachments(

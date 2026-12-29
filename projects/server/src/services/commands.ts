@@ -24,7 +24,7 @@ import {
 } from "../db/project-schema.ts";
 import { projectMembers } from "../db/system-schema.ts";
 import { NotFoundError, ValidationFailedError } from "../errors.ts";
-import { requireCapability, routeInfoOf } from "./access.ts";
+import { type ProjectRow, requireCapability, routeInfoOf } from "./access.ts";
 import { announceBlockChanges, evaluateBlockerStatus } from "./blocks.ts";
 import {
   type CommentRow,
@@ -43,13 +43,25 @@ import {
   toIssueWithBody,
 } from "./issues.ts";
 import {
+  contentResolver,
+  owedOnce,
   type ReferenceTarget,
+  type ResolveResult,
   recordCrossReferences,
-  resolveContent,
+  recordIssueMentions,
+  recordLocalReferences,
 } from "./resolve-pass.ts";
 import { assertSpecReviewable } from "./spec.ts";
 import { assertIssueWritable, gateColumns, seesTrashed } from "./trash.ts";
 import { getUserRefs } from "./users.ts";
+
+/** A part of a submission that was not written. */
+const NO_TEXT: ResolveResult = {
+  storedText: "",
+  local: [],
+  cross: [],
+  mentions: [],
+};
 
 /**
  * One submission from the web composer (T-161): an optional comment body plus
@@ -147,7 +159,14 @@ export async function executeCommands(
   const userRefs = await getUserRefs(ctx.router.system(), [
     ...new Set([...currentAssignees, ...userIds]),
   ]);
-  const refInputs = await loadReferenceInputs(ctx, db, project.id);
+  const resolve = await contentResolver({
+    ctx,
+    db,
+    project,
+    actor,
+    inputs: await loadReferenceInputs(ctx, db, project.id),
+    self: { projectId: project.id, number: issueNumber },
+  });
 
   const body =
     input.body.trim() === ""
@@ -155,19 +174,13 @@ export async function executeCommands(
       : input.kind === "action"
         ? input.body.trim()
         : input.body;
-  const resolved =
-    body === null
-      ? null
-      : await resolveContent({
-          ctx,
-          db,
-          project,
-          actor,
-          inputs: refInputs,
-          text: body,
-          self: { projectId: project.id, number: issueNumber },
-          replaces: null,
-        });
+  const resolvedOr = async (text: string | null | undefined) =>
+    text === null || text === undefined ? NO_TEXT : await resolve(text, null);
+  // Sent together, so whoever both of them name is called by the comment alone.
+  const [resolved = NO_TEXT, summary = NO_TEXT] = owedOnce([
+    await resolvedOr(body),
+    await resolvedOr(review?.body),
+  ]);
   /**
    * A submission that is nothing but `/hide-all` leaves `updated_at` and the
    * card's place in "recently updated" alone (T-307), or the web command
@@ -182,7 +195,7 @@ export async function executeCommands(
   const events: ChangeEvent[] = [];
   const commandEvents: ChangeEvent[] = [];
   const hideEvents: ChangeEvent[] = [];
-  let crossTargets: ReferenceTarget[] = [];
+  const owedAcross: Array<{ commentId: number; cross: ReferenceTarget[] }> = [];
   /**
    * Where the card sits once the commands have applied (T-279). Filled in by
    * the transaction, because the sets it is read from live there and are
@@ -216,7 +229,7 @@ export async function executeCommands(
     }
 
     let comment: CommentRow | null = null;
-    if (resolved !== null) {
+    if (body !== null) {
       const result = await insertCommentInTx(tx, {
         project,
         issue: { id: issue.id, number: issueNumber },
@@ -228,7 +241,7 @@ export async function executeCommands(
         agentContext,
       });
       comment = result.comment;
-      crossTargets = resolved.cross;
+      owedAcross.push({ commentId: comment.id, cross: resolved.cross });
       events.push(...result.timeline);
     }
 
@@ -247,7 +260,15 @@ export async function executeCommands(
     };
     for (const command of input.commands) {
       if (command.type === "spec_review") {
-        await applySpecReview(target, command);
+        const summaryId = await applySpecReview(
+          target,
+          project,
+          command,
+          summary,
+        );
+        if (summaryId !== null) {
+          owedAcross.push({ commentId: summaryId, cross: summary.cross });
+        }
         continue;
       }
       if (command.type !== "comments_hide") {
@@ -304,13 +325,13 @@ export async function executeCommands(
     });
   }
   for (const e of events) ctx.bus.publish(project.id, e);
-  if (commentRow !== null) {
+  for (const { commentId, cross } of owedAcross) {
     await recordCrossReferences(
       ctx,
       actor,
       project,
-      { issueNumber, commentId: commentRow.id },
-      crossTargets,
+      { issueNumber, commentId },
+      cross,
       agentContext,
     );
   }
@@ -487,14 +508,15 @@ type FieldTarget = {
 /**
  * The verdict `assertSpecReviewable` already allowed, written the way
  * `submitSpecReview` writes one with no annotations: the summary, when the
- * command carries one, as a comment of its own and as is — it is the
- * review's summary, not a comment the resolve pass rewrites — then the event
- * pointing at it, then the card's review status.
+ * command carries one, as a comment of its own, then the event pointing at
+ * it, then the card's review status. Returns the summary's comment.
  */
 async function applySpecReview(
   target: FieldTarget,
+  project: ProjectRow,
   command: SpecReviewCommand,
-): Promise<void> {
+  resolved: ResolveResult,
+): Promise<number | null> {
   const { tx, issue } = target;
   let summaryId: number | null = null;
   if (command.body !== undefined) {
@@ -504,7 +526,7 @@ async function applySpecReview(
         projectId: target.projectId,
         issueId: issue.id,
         authorId: target.actorId,
-        body: command.body,
+        body: resolved.storedText,
         agentContext: target.agentContext,
       })
       .returning({ id: comments.id });
@@ -516,6 +538,26 @@ async function applySpecReview(
       action: "created",
       issue_number: issue.number,
     });
+    target.events.push(
+      ...(await recordLocalReferences(
+        tx,
+        project,
+        target.actorId,
+        { issueNumber: issue.number, commentId: summary.id },
+        resolved.local,
+        target.agentContext,
+      )),
+    );
+    await recordIssueMentions(
+      tx,
+      {
+        project,
+        actorId: target.actorId,
+        issueId: issue.id,
+        commentId: summary.id,
+      },
+      resolved.mentions,
+    );
   }
   const [event] = await tx
     .insert(issueEvents)
@@ -555,6 +597,7 @@ async function applySpecReview(
       issue_number: issue.number,
     },
   );
+  return summaryId;
 }
 
 /** Applies one command to `state`; one whose effect already holds writes nothing. */

@@ -30,7 +30,16 @@ import {
   ValidationFailedError,
 } from "../errors.ts";
 import { projectForRead, requireCapability, routeInfoOf } from "./access.ts";
+import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
+import {
+  contentResolver,
+  owedTogether,
+  type ResolveResult,
+  recordAnswerMentions,
+  recordCrossReferences,
+  recordLocalReferences,
+} from "./resolve-pass.ts";
 import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
@@ -71,6 +80,27 @@ export function canonicalizeComponent(
     return { ...q, key };
   });
   return { type: "questions", questions };
+}
+
+/**
+ * A question component with the references in its questions resolved, and what
+ * each of them owes. Its options are left as asked: an option is picked by its
+ * words (`todou question answer --select`), an answer keeps a copy of them,
+ * and the whole of it is what gets pressed, where a link would lead away.
+ */
+export async function resolveQuestions(
+  component: CommentComponent | null,
+  resolve: Awaited<ReturnType<typeof contentResolver>>,
+): Promise<{ component: CommentComponent | null; texts: ResolveResult[] }> {
+  if (component?.type !== "questions") return { component, texts: [] };
+  const questions: QuestionsComponent["questions"] = [];
+  const texts: ResolveResult[] = [];
+  for (const question of component.questions) {
+    const resolved = await resolve(question.question, null);
+    texts.push(resolved);
+    questions.push({ ...question, question: resolved.storedText });
+  }
+  return { component: { ...component, questions }, texts };
 }
 
 /** How many questions a component carries (0 for non-question components). */
@@ -251,8 +281,25 @@ export async function submitAnswers(
     );
   }
   const answers = toAnswerRecords(component, input);
+  const resolve = await contentResolver({
+    ctx,
+    db,
+    project,
+    actor,
+    inputs: await loadReferenceInputs(ctx, db, project.id),
+    self: { projectId: project.id, number: issueNumber },
+  });
+  const texts: ResolveResult[] = [];
+  for (const answer of answers) {
+    if (answer.other === null) continue;
+    const resolved = await resolve(answer.other, null);
+    answer.other = resolved.storedText;
+    texts.push(resolved);
+  }
+  const owed = owedTogether(texts);
+  const source = { issueNumber, commentId };
 
-  const row = await db.transaction(async (tx) => {
+  const { row, refs: referenced } = await db.transaction(async (tx) => {
     // The card before the comment: writes to one card then queue on the
     // card, and never wait on each other in opposite orders.
     await tx
@@ -304,7 +351,20 @@ export async function submitAnswers(
         updatedAt: new Date(),
       })
       .where(eq(issues.id, issue.id));
-    return event;
+    const refs = await recordLocalReferences(
+      tx,
+      project,
+      actor.id,
+      source,
+      owed.local,
+      agentContext,
+    );
+    await recordAnswerMentions(
+      tx,
+      { project, actorId: actor.id, issueId: issue.id, commentId },
+      owed.mentions,
+    );
+    return { row: event, refs };
   });
 
   ctx.bus.publish(project.id, {
@@ -313,6 +373,7 @@ export async function submitAnswers(
     action: "created",
     issue_number: issueNumber,
   });
+  for (const ref of referenced) ctx.bus.publish(project.id, ref);
   // The open_questions counter changed; issue list badges must refresh.
   ctx.bus.publish(project.id, {
     entity: "issue",
@@ -321,6 +382,14 @@ export async function submitAnswers(
     issue_number: issueNumber,
     list_row: { kind: "activity" },
   });
+  await recordCrossReferences(
+    ctx,
+    actor,
+    project,
+    source,
+    owed.cross,
+    agentContext,
+  );
 
   const refs = await getProjectUserRefs(ctx.router.system(), [
     { projectId: project.id, userId: row.actorId },

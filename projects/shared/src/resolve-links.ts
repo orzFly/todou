@@ -300,6 +300,45 @@ export function linkFor(target: ResolvedTarget, asTyped: string): string {
   return `[${escapeLinkText(asTyped)}](${hrefFor(target)})`;
 }
 
+/** What a reference is written with: `@login`, `T-12`, `#comment-5`, a URL. */
+const REFERENCE_WORDS = /^(?:@|https?:\/\/)\S+$|^\S*\d$/i;
+
+/**
+ * A stored text with its references as their author typed them, for a place
+ * that shows it as plain text (T-1281). Only a link just as `linkFor` writes
+ * it, around the words of a reference, is taken for one of the pass's:
+ * `[the login bug](/projects/7/issues/12)` was written by hand and keeps its
+ * address.
+ */
+export function referencesAsTyped(stored: string): string {
+  if (!stored.includes("](/")) return stored;
+  const edits: ResolveEdit[] = [];
+  for (const { start, end, hrefStart, target } of findMarkdownLinks(stored)) {
+    if (target === null || stored[start] !== "[") continue;
+    let resolved: ResolvedTarget;
+    if (target.kind === "user") {
+      if (target.user.kind !== "id") continue;
+      resolved = { kind: "user", userId: target.user.id };
+    } else {
+      if (target.project.kind !== "id") continue;
+      resolved = { ...target, projectId: target.project.id };
+    }
+    const words = stored
+      .slice(start + 1, hrefStart - 2)
+      .replace(/\\([\\[\]])/g, "$1");
+    if (!REFERENCE_WORDS.test(words)) continue;
+    if (stored.slice(start, end) !== linkFor(resolved, words)) continue;
+    // `linkEdit` escapes a `!` that would have made the link an image.
+    const escaped = stored.slice(start - 2, start) === "\\!";
+    edits.push(
+      escaped
+        ? { start: start - 2, end, text: `!${words}` }
+        : { start, end, text: words },
+    );
+  }
+  return spliceResolved(stored, edits);
+}
+
 /**
  * A link replacing `text[start, end)`, adjusted so whatever stands before it
  * cannot escape its `[` or turn it into an image.

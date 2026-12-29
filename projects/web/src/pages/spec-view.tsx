@@ -47,6 +47,7 @@ import {
 } from "@tanstack/react-router";
 import {
   formatAnchorRange,
+  referencesAsTyped,
   type SpecCommentItem,
   type SpecFile,
   type SpecInfo,
@@ -1888,7 +1889,9 @@ function UnplacedComment({
           {item.anchor.quote}
         </div>
       )}
-      <p className="todou-spec-thread-body whitespace-pre-wrap">{item.body}</p>
+      <p className="todou-spec-thread-body whitespace-pre-wrap">
+        {referencesAsTyped(item.body)}
+      </p>
     </div>
   );
 }
@@ -2642,7 +2645,9 @@ function DiffAnnotation({
           />
         </CommentHeaderLine>
       </div>
-      <p className="todou-spec-thread-body whitespace-pre-wrap">{item.body}</p>
+      <p className="todou-spec-thread-body whitespace-pre-wrap">
+        {referencesAsTyped(item.body)}
+      </p>
     </div>
   );
 }

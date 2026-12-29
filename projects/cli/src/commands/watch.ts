@@ -78,8 +78,9 @@ export class WatchCommand extends ProjectCommand {
       \`--mine\` narrows the stream to what concerns this account: every
       entry on a card that was assigned to it when the entry happened, the
       assignment and unassignment naming it (the last thing a card that
-      leaves says), the \`moved_out\` of a card it held, comments or card
-      bodies that @-mentioned it, the answer to or withdrawal of a
+      leaves says), the \`moved_out\` of a card it held, comments, card
+      bodies or answers that @-mentioned it (a review that names it in
+      several places says so once), the answer to or withdrawal of a
       question it asked, and the review or withdrawal of a spec version it
       pushed. On a card it does not hold, those entries alone, not the
       card's later replies. Judged when each entry happened, so a resume

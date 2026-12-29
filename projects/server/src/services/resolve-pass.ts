@@ -17,6 +17,7 @@
  * so guessing one would be the very error this replaces.
  */
 
+import { setImmediate as turn } from "node:timers/promises";
 import type { AgentContext, MemberRole, ScanConfig } from "@todou/shared";
 import {
   cardScoped,
@@ -35,6 +36,7 @@ import {
   spliceResolved,
 } from "@todou/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext, DbContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
@@ -247,11 +249,9 @@ function candidateOfLink(link: MarkdownLink): Candidate | null {
 /** A line that carries a quote's marker, also as the content of a list item. */
 const QUOTED_LINE = /^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*>.*$/gm;
 
-/** A link to somebody's page by id, which is how a mention is stored. */
-type PersonLink = { link: MarkdownLink; userId: number };
-
 /**
- * The person links that are the author's own words (T-1280).
+ * The mentions already anchored in `text` that are its author's own words
+ * (T-1280).
  *
  * Every read hands a mention back in this form, so it is also what Quote reply
  * copies: one on a quoted line was said by somebody else, and calling its
@@ -259,11 +259,11 @@ type PersonLink = { link: MarkdownLink; userId: number };
  * quote carries no marker, and nothing that quotes writes one, so what stands
  * there was typed. An image draws nobody's name.
  */
-function personLinks(
+function anchoredMentions(
   text: string,
   links: readonly MarkdownLink[],
-): PersonLink[] {
-  const found: PersonLink[] = [];
+): Candidate[] {
+  const found: Candidate[] = [];
   const quoted = [...text.matchAll(QUOTED_LINE)];
   let line = 0;
   for (const link of links) {
@@ -277,48 +277,37 @@ function personLinks(
     }
     if ((quoted[line]?.index ?? Number.POSITIVE_INFINITY) <= link.start)
       continue;
-    found.push({ link, userId: link.target.user.id });
+    found.push({
+      start: link.start,
+      end: link.end,
+      asTyped: null,
+      anchored: true,
+      target: { kind: "mention", user: link.target.user },
+    });
   }
   return found;
 }
 
-/**
- * The person links this save writes: all of them in a new text, and in an
- * edit only those the stored text did not already hold as often. The rows of
- * `issue_mentions` cannot answer that. A card that moved here left its rows
- * behind, and a text saved before links counted never had any, so by the rows
- * alone the first edit of either would call everyone in it.
- */
-function anchoredMentions(
+/** Everything in one text that may name something, resolved or not. */
+function candidatesIn(
   text: string,
-  links: readonly MarkdownLink[],
-  replaces: string | null,
+  config: ScanConfig,
   origin: string | undefined,
 ): Candidate[] {
-  const written = personLinks(text, links);
-  if (written.length === 0) return [];
-  const standing = new Map<number, number>();
-  if (replaces !== null) {
-    const before = findMarkdownLinks(replaces, { origin });
-    for (const { userId } of personLinks(replaces, before))
-      standing.set(userId, (standing.get(userId) ?? 0) + 1);
+  const links = findMarkdownLinks(text, { origin });
+  const masked = maskForResolve(text, links);
+  const candidates: Candidate[] = [];
+  for (const token of scanReferenceTokens(masked, config)) {
+    if (token.type === "text") continue;
+    const candidate = candidateOfToken(token);
+    if (candidate !== null) candidates.push(candidate);
   }
-  return written.flatMap(({ link, userId }): Candidate[] => {
-    const left = standing.get(userId) ?? 0;
-    if (left > 0) {
-      standing.set(userId, left - 1);
-      return [];
-    }
-    return [
-      {
-        start: link.start,
-        end: link.end,
-        asTyped: null,
-        anchored: true,
-        target: { kind: "mention", user: { kind: "id", id: userId } },
-      },
-    ];
-  });
+  for (const link of links) {
+    const candidate = candidateOfLink(link);
+    if (candidate !== null) candidates.push(candidate);
+  }
+  candidates.push(...anchoredMentions(text, links));
+  return candidates;
 }
 
 /**
@@ -376,36 +365,25 @@ export type ResolvedText = {
 };
 
 /** Mask, scan, resolve and splice one segment of markdown. */
-export async function resolveText(
-  world: ResolveWorld,
+async function resolveText(
+  resolver: Resolver,
   text: string,
-  config: ScanConfig,
   /** The stored text this one takes the place of, or null for a new one. */
   replaces: string | null,
 ): Promise<ResolvedText> {
-  const links = findMarkdownLinks(text, { origin: world.origin });
-  const masked = maskForResolve(text, links);
-
-  const candidates: Candidate[] = [];
-  for (const token of scanReferenceTokens(masked, config)) {
-    if (token.type === "text") continue;
-    const candidate = candidateOfToken(token);
-    if (candidate !== null) candidates.push(candidate);
-  }
-  for (const link of links) {
-    const candidate = candidateOfLink(link);
-    if (candidate !== null) candidates.push(candidate);
-  }
-  candidates.push(...anchoredMentions(text, links, replaces, world.origin));
+  const { config, origin } = resolver;
+  const candidates = candidatesIn(text, config, origin);
   if (candidates.length === 0) {
     return { storedText: text, cards: [], mentions: [], unresolved: [] };
   }
 
-  const resolver = new Resolver(world, config);
   const edits: ResolveEdit[] = [];
   const unresolved: string[] = [];
   const cards = new Map<string, ReferenceTarget>();
+  /** How often the text names each person. */
+  const named = new Map<number, number>();
   for (const candidate of candidates) {
+    await resolver.giveWay();
     const resolved = await resolver.resolve(candidate.target);
     if (resolved === null) {
       unresolved.push(text.slice(candidate.start, candidate.end));
@@ -428,17 +406,67 @@ export async function resolveText(
       );
     const card = resolved.card;
     if (card !== null) cards.set(`${card.projectId}/${card.number}`, card);
+    if (resolved.target.kind === "user") {
+      const { userId } = resolved.target;
+      named.set(userId, (named.get(userId) ?? 0) + 1);
+    }
+  }
+  if (replaces !== null && named.size > 0) {
+    for (const [userId, times] of await namedIn(resolver, replaces))
+      if ((named.get(userId) ?? 0) <= times) named.delete(userId);
   }
   return {
     storedText: spliceResolved(text, edits),
     cards: [...cards.values()],
-    mentions: [...new Set(resolver.mentioned)],
+    mentions: [...named.keys()],
     unresolved,
   };
 }
 
 /**
- * Resolve a submission and hand back what to store.
+ * How often the text an edit replaces already named each person, in whichever
+ * spelling, so that the edit calls only the ones it names itself. The rows of
+ * `issue_mentions` cannot answer that. A card that moved here left its rows
+ * behind, and a text saved before its links or its field counted never had
+ * any, so by the rows alone the first edit of either would call everyone in it.
+ */
+async function namedIn(
+  resolver: Resolver,
+  text: string,
+): Promise<Map<number, number>> {
+  const named = new Map<number, number>();
+  for (const { target } of candidatesIn(
+    text,
+    resolver.config,
+    resolver.origin,
+  )) {
+    if (target.kind !== "mention") continue;
+    const userId =
+      target.user.kind === "id"
+        ? target.user.id
+        : await resolver.member(target.user);
+    if (userId !== null) named.set(userId, (named.get(userId) ?? 0) + 1);
+  }
+  return named;
+}
+
+type ContentArgs = {
+  ctx: AppContext;
+  db: Db;
+  project: ProjectRow;
+  actor: UserRow;
+  inputs: ReferenceInputs;
+  /**
+   * The card this content belongs to, so it records no reference to itself.
+   * Null while a card is being created, which has no number yet and cannot
+   * be the target of anything.
+   */
+  self: ReferenceTarget | null;
+};
+
+/**
+ * Resolves the texts of one submission, each to its own answer, over one set
+ * of lookups: a review may carry a hundred of them.
  *
  * Runs before the writing transaction opens, because deciding whether a
  * candidate in another project is real means reading that project's database
@@ -447,26 +475,17 @@ export async function resolveText(
  * the local ones are re-checked under the transaction's own lock, and a card
  * that disappears in between costs a timeline entry, never the text.
  */
-export async function resolveContent(args: {
-  ctx: AppContext;
-  db: Db;
-  project: ProjectRow;
-  actor: UserRow;
-  inputs: ReferenceInputs;
-  text: string;
-  /**
-   * The card this content belongs to, so it records no reference to itself.
-   * Null while a card is being created, which has no number yet and cannot
-   * be the target of anything.
-   */
-  self: ReferenceTarget | null;
-  /**
-   * What an edit is about to overwrite, as stored; null when nothing stood
-   * here. It decides which linked people this save names for the first time.
-   */
-  replaces: string | null;
-}): Promise<ResolveResult> {
-  const { ctx, db, project, actor, inputs, text, self, replaces } = args;
+export async function contentResolver(args: ContentArgs): Promise<
+  (
+    text: string,
+    /**
+     * What an edit is about to overwrite, as stored; null when nothing stood
+     * here. It decides whom this save names for the first time.
+     */
+    replaces: string | null,
+  ) => Promise<ResolveResult>
+> {
+  const { ctx, db, project, actor, inputs, self } = args;
   const roles = new Map<number, Promise<MemberRole | null>>();
   const roleIn = (target: ProjectRow) => {
     let role = roles.get(target.id);
@@ -476,7 +495,7 @@ export async function resolveContent(args: {
     }
     return role;
   };
-  const resolved = await resolveText(
+  const resolver = new Resolver(
     {
       ctx,
       here: project,
@@ -488,30 +507,75 @@ export async function resolveContent(args: {
       gate: "referenceable",
       origin: ctx.config.http.public_origin,
     },
-    text,
     anchorConfig(inputs, await currentRefPrefix(db, project.id)),
-    replaces,
   );
 
-  const local: number[] = [];
-  const cross: ReferenceTarget[] = [];
-  for (const card of resolved.cards) {
-    // A card does not announce a reference to itself, the way it never did.
-    if (
-      self !== null &&
-      card.projectId === self.projectId &&
-      card.number === self.number
-    ) {
-      continue;
+  return async (text, replaces) => {
+    const resolved = await resolveText(resolver, text, replaces);
+    const local: number[] = [];
+    const cross: ReferenceTarget[] = [];
+    for (const card of resolved.cards) {
+      // A card does not announce a reference to itself, the way it never did.
+      if (
+        self !== null &&
+        card.projectId === self.projectId &&
+        card.number === self.number
+      ) {
+        continue;
+      }
+      if (card.projectId === project.id) local.push(card.number);
+      else cross.push(card);
     }
-    if (card.projectId === project.id) local.push(card.number);
-    else cross.push(card);
-  }
+    return {
+      storedText: resolved.storedText,
+      local,
+      cross,
+      mentions: resolved.mentions,
+    };
+  };
+}
+
+/** `contentResolver` for a submission that is one text. */
+export async function resolveContent({
+  text,
+  replaces,
+  ...args
+}: ContentArgs & {
+  text: string;
+  replaces: string | null;
+}): Promise<ResolveResult> {
+  return (await contentResolver(args))(text, replaces);
+}
+
+/**
+ * The texts of one submission with every person and card left only at the
+ * first of them to name it (T-1281): somebody named in five annotations of a
+ * review is called once, not five times.
+ */
+export function owedOnce(texts: readonly ResolveResult[]): ResolveResult[] {
+  const seen = new Set<string>();
+  const first = (key: string) => {
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  return texts.map((text) => ({
+    storedText: text.storedText,
+    local: text.local.filter((number) => first(`#${number}`)),
+    cross: text.cross.filter((at) => first(`${at.projectId}#${at.number}`)),
+    mentions: text.mentions.filter((userId) => first(`@${userId}`)),
+  }));
+}
+
+/** What the texts of one comment owe together, each thing once. */
+export function owedTogether(
+  texts: readonly ResolveResult[],
+): Omit<ResolveResult, "storedText"> {
+  const once = owedOnce(texts);
   return {
-    storedText: resolved.storedText,
-    local,
-    cross,
-    mentions: resolved.mentions,
+    local: once.flatMap((text) => text.local),
+    cross: once.flatMap((text) => text.cross),
+    mentions: once.flatMap((text) => text.mentions),
   };
 }
 
@@ -580,6 +644,8 @@ type ProjectPeople = {
  * project's database five times and ask for the author's role five times.
  */
 class Resolver {
+  private turnedAt = performance.now();
+  private readonly answers = new Map<string, Promise<Resolution | null>>();
   private readonly projectByRef = new Map<string, ProjectRow | null>();
   private readonly readable = new Map<number, boolean>();
   private readonly issueLive = new Map<string, boolean>();
@@ -589,14 +655,11 @@ class Resolver {
   private readonly looseComments = new Map<number, Resolution | null>();
   /** `world.here`'s member list, read once the text names a person. */
   private members: Promise<ProjectPeople> | undefined;
-  /** User ids this pass's mentions resolved to, in encounter order. */
-  readonly mentioned: number[] = [];
-
   private readonly ctx: DbContext;
   private readonly db: Db;
   private readonly project: ProjectRow;
   private readonly world: ResolveWorld;
-  private readonly config: ScanConfig;
+  readonly config: ScanConfig;
   /** `cardAddressFor`'s lookups, wired to the caches above. */
   private readonly addressWorld: AddressWorld;
 
@@ -612,6 +675,10 @@ class Resolver {
       mayRead: (project) => this.mayRead(project),
       cardLive: (project, number) => this.cardLive(project, number),
     };
+  }
+
+  get origin(): string | undefined {
+    return this.world.origin;
   }
 
   /**
@@ -632,10 +699,41 @@ class Resolver {
     );
   }
 
-  async resolve(target: CandidateTarget): Promise<Resolution | null> {
+  /**
+   * Lets other requests be answered while a text full of references is worked
+   * through. Awaiting a lookup does not do that by itself: an answer from the
+   * cache, and a query to PGlite as well, comes back without a turn of the
+   * event loop, and a comment has room for nine thousand cards to look up.
+   */
+  async giveWay(): Promise<void> {
+    if (performance.now() - this.turnedAt < 20) return;
+    await turn();
+    this.turnedAt = performance.now();
+  }
+
+  /**
+   * One answer per target, however often it is named: a request has room for
+   * a million `#1`s, and each would otherwise ask the address book again.
+   */
+  resolve(target: CandidateTarget): Promise<Resolution | null> {
+    const key = JSON.stringify(target);
+    let answer = this.answers.get(key);
+    if (answer === undefined) {
+      answer = this.find(target);
+      this.answers.set(key, answer);
+    }
+    return answer;
+  }
+
+  private async find(target: CandidateTarget): Promise<Resolution | null> {
     if (target.kind === "loose-comment")
       return this.looseComment(target.commentId);
-    if (target.kind === "mention") return this.mention(target.user);
+    if (target.kind === "mention") {
+      const userId = await this.member(target.user);
+      return userId === null
+        ? null
+        : { target: { kind: "user", userId }, card: null };
+    }
     const named = await this.projectOf(target.project);
     if (named === null) return null;
     if (target.kind === "attachment") return this.attachment(named, target);
@@ -655,23 +753,13 @@ class Resolver {
    * id is a number anyone can make up, so all of them are answered from one
    * read of the member list: an account outside the project, a deactivated
    * one and one that does not exist take the same path to the same nothing.
-   *
-   * Resolved ids accumulate on the resolver so `resolveText` can dedupe and
-   * hand them to its caller.
    */
-  private async mention(user: MentionedUser): Promise<Resolution | null> {
+  async member(user: MentionedUser): Promise<number | null> {
     if (this.world.mentions === false) return null;
     this.members ??= this.readMembers();
     const { byLogin, active } = await this.members;
-    const id =
-      user.kind === "login"
-        ? byLogin.get(user.login)
-        : active.has(user.id)
-          ? user.id
-          : undefined;
-    if (id === undefined) return null;
-    this.mentioned.push(id);
-    return { target: { kind: "user", userId: id }, card: null };
+    if (user.kind === "login") return byLogin.get(user.login) ?? null;
+    return active.has(user.id) ? user.id : null;
   }
 
   private async readMembers(): Promise<ProjectPeople> {
@@ -1011,17 +1099,27 @@ export async function recordLocalReferences(
   );
 }
 
+/** Where a mention is recorded, and who wrote it. */
+type MentionSource = {
+  project: ProjectRow;
+  actorId: number;
+  /** The internal row id, which every caller already holds. */
+  issueId: number;
+  /** The comment it stands in, or null for the card's body. */
+  commentId: number | null;
+};
+
 /**
  * Write one `issue_mentions` row per newly-mentioned user, in the same
  * transaction as the content write that produced them.
  *
- * `issueId` is the internal row id, which every caller already holds. A
- * comment's mentions carry its id; a body's carry null.
- *
  * Deduplication is read-then-insert rather than a unique index, the same
- * choice `insertReferenceEvents` makes: every save replays the whole set, so
- * an edit that keeps a mention must not write it twice — and a nullable
- * `comment_id` would need `NULLS NOT DISTINCT` to be a unique key at all.
+ * choice `insertReferenceEvents` makes: a save may name again whom an earlier
+ * one named, and a nullable `comment_id` would need `NULLS NOT DISTINCT` to be
+ * a unique key at all. What counts as already called is read over everything
+ * the comment was submitted with, because `owedOnce` leaves the row of a
+ * review at one of its comments and an edit may be of another. Those share
+ * their author and the timestamp of their transaction, and nothing else does.
  *
  * Append-only: removing an `@` from the text leaves the row, exactly as a
  * removed reference keeps its event — an already-delivered nudge is never
@@ -1029,32 +1127,69 @@ export async function recordLocalReferences(
  */
 export async function recordIssueMentions(
   tx: Db,
-  project: ProjectRow,
-  actorId: number,
-  issueId: number,
-  commentId: number | undefined,
+  source: MentionSource,
   userIds: number[],
 ): Promise<void> {
   if (userIds.length === 0) return;
+  const written = alias(comments, "written");
   const existing = await tx
     .select({ userId: issueMentions.userId })
     .from(issueMentions)
     .where(
       and(
-        eq(issueMentions.issueId, issueId),
-        commentId === undefined
+        eq(issueMentions.issueId, source.issueId),
+        source.commentId === null
           ? isNull(issueMentions.commentId)
-          : eq(issueMentions.commentId, commentId),
+          : inArray(
+              issueMentions.commentId,
+              tx
+                .select({ id: comments.id })
+                .from(comments)
+                .innerJoin(
+                  written,
+                  and(
+                    eq(comments.issueId, written.issueId),
+                    eq(comments.authorId, written.authorId),
+                    eq(comments.createdAt, written.createdAt),
+                  ),
+                )
+                .where(eq(written.id, source.commentId)),
+            ),
       ),
     );
   const seen = new Set(existing.map((row) => row.userId));
-  const fresh = userIds.filter((id) => !seen.has(id));
-  if (fresh.length === 0) return;
+  await insertMentions(
+    tx,
+    source,
+    userIds.filter((id) => !seen.has(id)),
+  );
+}
+
+/**
+ * The people an answer mentions (T-1281). An answer is an event and has no
+ * comment, so its mentions stand at the question comment it answers, stamped
+ * with the answer's own time. Nothing is compared first: an answer is given
+ * once, and whom the question called is somebody else's call.
+ */
+export async function recordAnswerMentions(
+  tx: Db,
+  source: MentionSource & { commentId: number },
+  userIds: number[],
+): Promise<void> {
+  await insertMentions(tx, source, userIds);
+}
+
+async function insertMentions(
+  tx: Db,
+  { project, actorId, issueId, commentId }: MentionSource,
+  userIds: number[],
+): Promise<void> {
+  if (userIds.length === 0) return;
   await tx.insert(issueMentions).values(
-    fresh.map((userId) => ({
+    userIds.map((userId) => ({
       projectId: project.id,
       issueId,
-      commentId: commentId ?? null,
+      commentId,
       userId,
       actorId,
     })),

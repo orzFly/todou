@@ -416,6 +416,22 @@ function mentionedWith(
 }
 
 /**
+ * An answer whose own words mention `viewer` (T-1281). Its mentions stand at
+ * the question comment, beside the ones the question made, and are told from
+ * those by carrying the time of the answer's transaction, as the event does.
+ * The `case` is for the reason `settlesQuestionOf` gives.
+ */
+function mentionedInAnswer(viewer: number): SQL {
+  const answer = sql`${issueEvents.type} = 'question_answered'`;
+  return sql`(${answer} and exists (select 1 from "issue_mentions" "im"
+    where "im"."issue_id" = ${issueEvents.issueId}
+      and "im"."comment_id" = case when ${answer}
+        then (${issueEvents.payload} ->> 'comment_id')::bigint end
+      and "im"."user_id" = ${viewer}::bigint
+      and "im"."created_at" = ${issueEvents.createdAt}))`;
+}
+
+/**
  * A `question_answered` or `question_withdrawn` settling a question comment
  * `viewer` wrote. The asker is read off the comment rather than written
  * into the event: these payloads are strict schemas, and a client already
@@ -501,6 +517,7 @@ function scopeConditions(query: Filters): { comment: SQL; event: SQL } | null {
     );
     event.push(
       sql`(${issueEvents.type} = 'opened' and ${mentionedWith(issueEvents.issueId, issueEvents.createdAt, null, viewer)})`,
+      mentionedInAnswer(viewer),
     );
   }
   if (scope.includes("answered")) event.push(settlesQuestionOf(viewer));

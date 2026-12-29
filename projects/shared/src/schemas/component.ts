@@ -31,8 +31,6 @@ export type QuestionOption = z.infer<typeof QuestionOption>;
 
 const questionShape = () => ({
   header: z.string().min(1).max(200).optional(),
-  /** Markdown. */
-  question: z.string().min(1).max(8000),
   options: z.array(QuestionOption).min(2).max(12),
 });
 
@@ -41,6 +39,8 @@ export const QuestionInput = lazySchema(() =>
   z.strictObject({
     key: QuestionKey.optional(),
     multiple: z.boolean().default(false),
+    /** Markdown. */
+    question: z.string().min(1).max(8000),
     ...questionShape(),
   }),
 );
@@ -51,6 +51,11 @@ export const Question = lazySchema(() =>
   z.strictObject({
     key: QuestionKey,
     multiple: z.boolean(),
+    /**
+     * Markdown. Longer than what was sent once its references are links
+     * (T-1281), so the limit is the input's alone, as it is a comment's.
+     */
+    question: z.string().min(1),
     ...questionShape(),
   }),
 );

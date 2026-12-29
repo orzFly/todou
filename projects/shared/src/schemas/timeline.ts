@@ -378,8 +378,9 @@ export type TimelineQuery = z.infer<typeof TimelineQuery>;
  * Narrow the stream to entries that concern the caller's account (T-576):
  * a comma-separated list of `assigned` (every entry on a card assigned to
  * the account when the entry happened, plus the assignment events naming
- * it, plus a `moved_out` whose card it held), `mentioned` (the comment or
- * `opened` entry that @-mentioned it as written), and, since T-997,
+ * it, plus a `moved_out` whose card it held), `mentioned` (the comment, or
+ * the `opened` or `question_answered` entry, that @-mentioned it as written;
+ * a review names each account at one of its comments), and, since T-997,
  * `answered` (a `question_answered` or `question_withdrawn` settling a
  * question comment the account wrote) and `reviewed` (a `spec_review` or
  * `spec_withdrawn` on a spec version the account pushed). Several values

@@ -27,7 +27,11 @@ import {
   rehypeSourceLines,
   SOURCE_LINE_ATTR,
 } from "@orz/ui-markdown/lib/rehype-source-lines";
-import { formatAnchorRange, type SpecCommentItem } from "@todou/shared";
+import {
+  formatAnchorRange,
+  referencesAsTyped,
+  type SpecCommentItem,
+} from "@todou/shared";
 import { clsx } from "clsx";
 import type { Element as HastElement, Root as HastRoot } from "hast";
 import { CheckIcon, MessageSquareTextIcon } from "lucide-react";
@@ -1156,7 +1160,7 @@ const AnnotationChip = memo(function AnnotationChip({
           </CommentHeaderLine>
         </div>
         <p className="todou-spec-thread-body whitespace-pre-wrap">
-          {item.item.body}
+          {referencesAsTyped(item.item.body)}
         </p>
       </div>
     ),

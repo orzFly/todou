@@ -322,6 +322,28 @@ describe("renderEvent text mirror", () => {
     ).toBe('resolved design.md L42–48 "the second line"');
   });
 
+  it("quotes a snippet's references as typed, and cuts it after", () => {
+    const person = "[@alice](/users/1)";
+    expect(
+      textOf(
+        "spec_comments_resolved",
+        { comment_ids: [4], paths: ["design.md"] },
+        ctxWith(
+          annotation(4, {
+            body: `${person}: see [T-12](/projects/2/issues/12)`,
+          }),
+        ),
+      ),
+    ).toBe('resolved design.md L42–48 "@alice: see T-12"');
+    expect(
+      textOf(
+        "spec_comments_resolved",
+        { comment_ids: [4], paths: ["design.md"] },
+        ctxWith(annotation(4, { body: `${person} `.repeat(20) })),
+      ),
+    ).toBe(`resolved design.md L42–48 "${"@alice ".repeat(9).slice(0, 60)}…"`);
+  });
+
   it("falls back to the payload's path, then to the comment id", () => {
     // The listing has not answered (or the annotation is gone): the file is
     // still named, and the link to it is what the next assertion holds on to.

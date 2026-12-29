@@ -656,7 +656,8 @@ export const issueMentions = pgTable(
     issueId: bigint("issue_id", { mode: "number" })
       .notNull()
       .references(() => issues.id, { onDelete: "cascade" }),
-    // Null = the mention sits in the card's body rather than a comment.
+    // Null = the mention sits in the card's body rather than a comment. One
+    // made by an answer sits at the question comment it answers (T-1281).
     commentId: bigint("comment_id", { mode: "number" }).references(
       () => comments.id,
       { onDelete: "cascade" },

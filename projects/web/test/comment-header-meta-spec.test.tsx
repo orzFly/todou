@@ -253,6 +253,56 @@ async function page(search: string) {
   return view;
 }
 
+/**
+ * These boxes show an annotation's source rather than drawing it, and what is
+ * stored has every reference written out as a link (T-1281). All of them show
+ * it as it was typed.
+ */
+describe("an annotation's references read as typed (T-1281)", () => {
+  const STORED =
+    "[@alice](/users/1): see [T-12](/projects/2/issues/12), [the log](/x)";
+  const TYPED = "@alice: see T-12, [the log](/x)";
+  const said = (scope: Element) =>
+    scope.querySelector(".todou-spec-thread-body")?.textContent;
+  const drawn = async (view: { container: HTMLElement }, testid: string) =>
+    waitFor(() => {
+      const el = view.container.querySelector(`[data-testid='${testid}']`);
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+  it("in the strip of a file's comments", async () => {
+    mockSpec([{ ...FILE_LEVEL, body: STORED }]);
+    const view = await page("?v=2&view=rendered&file=design.md");
+    await view.findByText("File comments");
+    expect(said(view.container)).toBe(TYPED);
+  });
+
+  it("in the rendered document's bubble", async () => {
+    mockSpec([{ ...ON_DESIGN, body: STORED }]);
+    const view = await page("?v=2&view=rendered&file=design.md");
+    fireEvent.click(await view.findByLabelText("1 comment on this block"));
+    const popover = await waitFor(() => {
+      const el = document.querySelector("[data-slot='popover-content']");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(said(popover)).toBe(TYPED);
+    fireEvent.keyDown(popover, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        document.querySelector("[data-slot='popover-content']"),
+      ).toBeNull(),
+    );
+  });
+
+  it("under a line of the source", async () => {
+    mockSpec([{ ...ON_DESIGN, body: STORED }]);
+    const view = await page("?v=2&compare=1&view=source");
+    expect(said(await drawn(view, "diff-view-annotation"))).toBe(TYPED);
+  });
+});
+
 describe("spec annotation headers carry the id and time (T-435)", () => {
   it("gives a file-level comment its id and creation time", async () => {
     mockSpec([FILE_LEVEL]);

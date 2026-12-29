@@ -14,6 +14,7 @@ import {
   parseInternalHref,
   type ResolvedTarget,
   type ResolveEdit,
+  referencesAsTyped,
   spliceResolved,
 } from "../src/resolve-links.ts";
 
@@ -604,6 +605,58 @@ describe("stored forms", () => {
     expect(
       linkFor({ kind: "issue", projectId: 7, number: 3 }, "https://x/a[1]"),
     ).toBe("[https://x/a\\[1\\]](/projects/7/issues/3)");
+  });
+});
+
+describe("referencesAsTyped", () => {
+  const typed: Array<[string, string]> = [
+    ["a mention", "[@alice](/users/3) hi"],
+    ["a card", "see [#12](/projects/7/issues/12)."],
+    ["a prefixed card", "see [T-12](/projects/7/issues/12)."],
+    ["another project's card", "[beta/T-3](/projects/9/issues/3)"],
+    ["a comment", "[T-12#comment-5](/projects/7/issues/12#comment-5)"],
+    ["a loose comment", "[#comment-5](/projects/7/issues/12#comment-5)"],
+    ["a URL", "[https://x.example/a\\[1\\]](/projects/7/issues/3)"],
+    ["a mention after a bang", "wow\\![@alice](/users/3)"],
+  ];
+  const wanted = [
+    "@alice hi",
+    "see #12.",
+    "see T-12.",
+    "beta/T-3",
+    "T-12#comment-5",
+    "#comment-5",
+    "https://x.example/a[1]",
+    "wow!@alice",
+  ];
+  it.each(typed.map(([name, stored], i) => [name, stored, wanted[i]]))(
+    "gives back %s",
+    (_, stored, want) => {
+      expect(referencesAsTyped(stored as string)).toBe(want);
+    },
+  );
+
+  it.each([
+    ["a link with words of its own", "[the login bug](/projects/7/issues/12)"],
+    ["a link elsewhere", "[T-12](https://other.example/issues/12)"],
+    ["a link that names a login", "[@alice](/users/alice)"],
+    ["a titled link", '[@alice](/users/3 "her page")'],
+    ["an image", "![@alice](/users/3)"],
+    ["code", "`[@alice](/users/3)`\n\n```\n[#12](/projects/7/issues/12)\n```"],
+    ["plain text", "@alice, see T-12"],
+  ])("leaves %s as it is", (_, stored) => {
+    expect(referencesAsTyped(stored)).toBe(stored);
+  });
+
+  it("undoes what the pass wrote, wherever it stands", () => {
+    const body = "@alice and T-12, then (T-12) again\n\n- `@alice` #9!\n";
+    const target = { kind: "issue", projectId: 7, number: 12 } as const;
+    const edits = [...body.matchAll(/T-12/g)].map(({ index }) =>
+      linkEdit(body, index, index + 4, linkFor(target, "T-12")),
+    );
+    const stored = spliceResolved(body, edits);
+    expect(stored).not.toBe(body);
+    expect(referencesAsTyped(stored)).toBe(body);
   });
 });
 
