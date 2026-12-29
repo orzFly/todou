@@ -12,6 +12,7 @@ import {
 } from "@orz/ui/components/dropdown-menu";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { copyToClipboard } from "@orz/ui/lib/clipboard";
+import { isModifiedClick } from "@orz/ui/lib/link";
 import { rehypeSourceLines } from "@orz/ui-markdown/lib/rehype-source-lines";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -28,12 +29,16 @@ import {
   TextQuoteIcon,
 } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   type RefObject,
+  useCallback,
+  useContext,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { projectQuery, projectsQuery, useCanIfLoaded } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
 import {
@@ -46,6 +51,11 @@ import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useQuoteReply } from "@/components/timeline/quote-reply.tsx";
 import { TAILWIND_SM_UP } from "@/lib/breakpoints.ts";
 import { focusHome } from "@/lib/focus-keeper.ts";
+import {
+  keepStartInSight,
+  raiseKeyboard,
+  typesOnScreen,
+} from "@/lib/on-screen-keyboard.ts";
 import { matchProject } from "@/lib/project-match.ts";
 import { sourceLines } from "@/lib/quote-markdown.ts";
 import { selectedSourceRange } from "@/lib/quote-selection.ts";
@@ -111,6 +121,29 @@ type QuoteSource = {
   quote_comment?: number;
 };
 
+/** Closes the menu, then runs `into`, which gives a field the focus. */
+type LeaveFor = (into: () => void) => void;
+const LeaveForContext = createContext<LeaveFor>((into) => into());
+
+/**
+ * An entry of a caller's own that goes on in a field: `into` draws the field
+ * and gives it the focus.
+ */
+export function EntryActionsFieldItem({
+  into,
+  children,
+}: {
+  into: () => void;
+  children: ReactNode;
+}) {
+  const leaveFor = useContext(LeaveForContext);
+  return (
+    <DropdownMenuItem onSelect={() => leaveFor(into)}>
+      {children}
+    </DropdownMenuItem>
+  );
+}
+
 /**
  * The `…` on a comment and on an issue body: what the reader may do with the
  * entry, then whatever the caller's capabilities add below a rule.
@@ -134,7 +167,6 @@ export function EntryActionsMenu({
   time,
   triggerRef,
   triggerClassName,
-  onCloseAutoFocus,
   edit,
   children,
 }: {
@@ -152,21 +184,16 @@ export function EntryActionsMenu({
   /** For callers whose own dialogs have to hand focus back here on close. */
   triggerRef?: RefObject<HTMLButtonElement | null>;
   triggerClassName?: string;
-  /** For an entry that opens an editor, which has to keep the focus. */
-  onCloseAutoFocus?: (event: Event) => void;
   /**
    * The header's pencil, repeated here for narrow screens, where the header
    * hides it to keep the author and the time on one line (T-696). Omit it
-   * for a reader who may not edit. `focus` runs once the menu has closed:
-   * the editor mounts while the menu still holds the focus, so its own
-   * `autoFocus` loses to the menu's, and the trigger must not take it next.
-   * `always` for an entry with no pencil in sight to repeat: in a run it
-   * comes out only under a pointer (T-1161). `name` is what the editor says
-   * it is to give the focus back to.
+   * for a reader who may not edit. `open` draws the editor, whose own
+   * `autoFocus` takes the focus. `always` for an entry with no pencil in
+   * sight to repeat: in a run it comes out only under a pointer (T-1161).
+   * `name` is what the editor says it is to give the focus back to.
    */
   edit?: {
     open: () => void;
-    focus: () => void;
     always?: boolean;
     name: string;
   };
@@ -190,9 +217,17 @@ export function EntryActionsMenu({
   // the document clears it silently (T-60). Reading before either happens
   // means never having to argue about which of them opening a menu performs.
   const selected = useRef<{ start: number; end: number } | null>(null);
-  const editing = useRef(false);
-  /** Set by Quote reply, whose words went into the comment box. */
-  const quoting = useRef(false);
+  /** Set as an entry goes on in a field, which has the focus from then on. */
+  const typing = useRef(false);
+
+  // All of it inside the tap, as iOS raises the keyboard only for a focus that
+  // the tap itself gives (T-1286). The menu is closed first: while it is open,
+  // it takes the focus back from anything outside it.
+  const leaveFor = useCallback<LeaveFor>((into) => {
+    typing.current = true;
+    flushSync(() => setOpen(false));
+    into();
+  }, []);
 
   const readSelection = (): { start: number; end: number } | null => {
     const container = bodyRef.current;
@@ -269,27 +304,20 @@ export function EntryActionsMenu({
         className="w-auto"
         align="end"
         onCloseAutoFocus={(event) => {
-          if (editing.current) {
-            editing.current = false;
-            event.preventDefault();
-            edit?.focus();
-            return;
-          }
-          if (quoting.current) {
-            quoting.current = false;
-            event.preventDefault();
-            return;
-          }
-          onCloseAutoFocus?.(event);
+          if (!typing.current) return;
+          typing.current = false;
+          event.preventDefault();
         }}
       >
         {edit && (
           <DropdownMenuItem
             className={edit.always ? undefined : "sm:hidden"}
-            onSelect={() => {
-              editing.current = true;
-              edit.open();
-            }}
+            onSelect={() =>
+              leaveFor(() => {
+                flushSync(edit.open);
+                keepStartInSight();
+              })
+            }
           >
             <PencilIcon />
             Edit
@@ -325,27 +353,24 @@ export function EntryActionsMenu({
           </DropdownMenuItem>
         )}
         {available && hasBody && (
-          <DropdownMenuItem
-            onSelect={() => {
-              quoting.current = true;
-              quoteSelected();
-            }}
-          >
+          <DropdownMenuItem onSelect={() => leaveFor(quoteSelected)}>
             <TextQuoteIcon />
             Quote reply
           </DropdownMenuItem>
         )}
-        <ReferenceInNewIssue
-          slug={slug}
-          quoteSource={quoteSource}
-          onLeave={() => setOpen(false)}
-        />
-        {children != null && (
-          <>
-            <DropdownMenuSeparator />
-            {children}
-          </>
-        )}
+        <LeaveForContext value={leaveFor}>
+          <ReferenceInNewIssue
+            slug={slug}
+            quoteSource={quoteSource}
+            onLeave={() => setOpen(false)}
+          />
+          {children != null && (
+            <>
+              <DropdownMenuSeparator />
+              {children}
+            </>
+          )}
+        </LeaveForContext>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -507,6 +532,7 @@ function QuoteTargets({
   slug: string;
   quoteSource: QuoteSource;
 }) {
+  const leaveFor = useContext(LeaveForContext);
   const [query, setQuery] = useState("");
   // The project this entry lives in, read from its own query rather than
   // looked up in the list: the pinned row then does not wait on the list, and
@@ -548,7 +574,16 @@ function QuoteTargets({
       empty={() => "No matching projects"}
     >
       {rows.map(({ project, prefix, match }) => (
-        <DropdownMenuItem key={project.slug} asChild>
+        <DropdownMenuItem
+          key={project.slug}
+          asChild
+          onClick={(event) => {
+            // With a keyboard at hand the trigger has the focus back, in case
+            // the reader stays on this page after all.
+            if (typesOnScreen() && !isModifiedClick(event))
+              leaveFor(() => raiseKeyboard("Title"));
+          }}
+        >
           <Link
             to="/projects/$slug/issues/new"
             params={{ slug: project.slug }}

@@ -12,6 +12,7 @@ import type {
   ReferenceDirectory,
   TimelineComment,
 } from "@todou/shared";
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectQuery } from "../src/api/queries.ts";
 import { referenceDirectoryQuery } from "../src/api/references.ts";
@@ -25,6 +26,7 @@ import {
 } from "../src/components/timeline/quote-reply.tsx";
 import { RunPlaceContext } from "../src/components/timeline/timeline-run.tsx";
 import { BodyBlock } from "../src/pages/issue-detail.tsx";
+import { stubPointer } from "./pointer.ts";
 import { renderWithProviders, testQueryClient, windowAt } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
@@ -62,8 +64,12 @@ function comment(overrides: Partial<TimelineComment> = {}): TimelineComment {
 
 /** Stands in for the page's comment box, so quotes have somewhere to land. */
 function Sink({ onQuote }: { onQuote: (markdown: string) => void }) {
-  useQuoteSink(onQuote);
-  return null;
+  const box = useRef<HTMLTextAreaElement>(null);
+  useQuoteSink((markdown) => {
+    onQuote(markdown);
+    box.current?.focus();
+  });
+  return <textarea ref={box} aria-label="Write a comment" />;
 }
 
 function project(slug: string, overrides: Partial<Project> = {}): Project {
@@ -162,6 +168,12 @@ async function openMenu(
   return trigger;
 }
 
+/** With what it does as it goes, which is to give the focus back. */
+async function menuGone() {
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
 function itemNames(): string[] {
   return within(screen.getByRole("menu"))
     .getAllByRole("menuitem")
@@ -199,6 +211,7 @@ beforeEach(() => {
 afterEach(() => {
   window.getSelection()?.removeAllRanges();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("EntryActionsMenu on a comment", () => {
@@ -276,12 +289,12 @@ describe("EntryActionsMenu on a comment", () => {
       within(view.container).queryByRole("button", { name: "edit comment" }),
     ).toBeNull();
     fireEvent.click(menuItem("Edit"));
-    // The editor, not the trigger the menu would hand the focus back to.
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole("textbox", { name: "Edit comment" }),
-      ),
-    );
+    // At once: an iPhone's keyboard comes for no focus given later (T-1286).
+    const editor = screen.getByRole("textbox", { name: "Edit comment" });
+    expect(document.activeElement).toBe(editor);
+    // Not the trigger, which the menu would hand it back to.
+    await menuGone();
+    expect(document.activeElement).toBe(editor);
   });
 
   it("copies the stored markdown, not the rendered text", async () => {
@@ -312,6 +325,16 @@ describe("EntryActionsMenu on a comment", () => {
     await openMenu(view);
     fireEvent.click(menuItem("Quote reply"));
     await waitFor(() => expect(onQuote).toHaveBeenCalledExactlyOnceWith(BODY));
+  });
+
+  it("gives the comment box the focus in the tap itself, and leaves it there (T-1286)", async () => {
+    const view = renderComment({ onQuote: () => {} });
+    await openMenu(view);
+    fireEvent.click(menuItem("Quote reply"));
+    const box = screen.getByRole("textbox", { name: "Write a comment" });
+    expect(document.activeElement).toBe(box);
+    await menuGone();
+    expect(document.activeElement).toBe(box);
   });
 
   it("quotes only the selected blocks, in their source form", async () => {
@@ -518,6 +541,25 @@ describe("Reference in a new issue", () => {
       ),
     );
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("raises the keyboard under a finger, for the title of the page to come (T-1286)", async () => {
+    stubPointer("coarse");
+    const view = renderComment();
+    const listbox = await openQuoteTargets(view);
+    fireEvent.click(within(listbox).getAllByRole("option")[0] as HTMLElement);
+    const field = document.activeElement as HTMLElement;
+    expect(field.tagName).toBe("INPUT");
+    expect(field.getAttribute("aria-label")).toBe("Title");
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(
+        "/projects/p/issues/new",
+      ),
+    );
+    await menuGone();
+    expect(document.activeElement).toBe(field);
+    field.blur();
+    await waitFor(() => expect(field.isConnected).toBe(false));
   });
 
   it("leaves the menu standing after a Ctrl-click on a project (T-798)", async () => {

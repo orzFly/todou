@@ -435,7 +435,6 @@ function PlainCommentItem({
         mayEdit
           ? {
               open: openEditor,
-              focus: () => editor.current?.focus(),
               always: nameless,
               name: editorName,
             }

@@ -910,9 +910,7 @@ export function Composer({
     const trailing = (/\n*$/.exec(current)?.[0] ?? "").length;
     const lead = current === "" ? "" : "\n".repeat(Math.max(0, 2 - trailing));
     handle.append(`${lead}${blockquote(markdown)}\n\n`);
-    // Radix hands focus back to the menu trigger as it closes, and a
-    // synchronous focus here loses to that restore.
-    requestAnimationFrame(() => handle.focus());
+    open();
   });
 
   // The extensions must keep one identity for the editor's lifetime: the
@@ -1020,9 +1018,9 @@ export function Composer({
     verdict.shown.length === 0 ? commandSummary(parsed?.summaries ?? []) : null;
 
   /**
-   * Unfold, then focus, inside the button's own tap: iOS raises the keyboard
-   * only for a focus the tap itself makes. The unfold has to reach the DOM
-   * first — folded on a phone the box is static at the end of the page, and
+   * Unfold, then focus, inside the tap that asked for the box: iOS raises the
+   * keyboard only for a focus the tap itself makes. The unfold has to reach the
+   * DOM first — folded on a phone the box is static at the end of the page, and
    * focusing it there would scroll the page down to it. Unfolded, the dock is
    * sticky and the box is already at the bottom of the screen. `opening`
    * stands down in the same render the focus engages the box in, so a focus
@@ -1302,8 +1300,7 @@ export function Composer({
                   }}
                   onEdit={() => {
                     putBack(entry);
-                    // Not from inside the press, which takes the focus.
-                    requestAnimationFrame(() => editor.current?.focus());
+                    open();
                   }}
                   onDiscard={() => {
                     dropUnsent(card, entry.id);

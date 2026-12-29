@@ -1072,7 +1072,6 @@ export function BodyBlock({
                         ? undefined
                         : {
                             open: openEditor,
-                            focus: () => editor.current?.focus(),
                             name: "description",
                           }
                     }

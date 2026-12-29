@@ -21,6 +21,8 @@
  * finds is seen there with it; no headless browser raises one, so the visual
  * viewport says what it would, or the window is that low. Nor does the search in
  * the header move the page as a phone's keyboard comes for it, or as it goes.
+ * What a tap opens to be typed in has the focus from that very tap, without
+ * which an iPhone leaves its keyboard down.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -355,6 +357,10 @@ async function pressOn(page, name, by) {
     const { page: y } = await evaluate(page, place, name.source, true);
     await press(page, "Enter");
     return y;
+  }
+  if (by === "touch") {
+    await touch(page, at);
+    return at.page;
   }
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
     await page.send("Input.dispatchMouseEvent", {
@@ -1076,6 +1082,13 @@ CASES.push(
 const SIDEWAYS_LEFT = 115;
 /** And while Safari's own bars are out as well (T-1279). */
 const BARS_OUT_LEFT = 50;
+async function touch(page, { x, y }) {
+  for (const [type, touchPoints] of [
+    ["touchStart", [{ x, y }]],
+    ["touchEnd", []],
+  ])
+    await page.send("Input.dispatchTouchEvent", { type, touchPoints });
+}
 /** A finger on the middle of `selector`, brought into view first. */
 async function tap(page, selector) {
   const at = await evaluate(
@@ -1093,14 +1106,7 @@ async function tap(page, selector) {
     },
     selector,
   );
-  await page.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [at],
-  });
-  await page.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
+  await touch(page, at);
 }
 /**
  * The keyboard up over the foot of the page, or gone where `left` is left out.
@@ -1358,6 +1364,219 @@ CASES.push({
     },
   },
 });
+
+/**
+ * An iPhone's keyboard, as `__keys`: it comes for a focus that a tap gives
+ * before its click is over, not for one a frame or a request later, and stays
+ * for one that goes from field to field (WebKit's `_elementDidFocus`).
+ */
+const IPHONE_KEYS = `{
+  const isField = (el) => el?.matches?.("input, textarea, [contenteditable]") === true;
+  let isTap = false;
+  window.__keys = false;
+  addEventListener("click", () => {
+    isTap = true;
+    // For one that is stopped on its way up.
+    setTimeout(() => { isTap = false; });
+  }, true);
+  addEventListener("click", () => { isTap = false; });
+  addEventListener("focusin", ({ target }) => {
+    if (isTap && isField(target)) window.__keys = true;
+  }, true);
+  addEventListener("focusout", ({ relatedTarget }) => {
+    if (!isField(relatedTarget)) window.__keys = false;
+  }, true);
+}`;
+/**
+ * Safari and the keyboard as they come for an editor in the page: both in one
+ * step, 200 to 450ms after the tap. `__centered`: where that puts its top.
+ */
+const SAFARI_CENTERS = `addEventListener("focusin", ({ target }) => {
+  if (!target.closest("[data-focus-back]")) return;
+  setTimeout(() => {
+    // The one React draws first in development, and at once again.
+    if (!target.isConnected) return;
+    const { top, height } = target.getBoundingClientRect();
+    scrollBy({ top: top - (${UPRIGHT_LEFT} - height) / 2, behavior: "instant" });
+    window.__centered = Math.round(target.getBoundingClientRect().top);
+    Object.defineProperty(visualViewport, "height", { configurable: true, get: () => ${UPRIGHT_LEFT} });
+    visualViewport.dispatchEvent(new Event("resize"));
+  }, 300);
+}, true);`;
+/** Runs in the page: the box's lines, a bar before the one the caret is on. */
+const linesWithCaret = () => {
+  const { anchorNode: node } = getSelection();
+  const caret = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(
+    ".cm-line",
+  );
+  return [...document.activeElement.querySelectorAll(".cm-line")]
+    .map((line) => `${line === caret ? "|" : ""}${line.innerText.trim()}`)
+    .join("\n");
+};
+/**
+ * `taps`, in turn, on what is called that, and `field` is typed in at once.
+ * `selected`: some of the comment's words are, first. `quotes`: the caret is on
+ * a line of its own under the quote, over the keyboard, and the page has not
+ * moved. `isLong`: Safari scrolls the first line of the field out of sight as
+ * the keyboard comes, and it is back in sight.
+ */
+const typedAtOnce = ({
+  name,
+  on = "answered",
+  selected = false,
+  taps,
+  field,
+  quotes = false,
+  isLong = false,
+  faults,
+}) => ({
+  name: `keyboard-comes-with-the-tap-${name}`,
+  path: (at) => `${HOME}/issues/${at[on]}`,
+  viewport: PHONE,
+  touch: true,
+  script: isLong ? IPHONE_KEYS + SAFARI_CENTERS : IPHONE_KEYS,
+  ready: ".todou-entry-time[aria-haspopup]",
+  run: async (page) => {
+    await sleep(900);
+    // Until it is touched the card goes back to where it opened.
+    await evaluate(page, () => dispatchEvent(new WheelEvent("wheel")));
+    await evaluate(
+      page,
+      (selected) => {
+        const words = [...document.querySelectorAll("p")].find((p) =>
+          /the answer/i.test(p.textContent),
+        );
+        words.scrollIntoView({ block: "center", behavior: "instant" });
+        if (selected) getSelection().selectAllChildren(words);
+      },
+      selected,
+    );
+    await sleep(500);
+    const from = await evaluate(page, () => Math.round(scrollY));
+    for (const tap of taps) {
+      await pressOn(page, tap, "touch");
+      await sleep(500);
+    }
+    const look = (field) => ({
+      keys: window.__keys,
+      typing: document.activeElement.matches(field),
+      y: Math.round(scrollY),
+    });
+    for (let i = 0; i < 50; i++) {
+      if ((await evaluate(page, look, field)).typing) break;
+      await sleep(100);
+    }
+    // The menu is gone by then, and has not taken the focus back.
+    await sleep(700);
+    const saw = await evaluate(page, look, field);
+    if (isLong) {
+      const { line, seen } = await evaluate(page, typedLine);
+      const centered = await evaluate(page, () => window.__centered);
+      return {
+        ok: saw.keys && saw.typing && centered < 0 && seen,
+        saw: { ...saw, centered, line, seen },
+      };
+    }
+    if (!quotes) return { ok: saw.keys && saw.typing, saw };
+    const lines = await evaluate(page, linesWithCaret);
+    const isUnder = lines === "> The answer is here.\n\n|";
+    await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+    const seen = isUnder && (await evaluate(page, typedLine)).seen;
+    return {
+      ok: saw.keys && saw.typing && saw.y === from && seen,
+      saw: { ...saw, from, lines, seen },
+    };
+  },
+  faults,
+});
+const ENTRY_MENU = "src/components/issue/entry-actions-menu.tsx";
+const ACTIONS = /^Comment actions/;
+const COMMENT_BOX = "[aria-label='Write a comment']";
+CASES.push(
+  typedAtOnce({
+    name: "quote-selected",
+    selected: true,
+    taps: [/^Quote reply$/],
+    field: COMMENT_BOX,
+    quotes: true,
+    faults: {
+      "a-frame-later": {
+        module: "src/components/timeline/composer.tsx",
+        from: "open();",
+        to: "requestAnimationFrame(open);",
+      },
+    },
+  }),
+  typedAtOnce({
+    name: "quote-from-menu",
+    taps: [ACTIONS, /^Quote reply$/],
+    field: COMMENT_BOX,
+    quotes: true,
+    faults: {
+      "with-the-menu-open": {
+        module: ENTRY_MENU,
+        from: "flushSync(() => setOpen(false));",
+        to: "",
+      },
+      "back-to-the-time": {
+        module: ENTRY_MENU,
+        from: "typing.current = true;",
+        to: "",
+      },
+    },
+  }),
+  typedAtOnce({
+    name: "edit-comment",
+    taps: [ACTIONS, /^Edit$/],
+    field: "[aria-label='Edit comment']",
+    faults: {
+      "a-frame-later": {
+        module: ENTRY_MENU,
+        from: "flushSync(edit.open)",
+        to: "requestAnimationFrame(edit.open)",
+      },
+    },
+  }),
+  typedAtOnce({
+    name: "edit-long-comment",
+    on: "told",
+    taps: [ACTIONS, /^Edit$/],
+    field: "[aria-label='Edit comment']",
+    isLong: true,
+    faults: {
+      "where-safari-leaves-it": {
+        module: ENTRY_MENU,
+        from: "keepStartInSight();",
+        to: "",
+      },
+    },
+  }),
+  typedAtOnce({
+    name: "edit-action",
+    on: "acted",
+    taps: [ACTIONS, /^Edit action$/],
+    field: "[aria-label='Edit action']",
+    faults: {
+      "a-frame-later": {
+        module: "src/components/timeline/action-item.tsx",
+        from: "input.focus();",
+        to: "requestAnimationFrame(() => input.focus());",
+      },
+    },
+  }),
+  typedAtOnce({
+    name: "reference",
+    taps: [ACTIONS, /^Reference in a new issue$/, /\(current\)/],
+    field: "#new-issue-title",
+    faults: {
+      "once-the-page-is-there": {
+        module: ENTRY_MENU,
+        from: 'raiseKeyboard("Title")',
+        to: "undefined",
+      },
+    },
+  }),
+);
 
 /**
  * What a menu's filter finds is under it in the little that a keyboard leaves
@@ -2129,6 +2348,16 @@ async function seed(stack) {
     const number = await issue(`Trashed ${i}`);
     await call("DELETE", `/projects/${SLUG}/issues/${number}`);
   }
+  const answered = await issue("A card with an answer", paragraphs);
+  const acted = await issue("A card somebody looks into", paragraphs);
+  const told = await issue("A card with a long answer", paragraphs);
+  for (const [number, comment] of [
+    [answered, { body: "The answer is here." }],
+    [answered, { body: paragraphs }],
+    [told, { body: `The answer is long.\n\n${paragraphs}` }],
+    [acted, { body: "looks for the answer", kind: "action" }],
+  ])
+    await call("POST", `/projects/${SLUG}/issues/${number}/comments`, comment);
   const bare = await issue("A card with nothing on it");
   for (let i = 1; i <= 8; i++) await issue(`A card to name, ${i}`);
   await call("POST", `/projects/${SLUG}/labels`, { name: "taken" });
@@ -2139,7 +2368,10 @@ async function seed(stack) {
   await call("PATCH", `/projects/${SLUG}`, {
     block_clear_status_id: statuses.at(-2).id,
   });
-  return { cookie, at: { long, spec, drawn, linked, noted, bare } };
+  return {
+    cookie,
+    at: { long, spec, drawn, linked, noted, answered, acted, told, bare },
+  };
 }
 
 /** `picture`: where to leave what the case ended on. */

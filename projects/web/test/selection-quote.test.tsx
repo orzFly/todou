@@ -123,6 +123,18 @@ describe("floating Quote reply (T-723)", () => {
     );
   });
 
+  it("has let go of the selection before the box has its caret (T-1286)", async () => {
+    const { view, onQuote } = mount();
+    const alpha = textOf(await rendered(view, "first"), "p[data-loc]");
+    select(alpha, 0, alpha, 5);
+    let ranges: number | undefined;
+    onQuote.mockImplementation(() => {
+      ranges = window.getSelection()?.rangeCount;
+    });
+    fireEvent.click(await view.findByRole("button", { name: "Quote reply" }));
+    expect(ranges).toBe(0);
+  });
+
   it("has no ground of its own in the box that floats (T-1277)", async () => {
     const { view } = mount();
     const alpha = textOf(await rendered(view, "first"), "p[data-loc]");

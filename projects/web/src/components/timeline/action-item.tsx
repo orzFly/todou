@@ -13,8 +13,10 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api } from "@/api/queries.ts";
 import {
+  EntryActionsFieldItem,
   EntryActionsMenu,
   QUOTE_HOST,
   useTimeOpensMenu,
@@ -70,13 +72,22 @@ export function ActionItem({
   const quoteRow = useQuoteRow(comment.body, bodyRef);
   const images = useCommentImages(slug, issueNumber, pending ? null : comment);
   const editInput = useRef<HTMLTextAreaElement | null>(null);
-  /** Set by Edit action, so closing the menu hands the focus to the input. */
-  const openingEditor = useRef(false);
   const returnState = useReturnLinkState();
   const target: Target = { slug, issueNumber, commentId: comment.id };
   const mayEdit = canEditComment(viewer, comment.author.id);
   const mayHide = canHideComment(viewer) && !isHidden(comment);
   const mayUnhide = canHideComment(viewer) && isHidden(comment);
+  const openEditor = () => {
+    flushSync(() => {
+      setDraft(comment.body);
+      setEditing(true);
+    });
+    const input = editInput.current;
+    if (input === null) return;
+    input.focus();
+    // An input's caret lands at the end; a textarea's at the start.
+    input.setSelectionRange(input.value.length, input.value.length);
+  };
   // The editor was opened from inside a menu that has since closed, so
   // without this the focus would fall to the document.
   const closeEditor = () => {
@@ -189,8 +200,6 @@ export function ActionItem({
               submitEdit();
             }}
           >
-            {/* No autoFocus: the menu that opens this still holds a focus
-                trap when it mounts, and takes the focus straight back. */}
             <Textarea
               {...marks}
               ref={(input) => {
@@ -309,30 +318,14 @@ export function ActionItem({
                   ? clsx(!nameless && TIMELINE_TIME_NARROW)
                   : "todou-action-item-menu self-center"
               }
-              onCloseAutoFocus={(e) => {
-                if (!openingEditor.current) return;
-                openingEditor.current = false;
-                e.preventDefault();
-                const input = editInput.current;
-                if (input === null) return;
-                input.focus();
-                // An input's caret lands at the end; a textarea's at the start.
-                input.setSelectionRange(input.value.length, input.value.length);
-              }}
             >
               {mayEdit || mayHide || mayUnhide ? (
                 <>
                   {mayEdit && (
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        openingEditor.current = true;
-                        setDraft(comment.body);
-                        setEditing(true);
-                      }}
-                    >
+                    <EntryActionsFieldItem into={openEditor}>
                       <PencilIcon />
                       Edit action
-                    </DropdownMenuItem>
+                    </EntryActionsFieldItem>
                   )}
                   {mayHide && (
                     <DropdownMenuItem

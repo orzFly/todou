@@ -30,8 +30,10 @@ export function SelectionQuote() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              quote(markdown);
+              // First: it drops the selection, which is the comment box's
+              // caret by the time the quote is in it.
               dismiss();
+              quote(markdown);
             }}
           >
             <TextQuoteIcon />

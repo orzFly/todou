@@ -336,10 +336,15 @@ describe("with something else in the box", () => {
 
   it("goes in over what is there to be changed", async () => {
     const card = await twoOfThem(server(["too big"]));
+    act(() => (document.activeElement as HTMLElement).blur());
     act(() => {
       fireEvent.click(card.view.getByLabelText("Edit unsent comment"));
     });
     expect(card.text()).toBe("the first\n\nthe next");
+    // At once: an iPhone's keyboard comes for no focus given later (T-1286).
+    expect(document.activeElement).toBe(
+      card.view.getByRole("textbox", { name: "Write a comment" }),
+    );
     expect(card.view.queryByText("Couldn't send the comment.")).toBeNull();
     expect(unsentKeys()).toEqual([]);
   });

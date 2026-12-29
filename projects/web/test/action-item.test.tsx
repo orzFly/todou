@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { TimelineComment } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
@@ -153,8 +159,13 @@ describe("an action on the timeline", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Edit action/ }));
     const input = view.getByLabelText("Edit action") as HTMLTextAreaElement;
     expect(input.value).toBe(ACTION.body);
+    // At once: an iPhone's keyboard comes for no focus given later (T-1286).
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(ACTION.body.length);
     // The menu that opened it is gone; the focus must not go with it.
-    await waitFor(() => expect(document.activeElement).toBe(input));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.activeElement).toBe(input);
 
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() => expect(document.activeElement).toBe(trigger));

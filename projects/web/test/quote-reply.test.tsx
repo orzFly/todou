@@ -6,7 +6,7 @@ import {
   QuoteReplyProvider,
   useQuoteReply,
 } from "../src/components/timeline/quote-reply.tsx";
-import { cmGetValue, cmSetValue } from "./cm.ts";
+import { cmGetValue, cmSetValue, cmView } from "./cm.ts";
 import { testQueryClient } from "./render.tsx";
 
 type QuoteApi = { quote: (markdown: string) => void; available: boolean };
@@ -54,6 +54,19 @@ describe("Quote reply channel", () => {
         "> the finding\n>\n> and the number\n\n",
       ),
     );
+  });
+
+  it("puts the caret under the quote at once (T-1286)", async () => {
+    const { view, api } = mount(true);
+    await waitFor(() => expect(api().available).toBe(true));
+
+    api().quote("the finding");
+    // Not a frame later: an iPhone's keyboard would stay down.
+    expect(document.activeElement).toBe(
+      view.getByRole("textbox", { name: "Write a comment" }),
+    );
+    const { state } = cmView(view.container);
+    expect(state.selection.main.head).toBe("> the finding\n\n".length);
   });
 
   it("keeps a blank line between what was already typed and the quote", async () => {
