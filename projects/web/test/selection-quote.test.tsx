@@ -107,7 +107,7 @@ afterEach(() => {
 });
 
 describe("floating Quote reply (T-723)", () => {
-  it("quotes the selected block's markdown from inside one body", async () => {
+  it("quotes the selected words from inside one body", async () => {
     const { view, onQuote } = mount();
     const first = await rendered(view, "first");
     const alpha = textOf(first, "p[data-loc]");
@@ -115,12 +115,19 @@ describe("floating Quote reply (T-723)", () => {
 
     const button = await view.findByRole("button", { name: "Quote reply" });
     fireEvent.click(button);
-    // The whole paragraph, emphasis intact: the same block granularity as
-    // the `…` menu's Quote reply.
-    expect(onQuote).toHaveBeenCalledWith("Alpha *beta* gamma.");
+    expect(onQuote).toHaveBeenCalledWith("Alpha");
     await waitFor(() =>
       expect(view.queryByRole("button", { name: "Quote reply" })).toBeNull(),
     );
+  });
+
+  it("keeps the marks around what it quotes (T-1299)", async () => {
+    const { view, onQuote } = mount();
+    const first = await rendered(view, "first");
+    const [alpha] = [...(first.querySelector("p[data-loc]")?.childNodes ?? [])];
+    select(alpha as Node, 2, textOf(first, "em"), 2);
+    fireEvent.click(await view.findByRole("button", { name: "Quote reply" }));
+    expect(onQuote).toHaveBeenCalledWith("pha *be*");
   });
 
   it("has let go of the selection before the box has its caret (T-1286)", async () => {
@@ -167,7 +174,7 @@ describe("floating Quote reply (T-723)", () => {
     const sentence = textOf(row, "p[data-loc]");
     select(sentence, 0, sentence, 6);
     fireEvent.click(await view.findByRole("button", { name: "Quote reply" }));
-    expect(onQuote).toHaveBeenCalledWith("thinks it ends mid-row");
+    expect(onQuote).toHaveBeenCalledWith("thinks");
   });
 
   it("stays away when the selection reaches an action's author", async () => {
@@ -214,7 +221,7 @@ describe("floating Quote reply (T-723)", () => {
     fireEvent.pointerUp(button);
     await settle();
     fireEvent.click(button);
-    expect(onQuote).toHaveBeenCalledWith("Delta epsilon.");
+    expect(onQuote).toHaveBeenCalledWith("Delta");
   });
 
   it("goes once the selection does", async () => {

@@ -53,21 +53,23 @@ import { TAILWIND_SM_UP } from "@/lib/breakpoints.ts";
 import { focusHome } from "@/lib/focus-keeper.ts";
 import { raiseKeyboard, typesOnScreen } from "@/lib/on-screen-keyboard.ts";
 import { matchProject } from "@/lib/project-match.ts";
-import { sourceLines } from "@/lib/quote-markdown.ts";
-import { selectedSourceRange } from "@/lib/quote-selection.ts";
+import { quotedMarkdown, type SourceSpan } from "@/lib/quote-cut.ts";
+import { selectedSpan } from "@/lib/quote-selection.ts";
+import { rehypeSourceSpan } from "@/lib/rehype-source-span.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import { useProjectRefs } from "@/lib/use-project-refs.ts";
 
 /**
- * What stamps a rendered body with the source lines Quote reply maps a
- * selection back to: the body's own, never an embedded file's. Module-level
- * because a fresh plugin reparses the document (T-60).
+ * What stamps a rendered body with where in the source it was written, which
+ * Quote reply maps a selection back to: the body's own, never an embedded
+ * file's. Module-level because a fresh plugin reparses the document (T-60).
  */
 export const QUOTE_HOST: MarkdownHost = {
   passes: {
-    name: "quote-source-lines",
+    name: "quote-source",
     inherited: false,
-    rehypePlugins: [rehypeSourceLines],
+    // The lines as well: a code block keeps those and no other attribute.
+    rehypePlugins: [rehypeSourceLines, rehypeSourceSpan],
   },
 };
 
@@ -115,6 +117,8 @@ type QuoteSource = {
   quote_issue: number;
   /** Absent for the issue body, whose permalink is the card itself. */
   quote_comment?: number;
+  /** Absent for all of it. */
+  quote_part?: string;
 };
 
 /** Closes the menu, then runs `into`, which gives a field the focus. */
@@ -172,7 +176,7 @@ export function EntryActionsMenu({
   commentId?: number;
   /** The stored markdown, which is what gets copied and quoted. */
   body: string;
-  /** The rendered body, for reading which blocks the reader selected. */
+  /** The rendered body, for reading what in it the reader selected. */
   bodyRef: RefObject<HTMLElement | null>;
   label: string;
   /** When the entry was written, where `useTimeOpensMenu` says so. */
@@ -198,6 +202,8 @@ export function EntryActionsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const { available, quote } = useQuoteReply();
+  /** What was selected as the menu opened, all through that it is open. */
+  const [part, setPart] = useState<SourceSpan | null>(null);
   // Memoized because it is a dependency of the submenu's own memo, and a
   // fresh literal per render would rebuild every row on every keystroke.
   const quoteSource = useMemo<QuoteSource>(
@@ -205,14 +211,15 @@ export function EntryActionsMenu({
       quote_project: slug,
       quote_issue: issueNumber,
       quote_comment: commentId,
+      ...(part === null ? {} : { quote_part: `${part.from}-${part.to}` }),
     }),
-    [slug, issueNumber, commentId],
+    [slug, issueNumber, commentId, part],
   );
   // Read on pointerdown and kept here: the press's own default action
   // collapses the selection, and `markdown-view.tsx` warns that re-rendering
   // the document clears it silently (T-60). Reading before either happens
   // means never having to argue about which of them opening a menu performs.
-  const selected = useRef<{ start: number; end: number } | null>(null);
+  const selected = useRef<SourceSpan | null>(null);
   /** Set as an entry goes on in a field, which has the focus from then on. */
   const typing = useRef(false);
 
@@ -225,9 +232,9 @@ export function EntryActionsMenu({
     into();
   }, []);
 
-  const readSelection = (): { start: number; end: number } | null => {
+  const readSelection = (): SourceSpan | null => {
     const container = bodyRef.current;
-    return container === null ? null : selectedSourceRange(container);
+    return container === null ? null : selectedSpan(container, body);
   };
 
   const permalink = `${window.location.origin}/projects/${slug}/issues/${issueNumber}${
@@ -240,14 +247,7 @@ export function EntryActionsMenu({
   // The same test the body block uses to say `No description.`.
   const hasBody = body.trim() !== "";
 
-  const quoteSelected = () => {
-    // Opening with the keyboard fires no pointerdown, so nothing was captured
-    // and the live selection is still the one to read.
-    const range = selected.current ?? readSelection();
-    const picked =
-      range === null ? "" : sourceLines(body, range.start, range.end);
-    quote(picked === "" ? body : picked);
-  };
+  const quoteSelected = () => quote(quotedMarkdown(body, part));
 
   const trigger = {
     ref: triggerRef,
@@ -263,7 +263,10 @@ export function EntryActionsMenu({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) selected.current = null;
+        // Opening with the keyboard fires no pointerdown, so nothing was
+        // captured and the live selection is still the one to read.
+        if (next) setPart(selected.current ?? readSelection());
+        selected.current = null;
       }}
     >
       {time ? (

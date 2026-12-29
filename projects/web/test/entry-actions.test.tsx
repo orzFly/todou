@@ -184,6 +184,19 @@ function menuItem(name: string): HTMLElement {
   return within(screen.getByRole("menu")).getByRole("menuitem", { name });
 }
 
+/** Where "paragraph" is in the body's second one, and the marks around it. */
+const PARAGRAPH = { from: 27, to: 36 };
+
+/** Select a word of the rendered body's second block. */
+async function selectWord(view: View) {
+  const bold = await waitFor(() => {
+    const strong = view.container.querySelector("p[data-loc] strong");
+    if (!strong?.firstChild) throw new Error("body not drawn yet");
+    return strong.firstChild;
+  });
+  window.getSelection()?.setBaseAndExtent(bold, 0, bold, 9);
+}
+
 /** Select the rendered body's second block, source lines 3-3. */
 async function selectSecondParagraph(view: View) {
   const second = await waitFor(() => {
@@ -337,7 +350,30 @@ describe("EntryActionsMenu on a comment", () => {
     expect(document.activeElement).toBe(box);
   });
 
-  it("quotes only the selected blocks, in their source form", async () => {
+  it("quotes only the selected words, with the marks around them (T-1299)", async () => {
+    const onQuote = vi.fn();
+    const view = renderComment({ onQuote });
+    await selectWord(view);
+
+    await openMenu(view, { collapseSelection: true });
+    fireEvent.click(menuItem("Quote reply"));
+    expect(onQuote).toHaveBeenCalledExactlyOnceWith("**paragraph**");
+  });
+
+  it("forgets what was selected the last time it was open", async () => {
+    const onQuote = vi.fn();
+    const view = renderComment({ onQuote });
+    await selectWord(view);
+    await openMenu(view, { collapseSelection: true });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await menuGone();
+
+    await openMenu(view);
+    fireEvent.click(menuItem("Quote reply"));
+    expect(onQuote).toHaveBeenCalledExactlyOnceWith(BODY);
+  });
+
+  it("quotes a selected block in its source form", async () => {
     const onQuote = vi.fn();
     const view = renderComment({ onQuote });
     await selectSecondParagraph(view);
@@ -453,6 +489,22 @@ describe("Reference in a new issue", () => {
     expect(params.get("quote_project")).toBe("p");
     expect(params.get("quote_issue")).toBe("7");
     expect(params.get("quote_comment")).toBe("1234");
+    expect(params.has("quote_part")).toBe(false);
+  });
+
+  it("takes along which part of the text is selected (T-1299)", async () => {
+    const view = renderComment();
+    await selectWord(view);
+    await openMenu(view, { collapseSelection: true });
+    const part = `${PARAGRAPH.from}-${PARAGRAPH.to}`;
+    expect(BODY.slice(PARAGRAPH.from, PARAGRAPH.to)).toBe("paragraph");
+    expect(quoteParams(referenceRow()).get("quote_part")).toBe(part);
+
+    fireEvent.keyDown(referenceRow(), { key: "ArrowRight" });
+    const listbox = await waitFor(() => projectList());
+    for (const option of within(listbox).getAllByRole("option")) {
+      expect(quoteParams(option).get("quote_part")).toBe(part);
+    }
   });
 
   it("puts focus in the search box the submenu opens with", async () => {

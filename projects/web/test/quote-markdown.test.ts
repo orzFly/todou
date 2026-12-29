@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  blockquote,
-  quotedReference,
-  sourceLines,
-} from "../src/lib/quote-markdown.ts";
+import { blockquote, quotedReference } from "../src/lib/quote-markdown.ts";
 
 describe("blockquote", () => {
   it("prefixes every line and keeps paragraphs in one block", () => {
@@ -30,26 +26,6 @@ describe("blockquote", () => {
 
   it("gives an empty body a single marker", () => {
     expect(blockquote("")).toBe(">");
-  });
-});
-
-describe("sourceLines", () => {
-  const body = "one\ntwo\nthree\nfour";
-
-  it("takes a closed interval", () => {
-    expect(sourceLines(body, 2, 3)).toBe("two\nthree");
-  });
-
-  it("takes a single line when both ends agree", () => {
-    expect(sourceLines(body, 4, 4)).toBe("four");
-  });
-
-  it("clamps both ends into the body", () => {
-    expect(sourceLines(body, 0, 99)).toBe(body);
-  });
-
-  it("returns nothing when the range starts past the end", () => {
-    expect(sourceLines(body, 10, 12)).toBe("");
   });
 });
 

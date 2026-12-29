@@ -101,7 +101,9 @@ import {
 } from "@/lib/editor/slash-commands.ts";
 import { NOT_CURRENT } from "@/lib/nav-current.ts";
 import { plainTextEditor } from "@/lib/plain-text-editor.ts";
+import { quotedMarkdown } from "@/lib/quote-cut.ts";
 import { quotedReference } from "@/lib/quote-markdown.ts";
+import { parseSourceSpan } from "@/lib/rehype-source-span.ts";
 import {
   applyDraftCommands,
   commandLinesSetting,
@@ -221,7 +223,10 @@ function FilledNewIssue() {
         quoted === null
           ? ""
           : quotedReference({
-              body: quoted.body,
+              body: quotedMarkdown(
+                quoted.body,
+                parseSourceSpan(search.quote_part),
+              ),
               authorLogin: quoted.author.login,
               permalink:
                 quotedComment === undefined

@@ -9,7 +9,7 @@ import {
 import { render, waitFor } from "@testing-library/react";
 import type { Issue, Label, Me, Member, Project, Status } from "@todou/shared";
 import { describe, expect, it } from "vitest";
-import { issueQuery } from "../src/api/issues.ts";
+import { issueQuery, newIssueSearchSchema } from "../src/api/issues.ts";
 import {
   labelsQuery,
   membersQuery,
@@ -189,6 +189,50 @@ describe("a new issue opened to quote something", () => {
         ].join("\n"),
       ),
     );
+  });
+
+  it("quotes the part of it that was selected (T-1299)", async () => {
+    const body = "one\n\n- two **three four**\n- five";
+    const part = `${body.indexOf("three")}-${body.indexOf("five") + 2}`;
+    const view = renderAt(
+      `?quote_project=${SLUG}&quote_issue=370&quote_part=${part}`,
+      (client) =>
+        client.setQueryData(issueQuery(SLUG, 370).queryKey, { ...ISSUE, body }),
+    );
+    await waitFor(() =>
+      expect(cmGetValue(view.container)).toBe(
+        [
+          "> - **three four**",
+          "> - fi",
+          "",
+          `_Originally posted by @alice in ${origin()}/projects/${SLUG}/issues/370_`,
+        ].join("\n"),
+      ),
+    );
+  });
+
+  it.each(["900-950", "3-3", "9-2"])(
+    "quotes all of it where %s is no part of it",
+    async (part) => {
+      const view = renderAt(
+        `?quote_project=${SLUG}&quote_issue=370&quote_part=${part}`,
+        (client) => client.setQueryData(issueQuery(SLUG, 370).queryKey, ISSUE),
+      );
+      await waitFor(() =>
+        expect(cmGetValue(view.container)).toContain(
+          "> the issue body\n>\n> with two paragraphs\n",
+        ),
+      );
+    },
+  );
+
+  it("takes a part that is not one out of the address", () => {
+    const parse = (part: unknown) =>
+      newIssueSearchSchema.parse({ quote_issue: 1, quote_part: part });
+    expect(parse("3-9").quote_part).toBe("3-9");
+    for (const part of ["", "3", "3-", "-3-9", "a-b", "3-9-1", 39]) {
+      expect(parse(part)).toEqual({ quote_issue: 1, quote_part: undefined });
+    }
   });
 
   it("prefills only the attribution when the quoted entry has no body", async () => {

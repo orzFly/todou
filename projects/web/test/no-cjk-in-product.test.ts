@@ -74,6 +74,12 @@ const UNPARSED: Array<{ file: string; reason: string }> = [
       "the block-marker regex matches a backtick fence that opens an action",
   },
   {
+    file: "web/src/lib/char-map.ts",
+    reason:
+      "the class of characters a backslash escapes in markdown has the " +
+      "backtick in it",
+  },
+  {
     file: "web/src/lib/harness.ts",
     reason:
       "`sessionCopy` nests a template inside its own interpolation, which " +

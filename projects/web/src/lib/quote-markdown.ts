@@ -27,14 +27,6 @@ export function unquote(text: string): string {
     .join("\n");
 }
 
-/** 1-based inclusive source lines, clamped to both ends of the body. */
-export function sourceLines(body: string, start: number, end: number): string {
-  const lines = body.split("\n");
-  return lines
-    .slice(Math.max(0, start - 1), Math.min(lines.length, end))
-    .join("\n");
-}
-
 /**
  * Quoted content plus where it came from. The attribution is a bare absolute
  * URL because that is the only shape the renderer draws as a rich reference

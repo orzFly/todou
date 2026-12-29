@@ -105,6 +105,15 @@ export const newIssueSearchSchema = z.object({
   quote_issue: z.coerce.number().int().positive().optional(),
   /** Absent means the issue body itself is what is quoted. */
   quote_comment: z.coerce.number().int().positive().optional(),
+  /**
+   * The part of its text that is quoted (T-1299), as `from-to` offsets; absent
+   * means all of it, and so does anything that is not a part.
+   */
+  quote_part: z
+    .string()
+    .regex(/^\d+-\d+$/)
+    .optional()
+    .catch(undefined),
   /** A macro to fill the title and body from (T-1002); the quote wins. */
   macro: z.coerce.number().int().positive().optional(),
 });

@@ -64,7 +64,12 @@ const SETTINGS_CATEGORIES: Record<string, ProjectPage> = {
  */
 const CARRIED: Record<string, readonly string[]> = {
   [INSIGHTS_ROUTE]: ["range", "from", "to", "grain"],
-  [NEW_ISSUE_ROUTE]: ["quote_project", "quote_issue", "quote_comment"],
+  [NEW_ISSUE_ROUTE]: [
+    "quote_project",
+    "quote_issue",
+    "quote_comment",
+    "quote_part",
+  ],
   [SEARCH_ROUTE]: ["q", "in"],
 };
 

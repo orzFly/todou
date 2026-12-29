@@ -125,21 +125,36 @@ const ROWS: Row[] = [
   {
     name: "New issue quoting a comment here",
     routeId: "/authed/projects/$slug/issues/new",
-    search: { quote_issue: 5, quote_comment: 9 },
+    search: { quote_issue: 5, quote_comment: 9, quote_part: "3-9" },
     lands: {
       admin: {
         to: "/projects/$slug/issues/new",
-        search: { quote_issue: 5, quote_comment: 9, quote_project: "alpha" },
+        search: {
+          quote_issue: 5,
+          quote_comment: 9,
+          quote_part: "3-9",
+          quote_project: "alpha",
+        },
       },
       reader: LIST,
       // A guest may open a card of its own.
       guest: {
         to: "/projects/$slug/issues/new",
-        search: { quote_issue: 5, quote_comment: 9, quote_project: "alpha" },
+        search: {
+          quote_issue: 5,
+          quote_comment: 9,
+          quote_part: "3-9",
+          quote_project: "alpha",
+        },
       },
       unsaid: {
         to: "/projects/$slug/issues/new",
-        search: { quote_issue: 5, quote_comment: 9, quote_project: "alpha" },
+        search: {
+          quote_issue: 5,
+          quote_comment: 9,
+          quote_part: "3-9",
+          quote_project: "alpha",
+        },
       },
     },
   },
