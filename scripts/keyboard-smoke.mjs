@@ -13,7 +13,10 @@
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
  * comment is written in, nor anything on what that box suggests, and the box
- * is clear of the bar along the foot of a phone held sideways.
+ * is clear of the bar along the foot of a phone held sideways. What is typed
+ * there, wherever on the app's pages, has no pinned bar over it in the little
+ * that an on-screen keyboard leaves of the window; no headless browser raises
+ * one, so the visual viewport says what it would, or the window is that low.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -48,7 +51,7 @@ const SLUG = "keys";
 const HOME = `/projects/${SLUG}`;
 
 async function press(page, key, modifiers = 0) {
-  const codes = { Tab: 9, Enter: 13, Escape: 27 };
+  const codes = { Tab: 9, Enter: 13, Escape: 27, ArrowUp: 38 };
   const event = {
     key,
     code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
@@ -940,6 +943,224 @@ CASES.push({
   },
 });
 
+/** Of the 390px, by an iPhone's keyboard (T-1232). */
+const SIDEWAYS_LEFT = 115;
+/** A finger on the middle of `selector`, brought into view first. */
+async function tap(page, selector) {
+  const at = await evaluate(
+    page,
+    async (selector) => {
+      const el = document.querySelector(selector);
+      const top = () => el.getBoundingClientRect().top;
+      for (let i = 0, last = null; i < 30 && last !== top(); i++) {
+        last = top();
+        el.scrollIntoView({ block: "center" });
+        await new Promise((go) => setTimeout(go, 100));
+      }
+      const { left, height } = el.getBoundingClientRect();
+      return { x: left + 30, y: top() + height / 2 };
+    },
+    selector,
+  );
+  await page.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [at],
+  });
+  await page.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+}
+/**
+ * The keyboard up over the foot of the page, or gone where `left` is left out.
+ * `overlaid`: as on iOS, where it lies over a window that keeps its height,
+ * panned to its foot. Else the window is that much lower, as in some browsers
+ * on Android, and Chromium itself scrolls to what is typed.
+ */
+async function keyboard(page, view, left, overlaid) {
+  if (!overlaid)
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      screenWidth: view.width,
+      screenHeight: view.height,
+      ...view,
+      height: left ?? view.height,
+    });
+  else
+    await evaluate(
+      page,
+      (says) => {
+        for (const name of ["height", "offsetTop"])
+          if (says === null) delete visualViewport[name];
+          else
+            Object.defineProperty(visualViewport, name, {
+              configurable: true,
+              get: () => says[name],
+            });
+        visualViewport.dispatchEvent(new Event("resize"));
+      },
+      left === undefined
+        ? null
+        : { height: left, offsetTop: view.height - left },
+    );
+  await sleep(400);
+}
+/** Where the line with the caret is in what can be seen, and if all of it is. */
+const typedLine = () => {
+  const { height, offsetTop } = visualViewport;
+  const { anchorNode, anchorOffset } = getSelection();
+  const in_ = (node) => (node.nodeType === 1 ? node : node.parentElement);
+  const at = in_(anchorNode.childNodes[anchorOffset] ?? anchorNode);
+  const line = at.closest(".cm-line") ?? in_(anchorNode);
+  const box = line.getBoundingClientRect();
+  const seen = [2, box.height / 2, box.height - 2].every((down) => {
+    const y = box.top + down;
+    if (y < offsetTop || y > offsetTop + height) return false;
+    const hit = document.elementFromPoint(box.left + 12, y);
+    return hit !== null && line.closest(".cm-editor").contains(hit);
+  });
+  return { line: Math.round(box.top - offsetTop), of: height, seen };
+};
+const pinnedBars = () => {
+  const top = (el) => el && Math.round(el.getBoundingClientRect().top);
+  return {
+    header: top(document.querySelector("header")),
+    title: document
+      .querySelector("[data-testid=issue-return-row]")
+      ?.checkVisibility(),
+  };
+};
+const BARS_STAY = {
+  script: `new MutationObserver(()=>document.querySelector("[data-low-window]")?.removeAttribute("data-low-window")).observe(document,{subtree:true,attributes:true,attributeFilter:["data-low-window"]})`,
+};
+const SIDEWAYS = { ...PHONE, width: 844, height: 390 };
+/** `open` brings the editor up; `docked`: it is pinned to the window's foot. */
+const typedSideways = ({ name, path, editor, open, docked, tall }) => ({
+  name: `typed-in-sight-${name}`,
+  path,
+  viewport: SIDEWAYS,
+  touch: true,
+  ready: open ?? editor,
+  run: async (page) => {
+    await sleep(600);
+    if (docked) await evaluate(page, () => scrollTo(0, 600));
+    if (open !== undefined) {
+      await evaluate(page, (q) => document.querySelector(q).click(), open);
+      await until(
+        page,
+        (q) => document.querySelector(q) !== null,
+        editor,
+        editor,
+      );
+      await sleep(300);
+    }
+    await tap(page, editor);
+    await sleep(400);
+    await keyboard(page, SIDEWAYS, SIDEWAYS_LEFT, docked);
+    const lines = [];
+    const look = async () => {
+      await sleep(150);
+      lines.push(await evaluate(page, typedLine));
+    };
+    await page.send("Input.insertText", { text: "One word" });
+    await look();
+    for (let i = 0; i < 6; i++) {
+      await press(page, "Enter");
+      await page.send("Input.insertText", { text: "and another" });
+    }
+    await look();
+    // Back at the first of them, which a box of any height had pushed out.
+    for (let i = 0; i < 6; i++) await press(page, "ArrowUp");
+    await look();
+    await evaluate(page, () => document.activeElement.blur());
+    await keyboard(page, SIDEWAYS, undefined, docked);
+    const { header } = await evaluate(page, pinnedBars);
+    return {
+      ok: lines.every(({ seen }) => seen) && header === 0,
+      saw: { lines, header },
+    };
+  },
+  faults: {
+    "bars-stay": BARS_STAY,
+    ...(tall && { "as-high-as-the-draft": { css: tall } }),
+  },
+});
+CASES.push(
+  typedSideways({
+    name: "comment",
+    path: (at) => `${HOME}/issues/${at.long}`,
+    editor: "[aria-label='Write a comment']",
+    docked: true,
+    tall: ".todou-composer{--composer-most:40dvh!important}",
+  }),
+  typedSideways({
+    name: "spec-comment",
+    path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+    open: '[data-focus-home="spec-comment"]:not(:disabled)',
+    editor: "[aria-label='Spec comment']",
+    docked: true,
+    tall: ".todou-spec-composer-input{max-height:none!important}",
+  }),
+  typedSideways({
+    name: "description",
+    path: (at) => `${HOME}/issues/${at.long}`,
+    open: "[aria-label='edit body']",
+    editor: "[aria-label='Issue description']",
+  }),
+  typedSideways({
+    name: "comment-being-edited",
+    path: (at) => `${HOME}/issues/${at.linked}`,
+    open: "[aria-label='edit comment']",
+    editor: "[aria-label='Edit comment']",
+  }),
+  typedSideways({
+    name: "new-card",
+    path: () => `${HOME}/issues/new`,
+    editor: "[aria-label='Description']",
+  }),
+);
+
+/** Held upright, and on a tablet, there is room for them all. */
+const LOW_THOUGH_IT_IS_NOT = `addEventListener("focusin",()=>document.querySelector(".todou-page").setAttribute("data-low-window",""))`;
+for (const [name, viewport, left, fault] of [
+  ["a-phone-upright", PHONE, 377, LOW_THOUGH_IT_IS_NOT],
+  [
+    "a-tablet",
+    {
+      width: 1133,
+      height: 744,
+      screenWidth: 1133,
+      screenHeight: 744,
+      mobile: true,
+    },
+    190,
+    `Object.defineProperty(screen,"height",{get:()=>390})`,
+  ],
+])
+  CASES.push({
+    name: `bars-stay-on-${name}`,
+    path: (at) => `${HOME}/issues/${at.long}`,
+    viewport,
+    touch: true,
+    ready: "[aria-label='Write a comment']",
+    run: async (page) => {
+      await sleep(600);
+      await evaluate(page, () => scrollTo(0, 600));
+      await evaluate(page, () =>
+        document
+          .querySelector("[aria-label='Write a comment']")
+          .focus({ preventScroll: true }),
+      );
+      await sleep(300);
+      await keyboard(page, viewport, left, true);
+      await page.send("Input.insertText", { text: "One word" });
+      await evaluate(page, () => scrollTo(0, 600));
+      await sleep(300);
+      const saw = await evaluate(page, pinnedBars);
+      return { ok: saw.header === viewport.height - left && saw.title, saw };
+    },
+    faults: { "as-if-it-were-low": { script: fault } },
+  });
+
 /**
  * The newer version's toast has room under the last lines of an old one, and
  * stays in it: it would keep off that as off any bar, and lie on the lines.
@@ -1484,8 +1705,8 @@ async function seed(stack) {
   ).join("\n\n");
   const long = await issue("A long card", `# Its first part\n\n${paragraphs}`);
   const spec = await issue("A card with a spec");
-  const push = (body, message) =>
-    call("POST", `/projects/${SLUG}/issues/${spec}/spec/push`, {
+  const push = (body, message, number = spec) =>
+    call("POST", `/projects/${SLUG}/issues/${number}/spec/push`, {
       message,
       files: [{ path: "design.md", body }],
     });
@@ -1493,6 +1714,8 @@ async function seed(stack) {
     `# Design\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1}, ${i % 4 === 0 ? word : "the same"}, with words enough to push its link over to the right, to where the toast stands: [link ${i + 1}](https://example.com/${i}).`).join("\n\n")}\n`;
   await push(lines("old"), "The first round.");
   await push(lines("new"), "The second round.");
+  const drawn = await issue("A card with one long design");
+  await push(lines("only"), "The only round.", drawn);
   const noted = await issue("A card with a comment on its spec");
   await call("POST", `/projects/${SLUG}/issues/${noted}/spec/push`, {
     files: [{ path: "design.md", body: "# Design\n\nWhat it says.\n" }],
@@ -1530,7 +1753,7 @@ async function seed(stack) {
   await call("PATCH", `/projects/${SLUG}`, {
     block_clear_status_id: statuses.at(-2).id,
   });
-  return { cookie, at: { long, spec, linked, noted, bare } };
+  return { cookie, at: { long, spec, drawn, linked, noted, bare } };
 }
 
 /** `picture`: where to leave what the case ended on. */

@@ -52,6 +52,30 @@ html:has([data-chromeless]) {
     scrollbar-gutter: auto !important;
 }
 
+/* What is pinned over the page lets go of the window's edge while somebody
+   types in what a keyboard leaves of a phone held sideways (T-1232,
+   `lib/low-window.ts`). A sticky box takes its room on the page wherever it is
+   drawn, so nothing moves but the box. `!important` to outrank the offsets,
+   which stand in a `style`. */
+[data-low-window] [data-makes-room]:not([data-typed-in]) {
+    position: relative;
+    inset: auto !important;
+}
+[data-low-window] [data-makes-room="gone"] {
+    display: none;
+}
+/* Under a box pinned to the window's foot, at the end of the page. */
+[data-low-window]:has(
+        :is(.todou-issue-dock, .todou-spec-composer)[data-typed-in]
+    )
+    .todou-footer {
+    display: none;
+}
+/* Typed in, it stays, and has no header over it any more. */
+[data-low-window] .todou-search-bar[data-typed-in] {
+    top: var(--orz-vv-top, 0px) !important;
+}
+
 /* The gutter shows the canvas, which is the paper every page lies on. A colour
    and nothing else: Chromium paints no background image under a gutter, so a
    gradient that went on with the header's shell left the whole strip in the

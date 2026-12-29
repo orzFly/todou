@@ -72,6 +72,7 @@ export const RunHead = memo(function RunHead({
     >
       <div
         data-header-follow=""
+        data-makes-room={standIn ? "gone" : ""}
         className="todou-timeline-run-ground sticky top-[calc(var(--row-top)+var(--title-mirror)+var(--orz-vv-top,0px)-var(--orz-header-hide,0px))] z-10"
       >
         <div className="todou-timeline-run-strip flex items-center">

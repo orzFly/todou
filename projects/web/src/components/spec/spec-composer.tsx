@@ -82,6 +82,7 @@ export function SpecComposer({
       ref={hostRef}
       data-testid="spec-composer"
       {...focusBack("spec-comment")}
+      data-makes-room=""
       className="todou-spec-composer sticky bottom-0 z-20 has-[.cm-tooltip-autocomplete]:z-45"
     >
       <Card className="todou-spec-composer-card">

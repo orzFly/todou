@@ -419,6 +419,7 @@ export function SpecToolbar({
           variant="toolbar"
           ref={barRef}
           data-header-follow=""
+          data-makes-room=""
           style={{ top }}
           className={clsx(
             "todou-spec-toolbar todou-spec-toolbar--layout-wide sticky z-30 -mx-2",
@@ -508,6 +509,7 @@ export function SpecToolbar({
         ref={barRef}
         aria-label="Spec"
         data-header-follow=""
+        data-makes-room=""
         style={{ top }}
         className={clsx("todou-spec-toolbar sticky z-30 -mx-2", STICKY_CAP)}
       >

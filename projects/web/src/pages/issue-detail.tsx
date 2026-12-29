@@ -5,7 +5,6 @@ import { Input } from "@orz/ui/components/input";
 import { Pane } from "@orz/ui/components/pane";
 import { DelayedSkeleton, Skeleton } from "@orz/ui/components/skeleton";
 import { Timestamp } from "@orz/ui/components/timestamp";
-import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { belowHeader } from "@orz/ui/hooks/viewport-chrome";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
@@ -165,6 +164,7 @@ import { useIssueImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { coversCollection, useCardCollection } from "@/lib/layout.ts";
+import { usePageInsets } from "@/lib/low-window.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
@@ -220,7 +220,7 @@ function IssueDetail() {
   const composerRef = useRef<HTMLDivElement>(null);
   // The shell's header first: the insets count only what they are given.
   const header = useShellHeader();
-  useScrollInsets({ top: [header, rowRef], bottom: [composerRef] });
+  usePageInsets({ top: [header, rowRef], bottom: [composerRef] });
   const [end, setEnd] = useState<HTMLDivElement | null>(null);
   const atEnd = useInView(end);
   const openQuestions = useOpenQuestionsOnScreen();
@@ -476,6 +476,7 @@ function IssueDetail() {
                       // orz writes `--orz-vv-bottom` only on an element marked
                       // `data-vv-follow` (UI-521).
                       data-vv-follow=""
+                      data-makes-room=""
                       style={{ bottom: "var(--orz-vv-bottom, 0px)" }}
                       // What the box suggests is drawn in the box's own layer,
                       // and reaches up to the window's top where that is near:

@@ -23,6 +23,7 @@ export function HeadingControl({
     <span className={clsx("flex shrink-0 flex-col self-stretch", className)}>
       <span
         data-header-follow=""
+        data-makes-room=""
         // Its margin takes its height back, so that the foot of the heading
         // does not push it up under the header before the mirror comes. It is
         // over the card's text by then, a few pixels of it.

@@ -4,6 +4,9 @@
       /* Clear of the bar along the foot of a phone's screen (T-1256). */
       @apply bg-background pt-2 pb-[max(--spacing(3),env(safe-area-inset-bottom,0px))];
     }
+    [data-low-window] .todou-spec-composer[data-typed-in] {
+      @apply py-1;
+    }
     .todou-spec-composer-icon {
       @apply size-3.5;
     }
@@ -39,6 +42,16 @@
     }
     .todou-spec-composer-input {
       @apply min-h-16;
+    }
+    /* As the reply box of a card's page (`composer.css`). */
+    [data-low-window] .todou-spec-composer-input {
+      max-height: calc(
+        var(--low-window) -
+        --spacing(10) -
+        2 *
+        var(--orz-spacing-lip)
+      );
+      @apply min-h-0;
     }
   }
 }

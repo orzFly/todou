@@ -121,5 +121,9 @@
          column does. */
       @apply -ml-0.5 pl-0.5;
     }
+    /* A keyboard has left it next to nothing of the window (T-1232). */
+    [data-low-window] .todou-issue-dock[data-typed-in] {
+      @apply py-1;
+    }
   }
 }

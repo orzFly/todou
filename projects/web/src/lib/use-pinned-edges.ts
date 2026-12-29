@@ -1,3 +1,4 @@
+import { VIEWPORT_CHROME_EVENT } from "@orz/ui/hooks/viewport-chrome";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 /**
@@ -58,6 +59,7 @@ export function useLookOnScroll(
     const scroll = { capture: true, passive: true };
     window.addEventListener("scroll", onScroll, scroll);
     window.addEventListener("resize", soon);
+    window.addEventListener(VIEWPORT_CHROME_EVENT, soon);
     if (typeof ResizeObserver !== "undefined") {
       sizes.current = new ResizeObserver(() => latest.current());
       if (measured.current) sizes.current.observe(measured.current);
@@ -66,6 +68,7 @@ export function useLookOnScroll(
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll, scroll);
       window.removeEventListener("resize", soon);
+      window.removeEventListener(VIEWPORT_CHROME_EVENT, soon);
       sizes.current?.disconnect();
       sizes.current = null;
     };

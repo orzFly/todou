@@ -1393,7 +1393,7 @@ export function Composer({
                 }
                 // Sticky at the viewport bottom: an auto-growing draft must
                 // not swallow the page, especially on small/mobile viewports.
-                className="todou-composer-input max-h-[40dvh] min-w-0 flex-1"
+                className="todou-composer-input max-h-(--composer-most) min-w-0 flex-1"
                 extensions={extensions}
                 onChange={(next) => {
                   setDraft(next);
@@ -1470,6 +1470,7 @@ export function Composer({
                 inert={openerHidden}
                 data-state={openerHidden ? "hidden" : "shown"}
                 data-vv-follow=""
+                data-makes-room="gone"
                 className="todou-composer-opener-layer fixed inset-x-0 z-20 mx-auto flex w-fit sm:hidden"
                 style={{ bottom: "calc(var(--orz-vv-bottom, 0px) + 1rem)" }}
               >

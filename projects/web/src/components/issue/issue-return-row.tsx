@@ -110,6 +110,7 @@ export function IssueReturnRow({
     // viewport's top and, on a phone, slides away on scroll (T-585).
     <div
       data-header-follow=""
+      data-makes-room="gone"
       className={clsx(
         "sticky top-[calc(var(--row-top)+var(--orz-vv-top,0px)-var(--orz-header-hide,0px))] z-30 -mx-2 h-0",
         STICKY_CAP,
@@ -207,6 +208,7 @@ export function IssueReturnRow({
           under the title lies over this, and has a fade of its own. */}
       <div
         data-header-follow=""
+        data-makes-room="gone"
         data-state={state}
         className="todou-issue-return-row-edge sticky top-[calc(var(--row-top)+var(--title-mirror)+var(--orz-vv-top,0px)-var(--orz-header-hide,0px))] z-5 -mx-px h-0"
         style={{ "--row-top": `${headerHeight}px` } as CSSProperties}

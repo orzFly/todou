@@ -13,7 +13,6 @@ import {
   revealBlock,
   usableViewport,
   useOwnHold,
-  useScrollInsets,
 } from "@orz/ui/hooks/scroll-insets";
 import { useElementHeight } from "@orz/ui/hooks/use-element-height";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
@@ -141,6 +140,7 @@ import type { ImageText } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { fileDiffOf } from "@/lib/file-diff.ts";
 import { useGutterFits } from "@/lib/layout.ts";
+import { usePageInsets } from "@/lib/low-window.ts";
 import { readWindowPlace } from "@/lib/return-view-history.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { smoothly } from "@/lib/smoothly.ts";
@@ -546,7 +546,7 @@ function SpecViewBody({
   const [newerCover, setNewerCover] = useState(0);
   const newerCoverRef = useRef<HTMLDivElement>(null);
   usePinnedEdges(contentRef);
-  useScrollInsets({
+  usePageInsets({
     top: [header, { ref: toolbarRef, gap: PINNED_EDGE }],
     bottom: [composerRef, newerCoverRef],
   });
@@ -1469,6 +1469,7 @@ function SpecViewBody({
               column: they do not scroll, and are not to fade. */}
           <div
             data-header-follow=""
+            data-makes-room="gone"
             style={{ top: belowHeader(stickyTop) }}
             className="sticky z-25 -mx-px mb-0 h-0"
           >
@@ -2122,6 +2123,7 @@ function SpecStackFrame({
     <Card className="todou-spec-file">
       <CardHeader
         data-header-follow=""
+        data-makes-room=""
         style={{ top: belowHeader(stickyTop) }}
         className="todou-spec-file-head sticky z-20 flex-nowrap items-baseline"
       >

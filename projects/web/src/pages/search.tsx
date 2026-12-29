@@ -11,7 +11,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@orz/ui/components/tooltip";
-import { useScrollInsets } from "@orz/ui/hooks/scroll-insets";
 import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -73,6 +72,7 @@ import {
 } from "@/components/shared/return-context.tsx";
 import { displayNameOf, UserAvatar } from "@/components/shared/user-chip.tsx";
 import { SM_UP } from "@/lib/breakpoints.ts";
+import { usePageInsets } from "@/lib/low-window.ts";
 import { WINDOW_REGION } from "@/lib/return-view.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
@@ -215,7 +215,7 @@ export function SearchResults({
   const header = useShellHeader();
   // What Tab brings up the page was hidden behind the bar (T-1200).
   const pinned = useMediaQuery(SM_UP);
-  useScrollInsets({
+  usePageInsets({
     top: pinned ? [header, { ref: boxRowRef, gap: PINNED_EDGE }] : [header],
   });
   // The shell header, plus the query box's row once it pins (T-454).
@@ -250,6 +250,8 @@ export function SearchResults({
           the backdrop bleed into the shell's own horizontal padding. */}
       <div
         ref={boxRowRef}
+        data-header-follow=""
+        data-makes-room=""
         style={{ top: headerHeight }}
         className="todou-search-bar -mx-(--todou-page-side) sm:sticky sm:z-30"
       >

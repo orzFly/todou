@@ -87,6 +87,7 @@ import {
   useCardCollection,
   useLayout,
 } from "@/lib/layout.ts";
+import { useLowWindow } from "@/lib/low-window.ts";
 import { useScrollRestoration } from "@/lib/scroll-restoration.ts";
 import { ShellHeaderContext } from "@/lib/shell-header.ts";
 import { useSkinShell } from "@/lib/skin-shell.ts";
@@ -212,6 +213,7 @@ export function AppShell({
     pathname,
   );
   useKeptFocus(shellRef, chromeless);
+  useLowWindow(shellRef, chromeless);
   const project = useQuery({
     ...projectQuery(slug ?? ""),
     enabled: slug != null,
@@ -293,6 +295,7 @@ export function AppShell({
                 <header
                   ref={headerRef}
                   data-header-follow=""
+                  data-makes-room=""
                   data-vt="header"
                   className="sticky z-40"
                   style={{

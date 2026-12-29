@@ -1019,6 +1019,9 @@
     padding: 10px 0 max(12px, var(--dock-foot, 0px));
     background: linear-gradient(180deg, transparent, var(--wash) 10px);
   }
+  [data-low-window] .todou-issue-dock[data-typed-in] {
+    padding-block: 4px;
+  }
   /* beside a list the page is as white as the list is */
   .todou-page:has(.todou-app-pane) .todou-issue-dock {
     background: linear-gradient(180deg, transparent, var(--paper) 10px);

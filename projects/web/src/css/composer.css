@@ -35,6 +35,9 @@
   @layer context {
     /* A groove, the field sunk in it and its buttons on the groove's floor. */
     .todou-composer {
+      /* As high as the draft in it may grow: beyond that the box would leave
+         little of the page to be seen. */
+      --composer-most: 40dvh;
       @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove [--orz-background:var(--orz-color-groove)] forced-colors:outline forced-colors:-outline-offset-1;
     }
 
@@ -71,6 +74,24 @@
     /* Folded, the box is as low as its editor lets it be. */
     :not([data-collapsed]) > .todou-composer .todou-composer-input {
       @apply min-h-16;
+    }
+
+    /* All that a keyboard leaves of a phone held sideways is the box: less its
+       button row, the lips of the groove and the dock's edges, that is what
+       the draft has (T-1232). */
+    [data-low-window] .todou-composer {
+      --composer-most: calc(
+        var(--low-window) -
+        --spacing(10) -
+        3 *
+        var(--orz-spacing-lip)
+      );
+    }
+    [data-low-window]
+      :not([data-collapsed])
+      > .todou-composer
+      .todou-composer-input {
+      @apply min-h-0;
     }
 
     .todou-composer-opener {
