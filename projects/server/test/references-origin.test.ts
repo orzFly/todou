@@ -101,6 +101,10 @@ describe.each(PLACEMENTS)("reference anchoring (%s placement)", (placement) => {
   });
 
   afterAll(async () => {
+    // The moves claimed above have no record of when they ended. Only the check
+    // asks for one, and leaves out the edits made since, which their writers
+    // have counted.
+    await settleInsights(t.ctx);
     await t.cleanup();
   });
 
@@ -259,9 +263,6 @@ describe.each(PLACEMENTS)("reference anchoring (%s placement)", (placement) => {
       },
     );
     expect(res.status).toBe(200);
-    // The move has no record of when it ended, which only the check asks for:
-    // it leaves this edit out.
-    await settleInsights(t.ctx);
 
     const inB = await timelineOf(B, here.number);
     expect(
