@@ -214,10 +214,13 @@
     --todou-page-gutter: auto;
   }
   .todou-page {
-    background: var(--wash);
+    /* what is pinned over the page is drawn on this too */
+    --page-ground: var(--wash);
+    background: var(--page-ground);
   }
+  /* as white as the list is, but for a page that lies over it */
   .todou-page[data-fills-viewport],
   .todou-page:has(.todou-app-pane) {
-    background: var(--paper);
+    --page-ground: var(--paper);
   }
 }

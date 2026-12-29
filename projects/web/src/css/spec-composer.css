@@ -3,6 +3,8 @@
     .todou-spec-composer {
       /* Clear of the bar along the foot of a phone's screen (T-1256). */
       @apply bg-background pt-2 pb-[max(--spacing(3),env(safe-area-inset-bottom,0px))];
+      /* As far out as the comment box of a card's page (`issue-detail.css`). */
+      @apply -mx-0.75 px-0.75;
     }
     [data-low-window] .todou-spec-composer[data-typed-in] {
       @apply py-1;

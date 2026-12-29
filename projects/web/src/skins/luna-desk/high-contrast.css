@@ -20,7 +20,6 @@
     .orz-table-head:last-child,
     .todou-issue-return-row[data-state="shown"],
     .todou-issue-dock,
-    .todou-page:has(.todou-app-pane) .todou-issue-dock,
     .todou-spec-toolbar,
     .todou-spec-toolbar:not([data-loading]),
     .todou-page-main nav:has(> .orz-tree)::before,

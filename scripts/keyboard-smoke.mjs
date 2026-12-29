@@ -13,7 +13,8 @@
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
  * comment is written in, nor anything on what that box suggests, and the box
- * is clear of the bar along the foot of a phone held sideways. What is typed
+ * is clear of the bar along the foot of a phone held sideways, with nothing of
+ * the cards that go by behind it coming out at its sides. What is typed
  * there, wherever on the app's pages, has no pinned bar over it in the little
  * that an on-screen keyboard leaves of the window; no headless browser raises
  * one, so the visual viewport says what it would, or the window is that low.
@@ -942,6 +943,102 @@ CASES.push({
     },
   },
 });
+
+/**
+ * A card's edge and its shadow are drawn round it, out past the column, and are
+ * behind the box with the rest of the card: neither runs on beside the box, nor
+ * down through the strip under it (T-1256). By the pixels: no box measures it.
+ */
+const besideTheBox = ({ name, path, open, box, reach }) => ({
+  name: `nothing-beside-the-${name}`,
+  path,
+  viewport: { ...PHONE, width: 844, height: 390 },
+  touch: true,
+  ready: open ?? box,
+  run: async (page) => {
+    await page.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { bottom: HOME_BAR },
+    });
+    if (open !== undefined)
+      await evaluate(page, (q) => document.querySelector(q).click(), open);
+    await until(page, (q) => document.querySelector(q) !== null, box, box);
+    // What the box casts itself would pass for what comes out from behind it.
+    await evaluate(
+      page,
+      (box) => {
+        document.querySelector(box).style.boxShadow = "none";
+        scrollTo(0, 600);
+      },
+      box,
+    );
+    await sleep(600);
+    const { data } = await page.send("Page.captureScreenshot", {
+      format: "png",
+    });
+    const saw = await evaluate(
+      page,
+      async (base64, box) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        const { left, right, bottom } = document
+          .querySelector(box)
+          .getBoundingClientRect();
+        const dense = image.width / innerWidth;
+        const from = Math.ceil((bottom + 2) * dense);
+        const { data, width } = context.getImageData(
+          0,
+          from,
+          image.width,
+          image.height - from,
+        );
+        const ground = data.slice(width * 2, width * 2 + 3);
+        const other = (edge) => {
+          const columns = [];
+          for (let x = (edge - 6) * dense; x < (edge + 6) * dense; x++)
+            for (let i = x * 4; i < data.length; i += width * 4)
+              if (ground.some((c, at) => Math.abs(c - data[i + at]) > 8)) {
+                columns.push(x / dense - edge);
+                break;
+              }
+          return columns;
+        };
+        // Somewhere behind the box a card has to go by, or this says nothing.
+        const goesBy = document
+          .elementsFromPoint(innerWidth / 2, innerHeight - 4)
+          .some((el) => el.closest(".orz-card") !== null);
+        return { goesBy, left: other(left), right: other(right) };
+      },
+      data,
+      box,
+    );
+    return {
+      ok: saw.goesBy && saw.left.length === 0 && saw.right.length === 0,
+      saw,
+    };
+  },
+  faults: { "as-wide-as-the-column": { css: reach } },
+});
+CASES.push(
+  besideTheBox({
+    name: "comment-box",
+    path: (at) => `${HOME}/issues/${at.long}`,
+    box: ".todou-composer",
+    reach:
+      ".todou-issue-dock{margin-right:0!important;padding-right:0!important}",
+  }),
+  besideTheBox({
+    name: "spec-comment-box",
+    path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+    open: '[data-focus-home="spec-comment"]:not(:disabled)',
+    box: ".todou-spec-composer-card",
+    reach:
+      ".todou-spec-composer{margin-inline:0!important;padding-inline:0!important}",
+  }),
+);
 
 /** Of the 390px, by an iPhone's keyboard (T-1232). */
 const SIDEWAYS_LEFT = 115;

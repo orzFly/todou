@@ -117,9 +117,10 @@
         env(safe-area-inset-bottom, 0px) -
         var(--orz-vv-bottom, 0px)
       );
-      /* Over the grooves of the timeline too, which start this much before the
-         column does. */
-      @apply -ml-0.5 pl-0.5;
+      /* A card draws its edge and its shadow round itself, two pixels out of
+         the column on either side, and they are to end behind the box as the
+         card does (T-1256). */
+      @apply -mx-0.75 px-0.75;
     }
     /* A keyboard has left it next to nothing of the window (T-1232). */
     [data-low-window] .todou-issue-dock[data-typed-in] {
