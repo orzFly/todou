@@ -2162,6 +2162,143 @@ for (const theme of ["default", "luna-desk"])
   });
 
 /**
+ * The projects to quote an entry in are searched over the keyboard on a phone,
+ * in the place of the menu they were opened from, and stand whole beside that
+ * menu under a mouse (T-1289).
+ */
+/** Runs in the page: where the list of projects is, and what of it is seen. */
+const projectsToQuoteIn = (filter) => {
+  const { height, offsetTop } = visualViewport;
+  const list = document.querySelector(filter).closest("[data-filtering]");
+  const menu = document.querySelector(".orz-dropdown-menu-content");
+  const box = list.getBoundingClientRect();
+  const isSeen = (el, x, y) => {
+    const hit = document.elementFromPoint(x, y);
+    return y >= offsetTop && y <= offsetTop + height && el.contains(hit);
+  };
+  const middle = (el) => {
+    const { left, width, top, height } = el.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  };
+  // A corner is round.
+  const [near, far] = [10, 3];
+  return {
+    filter: isSeen(list, ...middle(document.querySelector(filter))),
+    found: [...list.querySelectorAll("[role=option]")]
+      .filter((row) => isSeen(row, ...middle(row)))
+      .map((row) => row.innerText.split("\n")[0]),
+    whole: [
+      [box.left + near, box.top + far],
+      [box.right - near, box.top + far],
+      [box.left + near, box.bottom - far],
+      [box.right - near, box.bottom - far],
+    ].every(([x, y]) => isSeen(list, x, y)),
+    // Of the menu it was opened from, and not of the list within that.
+    menu: [...menu.querySelectorAll("[role=menuitem]")].some(
+      (row) => !list.contains(row) && isSeen(row, ...middle(row)),
+    ),
+    box: [box.left, box.top, box.right, box.bottom].map(Math.round),
+  };
+};
+for (const theme of ["default", "luna-desk"]) {
+  const dressed = `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))})`;
+  const filter = ".orz-dropdown-menu-filter-input";
+  CASES.push(
+    {
+      name: `projects-over-the-keyboard-in-${theme}`,
+      path: (at) => `${HOME}/issues/${at.answered}`,
+      viewport: PHONE,
+      touch: true,
+      script: safariFocuses(27) + dressed,
+      ready: ".todou-entry-time[aria-haspopup]",
+      run: async (page) => {
+        await sleep(900);
+        await pressOn(page, ACTIONS, "touch");
+        await sleep(500);
+        await pressOn(page, /^Reference in a new issue$/, "touch");
+        await sleep(500);
+        const at = await evaluate(
+          page,
+          (filter) => {
+            const { left, top, height } = document
+              .querySelector(filter)
+              .getBoundingClientRect();
+            return { x: left + 40, y: top + height / 2 };
+          },
+          filter,
+        );
+        await touch(page, at);
+        await sleep(300);
+        await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+        await page.send("Input.insertText", { text: "moved" });
+        await sleep(400);
+        const saw = await evaluate(page, projectsToQuoteIn, filter);
+        return {
+          ok: saw.filter && saw.found.length === 1 && !saw.menu,
+          saw,
+        };
+      },
+      faults: {
+        "out-of-the-sheet": {
+          module: ENTRY_MENU,
+          from: "isSheet ? list",
+          to: "false ? list",
+        },
+      },
+    },
+    {
+      name: `projects-beside-the-menu-in-${theme}`,
+      path: (at) => `${HOME}/issues/${at.answered}`,
+      viewport: DESK,
+      script: dressed,
+      ready: "[aria-label='Comment actions']",
+      run: async (page) => {
+        await sleep(900);
+        await pressOn(page, ACTIONS, "mouse");
+        await sleep(500);
+        const row = await evaluate(
+          page,
+          place,
+          /^Reference in a new issue$/.source,
+          false,
+        );
+        await page.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: row.x,
+          y: row.y,
+        });
+        await until(
+          page,
+          (q) => document.querySelector(q) !== null,
+          "the projects",
+          filter,
+        );
+        await sleep(400);
+        const open = await evaluate(page, projectsToQuoteIn, filter);
+        // Where there is a mouse the box has the focus already.
+        await evaluate(page, (q) => document.querySelector(q).focus(), filter);
+        await page.send("Input.insertText", { text: "moved" });
+        await sleep(300);
+        const saw = await evaluate(page, projectsToQuoteIn, filter);
+        return {
+          ok: open.whole && saw.whole && saw.menu && saw.found.length === 1,
+          saw: { open, saw },
+        };
+      },
+      faults: {
+        // As the menu itself is while it opens and closes.
+        "in-a-menu-that-moves": {
+          module: ENTRY_MENU,
+          from: "isSheet ? list",
+          to: "true ? list",
+          css: ".orz-dropdown-menu-content{transform:translateY(0)}",
+        },
+      },
+    },
+  );
+}
+
+/**
  * A list that comes up from the phone's foot ends clear of the bar along it,
  * and a word longer than a row breaks in the row (T-1284). Luna Desk draws both
  * the sheet and the rows itself.

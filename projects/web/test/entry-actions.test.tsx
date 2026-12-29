@@ -562,6 +562,30 @@ describe("Reference in a new issue", () => {
     await waitFor(() => expect(field.isConnected).toBe(false));
   });
 
+  it.each([
+    ["in the menu's own sheet on a phone", "coarse", 700, true],
+    ["out of the menu under a mouse", "fine", 700, false],
+    ["out of the menu on a tablet", "coarse", 1024, false],
+  ] as const)(
+    "has the projects %s (T-1289)",
+    async (_, pointer, width, isInside) => {
+      stubPointer(pointer);
+      windowAt(width);
+      for (const viewer_role of ["admin", "reader"] as const) {
+        const here = project("p", { viewer_role });
+        const view = renderComment({
+          projects: [here, project("other")],
+          current: here,
+        });
+        const list = await openQuoteTargets(view);
+        const menu = document.querySelector(".orz-dropdown-menu-content");
+        expect(menu?.getAttribute("data-form") === "sheet").toBe(isInside);
+        expect(menu?.contains(list)).toBe(isInside);
+        view.unmount();
+      }
+    },
+  );
+
   it("leaves the menu standing after a Ctrl-click on a project (T-798)", async () => {
     const view = renderComment();
     const listbox = await openQuoteTargets(view);
