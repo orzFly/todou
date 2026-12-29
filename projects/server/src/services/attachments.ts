@@ -1247,9 +1247,9 @@ export async function listDeletedAttachments(
  * ones the writer has been shown, and an id typed by hand must not be able
  * to publish somebody else's unsent file.
  *
- * Owners are this project's id and current slug only — what an editor
- * writes for a file it uploaded a moment ago. A draft lives a day at most,
- * so no former slug can be holding one.
+ * `texts` are as stored, which is after a former slug, or the project a card
+ * was moved out of, has been resolved to where the file is now: a text can be
+ * sent weeks after its files went up.
  *
  * Returns the change events to publish after commit.
  */

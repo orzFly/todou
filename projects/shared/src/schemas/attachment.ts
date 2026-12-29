@@ -4,6 +4,13 @@ import { Id, Timestamp } from "./common.ts";
 import { ProjectSlug } from "./project.ts";
 import { UserRef } from "./user.ts";
 
+/**
+ * How long the web keeps a text that was not sent, in hours from when it was
+ * last opened or changed. The text can link files that went up for it, so the
+ * server goes by this too.
+ */
+export const UNSENT_TEXT_HOURS = 30 * 24;
+
 /** An address this file used to answer on, and still does. */
 export const AttachmentAlias = lazySchema(() =>
   z.object({

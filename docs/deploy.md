@@ -1688,10 +1688,25 @@ The web editors upload a file as a *draft* the moment its comment or
 description is submitted, and the draft only becomes an attachment when that
 text is saved. When the save fails and the text is abandoned, the draft is
 left behind, seen by nobody but its uploader. The same hourly tick deletes
-drafts older than 24 hours — row and object, on every backend, fs included —
-and logs `housekeeping: deleted draft attachment …`. `storage gc` runs that
-pass too, after the direct-upload one, with `--min-age` as the draft's age in
-hours.
+drafts uploaded more than 60 days ago — row and object, on every backend, fs
+included — and logs `housekeeping: deleted draft attachment …`.
+
+The time is that long because a comment that was not sent waits in its
+writer's browser, for 30 days from when they last opened the card or changed
+the text, and it links the files that already went up. Counting 60 days from
+the upload keeps the files for every such comment last opened within 30 days
+of it.
+
+`storage gc` runs that pass too, after the direct-upload one, with the same
+60 days. `--min-age` does not apply to it; the draft's age in hours is
+`--draft-min-age`:
+
+```sh
+todou-server storage gc --dry-run --draft-min-age 720   # drafts over 30 days old
+```
+
+With fewer than 1440 hours, a comment sent later from such a browser shows
+broken images.
 
 ### Files of deleted projects
 

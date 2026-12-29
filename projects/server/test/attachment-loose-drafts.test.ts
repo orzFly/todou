@@ -4,6 +4,7 @@ import type { Db } from "../src/db/driver.ts";
 import { attachments, revisions } from "../src/db/project-schema.ts";
 import { projects } from "../src/db/system-schema.ts";
 import { runHousekeepingTick } from "../src/services/housekeeping.ts";
+import { DRAFT_GC_MIN_AGE_HOURS } from "../src/services/storage-admin.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -254,11 +255,15 @@ describe("drafts uploaded before their card", () => {
     expect(row?.draft).toBe(true);
   });
 
-  it("reaps a draft that no card claimed within a day", async () => {
+  it("reaps a draft that no card claimed", async () => {
     const stale = await loose(people.author.headers, "forgotten.png");
     await db
       .update(attachments)
-      .set({ createdAt: new Date(Date.now() - 48 * 3600 * 1000) })
+      .set({
+        createdAt: new Date(
+          Date.now() - (DRAFT_GC_MIN_AGE_HOURS + 24) * 3600 * 1000,
+        ),
+      })
       .where(eq(attachments.id, stale.id));
 
     await runHousekeepingTick(t.ctx);

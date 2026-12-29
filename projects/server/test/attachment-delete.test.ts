@@ -4,7 +4,10 @@ import type { Db } from "../src/db/driver.ts";
 import { attachments } from "../src/db/project-schema.ts";
 import { draftAttachmentMarks, projects } from "../src/db/system-schema.ts";
 import { runHousekeepingTick } from "../src/services/housekeeping.ts";
-import { reapDraftAttachments } from "../src/services/storage-admin.ts";
+import {
+  DRAFT_GC_MIN_AGE_HOURS,
+  reapDraftAttachments,
+} from "../src/services/storage-admin.ts";
 import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -12,6 +15,10 @@ const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
 type Who = { user: { id: number }; headers: Record<string, string> };
 type Uploaded = { id: number; filename: string; url: string };
+
+/** Before what the server still keeps a draft from. */
+const longAgo = () =>
+  new Date(Date.now() - (DRAFT_GC_MIN_AGE_HOURS + 24) * 3600 * 1000);
 
 /**
  * T-567: who may delete a file, what deleting it leaves behind, and what the
@@ -415,17 +422,19 @@ describe("deleting attachments (T-567) and drafts (T-568)", () => {
       expect(await listed()).not.toContain(draft.id);
     });
 
-    it("deletes a draft without a trace on the timeline", async () => {
+    it("deletes a draft at once, without a trace on the timeline", async () => {
       const before = (await eventsOf("attachment_deleted")).length;
       const draft = await upload(people.uploader.headers, "withdrawn.txt", {
         draft: true,
       });
+      const key = await storageKeyOf(draft.id);
       const res = await remove(people.uploader.headers, draft.id);
       expect(res.status).toBe(204);
+      expect(await t.ctx.storage.head(key)).toBeNull();
       expect((await eventsOf("attachment_deleted")).length).toBe(before);
     });
 
-    it("reaps drafts older than a day from the housekeeping tick, and nothing else", async () => {
+    it("reaps old drafts from the housekeeping tick, and nothing else", async () => {
       const stale = await upload(people.uploader.headers, "stale.txt", {
         draft: true,
       });
@@ -433,11 +442,10 @@ describe("deleting attachments (T-567) and drafts (T-568)", () => {
         draft: true,
       });
       const old = await upload(people.uploader.headers, "old-but-sent.txt");
-      const twoDaysAgo = new Date(Date.now() - 48 * 3600 * 1000);
       for (const id of [stale.id, old.id]) {
         await db
           .update(attachments)
-          .set({ createdAt: twoDaysAgo })
+          .set({ createdAt: longAgo() })
           .where(eq(attachments.id, id));
       }
       const staleKey = await storageKeyOf(stale.id);
@@ -459,12 +467,12 @@ describe("deleting attachments (T-567) and drafts (T-568)", () => {
       });
       await db
         .update(attachments)
-        .set({ createdAt: new Date(Date.now() - 48 * 3600 * 1000) })
+        .set({ createdAt: longAgo() })
         .where(eq(attachments.id, stale.id));
       const lines: string[] = [];
       const report = await reapDraftAttachments(t.ctx.router, t.ctx.storage, {
         dryRun: true,
-        minAgeHours: 24,
+        minAgeHours: DRAFT_GC_MIN_AGE_HOURS,
         log: (line) => lines.push(line),
       });
       expect(report.wouldDelete).toBe(1);
@@ -507,7 +515,7 @@ describe("deleting attachments (T-567) and drafts (T-568)", () => {
       });
       await db
         .update(attachments)
-        .set({ createdAt: new Date(Date.now() - 48 * 3600 * 1000) })
+        .set({ createdAt: longAgo() })
         .where(eq(attachments.id, stale.id));
       await system().delete(draftAttachmentMarks);
 

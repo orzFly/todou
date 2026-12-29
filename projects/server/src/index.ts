@@ -27,12 +27,14 @@ import {
 import { assignLegacyIdentities } from "./services/identities.ts";
 import {
   copyMissing,
+  DRAFT_GC_MIN_AGE_HOURS,
   deleteOrphanBlobs,
   enumerateBlobKeys,
   findOrphanBlobs,
   gcPendingUploads,
   reapBlobs,
   reapDraftAttachments,
+  UPLOAD_GC_MIN_AGE_HOURS,
 } from "./services/storage-admin.ts";
 import {
   adoptUser,
@@ -241,8 +243,8 @@ class StorageGcCommand extends ConfiguredCommand {
       "never listed. On the s3 backend, walks pending_uploads rows past " +
       "expiry (plus --min-age hours of margin), deletes the orphaned " +
       "objects of uncompleted rows, and drops the rows. On every backend, " +
-      "deletes draft attachments older than --min-age hours: files an " +
-      "editor uploaded for a comment or body that was never sent. Last, " +
+      "deletes draft attachments older than --draft-min-age hours: files " +
+      "an editor uploaded for a comment or body that was never sent. Last, " +
       "deletes the files deleted projects left listed for later: ones " +
       "whose delete failed, and upload keys whose ticket has run out.",
   });
@@ -251,15 +253,29 @@ class StorageGcCommand extends ConfiguredCommand {
     description: "List what would be reaped without deleting",
   });
 
-  minAge = Option.String("--min-age", "24", {
-    description:
-      "Hours past expiry before a pending upload is reaped, and hours a draft is kept",
+  minAge = Option.String("--min-age", String(UPLOAD_GC_MIN_AGE_HOURS), {
+    description: `Hours past expiry before a direct upload is reaped (default ${UPLOAD_GC_MIN_AGE_HOURS})`,
   });
+
+  draftMinAge = Option.String(
+    "--draft-min-age",
+    String(DRAFT_GC_MIN_AGE_HOURS),
+    {
+      description:
+        `Hours after its upload before a draft is deleted (default ${DRAFT_GC_MIN_AGE_HOURS}); ` +
+        "with fewer, a comment still waiting in somebody's browser loses its files",
+    },
+  );
 
   async execute(): Promise<number | undefined> {
     const minAgeHours = Number(this.minAge);
-    if (!Number.isFinite(minAgeHours) || minAgeHours < 0) {
-      this.context.stderr.write("--min-age must be a non-negative number\n");
+    const draftMinAgeHours = Number(this.draftMinAge);
+    for (const [flag, hours] of [
+      ["--min-age", minAgeHours],
+      ["--draft-min-age", draftMinAgeHours],
+    ] as const) {
+      if (Number.isFinite(hours) && hours >= 0) continue;
+      this.context.stderr.write(`${flag} must be a non-negative number\n`);
       return 1;
     }
     const config = await this.loadConfig();
@@ -288,7 +304,7 @@ class StorageGcCommand extends ConfiguredCommand {
       }
       const drafts = await reapDraftAttachments(router, storage, {
         dryRun: this.dryRun,
-        minAgeHours,
+        minAgeHours: draftMinAgeHours,
         log,
       });
       this.context.stdout.write(
@@ -297,7 +313,7 @@ class StorageGcCommand extends ConfiguredCommand {
           : `deleted ${drafts.deletedRows} draft attachment(s)\n`,
       );
       failed += drafts.failedProjects;
-      // Deadlines are written on the rows, so --min-age does not apply.
+      // Deadlines are written on the rows, so neither age applies.
       const left = await reapBlobs(router, storage, {
         dryRun: this.dryRun,
         log,

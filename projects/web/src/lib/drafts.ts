@@ -1,3 +1,5 @@
+import { UNSENT_TEXT_HOURS } from "@todou/shared";
+
 /**
  * Text a reader has typed but not sent, kept in this browser's
  * `localStorage` so a reload or a closed tab does not take it (T-800). A
@@ -16,7 +18,7 @@
  */
 
 /** How long a draft lasts unread and unwritten. */
-export const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+export const MAX_AGE = UNSENT_TEXT_HOURS * 60 * 60 * 1000;
 
 type Stored<T> = { v: 1; at: number; value: T };
 

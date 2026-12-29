@@ -135,7 +135,7 @@ export function useStagedFiles(): StagedFiles {
     };
   }, []);
 
-  // Not reported: a draft this misses is one the server reaps within the day.
+  // Not reported: a draft this misses is one the server reaps in the end.
   const withdraw = useCallback(
     (uploaded: TodouUpload) => {
       if (kept.current.has(uploaded.attachment.id)) return;

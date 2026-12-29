@@ -42,6 +42,7 @@ import {
   requestDirectUpload,
   uploadAttachment,
 } from "../services/attachments.ts";
+import { DRAFT_GC_MIN_AGE_HOURS } from "../services/storage-admin.ts";
 import type { DirectUrl } from "../storage/types.ts";
 import { labelFor } from "../usercontent/label.ts";
 import { mintTicket } from "../usercontent/sessions.ts";
@@ -122,8 +123,9 @@ const uploadRoute = createRoute({
                   "can download it, until an issue body or comment the " +
                   "uploader writes links it (without `issue_number`, only " +
                   "a new issue's body). Unlinked drafts are deleted " +
-                  "after a day. Editors that upload before the text is sent " +
-                  "use this; a plain upload is attached at once.",
+                  `after ${DRAFT_GC_MIN_AGE_HOURS / 24} days. Editors that ` +
+                  "upload before the text is sent use this; a plain upload " +
+                  "is attached at once.",
               }),
           }),
         },

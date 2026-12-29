@@ -1,3 +1,4 @@
+import { UNSENT_TEXT_HOURS } from "@todou/shared";
 import { and, eq, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import type { ProjectRouteInfo } from "../config.ts";
 import type { Db } from "../db/driver.ts";
@@ -16,6 +17,14 @@ import { brandBlobKeys } from "./branding.ts";
 /** Same margin as `storage gc`'s default: a presigned PUT still in flight
  * when its URL expires gets a day to be completed. */
 export const UPLOAD_GC_MIN_AGE_HOURS = 24;
+
+/**
+ * A draft's age counts from its upload, and the text that links it is kept
+ * from when that was last opened or changed, which is always later. Twice as
+ * long, so that no text touched within `UNSENT_TEXT_HOURS` of the upload
+ * outlives its files (T-1276).
+ */
+export const DRAFT_GC_MIN_AGE_HOURS = 2 * UNSENT_TEXT_HOURS;
 
 export type BlobKey = { key: string; origin: string };
 

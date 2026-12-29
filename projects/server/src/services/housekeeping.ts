@@ -9,6 +9,7 @@ import { sweepMoves } from "./move/execute.ts";
 import { drainPendingMirrors } from "./pending-mirror.ts";
 import { syncRefPrefixMirror } from "./reference-directory.ts";
 import {
+  DRAFT_GC_MIN_AGE_HOURS,
   gcPendingUploads,
   reapBlobs,
   reapDraftAttachments,
@@ -18,10 +19,6 @@ import {
 /** Hourly is plenty: dead rows are inert (auth re-checks expiry/revocation
  * on every request) — the sweep only reclaims storage. */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
-
-/** A draft is uploaded the moment before its text is sent; a day without
- * that text means the text is not coming. */
-const DRAFT_GC_MIN_AGE_HOURS = 24;
 
 /** The tables grow by a few hundredths in a day. */
 export const STATISTICS_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -181,8 +178,8 @@ async function reapExpiredUploads(ctx: AppContext): Promise<void> {
 }
 
 /**
- * Delete draft attachments (T-568) nobody linked within a day: files an
- * editor uploaded for a comment that was never sent. Every backend, unlike
+ * Delete draft attachments (T-568) no text came to link: files an editor
+ * uploaded for a comment that was never sent. Every backend, unlike
  * the pass above — drafts come through the multipart route as well.
  */
 async function reapDrafts(ctx: AppContext): Promise<void> {
