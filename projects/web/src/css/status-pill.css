@@ -1,12 +1,14 @@
 @layer components {
   @layer default {
-    /* A stake in the status's colour, as orz puts one before a board column's
-       name. */
-    .todou-status-pill {
-      @apply gap-1.75 text-ui-sm font-medium;
+    .todou-status-glyph {
+      @apply h-3.5 w-3;
     }
-    .todou-status-pill-dot {
-      @apply h-3.5 w-1 rounded-full;
+    .todou-status-pill {
+      @apply gap-1.5 text-ui-sm font-medium;
+    }
+    /* In the pill's own type. */
+    .todou-status-name {
+      @apply text-ui-sm font-medium;
     }
 
     /* The row that a status heads its cards from: the head of a list's group,
@@ -26,15 +28,43 @@
     .orz-board-column .todou-status-heading {
       --todou-status-heading-box-edge: var(--orz-control-edge);
     }
-    .todou-status-heading-dot {
-      @apply h-3.5 w-1 rounded-full;
-    }
     .todou-status-heading-name {
       @apply font-semibold text-foreground;
     }
   }
 
   @layer context {
+    /* The project picks the colour, and may pick one that a white card
+       swallows. Its hue is what is taken, at a lightness that is 3:1 on what
+       is under it, in every theme: how full the cup is is read off it. Where
+       colours are the reader's own it is in that of the words. */
+    @media not (forced-colors: active) {
+      .todou-status-glyph {
+        color: oklch(from var(--todou-status) min(l, 0.545) c h);
+      }
+      /* Deeper on a ground that is mixed with that same colour. */
+      :is(.todou-status-heading, .todou-field-value--kind-status)
+        .todou-status-glyph {
+        color: oklch(from var(--todou-status) min(l, 0.51) c h);
+      }
+      .dark .todou-status-glyph {
+        color: oklch(from var(--todou-status) max(l, 0.76) c h);
+      }
+      /* What lies over a dark page is lighter than the page. */
+      .dark
+        :is(
+          .orz-dialog-content,
+          .orz-dropdown-menu-content,
+          .orz-hover-card-content,
+          .orz-popover-content,
+          .orz-query-box-panel,
+          .orz-sheet-content,
+          .cm-tooltip
+        )
+        .todou-status-glyph {
+        color: oklch(from var(--todou-status) max(l, 0.82) c h);
+      }
+    }
     .todou-status-heading .orz-checkbox {
       --orz-control-edge: var(--todou-status-heading-box-edge);
     }

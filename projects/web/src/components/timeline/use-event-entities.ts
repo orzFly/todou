@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Label, Status, UserRef } from "@todou/shared";
 import { useMemo } from "react";
 import { labelsQuery, membersQuery, statusesQuery } from "@/api/queries.ts";
+import type { StatusFace } from "@/components/issue/status-pill.tsx";
 import { displayNameOf } from "@/components/shared/user-chip.tsx";
 
 /** Project metadata a timeline row needs to render payload entities. */
@@ -65,9 +66,6 @@ export function resolveLabel(raw: unknown, byId: Map<number, Label>): Label {
   };
 }
 
-/** What a pill needs; status payloads are too thin to satisfy `Status`. */
-export type StatusFace = Pick<Status, "name" | "color">;
-
 /**
  * Status payloads carry `{id, name}` and no color, so a status deleted since
  * can only come back neutral — the name survives, the hue does not.
@@ -83,6 +81,7 @@ export function resolveStatus(
   return {
     name: typeof name === "string" ? name : "?",
     color: NEUTRAL_COLOR,
+    category: "deleted",
   };
 }
 

@@ -31,6 +31,7 @@ import {
   type StatusOrderInput,
   type StatusUpdateInput,
   type StatusUsage,
+  withProgress,
 } from "@todou/shared";
 import { ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
@@ -161,10 +162,13 @@ export function StatusesSection({ slug }: { slug: string }) {
         queryClient.setQueryData(statusesKey, (rows) => {
           if (!rows) return rows;
           const map = new Map(rows.map((row) => [row.id, row]));
-          return vars.input.ids.flatMap((id, position) => {
-            const row = map.get(id);
-            return row ? [{ ...row, position }] : [];
-          });
+          // The order says how far along each stands as well.
+          return withProgress(
+            vars.input.ids.flatMap((id, position) => {
+              const row = map.get(id);
+              return row ? [{ ...row, position }] : [];
+            }),
+          );
         });
         if (vars.input.block_clear_status_id !== undefined) {
           const line = vars.input.block_clear_status_id;
@@ -482,6 +486,11 @@ export function StatusesSection({ slug }: { slug: string }) {
         slug={slug}
         status={status}
         shown={isOpen && draft ? draft : saved}
+        progress={
+          isOpen && draft
+            ? progressAs(statuses.data, status.id, draft.category)
+            : status.progress
+        }
         isOpen={isOpen}
         uses={usageById.get(status.id)}
         canManage={canManage}
@@ -535,7 +544,16 @@ export function StatusesSection({ slug }: { slug: string }) {
                   >
                     {draft.name.trim() ? (
                       <StatusPill
-                        status={{ name: draft.name.trim(), color: draft.color }}
+                        status={{
+                          name: draft.name.trim(),
+                          color: draft.color,
+                          category: draft.category,
+                          progress: progressAs(
+                            statuses.data,
+                            null,
+                            draft.category,
+                          ),
+                        }}
                       />
                     ) : (
                       <span className="todou-setting-row-unnamed">
@@ -681,6 +699,20 @@ function deleteBlock(
   return null;
 }
 
+/** How far along a status stands once it is saved as that; a new one is last. */
+function progressAs(
+  statuses: readonly Status[],
+  id: number | null,
+  category: Category,
+): Status["progress"] {
+  const saved = { id: id ?? -1, category, position: Number.POSITIVE_INFINITY };
+  const all: Array<Pick<Status, "id" | "category" | "position">> =
+    id === null
+      ? [...statuses, saved]
+      : statuses.map((s) => (s.id === id ? { ...s, category } : s));
+  return withProgress(all).find((s) => s.id === saved.id)?.progress;
+}
+
 function exceptionText(
   category: string,
   role: string,
@@ -710,6 +742,7 @@ function StatusRow({
   slug,
   status,
   shown,
+  progress,
   isOpen,
   uses,
   canManage,
@@ -720,6 +753,7 @@ function StatusRow({
   status: Status;
   /** The saved status, or the open row's draft, which the row previews. */
   shown: Draft;
+  progress: Status["progress"];
   isOpen: boolean;
   uses: StatusUsage | undefined;
   canManage: boolean;
@@ -731,7 +765,14 @@ function StatusRow({
 
   const body = (
     <>
-      <StatusPill status={{ name: pillName, color: shown.color }} />
+      <StatusPill
+        status={{
+          name: pillName,
+          color: shown.color,
+          category: shown.category,
+          progress,
+        }}
+      />
       {shown.isDefault && <Badge variant="outline">default</Badge>}
       {tags && <span className="todou-setting-row-note">{tags}</span>}
     </>

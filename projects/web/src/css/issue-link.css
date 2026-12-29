@@ -3,15 +3,11 @@
     .todou-issue-link {
       /* Drawn by `rich-chip.css`, in a text and in a row alike. */
     }
-    .todou-issue-status-icon {
-      color: var(--todou-status);
-    }
+    /* A status's glyph, drawn by `status-pill.css`, with its middle at that of
+       the number's capitals: `align-middle` is the middle of small letters,
+       1.3px under it (T-1217). In a text `rich-chip.css` places it. */
     .todou-issue-link-icon {
-      @apply size-3.5;
-    }
-    /* A status of a category this client does not know. */
-    .todou-issue-link-icon-unknown {
-      @apply text-muted-foreground;
+      @apply mr-1 align-[-0.185em];
     }
     .todou-issue-link-ref {
       @apply font-mono;

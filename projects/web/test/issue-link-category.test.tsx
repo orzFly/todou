@@ -7,6 +7,7 @@ import { issueRefQuery } from "../src/api/issue-refs.ts";
 import { referenceConfigQuery } from "../src/api/references.ts";
 import { IssueLink } from "../src/components/shared/issue-link.tsx";
 import { renderWithProviders } from "./render.tsx";
+import { glyphOf } from "./status-glyph.ts";
 import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
@@ -106,32 +107,29 @@ afterEach(() => {
 
 describe("IssueLink status category", () => {
   it.each([
-    ["open", "lucide-circle-dot", "lucide-circle-slash"],
-    ["closed", "lucide-circle-slash", "lucide-circle-dot"],
+    ["open", 0, 0],
+    ["open", 0.5, 0.5],
+    // From a server that does not say how far along it is.
+    ["open", undefined, 0],
+    ["closed", null, "closed"],
   ] as const)(
-    "preserves the %s icon and status color",
-    async (category, icon, other) => {
+    "draws the glyph of the status, %s and %s along",
+    async (category, progress, says) => {
       const item = refItem();
-      item.status.category = category;
+      Object.assign(item.status, { category, progress });
       const view = renderReference(item);
       const link = await view.findByRole("link", { name: /Referenced card/ });
       expect(link.getAttribute("href")).toBe("/projects/p/issues/7");
-      expect(link.querySelector(`svg.${icon}`)).not.toBeNull();
-      expect(link.querySelector(`svg.${other}, svg.lucide-circle`)).toBeNull();
-      const drawn = link.querySelector("svg") as SVGElement;
-      expect(drawn.style.getPropertyValue("--todou-status")).toBe(
-        item.status.color,
-      );
+      expect(glyphOf(link)).toEqual({ colour: item.status.color, says });
       // Its hue, at a lightness that is seen (T-1207).
-      expect(look.on(drawn).color).toContain("var(--rich-chip-status)");
-      expect(look.on(drawn)["--rich-chip-status"]).toContain(
-        "var(--todou-status)",
+      expect(look.on(link.querySelector("svg") as Element).color).toContain(
+        "from var(--todou-status)",
       );
     },
   );
 
   it.each(["future_category", "constructor", "__proto__"])(
-    "renders a neutral icon for unknown category %s",
+    "says neither open nor closed for unknown category %s",
     async (category) => {
       const item = refItem();
       Object.assign(item.status, { category });
@@ -139,16 +137,13 @@ describe("IssueLink status category", () => {
       const link = await view.findByRole("link", { name: /Referenced card/ });
       expect(link.getAttribute("href")).toBe("/projects/p/issues/7");
       expect(link.textContent).toContain("T-7");
-      expect(
-        link.querySelector("svg.lucide-circle-dot, svg.lucide-circle-slash"),
-      ).toBeNull();
-      const icon = link.querySelector("svg.lucide-circle");
-      expect(icon).not.toBeNull();
-      expect(look.on(icon as Element)).toMatchObject(
-        look.words("text-muted-foreground"),
+      expect(glyphOf(link)).toEqual({
+        colour: item.status.color,
+        says: "unknown",
+      });
+      expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
       );
-      expect(icon?.getAttribute("aria-hidden")).toBe("true");
-      expect(icon?.getAttribute("style")).toBeNull();
     },
   );
 

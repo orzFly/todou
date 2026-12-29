@@ -15,7 +15,7 @@ import {
   FieldValue,
   SidebarSection,
 } from "@/components/issue/sidebar-section.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import { StatusName } from "@/components/issue/status-pill.tsx";
 import { IssueLink } from "@/components/shared/issue-link.tsx";
 import { TrashedBlocker } from "@/components/shared/trashed-blocker.tsx";
 import { holds } from "@/lib/blocks.ts";
@@ -223,7 +223,7 @@ function BlockRow({
         </span>
         {resolved != null && (
           <span className="todou-blocks-row-status block">
-            <StatusPill status={resolved.status} />
+            <StatusName status={resolved.status} />
           </span>
         )}
       </span>

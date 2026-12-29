@@ -494,9 +494,9 @@ describe("EventGroup", () => {
     );
     const group = await findByTestId("event-group");
     expect(sentenceOf(group)).toBe("moved Todo→In Progress");
-    // One dot per pill; the arrow between them is plain text.
+    // One glyph per pill; the arrow between them is plain text.
     expect(
-      group.querySelectorAll(".todou-event-group-names span[aria-hidden]"),
+      group.querySelectorAll(".todou-event-group-names .todou-status-glyph"),
     ).toHaveLength(2);
   });
 
@@ -1294,7 +1294,22 @@ describe("EventGroup", () => {
     // Two icons carrying no geometry at all would also be "equal", and the
     // absolute values are pinned one test above.
     expect(onReferences).toHaveProperty("width");
-    expect(onAttachments).toEqual(onReferences);
+    for (const same of ["display", "height", "vertical-align"])
+      expect(onAttachments[same], same).toBe(onReferences[same]);
+    // A status's glyph is narrower than a file's icon, and stands further
+    // from its words (T-1222): the words of both start at one place.
+    const room = (icon: Record<string, string>) =>
+      ["width", "margin-right"]
+        .map((side) =>
+          Number(
+            /^calc\(var\(--spacing\) \* ([\d.]+)\)$/.exec(
+              icon[side] ?? "",
+            )?.[1] ?? 1,
+          ),
+        )
+        .reduce((sum, steps) => sum + steps);
+    expect(room(onReferences)).toBe(4);
+    expect(room(onAttachments)).toBe(4);
   });
 
   it("gives every resolved annotation a row, counting annotations", async () => {

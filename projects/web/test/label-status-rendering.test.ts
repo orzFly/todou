@@ -139,10 +139,15 @@ const ALLOWED_PROPS: Record<string, string[]> = {
   LabelChip: ["label"],
   LabelChips: ["labels"],
   StatusPill: ["status"],
+  // The name alone, beside a reference that has the glyph (T-1222).
+  StatusName: ["status"],
+  // Where it stands in a line of words is the caller's to say, and nothing
+  // else of it (T-1222).
+  StatusGlyph: ["status", "className"],
   // The dot's cell doubles as a board column's or list group's select-all
   // box (T-732, T-768). `as` and `id` make the name its section's heading,
   // an element and its address with no look of their own (T-797).
-  // `apart` says where that box stands: before the stake rather than in its
+  // `apart` says where that box stands: before the glyph rather than in its
   // cell (T-1085).
   StatusHeading: ["status", "select", "as", "id", "apart"],
 };
@@ -292,16 +297,19 @@ describe("labels and statuses are drawn only by their components (T-715)", () =>
   it("gives the owner components no styling props", () => {
     const owners = all.filter(({ file }) => OWNERS.has(file));
     expect(owners.flatMap((s) => extraProps(s.file, s.source))).toEqual([]);
-    // The six entry points, so a seventh is a decision rather than a drift.
-    // The fifth, a board column's colour, was T-915's; the sixth, the colour
-    // a box is drawn in for the status it stands for, T-1085's.
+    // The entry points, so that one more is a decision rather than a drift. A
+    // board column's colour was T-915's; the colour a box is drawn in for the
+    // status it stands for, T-1085's; the glyph alone before a reference, and
+    // the name alone beside one, T-1222's.
     const exported = owners.flatMap((s) =>
       [...s.source.matchAll(/export function (\w+)/g)].map((m) => m[1]),
     );
     expect(exported.sort()).toEqual([
       "LabelChip",
       "LabelChips",
+      "StatusGlyph",
       "StatusHeading",
+      "StatusName",
       "StatusPill",
       "statusColor",
       "statusColumnColor",
@@ -651,7 +659,7 @@ describe("one status picker, one row height (T-739)", () => {
     );
     const status = withStatus(
       { label: "Todo" },
-      { name: "Todo", color: "#6b7280" },
+      { name: "Todo", color: "#6b7280", category: "open" },
     );
     const label = withLabel(
       { label: "bug" },

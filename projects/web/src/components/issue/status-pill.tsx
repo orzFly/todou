@@ -1,16 +1,104 @@
 import { Checkbox, SelectSlot } from "@orz/ui/components/checkbox";
-import type { Status } from "@todou/shared";
+import { enumLookup, type Status } from "@todou/shared";
+import { clsx } from "clsx";
 import type { CSSProperties } from "react";
+
+/**
+ * What a drawing of a status needs. Its project may have deleted it: the
+ * timeline of a card that was in it knows no more than its name.
+ */
+export type StatusFace = Pick<Status, "name" | "color" | "progress"> & {
+  category: Status["category"] | "deleted";
+};
+
+/**
+ * The glyph of a status, before its name and before a reference to a card in
+ * it (T-1222): a cup that fills as the status stands further along its
+ * project, open at the top until the status is a closed one, which has the lid
+ * on. A skin may draw another in its place, by hiding what is in it.
+ *
+ * `className` is for where it stands, which is all that callers differ in.
+ *
+ * Its lines are on whole pixels at the 14px it has in a row, or an ordinary
+ * screen blurs them.
+ */
+export function StatusGlyph({
+  status,
+  className,
+}: {
+  status: Omit<StatusFace, "name">;
+  className?: string;
+}) {
+  const { category, progress } = status;
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 12 14"
+      fill="currentColor"
+      className={clsx("todou-status-glyph shrink-0", className)}
+      data-closed={category === "closed" ? "" : undefined}
+      style={statusColor(status)}
+    >
+      {enumLookup(
+        { open: <Cup level={progress ?? 0} />, closed: CLOSED_CUP },
+        category,
+        () => NO_CUP,
+        "issue status category",
+      )}
+    </svg>
+  );
+}
+
+function Cup({ level }: { level: number }) {
+  return (
+    <>
+      <path d="M1 2H11V13H1z" opacity={0.2} />
+      {level > 0 && (
+        // Two pixels of the rim stay dry, however far along it is.
+        <path d={`M1 ${(12 - 10 * level).toFixed(2)}H11V13H1z`} />
+      )}
+      <path
+        d="M1 1V11a2 2 0 0 0 2 2H9a2 2 0 0 0 2-2V1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+      />
+    </>
+  );
+}
+
+const CLOSED_CUP = (
+  <path d="M2 0H10A2 2 0 0 1 12 2V3H0V2A2 2 0 0 1 2 0zM0 5H12V11A3 3 0 0 1 9 14H3A3 3 0 0 1 0 11z" />
+);
+
+/** Neither open nor closed: deleted since, or of a kind not known here. */
+const NO_CUP = (
+  <>
+    <path d="M1 1H11V13H1z" opacity={0.2} />
+    <rect
+      x={1}
+      y={1}
+      width={10}
+      height={12}
+      rx={2}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    />
+  </>
+);
 
 /**
  * The only drawing of a status (T-715), in menus and completions as much as
  * on a card: no styling props, and `label-status-rendering.test.ts` fails on
  * any drawing that goes around it. The sanctioned exceptions are below:
- * StatusHeading, the colour of a board column (`statusColumnColor`, T-915),
- * and that of a groove, a block or a reference's glyph in a status's colour
- * (`statusColor`, T-1085, T-1207).
+ * StatusHeading, the name beside a reference that has the glyph already
+ * (`StatusName`, T-1222), the colour of a board column (`statusColumnColor`,
+ * T-915), and that of a groove or a block in a status's colour (`statusColor`,
+ * T-1085).
  *
- * No box: a stake in its colour and the name, so it reads apart from a label
+ * No box: its glyph and the name, so it reads apart from a label
  * chip at a glance (T-798). `shrink-0` because on a shared line the labels are
  * what give ground, and `max-w-full` because a name can be longer than the line
  * (T-1251): it is cut there, and never pushes past it. In a sentence its name stands on the words' baseline, which is
@@ -20,27 +108,34 @@ import type { CSSProperties } from "react";
  * The prop is only the face of a status so that timeline events, whose
  * payloads are name-and-id snapshots, can render one too.
  */
-export function StatusPill({
-  status,
-}: {
-  status: Pick<Status, "name" | "color">;
-}) {
+export function StatusPill({ status }: { status: StatusFace }) {
   return (
     <span
       className="todou-status-pill inline-flex max-w-full shrink-0 items-center whitespace-nowrap"
       title={status.name}
     >
-      <span
-        className="todou-status-pill-dot shrink-0"
-        style={{ backgroundColor: status.color }}
-        aria-hidden
-      />
-      {/* The pill's baseline is its name's: the stake, which comes first, has
+      <StatusGlyph status={status} />
+      {/* The pill's baseline is its name's: the glyph, which comes first, has
           none and would lend its foot. Cut on one axis alone, or Safari
           takes the foot of the name's box for its baseline (T-574). */}
       <span className="min-w-0 self-baseline overflow-x-clip text-ellipsis">
         {status.name}
       </span>
+    </span>
+  );
+}
+
+/**
+ * A status by its name, on the line of a reference to the card that is in it:
+ * the glyph is before the reference, and a second one says nothing (T-1222).
+ */
+export function StatusName({ status }: { status: Pick<Status, "name"> }) {
+  return (
+    <span
+      className="todou-status-name inline-block max-w-full overflow-x-clip text-ellipsis whitespace-nowrap"
+      title={status.name}
+    >
+      {status.name}
     </span>
   );
 }
@@ -67,7 +162,7 @@ export function statusColor(status: Pick<Status, "color">): CSSProperties {
  * count beside it (T-303).
  *
  * `select` is behaviour, not a second drawing: the select-all box of a board
- * column takes the stake's cell, so the name does not move when it appears
+ * column takes the glyph's cell, so the name does not move when it appears
  * (T-732), and that of a list's group stands `apart`. The caller's row passes
  * `revealed` while the pointer is on it, which shows the box. Without it the
  * output is what it always was.
@@ -83,11 +178,11 @@ export function StatusHeading({
   id,
   apart = false,
 }: {
-  status: Pick<Status, "name" | "color">;
+  status: StatusFace;
   as?: "span" | "h2";
   id?: string;
   /**
-   * The box keeps a place of its own before the colour, over the boxes of the
+   * The box keeps a place of its own before the glyph, over the boxes of the
    * rows below it, where a list's rows have a column of them.
    */
   apart?: boolean;
@@ -101,13 +196,7 @@ export function StatusHeading({
   };
 }) {
   const Name = as;
-  const dot = (
-    <span
-      className="todou-status-heading-dot shrink-0"
-      style={{ backgroundColor: status.color }}
-      aria-hidden
-    />
-  );
+  const glyph = <StatusGlyph status={status} />;
   return (
     <>
       {select && apart ? (
@@ -120,11 +209,11 @@ export function StatusHeading({
             data-revealed={select.revealed && !select.disabled ? "" : undefined}
             className="todou-status-heading-box touch:hidden"
           />
-          {dot}
+          {glyph}
         </>
       ) : select ? (
         <SelectSlot
-          icon={dot}
+          icon={glyph}
           revealed={select.revealed && !select.disabled}
           aria-label={select.label}
           checked={select.indeterminate ? "indeterminate" : select.checked}
@@ -134,7 +223,7 @@ export function StatusHeading({
           className="touch:pointer-events-none"
         />
       ) : (
-        dot
+        glyph
       )}
       <Name id={id} className="todou-status-heading-name min-w-0 truncate">
         {status.name}

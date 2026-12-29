@@ -139,21 +139,12 @@
       outline-offset: -2px;
     }
 
-    /* A list whose groups are statuses leaves it at the colour in each row,
-       which was an empty box here. The name is back on a row of two lines. One
-       of one line has no room for it, under the head that has said it: there it
-       is a ring, which tells what the box is for. */
+    /* A list whose groups are statuses leaves it at the glyph in each row. The
+       name is back on a row of two lines. One of one line has no room for it,
+       under the head that has said it. */
     .todou-issue-list-head:has(.todou-status-heading) + ul .todou-status-pill {
       gap: 6px;
       font-size: 13px;
-    }
-    @container (min-width: 700px) {
-      .todou-issue-list-head:has(.todou-status-heading)
-        + ul
-        .todou-issue-row-status
-        .todou-status-pill-dot {
-        border: 2px solid;
-      }
     }
   }
 }

@@ -94,6 +94,14 @@
     margin-top: 0;
     vertical-align: -0.125em;
   }
+  /* the orb before a reference is as large as the one before a status's name,
+     and its middle is that of the number's capitals */
+  .todou-rich-chip .todou-status-glyph.todou-issue-link-icon:nth-child(n) {
+    width: 0.85em;
+    height: 0.85em;
+    margin: 0 0.3em 0 0;
+    vertical-align: -0.075em;
+  }
 
   /* A finger's button in a line of words has no baseline to stand on. */
   @media (pointer: coarse) {

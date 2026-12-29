@@ -508,7 +508,7 @@ describe.each(sources)("%s comment display through MarkdownView", (source) => {
           expect(link.textContent).toBe(labels.join(" "));
           expect(link.querySelectorAll("svg")).toHaveLength(1);
           expect(
-            link.querySelector("svg")?.classList.contains("lucide-circle-dot"),
+            link.querySelector("svg")?.classList.contains("todou-status-glyph"),
           ).toBe(true);
           expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
             "true",

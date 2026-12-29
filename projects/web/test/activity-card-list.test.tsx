@@ -18,6 +18,7 @@ import {
 import { hasEmptyStateIcon } from "./empty-state.ts";
 import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { glyphOf } from "./status-glyph.ts";
 import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
@@ -395,12 +396,12 @@ describe("ActivityCardList cards", () => {
     expect(within(second).getByText("Beta Tools")).not.toBeNull();
     expect(within(second).getByText("#42")).not.toBeNull();
     expect(within(second).queryByText("AX-42")).toBeNull();
-    // The status's colour is its stake's, drawn in the pill beside its name
+    // The status's colour is its glyph's, drawn in the pill beside its name
     // (T-952).
-    const dotOf = (name: HTMLElement) =>
-      (name.previousElementSibling as HTMLElement).style.backgroundColor;
-    expect(dotOf(within(first).getByText("In review"))).toBe("#8844cc");
-    expect(dotOf(within(second).getByText("Done"))).toBe("#228844");
+    const colourOf = (name: HTMLElement) =>
+      glyphOf(name.previousElementSibling)?.colour;
+    expect(colourOf(within(first).getByText("In review"))).toBe("#8844cc");
+    expect(colourOf(within(second).getByText("Done"))).toBe("#228844");
     expect(within(first).queryByText("Done")).toBeNull();
     expect(within(second).queryByText("In review")).toBeNull();
 

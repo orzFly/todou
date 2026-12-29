@@ -161,11 +161,10 @@ const boxOf = (byline: HTMLElement) =>
 /** Not faded: what an element is that nothing says otherwise of. */
 const DRAWN = [undefined, "1", "100%"];
 
-/** Anything in the row painted a colour inline: a status's stake. */
-const painted = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>("span[style]")].filter(
-    (span) => span.style.backgroundColor !== "",
-  );
+/** Anything in the row that is drawn in a status's colour: its glyph. */
+const painted = (root: HTMLElement) => [
+  ...root.querySelectorAll(".todou-status-glyph, [style*=background-color]"),
+];
 
 const holding = {
   edge_id: 1,
@@ -249,10 +248,10 @@ describe("IssueRow's two bands (T-935)", () => {
       status: <IssueRowStatus status={status} />,
       select: { checked: false, onToggle: vi.fn() },
     });
-    const dots = painted(row);
-    expect(dots).toHaveLength(1);
-    expect(byline.contains(dots[0] as HTMLElement)).toBe(true);
-    expect(dots[0]?.nextElementSibling?.textContent).toBe(status.name);
+    const glyphs = painted(row);
+    expect(glyphs).toHaveLength(1);
+    expect(byline.contains(glyphs[0] as Element)).toBe(true);
+    expect(glyphs[0]?.nextElementSibling?.textContent).toBe(status.name);
   });
 
   it("draws no status dot of its own: a status is its caller's, whole (T-952)", async () => {
@@ -701,19 +700,19 @@ describe("IssueRowStatus (T-981)", () => {
     }
   });
 
-  it("never shrinks, and keeps its stake right ahead of its name (T-952)", () => {
+  it("never shrinks, and keeps its glyph right ahead of its name (T-952)", () => {
     for (const props of [
       { status },
       { status, statuses, onStatus: vi.fn() },
     ] satisfies ComponentProps<typeof IssueRowStatus>[]) {
       const { outer } = renderStatus(props);
       expect(look.on(outer)).toMatchObject(look.words("flex shrink-0"));
-      const dots = painted(outer);
-      expect(dots).toHaveLength(1);
-      expect(look.on(dots[0] as Element)).toMatchObject(
-        look.words("h-3.5 w-1 rounded-full"),
+      const glyphs = painted(outer);
+      expect(glyphs).toHaveLength(1);
+      expect(look.on(glyphs[0] as Element)).toMatchObject(
+        look.words("h-3.5 w-3"),
       );
-      expect(dots[0]?.nextElementSibling?.textContent).toBe(status.name);
+      expect(glyphs[0]?.nextElementSibling?.textContent).toBe(status.name);
     }
   });
 

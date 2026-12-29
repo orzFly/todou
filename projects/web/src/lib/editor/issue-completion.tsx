@@ -5,19 +5,18 @@ import {
   reactOption,
 } from "@orz/ui-codemirror/extensions/completion";
 import { displayTitle, type IssueListItem, type Status } from "@todou/shared";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
-import { IssueStatusIcon } from "@/components/shared/issue-link.tsx";
+import { StatusGlyph, StatusName } from "@/components/issue/status-pill.tsx";
 import { refColumnWidth } from "@/components/shared/issue-ref.tsx";
 
 type CompletedIssue = {
-  status: Pick<Status, "name" | "color" | "category">;
+  status: Status;
   untitled: boolean;
 };
 
 /**
  * Completion rows that name a card draw it as the reference picker does
- * (T-747): the icon the reference will carry once written, the ref, the
- * title and the status pill.
+ * (T-747): the glyph the reference will carry once written, the ref, the
+ * title and, as the glyph is there already, the name of the status (T-1222).
  *
  * A WeakMap for the reason `user-completion.tsx` gives: CodeMirror owns the
  * `Completion` shape.
@@ -51,7 +50,13 @@ export function issueIconOption() {
   return reactOption(20, "cm-completionIssueIcon", (completion) => {
     const issue = issues.get(completion);
     if (issue === undefined) return null;
-    return <IssueStatusIcon status={issue.status} className="size-3.5" />;
+    // In a box of its own: orz draws an `svg` there as wide as the column, which
+    // is not a glyph's size, a cup's or that of a skin's (T-1222).
+    return (
+      <span className="flex">
+        <StatusGlyph status={issue.status} />
+      </span>
+    );
   });
 }
 
@@ -64,7 +69,7 @@ export function issueStatusOption() {
   return reactOption(90, "cm-completionStatus", (completion) => {
     const issue = issues.get(completion);
     if (issue === undefined) return null;
-    return <StatusPill status={issue.status} />;
+    return <StatusName status={issue.status} />;
   });
 }
 

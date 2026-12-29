@@ -43,9 +43,11 @@ const review = (verdict: string) =>
     payload: { verdict, version: 2, annotation_count: 0 },
   });
 
-it("lends a status's name to the line's baseline, not the stake before it (T-1085)", () => {
+it("lends a status's name to the line's baseline, not the glyph before it (T-1085)", () => {
   const { container } = render(
-    <StatusPill status={{ name: "Next", color: "#06b6d4" }} />,
+    <StatusPill
+      status={{ name: "Next", color: "#06b6d4", category: "open" }}
+    />,
   );
   const pill = container.firstElementChild as HTMLElement;
   // In a row that aligns baselines a flex box offers that of its one item that

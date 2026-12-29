@@ -21,6 +21,6 @@ export function expectPlainRef(link: Element, look: TodouLook): void {
   expect(link.querySelector(".inline-flex, .truncate, .flex-none")).toBeNull();
   expect(link.querySelector(".todou-comment-reference--place-body")).toBeNull();
   expect(look.on(link.querySelector("svg") as Element)).toMatchObject(
-    look.words("mr-0.5 inline size-3.5 align-[-0.185em]"),
+    look.words("mr-1 inline h-3.5 w-3 align-[-0.185em]"),
   );
 }

@@ -199,15 +199,17 @@ const least = (ink: string, ground: string[]) =>
   );
 
 /**
- * What is written or drawn in `part`, but for faces and labels: their colours
- * are their own, in every row.
+ * What is written or drawn in `part`, but for faces, labels and statuses: their
+ * colours are their own, in every row.
  */
 const inked = (part: Element) =>
   [...part.querySelectorAll("*")]
     .concat(part)
     .filter(
       (el) =>
-        !el.closest(".orz-avatar, .orz-badge--variant-marker") &&
+        !el.closest(
+          ".orz-avatar, .orz-badge--variant-marker, .todou-status-glyph",
+        ) &&
         (el.tagName === "svg" ||
           (!el.closest("svg") &&
             [...el.childNodes].some(
@@ -277,8 +279,8 @@ describe("Luna Desk: the row whose card is open (T-1145)", () => {
 
   it("rings the status, which may be this blue itself, in white", async () => {
     const row = await openRow(false);
-    const dot = row.querySelector(".todou-status-pill-dot") as Element;
-    const { own, names } = drawn(dot);
+    const orb = row.querySelector(".todou-status-glyph") as Element;
+    const { own, names } = drawn(orb);
     expect(said(own["box-shadow"], names)).toBe("0 0 0 1px #fff");
   });
 });

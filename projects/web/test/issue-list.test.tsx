@@ -182,9 +182,11 @@ describe("patchIssueStatus (optimistic cache update)", () => {
 });
 
 describe("presentational chips", () => {
-  it("renders status name with its color dot", () => {
+  it("renders status name with its glyph", () => {
     const { getByText } = render(
-      <StatusPill status={{ name: "In Progress", color: "#3b82f6" }} />,
+      <StatusPill
+        status={{ name: "In Progress", color: "#3b82f6", category: "open" }}
+      />,
     );
     expect(getByText("In Progress")).toBeTruthy();
   });
@@ -267,9 +269,11 @@ describe("presentational chips", () => {
     ).toEqual(["needs-brainstorm", "urgent", "area:web", "kind:feature"]);
   });
 
-  it("draws a status as its dot and name, with no box (T-798)", () => {
+  it("draws a status as its glyph and name, with no box (T-798)", () => {
     const pill = render(
-      <StatusPill status={{ name: "Todo", color: "#3b82f6" }} />,
+      <StatusPill
+        status={{ name: "Todo", color: "#3b82f6", category: "open" }}
+      />,
     ).container.firstElementChild as Element;
     const drawn = look.on(pill);
     expect(drawn).toMatchObject({

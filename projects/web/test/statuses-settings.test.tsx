@@ -1,7 +1,13 @@
 import { hasUnsavedWork } from "@orz/ui/lib/unsaved-guard";
 import { sel } from "@orz/ui/names";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { Project, Settings, Status, StatusUsage } from "@todou/shared";
+import {
+  type Project,
+  type Settings,
+  type Status,
+  type StatusUsage,
+  withProgress,
+} from "@todou/shared";
 import { type Action, type ExternalToast, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { insightsSettingsQuery } from "../src/api/insights.ts";
@@ -12,6 +18,7 @@ import {
 } from "../src/api/queries.ts";
 import { StatusesSection } from "../src/components/settings/statuses-section.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { glyphOf } from "./status-glyph.ts";
 import { todouLook } from "./todou-look.ts";
 
 // `toast(...)` itself is a call to watch, its methods (`toast.error`) stay
@@ -293,6 +300,37 @@ describe("Statuses settings (T-712)", () => {
       block_clear_status_id: SHIPPED,
     });
     await waitFor(() => expect(announced()).toBe("Backlog, position 2 of 8."));
+  });
+
+  it("fills the cups in the new order before the server has answered (T-1222)", async () => {
+    stubFetch();
+    const answer = fetch;
+    vi.stubGlobal("fetch", ((input: unknown, init?: RequestInit) =>
+      String(input).endsWith("/statuses/order")
+        ? new Promise(() => {})
+        : answer(input as string, init)) as typeof fetch);
+    await renderSection({ statuses: withProgress(STATUSES) });
+    const says = () =>
+      ["Backlog", "Todo", "Next"].map(
+        (name) => glyphOf(screen.getByText(name).closest("li"))?.says,
+      );
+    expect(says()).toEqual([0, 0.167, 0.333]);
+    fireEvent.click(moveButton("Backlog", "down"));
+    await waitFor(() => expect(says()).toEqual([0.167, 0, 0.333]));
+  });
+
+  it("previews how far along a status is, in the category being picked (T-1222)", async () => {
+    stubFetch();
+    await renderSection({ statuses: withProgress(STATUSES) });
+    const row = screen.getByLabelText("edit status Next");
+    fireEvent.click(row);
+    expect(glyphOf(row)?.says).toBe(0.333);
+    fireEvent.click(screen.getByRole("radio", { name: "Closed" }));
+    expect(glyphOf(row)?.says).toBe("closed");
+    // The others are as they are saved.
+    expect(glyphOf(screen.getByLabelText("edit status Shipped"))?.says).toBe(
+      0.833,
+    );
   });
 
   // The buttons and Alt+arrows go through the same `onMove` a drop does,

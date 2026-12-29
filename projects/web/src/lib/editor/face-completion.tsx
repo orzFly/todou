@@ -3,9 +3,12 @@ import {
   completionRowClass,
   reactOption,
 } from "@orz/ui-codemirror/extensions/completion";
-import type { Label, Status } from "@todou/shared";
+import type { Label } from "@todou/shared";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
-import { StatusPill } from "@/components/issue/status-pill.tsx";
+import {
+  type StatusFace,
+  StatusPill,
+} from "@/components/issue/status-pill.tsx";
 
 /**
  * Completion rows that name a status or a label draw it the way every picker
@@ -17,12 +20,12 @@ import { StatusPill } from "@/components/issue/status-pill.tsx";
  */
 const faces = new WeakMap<
   Completion,
-  { status: Pick<Status, "name" | "color"> } | { label: Label }
+  { status: StatusFace } | { label: Label }
 >();
 
 export function withStatus<C extends Completion>(
   completion: C,
-  status: Pick<Status, "name" | "color">,
+  status: StatusFace,
 ): C {
   faces.set(completion, { status });
   return completion;
@@ -59,19 +62,17 @@ export function faceOption() {
  * arrow, then the pill (T-926). The row carries no detail of its own, or
  * the name would be printed twice.
  */
-const targets = new WeakMap<Completion, Pick<Status, "name" | "color">>();
+const targets = new WeakMap<Completion, StatusFace>();
 
 export function withStatusTarget<C extends Completion>(
   completion: C,
-  status: Pick<Status, "name" | "color">,
+  status: StatusFace,
 ): C {
   targets.set(completion, status);
   return completion;
 }
 
-export function statusTargetOf(
-  completion: Completion,
-): Pick<Status, "name" | "color"> | undefined {
+export function statusTargetOf(completion: Completion): StatusFace | undefined {
   return targets.get(completion);
 }
 

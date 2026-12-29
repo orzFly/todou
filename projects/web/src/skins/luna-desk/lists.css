@@ -314,8 +314,6 @@
     display: inline-flex;
     opacity: 1;
   }
-  .todou-status-pill-dot,
-  .todou-status-heading-dot,
   .orz-board-column-title::before {
     flex: none;
     width: 11px;
@@ -329,7 +327,55 @@
     );
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 25%, transparent);
   }
-  .todou-status-pill {
+  /* A status is a glass orb, before its name and before a reference to a card
+     in it, in place of the cup (T-1222). Where colours are the reader's own
+     nothing would be left of an orb, and the cup stays, which is lines. */
+  @media not (forced-colors: active) {
+    /* over what a button in a row says of its icon */
+    .todou-status-glyph:nth-child(n):nth-child(n) {
+      width: 11px;
+      height: 11px;
+    }
+    .todou-status-glyph {
+      flex: none;
+      border-radius: 50%;
+      background-image: radial-gradient(
+        circle at 38% 26%,
+        color-mix(in oklab, var(--paper) 85%, transparent) 0,
+        color-mix(in oklab, var(--paper) 40%, transparent) 26%,
+        transparent 62%
+      );
+    }
+    /* The rim is its colour, as deep as it has to be to be seen: a project may
+       pick a very light one. */
+    .todou-status-glyph:not(.orz-skeleton) {
+      --glass: var(--todou-status, var(--dim));
+      background-color: var(--glass);
+      box-shadow: inset 0 0 0 1px
+        oklch(from var(--glass) min(l * 0.8, 0.575) c h);
+    }
+    .todou-status-glyph > * {
+      display: none;
+    }
+    /* A closed status has the lid on: dark at the top, where the glass of an
+       open one shines, and the light is on what is under the lid. */
+    .todou-status-glyph[data-closed] {
+      background-image:
+        linear-gradient(
+          color-mix(in oklab, var(--glass), #000 42%) 27%,
+          var(--paper) 27% 45.5%,
+          transparent 45.5%
+        ),
+        radial-gradient(
+          circle at 38% 62%,
+          color-mix(in oklab, var(--paper) 80%, transparent) 0,
+          color-mix(in oklab, var(--paper) 30%, transparent) 20%,
+          transparent 50%
+        );
+    }
+  }
+  .todou-status-pill,
+  .todou-status-name {
     gap: 6px;
     font-size: 13px;
     line-height: 18px;
@@ -440,7 +486,7 @@
     color: var(--paper);
   }
   /* a status may be any colour, this blue too */
-  .todou-issue-row[data-current] .todou-status-pill-dot {
+  .todou-issue-row[data-current] .todou-status-glyph {
     box-shadow: 0 0 0 1px var(--paper);
   }
   @media (hover: hover) {

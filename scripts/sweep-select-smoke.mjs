@@ -114,7 +114,7 @@ async function seed(stack) {
 
 /**
  * Where the list's boxes start, the bar's, the groups' and the rows', and what
- * comes after them: the stake of a group's status, and a row's title (T-1156).
+ * comes after them: the glyph of a group's status, and a row's title (T-1156).
  */
 function columns() {
   const lefts = (selector) =>
@@ -125,7 +125,7 @@ function columns() {
     bar: lefts('.todou-issue-list-bar [role="checkbox"]'),
     heads: lefts(".todou-status-heading-box"),
     boxes: lefts(".todou-issue-row-select"),
-    stakes: lefts(".todou-status-heading-dot"),
+    glyphs: lefts(".todou-status-heading > .todou-status-glyph"),
     titles: lefts(".todou-issue-row-title"),
   };
 }
@@ -403,7 +403,7 @@ async function main() {
             Object.values(lefts).every((list) => list.length > 0) &&
               new Set([...lefts.bar, ...lefts.heads, ...lefts.boxes]).size ===
                 1 &&
-              new Set([...lefts.stakes, ...lefts.titles]).size === 1,
+              new Set([...lefts.glyphs, ...lefts.titles]).size === 1,
             lefts,
           );
         }

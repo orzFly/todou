@@ -18,6 +18,7 @@ import {
 import { useUserEvents } from "../src/api/useUserEvents.ts";
 import { IssueLink } from "../src/components/shared/issue-link.tsx";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { glyphOf } from "./status-glyph.ts";
 
 /**
  * T-549: a rich reference must follow the card it names while the page that
@@ -176,11 +177,7 @@ function chip(container: HTMLElement, testId: string) {
   return {
     anchor,
     title: anchor?.getAttribute("title") ?? null,
-    icon:
-      anchor
-        ?.querySelector("svg")
-        ?.getAttribute("class")
-        ?.match(/lucide-circle[a-z-]*/)?.[0] ?? null,
+    glyph: glyphOf(anchor)?.says ?? null,
   };
 }
 
@@ -252,7 +249,7 @@ describe("rich references follow the card they name (T-549)", () => {
     const view = await mounted(client);
     expect(chip(view.container, "by-slug")).toMatchObject({
       title: "#1 Target B (Todo)",
-      icon: "lucide-circle-dot",
+      glyph: 0,
     });
     const anchors = ["by-slug", "by-id", "other"].map(
       (id) => chip(view.container, id).anchor,
@@ -266,7 +263,7 @@ describe("rich references follow the card they name (T-549)", () => {
       for (const id of ["by-slug", "by-id"]) {
         expect(chip(view.container, id)).toMatchObject({
           title: expect.stringContaining("Target B (renamed)"),
-          icon: "lucide-circle-slash",
+          glyph: "closed",
         });
         expect(chip(view.container, id).title).toContain("(Done)");
       }
@@ -302,6 +299,26 @@ describe("rich references follow the card they name (T-549)", () => {
     expect(list.mock.calls.length).toBe(listCalls);
   });
 
+  it("asks again how far along every card of the project is, when one of its statuses changes (T-1222)", async () => {
+    const client = seeded();
+    const view = await mounted(client);
+    const half = { ...TODO, progress: 0.5 };
+    server.set(1, card(1, "Target B", half));
+    server.set(2, card(2, "Unrelated", half));
+    // One that no chip here is in: a status before it, new or gone, moves it.
+    stream().emit("change", {
+      entity: "status",
+      id: 555,
+      action: "created",
+      project: SLUG,
+    });
+    await waitFor(() => {
+      for (const id of ["by-slug", "by-id", "other"]) {
+        expect(chip(view.container, id).glyph).toBe(0.5);
+      }
+    });
+  });
+
   it("shows the new state on returning to a page left while the card closed", async () => {
     const client = seeded();
     const view = await mounted(client);
@@ -321,7 +338,7 @@ describe("rich references follow the card they name (T-549)", () => {
     await waitFor(() =>
       expect(chip(view.container, "by-slug")).toMatchObject({
         title: "#1 Target B (renamed) (Done)",
-        icon: "lucide-circle-slash",
+        glyph: "closed",
       }),
     );
   });

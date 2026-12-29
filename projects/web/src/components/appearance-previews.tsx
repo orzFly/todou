@@ -27,6 +27,7 @@ import {
 } from "@/api/references.ts";
 import { IssueRow, IssueRows } from "@/components/issue/issue-row.tsx";
 import {
+  type StatusFace,
   StatusHeading,
   statusColumnColor,
 } from "@/components/issue/status-pill.tsx";
@@ -69,6 +70,7 @@ function previewIssue(
       position: category === "open" ? 1 : 2,
       is_default: false,
       remind_once: false,
+      progress: category === "open" ? 0.5 : null,
     },
     author: ALICE,
     assignees: [],
@@ -249,7 +251,12 @@ export function BoardPreview() {
   );
 }
 
-const COLUMN_STATUS = { name: "In Progress", color: "#3b82f6" };
+const COLUMN_STATUS: StatusFace = {
+  name: "In Progress",
+  color: "#3b82f6",
+  category: "open",
+  progress: 0.5,
+};
 
 /**
  * The width comes in from outside: it is this browser's, not a pref, and the

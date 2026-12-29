@@ -2,14 +2,12 @@ import { LinkChip } from "@orz/ui/components/link-chip";
 import type { ElementProps } from "@orz/ui-markdown";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  enumLookup,
   formatRef,
   type LinkTarget,
   parseInternalHref,
   type Status,
 } from "@todou/shared";
 import { clsx } from "clsx";
-import { CircleDotIcon, CircleIcon, CircleSlashIcon } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -29,7 +27,7 @@ import {
 } from "@/api/prefs.ts";
 import { projectsQuery } from "@/api/queries.ts";
 import { referenceConfigQuery } from "@/api/references.ts";
-import { statusColor } from "@/components/issue/status-pill.tsx";
+import { StatusGlyph } from "@/components/issue/status-pill.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { CommentHoverCard } from "@/components/shared/comment-hover-card.tsx";
 import { CommentReference } from "@/components/shared/comment-reference.tsx";
@@ -224,15 +222,6 @@ export function IssueLink({
   const currentNote = !isComment && onPageCard && !repeat;
   /** The non-body tail: in a body the ref is one of the `pieces` below. */
   const trailing = isComment || refLeads || inBody ? "" : spelled;
-  // A body glyph is sized and placed in `em` by the link it stands in, so that
-  // it follows a heading's font (T-495). In a row it is 14px, as the glyphs of
-  // the rows around it are, with its middle at that of the number's capitals:
-  // `align-middle` is the middle of small letters, 1.3px under it (T-1217). An
-  // issue chip's glyph is LinkChip's.
-  const iconClass = clsx(
-    "todou-issue-link-icon inline",
-    !inBody && "mr-0.5 align-[-0.185em]",
-  );
   // Whole, `T-` never ends a line without its number; another project's breaks
   // like any word, since with the slug it can be wider than a phone's column.
   const refClass = clsx(
@@ -333,7 +322,10 @@ export function IssueLink({
       {item && (
         <>
           {!chip && (
-            <IssueStatusIcon status={item.status} className={iconClass} />
+            <StatusGlyph
+              status={item.status}
+              className="todou-issue-link-icon inline"
+            />
           )}
           {isComment && (
             <CommentReference
@@ -416,14 +408,14 @@ export function IssueLink({
  * not remounted.
  */
 const glyphs = new WeakMap<
-  Pick<Status, "category" | "color">,
+  Status,
   (props: { className?: string }) => ReactNode
 >();
-function statusGlyph(status: Pick<Status, "category" | "color">) {
+function statusGlyph(status: Status) {
   let glyph = glyphs.get(status);
   if (glyph === undefined) {
     glyph = ({ className }) => (
-      <IssueStatusIcon
+      <StatusGlyph
         status={status}
         className={clsx("todou-issue-link-icon", className)}
       />
@@ -431,40 +423,6 @@ function statusGlyph(status: Pick<Status, "category" | "color">) {
     glyphs.set(status, glyph);
   }
   return glyph;
-}
-
-/**
- * The glyph a resolved reference leads with, coloured by its status. The
- * colour goes through a property, so that a reference in a text can draw it
- * as deep as it has to be to be seen there: the project picks it, and may pick
- * a very light one.
- */
-export function IssueStatusIcon({
-  status,
-  className,
-}: {
-  status: Pick<Status, "category" | "color">;
-  className: string;
-}) {
-  const drawn = {
-    "aria-hidden": true,
-    className: clsx("todou-issue-status-icon", className),
-    style: statusColor(status),
-  } as const;
-  return enumLookup(
-    {
-      open: <CircleDotIcon {...drawn} />,
-      closed: <CircleSlashIcon {...drawn} />,
-    },
-    status.category,
-    () => (
-      <CircleIcon
-        aria-hidden
-        className={clsx(className, "todou-issue-link-icon-unknown")}
-      />
-    ),
-    "issue status category",
-  );
 }
 
 /**

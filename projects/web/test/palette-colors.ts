@@ -130,7 +130,8 @@ function splitArgs(inner: string): string[] {
 /**
  * Evaluates a colour as a sheet writes it: a `var()`, which `tokens` holds by
  * its name without the `--orz-`; a token itself; `color-mix()`; or
- * `oklch(from …)` with a channel as it is or times a number. By CSS Color 5's
+ * `oklch(from …)` with a channel as it is or times a number, or the lightness
+ * held to one side of a number. By CSS Color 5's
  * rules: a missing share is the other's complement; Oklab mixes L, a and b
  * straight, Oklch mixes L and C straight and the hue the shorter way round.
  * Anything else throws rather than measuring a colour nobody draws.
@@ -148,7 +149,7 @@ export function evaluateColor(
   }
   if (/^(?:#|oklch\(\s*[\d.])/.test(text)) return parseToken(text);
   const relative =
-    /^oklch\(\s*from (var\([\w-]+\)) (l|calc\(.*?\)) (c|calc\(.*?\)) h\s*\)$/.exec(
+    /^oklch\(\s*from (var\([\w-]+\)) (l|(?:calc|min|max)\(.*?\)) (c|calc\(.*?\)) h\s*\)$/.exec(
       text,
     );
   if (relative) {
@@ -157,6 +158,8 @@ export function evaluateColor(
     const [l2, c2] = channels.map((channel, i) => {
       const value = i === 0 ? l : c;
       if (channel.length === 1) return value;
+      const held = /^(min|max)\(l, ?([\d.]+)\)$/.exec(channel);
+      if (held) return Math[held[1] as "min" | "max"](value, Number(held[2]));
       const times = /^calc\([lc] ?\* ?([\d.]+)\)$/.exec(channel);
       if (!times) throw new Error(`cannot read the channel ${channel}`);
       return value * Number(times[1]);

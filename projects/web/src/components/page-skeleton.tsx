@@ -430,7 +430,7 @@ export function IssueListBodySkeleton({
             {flat ? null : (
               <GroupHeader className="todou-status-heading" data-loading="">
                 <Skeleton className="todou-page-skeleton-box todou-status-heading-box touch:hidden" />
-                <Skeleton className="todou-status-heading-dot" />
+                <Skeleton className="todou-status-glyph" />
                 <Skeleton className="h-5 w-24" />
                 <Skeleton className="h-4 w-6" />
               </GroupHeader>
@@ -479,7 +479,7 @@ export function IssueRowBars({
           <Skeleton className="h-4 w-12" />
         </span>
         <span className="todou-issue-row-status items-center">
-          <Skeleton className="todou-status-pill-dot" />
+          <Skeleton className="todou-status-glyph" />
           <Skeleton className="h-3 w-12" />
         </span>
       </div>
@@ -1007,7 +1007,7 @@ function BoardSkeleton() {
               >
                 {/* In the middle of the box that takes its place. */}
                 <span className="flex w-4 justify-center touch:w-auto">
-                  <Skeleton className="todou-status-heading-dot" />
+                  <Skeleton className="todou-status-glyph" />
                 </span>
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="ml-auto h-4 w-6" />

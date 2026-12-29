@@ -44,6 +44,7 @@ import {
   renderWithProviders as renderWithRouter,
   testQueryClient,
 } from "./render.tsx";
+import { glyphOf } from "./status-glyph.ts";
 import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
@@ -417,6 +418,7 @@ describe("event entity resolution", () => {
     expect(resolveStatus({ id: 77, name: "Parked" }, new Map())).toEqual({
       name: "Parked",
       color: "#6b7280",
+      category: "deleted",
     });
   });
 
@@ -651,12 +653,12 @@ describe("timeline entities render like the rest of the app (T-171)", () => {
     const pill = (await findByText("In Progress")).parentElement;
     const action = pill?.parentElement;
     expect(action?.textContent).toBe("moved Todo → In Progress");
-    const stakes = [...(action?.querySelectorAll("span[aria-hidden]") ?? [])];
-    expect(stakes).toHaveLength(2);
-    for (const stake of stakes) {
-      expect(look.on(stake)).toMatchObject(
-        look.words("h-3.5 w-1 rounded-full"),
-      );
+    const glyphs = [...(action?.querySelectorAll("[aria-hidden]") ?? [])];
+    expect(glyphs).toHaveLength(2);
+    for (const glyph of glyphs) {
+      expect(look.on(glyph)).toMatchObject(look.words("h-3.5 w-3"));
+      // Of a project that has neither status any more.
+      expect(glyphOf(glyph)?.says).toBe("unknown");
     }
     // Where the line breaks, the arrow stays with the status it leaves.
     const [, leaves] = action?.childNodes ?? [];

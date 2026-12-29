@@ -431,7 +431,7 @@ describe("the shared skeletons (T-762)", () => {
     expect(look.on(reads as Element)).toMatchObject(look.words("px-3"));
   });
 
-  it("bars a row's byline as the ref, then the status's stake and name (T-981)", () => {
+  it("bars a row's byline as the ref, then the status's glyph and name (T-981)", () => {
     for (const dense of [false, true]) {
       const { container, unmount } = render(
         <IssueRowBars width="w-3/5" dense={dense} />,
@@ -443,18 +443,18 @@ describe("the shared skeletons (T-762)", () => {
       expect(ref?.children).toHaveLength(1);
       expect(bar.dataset.slot).toBe("skeleton");
       expect(bar.className).toContain("w-12");
-      // As the real status: a stake of 4 by 14 px, 7px ahead of its name.
+      // As the real status: a glyph of 12 by 14 px, 6px ahead of its name.
       expect(look.on(status as HTMLElement)).toMatchObject(
-        look.words("gap-1.75"),
+        look.words("gap-1.5"),
       );
       expect(look.of(".todou-status-pill")).toMatchObject(
-        look.words("gap-1.75"),
+        look.words("gap-1.5"),
       );
-      const [dot, name] = [...(status?.children ?? [])] as HTMLElement[];
+      const [glyph, name] = [...(status?.children ?? [])] as HTMLElement[];
       expect(status?.children).toHaveLength(2);
-      expect(dot?.dataset.slot).toBe("skeleton");
-      expect(look.on(dot as HTMLElement)).toMatchObject(
-        look.words("h-3.5 w-1 rounded-full"),
+      expect(glyph?.dataset.slot).toBe("skeleton");
+      expect(look.on(glyph as HTMLElement)).toMatchObject(
+        look.words("h-3.5 w-3"),
       );
       expect(name?.dataset.slot).toBe("skeleton");
       expect(name?.className).toContain("h-3");

@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { issueQuery } from "@/api/issues.ts";
 import { useRefPlacement } from "@/api/prefs.ts";
+import { StatusGlyph } from "@/components/issue/status-pill.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
-import { IssueStatusIcon } from "@/components/shared/issue-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { RICH_CHIP_SKIN } from "@/components/shared/rich-chip.ts";
 
@@ -45,10 +45,7 @@ export function TrashedBlocker({
           : `${title} ${spelled} (${status.name})`
       }
     >
-      <IssueStatusIcon
-        status={status}
-        className="todou-trashed-blocker-icon mr-0.5 inline align-[-0.185em]"
-      />
+      <StatusGlyph status={status} className="todou-issue-link-icon inline" />
       {/* Spaces outside the ref, as in IssueLink. */}
       {refLeads && (
         <>

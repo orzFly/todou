@@ -3,9 +3,6 @@
     .todou-trashed-blocker {
       /* Drawn as every reference is, by `rich-chip.css`. */
     }
-    .todou-trashed-blocker-icon {
-      @apply size-3.5;
-    }
     .todou-trashed-blocker-ref {
       @apply font-mono;
     }

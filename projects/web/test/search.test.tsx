@@ -84,6 +84,7 @@ import {
   seedMovedComment,
   seedSearchCommentContext,
 } from "./search-comment-fixture.ts";
+import { glyphOf } from "./status-glyph.ts";
 import { todouLook } from "./todou-look.ts";
 
 const look = await todouLook();
@@ -3091,8 +3092,8 @@ describe("SearchBox · todou's own rows on QueryBox (T-796)", () => {
     fireEvent.select(input);
     await waitFor(() => expect(rowTexts(utils.container)[0]).toBe("Next"));
     const [next] = optionsOf(utils.container);
-    expect(next?.querySelector("svg")).toBeNull();
-    expect(next?.querySelector(".todou-status-pill-dot")).not.toBeNull();
+    expect(next?.querySelectorAll("svg")).toHaveLength(1);
+    expect(glyphOf(next)).not.toBeNull();
   });
 
   it("offers `@me` once, as the viewer, and a member with their avatar", async () => {

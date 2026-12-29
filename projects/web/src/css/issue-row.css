@@ -26,7 +26,7 @@
       @apply px-3 py-2 text-ui;
     }
     /* A list's boxes are one column: a row's stands under its group's, and the
-       words start where the head has the stake of its status. A finger gets no
+       words start where the head has the glyph of its status. A finger gets no
        box, and the words the whole row. */
     @media not (pointer: coarse) {
       .todou-issue-row:has(> .todou-issue-row-select-area) {
@@ -107,7 +107,7 @@
     }
 
     .todou-issue-row-status {
-      @apply flex gap-1.75;
+      @apply flex gap-1.5;
     }
     .todou-issue-row-status--tone-muted {
       @apply text-muted-foreground;

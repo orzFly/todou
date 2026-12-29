@@ -19,7 +19,7 @@ function boxOf(apart: boolean, around = ""): Element {
     <div className={around}>
       <div className="todou-status-heading">
         <StatusHeading
-          status={{ name: "Todo", color: "#6b7280" }}
+          status={{ name: "Todo", color: "#6b7280", category: "open" }}
           apart={apart}
           select={{
             checked: false,

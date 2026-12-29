@@ -7,6 +7,7 @@ import { editorCompletion } from "../src/lib/editor/ref-completion.ts";
 import { commandCompletion } from "../src/lib/editor/slash-commands.ts";
 import { buildCommandRegistry } from "../src/lib/slash-commands.ts";
 import { cmType, cmView } from "./cm.ts";
+import { glyphOf } from "./status-glyph.ts";
 
 /**
  * The `/` panel's rows in a real editor (T-926): a command that moves the
@@ -117,13 +118,14 @@ describe("a status command's row in the / panel (T-926)", () => {
       // It starts and is coloured where every other row's words are.
       expect(target?.classList).toContain("cm-completionDetail");
       expect(target?.textContent).toBe(`→\u00a0${status}`);
-      // The pill's dot, in the status's own colour, however the DOM spells it.
-      const dot = target?.querySelector<HTMLElement>(".todou-status-pill-dot");
-      const expected = document.createElement("span");
-      expected.style.backgroundColor =
-        STATUSES.find((s) => s.name === status)?.color ?? "";
-      expect(expected.style.backgroundColor).not.toBe("");
-      expect(dot?.style.backgroundColor).toBe(expected.style.backgroundColor);
+      // The pill's glyph, in the status's own colour.
+      const { color, category } = STATUSES.find(
+        (s) => s.name === status,
+      ) as Status;
+      expect(glyphOf(target)).toEqual({
+        colour: color,
+        says: category === "closed" ? "closed" : 0,
+      });
     }
   });
 

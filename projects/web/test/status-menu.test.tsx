@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Status } from "@todou/shared";
 import { describe, expect, it, vi } from "vitest";
 import { StatusMenu } from "../src/components/issue/status-menu.tsx";
+import { glyphOf } from "./status-glyph.ts";
 
 const status = (id: number, name: string): Status =>
   ({
@@ -72,16 +73,13 @@ describe("StatusMenu's trigger (T-798)", () => {
     expect(container.textContent).toBe("Todo");
   });
 
-  it("keeps the dot beside the name on the trigger and every option (T-952)", async () => {
-    // The dot ahead of the name, in the same pill: a status's colour and its
+  it("keeps the glyph beside the name on the trigger and every option (T-952)", async () => {
+    // The glyph ahead of the name, in the same pill: a status's colour and its
     // name are never drawn apart.
-    const dotThenName = (root: Element) => {
-      const dot = root.querySelector<HTMLElement>("span[style]");
-      return {
-        colour: dot?.style.backgroundColor,
-        name: dot?.nextSibling?.textContent,
-      };
-    };
+    const glyphThenName = (root: Element) => ({
+      colour: glyphOf(root)?.colour,
+      name: root.querySelector(".todou-status-glyph")?.nextSibling?.textContent,
+    });
     render(
       <StatusMenu
         status={statuses[1] as Status}
@@ -90,7 +88,7 @@ describe("StatusMenu's trigger (T-798)", () => {
       />,
     );
     const trigger = screen.getByRole("button");
-    expect(dotThenName(trigger)).toEqual({
+    expect(glyphThenName(trigger)).toEqual({
       colour: "#3b82f6",
       name: "In Progress",
     });
@@ -100,7 +98,7 @@ describe("StatusMenu's trigger (T-798)", () => {
       expect(screen.getAllByRole("menuitemradio")).toHaveLength(2),
     );
     expect(
-      screen.getAllByRole("menuitemradio").map((item) => dotThenName(item)),
+      screen.getAllByRole("menuitemradio").map((item) => glyphThenName(item)),
     ).toEqual([
       { colour: "#3b82f6", name: "Todo" },
       { colour: "#3b82f6", name: "In Progress" },

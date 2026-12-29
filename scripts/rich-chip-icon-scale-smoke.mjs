@@ -17,6 +17,12 @@
  * therefore carries a chipless row of the same tag, and the chip's row may
  * not be taller than it.
  *
+ * A status's glyph is one drawing (T-1222), and what it stands in has sizes of
+ * its own for an `svg`: orz's button, the editor's list of completions, a skin.
+ * So it is read in the badge in the sidebar's button, in a text's reference and
+ * in the list a `T-` opens, in the default look and in Luna Desk, and has to
+ * be one size in the three.
+ *
  * Usage: node scripts/rich-chip-icon-scale-smoke.mjs [--self-test] [--keep] [--help]
  * Preconditions: the devshell's Node 24+, installed workspace dependencies,
  * `flock`, and CHROMIUM (default /usr/bin/chromium). The runner starts one
@@ -63,6 +69,7 @@ const COVERAGE_FAILURES = new Set([
   "row-wrapped",
   "tiers-do-not-differ",
   "self-test-baseline-not-clean",
+  "status-glyph-missing",
 ]);
 
 /**
@@ -106,6 +113,17 @@ const FAULTS = {
     css: '.todou-mention-link [data-slot="avatar"] { width: 1.25rem !important; height: 1.25rem !important; }',
     detects: "icon-does-not-follow-font",
   },
+  // Both as T-1222 had them before it was looked for: the list of completions
+  // draws an `svg` as wide as its column, and Luna Desk's buttons draw theirs
+  // at 15px, where an orb is 11px.
+  "completion-sizes-the-glyph": {
+    css: ".cm-tooltip .todou-status-glyph { width: 0.875rem !important; }",
+    detects: "status-glyph-not-one-size",
+  },
+  "button-sizes-the-glyph": {
+    css: ".orz-button .todou-status-glyph { width: 15px !important; height: 15px !important; }",
+    detects: "status-glyph-not-one-size",
+  },
   "chip-keeps-its-box": {
     css: 'a[href*="/attachments/"] { margin-block: 0 !important; }',
     detects: "chip-grows-its-line",
@@ -114,6 +132,8 @@ const FAULTS = {
 
 /** Ratio spread across tiers that still counts as "the same number". */
 const RATIO_TOLERANCE = 0.02;
+/** Pixels a status's glyph may differ by from one place to the next. */
+const GLYPH_TOLERANCE = 0.2;
 /** T-460's own tolerance for a chip growing the line it sits on. */
 const LINE_TOLERANCE = 0.05;
 /**
@@ -471,13 +491,71 @@ function checkScale(measured, tiers, kinds) {
   return { failures, measurements: { ratios, lineDeltas } };
 }
 
-async function openPage(browser, context, fixture, stack, fault) {
+/**
+ * The size of a status's glyph in a badge in a button, in a reference in a
+ * paragraph, and in the list of completions, which typing opens.
+ */
+async function readGlyphs(page) {
+  await evaluate(page, () => {
+    const field = [...document.querySelectorAll(".cm-content")].at(-1);
+    field?.scrollIntoView({ block: "center" });
+    field?.focus();
+  });
+  for (const key of ["T", "-"]) {
+    await page.send("Input.insertText", { text: key });
+    await sleep(120);
+  }
+  const deadline = Date.now() + 15_000;
+  let read = {};
+  while (Date.now() < deadline) {
+    await sleep(150);
+    read = await evaluate(page, () => {
+      const sizeOf = (selector) => {
+        const glyph = document.querySelector(`${selector} .todou-status-glyph`);
+        const box = glyph?.getBoundingClientRect();
+        return box?.width > 0 ? [box.width, box.height] : null;
+      };
+      return {
+        button: sizeOf(".todou-sidebar-section .orz-button"),
+        text: sizeOf(".orz-markdown > p"),
+        completion: sizeOf(".cm-tooltip-autocomplete"),
+      };
+    });
+    if (Object.values(read).every((size) => size !== null)) break;
+  }
+  return read;
+}
+
+function checkGlyphs(look, sizes) {
+  const missing = Object.keys(sizes).filter((place) => sizes[place] === null);
+  if (missing.length > 0)
+    return [
+      failure("status-glyph-missing", `${look}: none in ${missing.join(", ")}`),
+    ];
+  const apart = [0, 1].some((side) => {
+    const all = Object.values(sizes).map((size) => size[side]);
+    return Math.max(...all) - Math.min(...all) > GLYPH_TOLERANCE;
+  });
+  return apart
+    ? [
+        failure(
+          "status-glyph-not-one-size",
+          `${look}: ${JSON.stringify(sizes)}`,
+        ),
+      ]
+    : [];
+}
+
+async function openPage(browser, context, fixture, stack, fault, look) {
   const url = `${stack.webUrl}/projects/${fixture.slug}/issues/${fixture.number}`;
   const page = await browser.newPage({
     context,
     viewport: { ...VIEWPORT, deviceScaleFactor: 1, mobile: false },
     cookie: { ...cookieFor(fixture.cookie), url },
-    scripts: [probeSource(fault)],
+    scripts: [
+      probeSource(fault),
+      `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ theme: look, mode: "light" }))})`,
+    ],
   });
   try {
     await page.send("Emulation.setLocaleOverride", { locale: "en-US" });
@@ -528,7 +606,14 @@ function cookieFor(raw) {
 }
 
 async function runPass(browser, context, fixture, stack, fault) {
-  const page = await openPage(browser, context, fixture, stack, fault);
+  const page = await openPage(
+    browser,
+    context,
+    fixture,
+    stack,
+    fault,
+    "default",
+  );
   if (page === null)
     return {
       failures: [failure("page-never-settled", `fault=${fault ?? "none"}`)],
@@ -550,7 +635,32 @@ async function runPass(browser, context, fixture, stack, fault) {
         Buffer.from(shot.data, "base64"),
       );
     }
-    return { ...graded, faultApplied: measured.faultApplied, measured };
+    const glyphs = { default: await readGlyphs(page) };
+    const skinned = await openPage(
+      browser,
+      context,
+      fixture,
+      stack,
+      fault,
+      "luna-desk",
+    );
+    if (skinned === null)
+      graded.failures.push(failure("page-never-settled", "in Luna Desk"));
+    else {
+      try {
+        glyphs["luna-desk"] = await readGlyphs(skinned);
+      } finally {
+        await skinned.close();
+      }
+    }
+    for (const [look, sizes] of Object.entries(glyphs))
+      graded.failures.push(...checkGlyphs(look, sizes));
+    return {
+      failures: graded.failures,
+      measurements: { ...graded.measurements, glyphs },
+      faultApplied: measured.faultApplied,
+      measured,
+    };
   } finally {
     await page.close();
   }

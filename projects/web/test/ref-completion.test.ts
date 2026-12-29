@@ -45,6 +45,7 @@ import {
   refTriggerAt,
 } from "../src/lib/ref-completion.ts";
 import { acceptInto } from "./cm.ts";
+import { glyphOf } from "./status-glyph.ts";
 
 const DIRECTORY: PrefixDirectory = {
   entries: [
@@ -401,24 +402,19 @@ describe("refCompletionSource", () => {
     const icon = issueIconOption();
     const status = issueStatusOption();
     const icons = rows.map((row) => icon.render(row) as HTMLElement);
-    const pills = rows.map((row) => status.render(row) as HTMLElement);
+    const names = rows.map((row) => status.render(row) as HTMLElement);
     await act(async () => {});
-    const drawn = icons.map((host) => {
-      const svg = host.querySelector("svg");
-      return {
-        icon: svg?.getAttribute("class")?.match(/lucide-circle-\w+/)?.[0],
-        colour: svg?.style.getPropertyValue("--todou-status"),
-      };
-    });
-    expect(drawn.slice(0, 2)).toEqual([
-      { icon: "lucide-circle-dot", colour: "#000000" },
-      { icon: "lucide-circle-slash", colour: "#22c55e" },
+    expect(icons.slice(0, 2).map(glyphOf)).toEqual([
+      { colour: "#000000", says: 0 },
+      { colour: "#22c55e", says: "closed" },
     ]);
-    expect(pills.map((host) => host.textContent)).toEqual([
+    expect(names.map((host) => host.textContent)).toEqual([
       "Todo",
       "Done",
       "Todo",
     ]);
+    // The glyph is before the ref, and is not drawn again (T-1222).
+    expect(names.map(glyphOf)).toEqual([null, null, null]);
 
     const project = (await completeAt(client, "todou", "see acc"))?.options[0];
     if (project === undefined) throw new Error("expected a project row");

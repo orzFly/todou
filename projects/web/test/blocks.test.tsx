@@ -270,6 +270,9 @@ describe("BlocksSection (T-377)", () => {
     // Under the link, not inside it: the row describes the card, and the
     // link's own name stays the card's.
     expect(link.textContent).not.toContain("In Progress");
+    // By its name: the glyph is before the link, once (T-1222).
+    expect(row.querySelectorAll(".todou-status-glyph")).toHaveLength(1);
+    expect(link.querySelector(".todou-status-glyph")).not.toBeNull();
   });
 
   it("keeps no strikethrough anywhere in the section's source", () => {
