@@ -2,7 +2,12 @@ import { Avatar } from "@orz/ui/components/avatar";
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent } from "@orz/ui/components/card";
 import { LoadFailure } from "@orz/ui/components/load-failure";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import type { AuthMode, InviteOpened, InvitePreview, Me } from "@todou/shared";
 import type { ReactNode } from "react";
@@ -10,6 +15,7 @@ import { PREF_DEFAULTS } from "@/api/prefs.ts";
 import { api, authModeQuery, meQuery, projectQuery } from "@/api/queries.ts";
 import { WindowScrollbar } from "@/components/layout/window-scrollbar.tsx";
 import { InviteCardSkeleton } from "@/components/page-skeleton.tsx";
+import { RefusedPage } from "@/components/refused-page.tsx";
 import {
   AccessNames,
   AccessPair,
@@ -26,8 +32,47 @@ import {
 } from "@/components/shared/user-chip.tsx";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { isMissing, statusOf } from "@/lib/http-status.ts";
+import { type Refused, refusedBy } from "@/lib/refused.ts";
 import { slugify } from "@/lib/slugify.ts";
 import { oidcLoginUrl } from "@/pages/login.tsx";
+
+type Reading =
+  | { kind: "open"; me: Me; invite: InvitePreview }
+  | { kind: "member"; me: Me; project: NonNullable<InviteOpened["member"]> }
+  | { kind: "stranger"; invite: InvitePreview }
+  | { kind: "refused"; refused: Refused }
+  | { kind: "dead" };
+
+/**
+ * What the link is to whoever opened it. Not being signed in, not being let in
+ * and the link not working are answers and no failures: as failures they would
+ * be forgotten each time the page asks again, which it does whenever its
+ * window has the focus back, and the page would go with them.
+ */
+async function readInvite(
+  queryClient: QueryClient,
+  token: string,
+): Promise<Reading> {
+  try {
+    const me = await queryClient.fetchQuery(meQuery);
+    const { invite, member } = await api.openInvite(token);
+    if (member !== null) return { kind: "member", me, project: member };
+    return invite === null ? { kind: "dead" } : { kind: "open", me, invite };
+  } catch (error) {
+    if (isMissing(error)) return { kind: "dead" };
+    // A deployment that signs people in at its proxy has no login page to say
+    // this on (T-1300), and a link lets nobody past its settings.
+    const refused = refusedBy(error);
+    if (refused !== null) return { kind: "refused", refused };
+    if (statusOf(error) !== 401) throw error;
+  }
+  try {
+    return { kind: "stranger", invite: await api.previewInvite(token) };
+  } catch (error) {
+    if (isMissing(error)) return { kind: "dead" };
+    throw error;
+  }
+}
 
 /**
  * Where an invite link lands (T-674): who invites you, into which project and
@@ -39,28 +84,15 @@ import { oidcLoginUrl } from "@/pages/login.tsx";
  */
 export function InvitePage() {
   const { token } = useParams({ from: "/invite/$token" });
-  const me = useQuery(meQuery);
-  const stranger = me.isError && statusOf(me.error) === 401;
+  const queryClient = useQueryClient();
+  const read = useQuery({
+    queryKey: ["invite", token],
+    queryFn: () => readInvite(queryClient, token),
+  });
   const mode = useQuery(authModeQuery);
-  const open = useQuery({
-    queryKey: ["invite", token, "open", me.data?.id],
-    queryFn: () => api.openInvite(token),
-    enabled: me.data !== undefined && !stranger,
-  });
-  const preview = useQuery({
-    queryKey: ["invite", token, "preview"],
-    queryFn: () => api.previewInvite(token),
-    enabled: stranger,
-  });
-  const invite = stranger ? preview : open;
 
-  // Told of nothing is what this is about: a link that does not work is an
-  // answer, and what was read before stays through a passing failure.
-  const failed = [stranger ? null : me, mode, invite].find(
-    (read) =>
-      read?.isError &&
-      read.data === undefined &&
-      !(read === invite && isMissing(read.error)),
+  const failed = [read, mode].find(
+    ({ isError, data }) => isError && data === undefined,
   );
   if (failed) {
     return (
@@ -79,28 +111,34 @@ export function InvitePage() {
       </Sheet>
     );
   }
-  if (isMissing(invite.error)) return <Dead />;
-  if (mode.data === undefined) return <Waiting />;
-  if (stranger) {
-    return preview.data === undefined ? (
-      <Waiting />
-    ) : (
-      <SignIn invite={preview.data} token={token} mode={mode.data} />
-    );
+  if (read.data === undefined || mode.data === undefined) return <Waiting />;
+  switch (read.data.kind) {
+    case "open":
+      return (
+        <Confirm
+          me={read.data.me}
+          invite={read.data.invite}
+          token={token}
+          mayLeave={mode.data.mode !== "forward"}
+        />
+      );
+    case "member":
+      return <Already me={read.data.me} project={read.data.project} />;
+    case "stranger":
+      return (
+        <SignIn invite={read.data.invite} token={token} mode={mode.data} />
+      );
+    case "refused":
+      return (
+        <RefusedPage
+          refused={read.data.refused}
+          onRetry={() => void read.refetch()}
+          retrying={read.isFetching}
+        />
+      );
+    case "dead":
+      return <Dead />;
   }
-  if (me.data === undefined || open.data === undefined) return <Waiting />;
-  if (open.data.member !== null) {
-    return <Already me={me.data} project={open.data.member} />;
-  }
-  if (open.data.invite === null) return <Dead />;
-  return (
-    <Confirm
-      me={me.data}
-      invite={open.data.invite}
-      token={token}
-      mayLeave={mode.data.mode !== "forward"}
-    />
-  );
 }
 
 /** The page's own ground, with the site's mark over the one card on it. */

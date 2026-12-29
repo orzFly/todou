@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -7,7 +7,13 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { AuthProvider, InvitePreview, Me } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TitleController } from "../src/components/title-controller.tsx";
@@ -59,6 +65,8 @@ function serve(answers: Record<string, Answer | Answer[]>) {
       const url = String(input instanceof Request ? input.url : input);
       const path = new URL(url, "http://localhost").pathname.slice(4);
       expect(url).not.toContain(TOKEN);
+      // Long enough for the page to be drawn without the answer.
+      await new Promise((done) => setTimeout(done, 5));
       asked.push(path);
       if (path.startsWith("/invites/")) {
         expect(JSON.parse(String(init?.body))).toEqual({ token: TOKEN });
@@ -334,6 +342,64 @@ describe("an invite that shows nothing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await invitation();
   });
+
+  // Behind a proxy there is no login page to come back to with it (T-1300).
+  it("tells whoever the deployment does not let in, and nothing of the invite", async () => {
+    const asked = serve(
+      signedIn({
+        "/auth/mode": [200, { mode: "forward" }],
+        "/me": [
+          403,
+          {
+            error: {
+              code: "provision_denied",
+              message: "auto_create is disabled",
+              details: { subject: "dana-7f3a" },
+            },
+          },
+        ],
+      }),
+    );
+    openInvite();
+    await title("You do not have an account on todou");
+    expect(screen.getByText("dana-7f3a")).toBeTruthy();
+    expect(screen.queryByText("Couldn't load this invite")).toBeNull();
+    expect(asked.filter((path) => path.startsWith("/invites/"))).toEqual([]);
+  });
+
+  // With nothing kept of it, a read that failed is one that never was as soon
+  // as it is tried again, and the page would blink at every return to it.
+  it.each([
+    ["signed out", stranger(), "Alice Weber invited you to Home Lab"],
+    [
+      "dead",
+      signedIn({ "/invites/open": DEAD }),
+      "This invite link no longer works",
+    ],
+  ])(
+    "stays as it is while it is read again: %s",
+    async (_who, answers, heading) => {
+      const asked = serve(answers);
+      openInvite();
+      await title(heading);
+      const before = asked.length;
+      const seen = new Set<string>();
+      const watch = new MutationObserver(() => {
+        seen.add(document.querySelector("h1")?.textContent ?? "nothing");
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+      // As the window has the focus back.
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+      await act(() => new Promise((done) => setTimeout(done, 50)));
+      watch.disconnect();
+      focusManager.setFocused(undefined);
+      expect([...seen].filter((h) => h !== heading)).toEqual([]);
+    },
+  );
 
   it("names the tab after the site and nothing of the invite", async () => {
     serve(stranger());
