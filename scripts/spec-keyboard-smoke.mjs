@@ -360,9 +360,10 @@ const CASES = [
       await press(page, "c");
       await sleep(200);
       const before = await place(page);
+      // Clear of the button over the place, which hangs down over the next one.
       const at = await evaluate(page, () => {
         const box = document
-          .querySelector("p[data-loc]")
+          .querySelectorAll("p[data-loc]")[2]
           .getBoundingClientRect();
         return { x: box.left + 40, y: box.top + box.height / 2 };
       });
