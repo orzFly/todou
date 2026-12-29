@@ -59,15 +59,15 @@ html:has([data-chromeless]) {
 }
 
 /* What is pinned over the page lets go of the window's edge while somebody
-   types in what a keyboard leaves of a phone held sideways (T-1232,
-   `lib/low-window.ts`). A sticky box takes its room on the page wherever it is
-   drawn, so nothing moves but the box. `!important` to outrank the offsets,
-   which stand in a `style`. */
-[data-low-window] [data-makes-room]:not([data-typed-in]) {
+   types in what a keyboard leaves of a phone held sideways, or comments on a
+   spec on one held upright (T-1232, T-1236, `lib/low-window.ts`). A sticky box
+   takes its room on the page wherever it is drawn, so nothing moves but the
+   box. `!important` to outrank the offsets, which stand in a `style`. */
+[data-bars-away] [data-makes-room]:not([data-typed-in]) {
     position: relative;
     inset: auto !important;
 }
-[data-low-window] [data-makes-room="gone"] {
+[data-bars-away] [data-makes-room="gone"] {
     display: none;
 }
 /* What a page ends on, under a box pinned to the window's foot: the box is to

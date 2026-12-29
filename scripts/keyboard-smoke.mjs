@@ -21,9 +21,10 @@
  * finds is seen there with it; no headless browser raises one, so the visual
  * viewport says what it would, or the window is that low. Nor does the search in
  * the header move the page as a phone's keyboard comes for it, or as it goes,
- * and the box for a comment on a spec stands on that keyboard, not behind it.
- * The page stays where it is behind that box and a card's own, by the rule that
- * Safari itself goes by.
+ * and the box for a comment on a spec stands on that keyboard, with the words
+ * it is on over it, and leaves the page in its place once it is closed. The page
+ * stays where it is behind that box and a card's own, by the rule that Safari
+ * itself goes by.
  * What a tap opens to be typed in has the focus from that very tap, without
  * which an iPhone leaves its keyboard down.
  *
@@ -1171,7 +1172,7 @@ const pinnedBars = () => {
   };
 };
 const BARS_STAY = {
-  script: `new MutationObserver(()=>document.querySelector("[data-low-window]")?.removeAttribute("data-low-window")).observe(document,{subtree:true,attributes:true,attributeFilter:["data-low-window"]})`,
+  script: `new MutationObserver(()=>document.querySelector("[data-bars-away]")?.removeAttribute("data-bars-away")).observe(document,{subtree:true,attributes:true,attributeFilter:["data-bars-away"]})`,
 };
 /** `open` brings the editor up; `docked`: it is pinned to the window's foot. */
 const typedSideways = ({
@@ -1409,6 +1410,113 @@ CASES.push({
   },
 });
 
+CASES.push({
+  name: "spec-comment-leaves-the-page",
+  path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+  viewport: PHONE,
+  touch: true,
+  ready: "[data-loc]",
+  run: async (page) => {
+    await downTo(page, 900);
+    // The last paragraph in the window, which the box is to come over.
+    const comment = async () => {
+      await evaluate(page, () => {
+        const block = [...document.querySelectorAll("[data-loc]")].findLast(
+          (el) => el.getBoundingClientRect().bottom < innerHeight - 60,
+        );
+        getSelection().selectAllChildren(block);
+        window.__words = getSelection().getRangeAt(0).cloneRange();
+      });
+      await until(
+        page,
+        () =>
+          [...document.querySelectorAll("button")].some((el) =>
+            /^Comment L/.test(el.innerText),
+          ),
+        "the button over the words",
+      );
+      await pressOn(page, /^Comment L/);
+      await until(
+        page,
+        () => document.activeElement.ariaLabel === "Spec comment",
+        "the box",
+      );
+      await sleep(300);
+      await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+      await sleep(600);
+    };
+    const cancel = async () => {
+      await pressOn(page, /^cancel comment$/);
+      await keyboard(page, PHONE, undefined, true);
+    };
+    const y = () => evaluate(page, () => Math.round(scrollY));
+    await comment();
+    const words = await evaluate(page, () => {
+      const { left, top, bottom } = window.__words.getBoundingClientRect();
+      const text = window.__words.commonAncestorContainer;
+      return {
+        // Over the page's top, with the page: 460px have room for one of them.
+        bar: Math.round(
+          document
+            .querySelector('[role="toolbar"][aria-label="Spec"]')
+            .getBoundingClientRect().bottom,
+        ),
+        from: Math.round(top),
+        to: Math.round(bottom),
+        // Under the keyboard too there is the page, and no keyboard is drawn.
+        seen: [top + 4, bottom - 4].every(
+          (at) =>
+            at < visualViewport.height &&
+            text.contains(document.elementFromPoint(left + 8, at)),
+        ),
+      };
+    });
+    const during = await y();
+    await cancel();
+    const after = await y();
+    await comment();
+    await page.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: 195,
+      y: 200,
+      deltaX: 0,
+      deltaY: 300,
+    });
+    await sleep(800);
+    const own = await y();
+    await cancel();
+    const kept = await y();
+    return {
+      ok:
+        words.seen &&
+        words.bar < 0 &&
+        during > 900 &&
+        after === 900 &&
+        own > during &&
+        kept === own,
+      saw: { words, during, after, own, kept },
+    };
+  },
+  faults: {
+    "bars-stay": BARS_STAY,
+    "box-over-the-words": {
+      module: "src/lib/use-comment-place.ts",
+      from: "if (height <= 0) return;",
+      to: "return;",
+    },
+    "stays-where-it-went": {
+      module: "src/lib/use-comment-place.ts",
+      from: "y !== null &&",
+      to: "false &&",
+    },
+    "takes-the-reader-back": {
+      module: "src/lib/use-comment-place.ts",
+      from: "if (performance.now() - byHand.current > GLIDE_MS) return;",
+      to: "return;",
+    },
+  },
+});
+
 /**
  * An iPhone's Safari as it gives a field the focus: whether the page is to be
  * scrolled for it is noted once, by the first focus it is told of in 26, and in
@@ -1463,13 +1571,16 @@ const safariFocuses = (version) => `{
  * A field in a bar that rides the keyboard has the focus, and the page behind it
  * is where it was: while the keyboard is up, with the line that is typed over
  * it, and once it has gone (UI-762). `open`: what a finger brings it up by, once
- * the words in the middle of `picked` are selected, if that is given.
+ * the words in the middle of `picked` are selected, if that is given. The page
+ * itself brings those out from under the box, so with them it is where it was
+ * once `close` has been pressed; see `spec-comment-leaves-the-page`.
  */
 const pageStays = ({
   name,
   path,
   picked,
   open,
+  close,
   ready = open,
   field,
   box,
@@ -1526,6 +1637,8 @@ const pageStays = ({
       await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
       await page.send("Input.insertText", { text: "One word" });
       await sleep(150);
+      // Stopped on its way there the page can end a pixel off.
+      if (picked !== undefined) await sleep(800);
       const { seen } = await evaluate(page, typedLine);
       const up = await evaluate(
         page,
@@ -1538,13 +1651,20 @@ const pageStays = ({
         ],
         box,
       );
-      await evaluate(page, () => document.activeElement.blur());
+      await evaluate(
+        page,
+        (close) =>
+          close === null
+            ? document.activeElement.blur()
+            : document.querySelector(close).click(),
+        close ?? null,
+      );
       await keyboard(page, PHONE, undefined, true);
       const after = await evaluate(page, () => Math.round(scrollY));
       return {
         ok:
           up[0] === "stay" &&
-          up[1] === from &&
+          (picked !== undefined || up[1] === from) &&
           up[2] <= UPRIGHT_LEFT &&
           seen &&
           after === from,
@@ -1579,6 +1699,7 @@ CASES.push(
     path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
     picked: "[data-loc] p, p[data-loc]",
     open: "[data-selection-action] button",
+    close: ".todou-spec-composer-close",
     ready: "[data-loc]",
     field: "Spec comment",
     box: ".todou-spec-composer",

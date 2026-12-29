@@ -182,6 +182,7 @@ import {
   computeVersionStats,
   type SpecFileStat,
 } from "@/lib/spec-version-stats.ts";
+import { useCommentPlace } from "@/lib/use-comment-place.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 import { usePinnedEdges } from "@/lib/use-pinned-edges.ts";
 
@@ -559,16 +560,46 @@ function SpecViewBody({
   const navigate = useNavigate();
   const cardSearch = useCardSearch();
 
+  const composing = staging !== null;
+  const keepPlace = useCommentPlace(composing, composerRef);
   /** Every anchor gesture — selection, line drag, "Comment file". */
-  const stage = canReview
-    ? (next: ComposerStaging) => session.retarget(next)
-    : undefined;
+  const stageComment = useCallback(
+    (next: ComposerStaging) => {
+      const selection = window.getSelection();
+      keepPlace(
+        passages.whereabouts(
+          {
+            path: next.path,
+            start: next.lineStart,
+            end: next.lineEnd,
+            old: next.version !== version,
+          },
+          selection === null || selection.isCollapsed
+            ? null
+            : selection.getRangeAt(0).cloneRange(),
+        ),
+      );
+      session.retarget(next);
+    },
+    [keepPlace, passages, session, version],
+  );
+  const stage = canReview ? stageComment : undefined;
   const editDraft = useCallback(
-    (draft: SpecReviewDraft) => session.editDraft(draft),
-    [session],
+    (draft: SpecReviewDraft) => {
+      const { anchor } = draft;
+      keepPlace(
+        passages.whereabouts({
+          path: anchor.path,
+          start: anchor.line_start,
+          end: anchor.line_end,
+          old: anchor.version !== version,
+        }),
+      );
+      session.editDraft(draft);
+    },
+    [keepPlace, passages, session, version],
   );
   const editingDraft = stagedDrafts.find((d) => d.id === staging?.draftId);
-  const composing = staging !== null;
   useEffect(() => {
     if (!composing) passages.resume();
   }, [composing, passages]);
@@ -1063,7 +1094,7 @@ function SpecViewBody({
   const stageRange = useCallback(
     (range: AnchorRange) => {
       if (selected === undefined) return;
-      session.retarget({
+      stageComment({
         path: selected.path,
         version,
         lineStart: range.lineStart,
@@ -1079,7 +1110,7 @@ function SpecViewBody({
         ),
       });
     },
-    [session, selected, version],
+    [stageComment, selected, version],
   );
   const { mutate: resolveMutate } = resolve;
   const resolveComment = useCallback(

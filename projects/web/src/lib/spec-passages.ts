@@ -600,6 +600,56 @@ export function createPassages() {
       );
     },
 
+    /**
+     * Where the lines a comment is on are drawn, each time it is asked: of
+     * `words`, where those are among them.
+     */
+    whereabouts: (
+      {
+        path,
+        start,
+        end,
+        old,
+      }: {
+        path: string;
+        /** Null for a comment on all of the file, which is nowhere in it. */
+        start: number | null;
+        end: number | null;
+        old: boolean;
+      },
+      words: Range | null = null,
+    ) => {
+      if (start === null || end === null) return () => null;
+      const drawn = () =>
+        [...surfaces]
+          .filter((surface) => surface.path === "" || surface.path === path)
+          .flatMap((surface) => surface.stops())
+          .filter(
+            (stop) =>
+              stop.lines !== null &&
+              (stop.old ?? false) === old &&
+              stop.lines.start <= end &&
+              stop.lines.end >= start,
+          )
+          .map(({ el }) => el);
+      let els = drawn();
+      return () => {
+        if (!els.every((el) => el.isConnected)) els = drawn();
+        if (els.length === 0) return null;
+        const boxes = els.map((el) => el.getBoundingClientRect());
+        const top = Math.min(...boxes.map((box) => box.top));
+        const bottom = Math.max(...boxes.map((box) => box.bottom));
+        const said = words?.getBoundingClientRect();
+        // Of words in a shadow root the range has all that hosts them.
+        return said && said.height > 0 && said.top < bottom && said.bottom > top
+          ? {
+              top: Math.max(top, said.top),
+              bottom: Math.min(bottom, said.bottom),
+            }
+          : { top, bottom };
+      };
+    },
+
     /** Comments on a match, and leaves the place there. */
     choose: (match: PassageMatch) => {
       const stop = match.stop();

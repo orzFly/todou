@@ -8,7 +8,7 @@ import { useLowWindow, usePageInsets } from "../src/lib/low-window.ts";
 const SIDEWAYS = 126;
 const UPRIGHT = 377;
 
-let leave: (height: number) => void;
+let leave: (height: number, width?: number) => void;
 
 function stubScreen(width: number, height: number) {
   vi.stubGlobal("screen", { width, height });
@@ -19,14 +19,17 @@ beforeEach(() => {
   stubScreen(402, 874);
   const vv = new EventTarget();
   let left = 402;
+  let wide = 874;
   Object.defineProperties(vv, {
+    width: { get: () => wide },
     offsetTop: { get: () => 0 },
     height: { get: () => left },
     scale: { get: () => 1 },
   });
   vi.stubGlobal("visualViewport", vv);
-  leave = (height) => {
+  leave = (height, width = height > 200 ? 402 : 874) => {
     left = height;
+    wide = width;
     act(() => {
       vv.dispatchEvent(new Event("resize"));
     });
@@ -46,8 +49,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A page with a header and a box pinned over it, as a card's is. */
-function Page({ chromeless = false }: { chromeless?: boolean }) {
+/** A page with a header and a box pinned over it, as a card's is; `upright`, as a spec's. */
+function Page({
+  chromeless = false,
+  upright = false,
+}: {
+  chromeless?: boolean;
+  upright?: boolean;
+}) {
   const shell = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -63,7 +72,12 @@ function Page({ chromeless = false }: { chromeless?: boolean }) {
       </header>
       <textarea aria-label="description" />
       <input type="checkbox" aria-label="tick" />
-      <div ref={dock} data-testid="dock" data-makes-room="" data-tall="60">
+      <div
+        ref={dock}
+        data-testid="dock"
+        data-makes-room={upright ? "upright" : ""}
+        data-tall="60"
+      >
         <textarea aria-label="comment" />
         <button type="button">Send</button>
       </div>
@@ -77,6 +91,7 @@ const typeIn = (name: string) =>
     screen.getByLabelText(name).focus();
   });
 const low = () => screen.getByTestId("shell").hasAttribute("data-low-window");
+const away = () => screen.getByTestId("shell").hasAttribute("data-bars-away");
 const typedIn = () =>
   [...document.querySelectorAll("[data-typed-in]")].map((el) =>
     el.tagName === "HEADER" ? "header" : (el as HTMLElement).dataset.testid,
@@ -157,6 +172,42 @@ describe("a window left low by the keyboard (T-1232)", () => {
     stubScreen(1920, 1080);
     leave(SIDEWAYS);
     expect(low()).toBe(false);
+  });
+
+  it("has the bars away upright for a box that asks for it, and no other (T-1236)", () => {
+    render(<Page upright />);
+    typeIn("comment");
+    leave(UPRIGHT);
+    expect(away()).toBe(true);
+    // The box itself is as it is with room for it.
+    expect(low()).toBe(false);
+    expect(
+      screen.getByTestId("shell").style.getPropertyValue("--low-window"),
+    ).toBe("");
+    expect(typedIn()).toEqual(["dock"]);
+    // The card's own fields, and the header's, have room under the bars.
+    typeIn("search");
+    expect(away()).toBe(false);
+    expect(typedIn()).toEqual([]);
+    typeIn("comment");
+    leave(SIDEWAYS);
+    expect([away(), low()]).toEqual([true, true]);
+    leave(UPRIGHT);
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(away()).toBe(true);
+    act(() => vi.advanceTimersByTime(500));
+    expect(away()).toBe(false);
+    typeIn("comment");
+    expect(away()).toBe(true);
+    // No keyboard, or one of keys.
+    leave(714);
+    expect(away()).toBe(false);
+    // Turned on its side, before the keyboard is up.
+    leave(402, 874);
+    expect(away()).toBe(false);
+    stubScreen(744, 1133);
+    leave(UPRIGHT);
+    expect(away()).toBe(false);
   });
 
   it("asks for a caret in the page itself", () => {

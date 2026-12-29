@@ -83,7 +83,7 @@ export function SpecComposer({
       data-testid="spec-composer"
       {...focusBack("spec-comment")}
       data-vv-follow=""
-      data-makes-room=""
+      data-makes-room="upright"
       // Over a phone's keyboard, as a card's comment box is: it was behind it
       // wherever Safari had not scrolled the page for it (T-1236).
       style={{ bottom: "var(--orz-vv-bottom, 0px)" }}

@@ -108,6 +108,47 @@ const lines = (start: number, end: number) => ({
   colEnd: null,
 });
 
+describe("where the lines of a comment are", () => {
+  // Line n stands at 20 + 20n, 18 high; see `beforeEach`.
+  const on = { path: "design.md", old: false };
+
+  it("is from the first of them to the last, and nowhere for none", async () => {
+    const { container } = await open();
+    const seen = passages.whereabouts({ ...on, start: 3, end: 6 });
+    expect(seen()).toEqual({ top: 80, bottom: 158 });
+    // A line within a block is that block.
+    expect(passages.whereabouts({ ...on, start: 18, end: 18 })()).toEqual({
+      top: 360,
+      bottom: 378,
+    });
+    expect(passages.whereabouts({ ...on, start: 2, end: 2 })()).toBeNull();
+    // The document as it is has no line of the version before.
+    expect(
+      passages.whereabouts({ ...on, start: 3, end: 3, old: true })(),
+    ).toBeNull();
+    expect(
+      passages.whereabouts({ ...on, start: null, end: null })(),
+    ).toBeNull();
+    container.querySelector("[data-loc]")?.closest("div")?.remove();
+    expect(seen()).toBeNull();
+  });
+
+  it("is where the words are, as long as those are told of within the lines", async () => {
+    await open();
+    const words = document.createRange();
+    const box = vi.fn();
+    words.getBoundingClientRect = box;
+    const seen = passages.whereabouts({ ...on, start: 3, end: 3 }, words);
+    box.mockReturnValue(new DOMRect(0, 84, 40, 6));
+    expect(seen()).toEqual({ top: 84, bottom: 90 });
+    // In a shadow root, all that hosts them; and once they are gone, nothing.
+    box.mockReturnValue(new DOMRect(0, 0, 400, 900));
+    expect(seen()).toEqual({ top: 80, bottom: 98 });
+    box.mockReturnValue(new DOMRect());
+    expect(seen()).toEqual({ top: 80, bottom: 98 });
+  });
+});
+
 describe("the place in a rendered document", () => {
   it("goes over the innermost blocks, one at a time", async () => {
     const { press, said } = await open();
