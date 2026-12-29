@@ -720,7 +720,8 @@ for (const [name, viewport] of [
     path: (at) => `${HOME}/issues/${at.long}`,
     viewport,
     touch: viewport === PHONE,
-    ready: "[aria-label='Description actions']",
+    // On a phone the time opens the menu, and is in its name (T-1275).
+    ready: "[aria-label='Description actions'], .todou-entry-time",
     run: async (page) => {
       await until(
         page,
@@ -728,7 +729,7 @@ for (const [name, viewport] of [
         "a page to scroll",
       );
       await sleep(600);
-      await pressOn(page, /^Description actions$/, "key");
+      await pressOn(page, /^Description actions/, "key");
       await sleep(400);
       await pressOn(page, /^Copy link$/, "mouse");
       await until(
