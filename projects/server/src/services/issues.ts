@@ -104,7 +104,7 @@ import {
   resolveContent,
 } from "./resolve-pass.ts";
 import { recordRevision } from "./revisions.ts";
-import { toStatus } from "./statuses.ts";
+import { toStatus, toStatuses } from "./statuses.ts";
 import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
@@ -349,7 +349,7 @@ export async function bundleIssues(
     .select()
     .from(statuses)
     .where(inArray(statuses.projectId, projectIds));
-  const statusById = new Map(statusRows.map((s) => [s.id, toStatus(s)]));
+  const statusById = new Map(toStatuses(statusRows).map((s) => [s.id, s]));
 
   const labelRows = await db
     .select({ issueId: issueLabels.issueId, label: labels })

@@ -6,6 +6,7 @@ import {
   type StatusOrderInput,
   type StatusUpdateInput,
   type StatusUsage,
+  withProgress,
 } from "@todou/shared";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -34,6 +35,14 @@ export function toStatus(row: StatusRow): Status {
   };
 }
 
+/** Every status of the projects named, each with where it stands in its own. */
+export function toStatuses(rows: StatusRow[]): Status[] {
+  const projects = [...new Set(rows.map((row) => row.projectId))];
+  return projects.flatMap((id) =>
+    withProgress(rows.filter((row) => row.projectId === id).map(toStatus)),
+  );
+}
+
 export async function listStatuses(
   ctx: AppContext,
   actor: UserRow,
@@ -46,7 +55,7 @@ export async function listStatuses(
     .from(statuses)
     .where(eq(statuses.projectId, project.id))
     .orderBy(asc(statuses.position), asc(statuses.id));
-  return rows.map(toStatus);
+  return toStatuses(rows);
 }
 
 export async function listStatusUsage(
@@ -154,7 +163,7 @@ export async function reorderStatuses(
     });
   }
   return {
-    statuses: result.ordered.map(toStatus),
+    statuses: toStatuses(result.ordered),
     block_clear_status_id: result.line,
   };
 }

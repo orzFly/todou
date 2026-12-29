@@ -243,6 +243,13 @@ export const Status = lazySchema(() =>
      * Defaults so an older server's statuses still parse.
      */
     remind_once: z.boolean().default(false),
+    /**
+     * How far along the project's open statuses this one stands, from 0 at
+     * the first to just under 1 at the last; null once closed (T-1222,
+     * `withProgress`). Left out where a status is read without the others of
+     * its project.
+     */
+    progress: z.number().min(0).lt(1).nullable().optional(),
   }),
 );
 export type Status = z.infer<typeof Status>;

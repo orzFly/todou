@@ -1,7 +1,9 @@
-import type {
-  ActivityCalendarQuery,
-  ActivityCalendarResponse,
-  ActivityCard,
+import {
+  type ActivityCalendarQuery,
+  type ActivityCalendarResponse,
+  type ActivityCard,
+  type Status,
+  withProgress,
 } from "@todou/shared";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { UserRow } from "../../auth/pat.ts";
@@ -373,7 +375,9 @@ async function groupSnapshot(
             'color', s.color, 'position', s.position, 'is_default', s.is_default,
             'remind_once', s.remind_once) as status,
           i.project_id,
-          case when i.title = '' then left(i.body, ${sql.raw(String(PREVIEW_SOURCE_CHARS))}) end as preview_source
+          case when i.title = '' then left(i.body, ${sql.raw(String(PREVIEW_SOURCE_CHARS))}) end as preview_source,
+          (select json_agg(json_build_object('id', o.id, 'category', o.category, 'position', o.position))
+            from statuses o where o.project_id = i.project_id) as project_statuses
         from activity_card_days d join issues i on i.id = d.issue_id
         join statuses s on s.id = i.status_id and s.project_id = i.project_id
         where d.date = ${input.day}
@@ -384,6 +388,12 @@ async function groupSnapshot(
           const project = byId.get(projectId);
           if (project === undefined)
             throw new Error("activity card left its group");
+          const status = row.status as ActivityCard["status"];
+          const all = withProgress(
+            row.project_statuses as Array<
+              Pick<Status, "id" | "category" | "position">
+            >,
+          );
           return {
             project_id: projectId,
             project: {
@@ -399,7 +409,10 @@ async function groupSnapshot(
               String(row.title),
               row.preview_source == null ? null : String(row.preview_source),
             ),
-            status: row.status as ActivityCard["status"],
+            status: {
+              ...status,
+              progress: all.find((s) => s.id === status.id)?.progress,
+            },
             last_active_at: String(row.last_active_at),
             url: `/projects/${encodeURIComponent(project.slug)}/issues/${Number(row.number)}`,
           };

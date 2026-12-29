@@ -97,7 +97,10 @@ describe("insights event invalidation", () => {
   it("refreshes definitions, effective settings, and all burn ranges on status changes", () => {
     expect(invalidationsFor({ ...event, entity: "status" }, slug)).toEqual([
       { key: ["statuses", slug], scope: "refetch" },
-      { key: ["issue-ref"], scope: { issueRefs: [{ kind: "status", id: 1 }] } },
+      {
+        key: ["issue-ref"],
+        scope: { issueRefs: [{ kind: "status", id: 1, project: slug }] },
+      },
       { key: ["issues", slug], scope: "refetch" },
       { key: ["user-issues"], scope: "refetch" },
       settings,

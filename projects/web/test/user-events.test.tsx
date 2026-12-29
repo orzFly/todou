@@ -326,7 +326,10 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       invalidationsFor({ entity: "status", id: 1, action: "updated" }, "p"),
     ).toEqual([
       { key: ["statuses", "p"], scope: "refetch" },
-      { key: ["issue-ref"], scope: { issueRefs: [{ kind: "status", id: 1 }] } },
+      {
+        key: ["issue-ref"],
+        scope: { issueRefs: [{ kind: "status", id: 1, project: "p" }] },
+      },
       { key: ["issues", "p"], scope: "refetch" },
       { key: ["user-issues"], scope: "refetch" },
       { key: ["insights-settings", "p"], scope: "refetch" },

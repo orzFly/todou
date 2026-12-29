@@ -101,13 +101,14 @@ export type UserRowVerdict = {
  * A change a rich reference can show (T-549). Its cache is keyed by the
  * address the reference was written with — a slug, an old slug, a numeric
  * project id — which the event cannot enumerate, so an entry is matched by
- * the card or status its resolved data holds. An entry that resolved to
+ * the card or status its resolved data holds, and for a status by the project
+ * as well where the address says it. An entry that resolved to
  * nothing holds no card; the event's own address is the only way to find it
  * when the card comes back from the trash.
  */
 export type IssueRefChange =
   | { kind: "issue"; id: number; project: string; number?: number }
-  | { kind: "status"; id: number };
+  | { kind: "status"; id: number; project: string };
 
 /** A card someone touched, asked of the stored mute list (T-573). */
 export type SnoozedCard = { project: string; number: number };
@@ -321,8 +322,9 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
     case "status":
       return [
         refetch(["statuses", slug]),
-        // A rename, recolour or category move repaints every chip in it.
-        issueRefs({ kind: "status", id: event.id }),
+        // A rename, recolour or category move repaints every chip in it, and a
+        // status that comes, goes or moves says how far along the others are.
+        issueRefs({ kind: "status", id: event.id, project: slug }),
         refetch(["issues", slug]),
         refetch(["user-issues"]),
         refetch(insightsKeys.settings(slug)),
@@ -855,10 +857,16 @@ export function issueRefShows(
       key[2] === change.number
     );
   }
-  const item = data as { id?: unknown; status?: { id?: unknown } };
-  return change.kind === "issue"
-    ? item.id === change.id
-    : item.status?.id === change.id;
+  const item = data as {
+    id?: unknown;
+    status?: { id?: unknown };
+    at?: { slug?: unknown };
+  };
+  if (change.kind === "issue") return item.id === change.id;
+  return (
+    item.status?.id === change.id ||
+    (item.at?.slug ?? key[1]) === change.project
+  );
 }
 
 /**

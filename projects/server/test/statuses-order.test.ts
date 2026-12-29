@@ -10,7 +10,12 @@ import {
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 
-type StatusRow = { id: number; name: string; position: number };
+type StatusRow = {
+  id: number;
+  name: string;
+  position: number;
+  progress: number | null;
+};
 
 describe.each(PLACEMENTS)("status order T-712 (%s placement)", (placement) => {
   let t: TestApp;
@@ -230,6 +235,43 @@ describe.each(PLACEMENTS)("status order T-712 (%s placement)", (placement) => {
         .sort(),
     ).toEqual([ids[0], ids[1]].sort());
     expect(updated.filter((e) => e.entity === "project")).toHaveLength(1);
+  });
+
+  it("says how far along each status is, wherever a status is given (T-1222)", async () => {
+    const slug = await newProject();
+    const rows = await statuses(slug);
+    const steps = Object.fromEntries(rows.map((s) => [s.name, s.progress]));
+    expect(steps).toEqual({
+      Backlog: 0,
+      Todo: 0.167,
+      Next: 0.333,
+      "In Progress": 0.5,
+      "Ready to Ship": 0.667,
+      Shipped: 0.833,
+      Done: null,
+      Invalid: null,
+    });
+    const [next] = idsOf(rows, ["Next"]) as [number];
+    const number = await createIssue(slug, next);
+    const read = async (path: string) =>
+      json(
+        await t.app.request(`/api/projects/${path}`, { headers: headers() }),
+      );
+    const card = await read(`${slug}/issues/${number}`);
+    const list = await read(`${slug}/issues?numbers=${number}`);
+    const found = await read(`${slug}/search?q=issue`);
+    expect([
+      card.status.progress,
+      list.items[0].status.progress,
+      found.items[0].issue.status.progress,
+    ]).toEqual([0.333, 0.333, 0.333]);
+
+    const turned = rows.map((s) => s.id).reverse();
+    const order = await json(await reorder(slug, { ids: turned }));
+    expect(order.statuses.find((s: StatusRow) => s.id === next)?.progress).toBe(
+      0.5,
+    );
+    expect((await read(`${slug}/issues/${number}`)).status.progress).toBe(0.5);
   });
 
   it("stays silent when nothing changes", async () => {

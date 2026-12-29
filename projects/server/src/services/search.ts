@@ -66,7 +66,7 @@ import { ValidationFailedError } from "../errors.ts";
 import { requireCapability, routeInfoOf } from "./access.ts";
 import { previewOf, previewSourceColumn } from "./body-preview.ts";
 import { issueFilterConditions } from "./issues.ts";
-import { toStatus } from "./statuses.ts";
+import { toStatuses } from "./statuses.ts";
 import { getProjectUserRefs } from "./users.ts";
 
 /**
@@ -861,7 +861,7 @@ export async function searchProject(
   base.push(...plan.issue);
 
   const statusById = new Map<number, Status>(
-    statusRows.map((s) => [s.id, toStatus(s)]),
+    toStatuses(statusRows).map((s) => [s.id, s]),
   );
   const statusOf = (id: number): Status => {
     const status = statusById.get(id);
