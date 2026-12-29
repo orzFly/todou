@@ -9,12 +9,26 @@
     --orz-background: var(--paper);
     overflow: auto;
     background: var(--paper);
-    border: 1px solid var(--face-edge);
+    border-top: 1px solid var(--face-edge);
     border-radius: 0;
     box-shadow: var(--drop);
     font-size: 13px;
     line-height: 18px;
     color: var(--ink);
+  }
+  /* A phone's sheet has a line along its top alone. Its other edges are the
+     screen's, where orz's base has borders nobody sees, as wide as the
+     screen's own insets: with a line there instead the last row lay under the
+     home bar (T-1284). */
+  :is(
+    .orz-dropdown-menu-content,
+    .orz-dropdown-menu-sub-content,
+    .orz-popover-content,
+    .orz-hover-card-content,
+    .orz-tooltip-content,
+    .orz-select-content
+  ):where(:not([data-form="sheet"])) {
+    border: 1px solid var(--face-edge);
   }
   .orz-dropdown-menu-content,
   .orz-dropdown-menu-sub-content,
@@ -24,6 +38,7 @@
   }
   .orz-dropdown-menu-label {
     padding: 5px 8px 3px;
+    overflow-wrap: break-word;
     font-size: 13px;
     font-weight: 700;
     color: var(--navy);
@@ -46,8 +61,20 @@
     font-size: 13px;
     line-height: 18px;
     color: var(--ink);
+    overflow-wrap: anywhere;
     cursor: default;
     outline: none;
+  }
+  /* A word longer than the row breaks in it. What stands beside the words, a
+     count or a shortcut, keeps to its own longest word. */
+  :is(
+    .orz-dropdown-menu-item,
+    .orz-dropdown-menu-checkbox-item,
+    .orz-dropdown-menu-radio-item,
+    .orz-dropdown-menu-sub-trigger,
+    .orz-filter-menu-row
+  ) > :not(.orz-filter-menu-submenu-action, .orz-matched-text) {
+    overflow-wrap: break-word;
   }
   :is(
       .orz-dropdown-menu-item,
@@ -125,6 +152,7 @@
     color: var(--b);
   }
   .orz-dropdown-menu-shortcut {
+    flex: none;
     margin-left: auto;
     font-size: 12px;
     color: var(--dim);
@@ -306,6 +334,7 @@
   }
   .orz-filter-menu-label {
     padding: 5px 8px 3px;
+    overflow-wrap: break-word;
     font-size: 13px;
     font-weight: 700;
     color: var(--navy);
@@ -597,6 +626,7 @@
     border-radius: 0;
     background: var(--pane);
     box-shadow: none;
+    overflow-wrap: break-word;
     font-size: 13px;
     line-height: 18px;
     color: var(--ink);
@@ -792,19 +822,6 @@
     stroke-width: 3;
   }
 
-  /* The ground of a menu that a phone shows as a sheet runs on under it, down
-     to the keyboard: an iPhone shows the page between the two (T-1257). */
-  [data-radix-popper-content-wrapper]:has(
-    > [data-form="sheet"][data-over-keyboard]:not([data-state="closed"])
-  )::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    top: 100%;
-    height: 50vh;
-    pointer-events: none;
-    background: var(--paper);
-  }
   .orz-menu-sheet-title-bar {
     display: flex;
     flex: none;
@@ -852,6 +869,7 @@
 
   .orz-modal-page-content {
     background: var(--orz-background);
+    overflow-wrap: break-word;
     color: var(--ink);
   }
   @media (min-width: 48rem) {

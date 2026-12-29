@@ -192,6 +192,7 @@
 
   .orz-card-content {
     padding: 9px 13px 11px;
+    overflow-wrap: break-word;
   }
   .todou-comment-head {
     display: flex;

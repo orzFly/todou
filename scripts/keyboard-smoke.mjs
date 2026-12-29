@@ -1362,7 +1362,7 @@ CASES.push({
 /**
  * What a menu's filter finds is under it in the little that a keyboard leaves
  * of a phone held sideways, and the ground of the sheet they are in goes on
- * down to the keys (T-1255, T-1257). Luna Desk draws both itself.
+ * down to the keys (T-1255, T-1257). Luna Desk holds the filter itself.
  */
 /** Safari keeps a page clear of an iPhone's corners, and a wider one floats its menus. */
 const BETWEEN_CORNERS = { ...SIDEWAYS, width: 750 };
@@ -1442,6 +1442,66 @@ for (const theme of ["default", "luna-desk"])
           css: "[data-radix-popper-content-wrapper]::after{content:none!important}",
         },
       }),
+    },
+  });
+
+/**
+ * A list that comes up from the phone's foot ends clear of the bar along it,
+ * and a word longer than a row breaks in the row (T-1284). Luna Desk draws both
+ * the sheet and the rows itself.
+ */
+const UPRIGHT_HOME_BAR = 34;
+for (const theme of ["default", "luna-desk"])
+  CASES.push({
+    name: `list-from-the-foot-in-${theme}`,
+    path: () => "/settings/tokens",
+    viewport: PHONE,
+    touch: true,
+    script: `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))})`,
+    ready: "[aria-label='Token expiration']",
+    run: async (page) => {
+      await page.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: { bottom: UPRIGHT_HOME_BAR },
+      });
+      await sleep(600);
+      await tap(page, "[aria-label='Token expiration']");
+      await until(
+        page,
+        () =>
+          document.querySelector("[data-form=sheet] [role=option]") !== null,
+        "the list",
+      );
+      await sleep(600);
+      const saw = await evaluate(page, () => {
+        const sheet = document.querySelector("[data-form=sheet]");
+        const rows = [...sheet.querySelectorAll("[role=option]")];
+        const up = Math.round(
+          innerHeight - rows.at(-1).getBoundingClientRect().bottom,
+        );
+        const words = document
+          .createTreeWalker(rows[0], NodeFilter.SHOW_TEXT)
+          .nextNode();
+        words.data = "Donaudampfschifffahrt".repeat(4);
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        return {
+          up,
+          sheet: Math.round(sheet.getBoundingClientRect().right),
+          word: Math.round(range.getBoundingClientRect().right),
+        };
+      });
+      return {
+        ok: saw.up >= UPRIGHT_HOME_BAR && saw.word <= saw.sheet,
+        saw,
+      };
+    },
+    faults: {
+      "down-to-the-edge": {
+        css: "[data-form=sheet]{border-bottom-width:1px!important}",
+      },
+      "word-runs-out": {
+        css: "[role=option],[role=option] *{overflow-wrap:normal!important}",
+      },
     },
   });
 

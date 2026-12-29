@@ -812,6 +812,13 @@
     align-items: center;
     gap: 4px;
   }
+  /* A word longer than the field breaks, `anywhere`: the column these stand in
+     is as wide as its longest word. */
+  .orz-field-head > .orz-label,
+  .orz-field-description,
+  .orz-field-error {
+    overflow-wrap: anywhere;
+  }
   .orz-field-body {
     display: grid;
     gap: 2px;
