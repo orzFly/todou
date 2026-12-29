@@ -587,6 +587,7 @@ export async function createIssue(
     inputs: refInputs,
     text: input.body,
     self: null,
+    replaces: null,
   });
   const title = input.title.trim();
   const row = await db.transaction(async (tx) => {
@@ -1157,6 +1158,7 @@ export async function updateIssue(
           inputs: refInputs,
           text: input.body,
           self: { projectId: project.id, number },
+          replaces: before.body,
         });
   // Sending `#12` where `[#12](…)` is already stored resolves to what is
   // there. That is not an edit: recording a revision of identical text and

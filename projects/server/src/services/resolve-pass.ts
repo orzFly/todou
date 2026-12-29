@@ -116,8 +116,10 @@ type CandidateTarget =
       variant: "download" | "view";
       name: string | null;
     }
-  /** An `@login`: the target must be a member of this project. */
-  | { kind: "mention"; login: string };
+  /** A person, by `@login` or by their page: a member of this project. */
+  | { kind: "mention"; user: MentionedUser };
+
+type MentionedUser = Extract<LinkTarget, { kind: "user" }>["user"];
 
 type Candidate = {
   start: number;
@@ -167,7 +169,7 @@ function candidateOfToken(token: ReferenceToken): Candidate | null {
       start: token.start,
       end: token.end,
       asTyped: token.text,
-      target: { kind: "mention", login: token.login },
+      target: { kind: "mention", user: { kind: "login", login: token.login } },
     };
   }
   if (token.type === "comment") {
@@ -189,7 +191,8 @@ function candidateOfLink(link: MarkdownLink): Candidate | null {
   // Already anchored on an id, which is the form this pass produces. Leaving
   // its text alone is what makes a second pass over stored text a no-op — and
   // what keeps a later move from being written into the text again. A user
-  // link is no different: `/users/12` stays, `/users/alice` is re-anchored.
+  // link is no different: `/users/12` stays (`anchoredMentions` decides which
+  // of those mention anyone), `/users/alice` is re-anchored.
   //
   // A card link still owes its target an event (T-554). Every read hands
   // this form back, so it is what an author copying a reference out of one
@@ -216,7 +219,7 @@ function candidateOfLink(link: MarkdownLink): Candidate | null {
     : { start: link.hrefStart, end: link.hrefEnd, asTyped: null };
   if (target.kind === "user") {
     if (target.user.kind === "id") return null;
-    return { ...base, target: { kind: "mention", login: target.user.login } };
+    return { ...base, target: { kind: "mention", user: target.user } };
   }
   const project = pointerOf(target);
   return {
@@ -239,6 +242,83 @@ function candidateOfLink(link: MarkdownLink): Candidate | null {
             name: target.name,
           },
   };
+}
+
+/** A line that carries a quote's marker, also as the content of a list item. */
+const QUOTED_LINE = /^[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*>.*$/gm;
+
+/** A link to somebody's page by id, which is how a mention is stored. */
+type PersonLink = { link: MarkdownLink; userId: number };
+
+/**
+ * The person links that are the author's own words (T-1280).
+ *
+ * Every read hands a mention back in this form, so it is also what Quote reply
+ * copies: one on a quoted line was said by somebody else, and calling its
+ * people again for each reply would be noise. A line that only continues a
+ * quote carries no marker, and nothing that quotes writes one, so what stands
+ * there was typed. An image draws nobody's name.
+ */
+function personLinks(
+  text: string,
+  links: readonly MarkdownLink[],
+): PersonLink[] {
+  const found: PersonLink[] = [];
+  const quoted = [...text.matchAll(QUOTED_LINE)];
+  let line = 0;
+  for (const link of links) {
+    if (link.target?.kind !== "user" || link.target.user.kind !== "id")
+      continue;
+    if (text[link.start] === "!") continue;
+    // Both lists are in source order, so neither is searched from its start.
+    for (; line < quoted.length; line++) {
+      const { index, 0: whole } = quoted[line] as RegExpExecArray;
+      if (index + whole.length > link.start) break;
+    }
+    if ((quoted[line]?.index ?? Number.POSITIVE_INFINITY) <= link.start)
+      continue;
+    found.push({ link, userId: link.target.user.id });
+  }
+  return found;
+}
+
+/**
+ * The person links this save writes: all of them in a new text, and in an
+ * edit only those the stored text did not already hold as often. The rows of
+ * `issue_mentions` cannot answer that. A card that moved here left its rows
+ * behind, and a text saved before links counted never had any, so by the rows
+ * alone the first edit of either would call everyone in it.
+ */
+function anchoredMentions(
+  text: string,
+  links: readonly MarkdownLink[],
+  replaces: string | null,
+  origin: string | undefined,
+): Candidate[] {
+  const written = personLinks(text, links);
+  if (written.length === 0) return [];
+  const standing = new Map<number, number>();
+  if (replaces !== null) {
+    const before = findMarkdownLinks(replaces, { origin });
+    for (const { userId } of personLinks(replaces, before))
+      standing.set(userId, (standing.get(userId) ?? 0) + 1);
+  }
+  return written.flatMap(({ link, userId }): Candidate[] => {
+    const left = standing.get(userId) ?? 0;
+    if (left > 0) {
+      standing.set(userId, left - 1);
+      return [];
+    }
+    return [
+      {
+        start: link.start,
+        end: link.end,
+        asTyped: null,
+        anchored: true,
+        target: { kind: "mention", user: { kind: "id", id: userId } },
+      },
+    ];
+  });
 }
 
 /**
@@ -278,9 +358,9 @@ export type ResolveWorld = {
    */
   ownCardsOnly?: (project: ProjectRow) => Promise<number | null>;
   /**
-   * Whether `@login` may resolve at all. A card-scoped author cannot list
-   * the members, so resolving against that list would let it probe who
-   * belongs to the project (T-788).
+   * Whether a mention may resolve at all, whichever way it is spelled. A
+   * card-scoped author cannot list the members, so resolving against that
+   * list would let it probe who belongs to the project (T-788).
    */
   mentions?: boolean;
 };
@@ -300,6 +380,8 @@ export async function resolveText(
   world: ResolveWorld,
   text: string,
   config: ScanConfig,
+  /** The stored text this one takes the place of, or null for a new one. */
+  replaces: string | null,
 ): Promise<ResolvedText> {
   const links = findMarkdownLinks(text, { origin: world.origin });
   const masked = maskForResolve(text, links);
@@ -314,6 +396,7 @@ export async function resolveText(
     const candidate = candidateOfLink(link);
     if (candidate !== null) candidates.push(candidate);
   }
+  candidates.push(...anchoredMentions(text, links, replaces, world.origin));
   if (candidates.length === 0) {
     return { storedText: text, cards: [], mentions: [], unresolved: [] };
   }
@@ -377,8 +460,13 @@ export async function resolveContent(args: {
    * be the target of anything.
    */
   self: ReferenceTarget | null;
+  /**
+   * What an edit is about to overwrite, as stored; null when nothing stood
+   * here. It decides which linked people this save names for the first time.
+   */
+  replaces: string | null;
 }): Promise<ResolveResult> {
-  const { ctx, db, project, actor, inputs, text, self } = args;
+  const { ctx, db, project, actor, inputs, text, self, replaces } = args;
   const roles = new Map<number, Promise<MemberRole | null>>();
   const roleIn = (target: ProjectRow) => {
     let role = roles.get(target.id);
@@ -402,6 +490,7 @@ export async function resolveContent(args: {
     },
     text,
     anchorConfig(inputs, await currentRefPrefix(db, project.id)),
+    replaces,
   );
 
   const local: number[] = [];
@@ -478,6 +567,12 @@ export async function cardAddressFor(
   return { target, address, moved: moved !== null };
 }
 
+type ProjectPeople = {
+  byLogin: ReadonlyMap<string, number>;
+  /** Members whose account is not deactivated. */
+  active: ReadonlySet<number>;
+};
+
 /**
  * One resolve pass's view of the world, with the lookups it repeats cached.
  *
@@ -492,8 +587,8 @@ class Resolver {
   private readonly commentTargets = new Map<string, boolean>();
   /** Bare ids start in this project; cache both their answer and a miss. */
   private readonly looseComments = new Map<number, Resolution | null>();
-  /** logins asked of `world.here`'s member list, → user id or null. */
-  private readonly memberByLogin = new Map<string, number | null>();
+  /** `world.here`'s member list, read once the text names a person. */
+  private members: Promise<ProjectPeople> | undefined;
   /** User ids this pass's mentions resolved to, in encounter order. */
   readonly mentioned: number[] = [];
 
@@ -540,7 +635,7 @@ class Resolver {
   async resolve(target: CandidateTarget): Promise<Resolution | null> {
     if (target.kind === "loose-comment")
       return this.looseComment(target.commentId);
-    if (target.kind === "mention") return this.mention(target.login);
+    if (target.kind === "mention") return this.mention(target.user);
     const named = await this.projectOf(target.project);
     if (named === null) return null;
     if (target.kind === "attachment") return this.attachment(named, target);
@@ -548,40 +643,54 @@ class Resolver {
   }
 
   /**
-   * An `@login`, resolved against this project's members. The rule is one
+   * A person, resolved against this project's members. The rule is one
    * sentence: whoever the completion list would offer, an `@` may name —
    * `project_members` here, now. Not a member (never was, or left) resolves
    * to nothing and stays exactly as typed, the same degradation an
    * unreadable card reference takes.
    *
+   * In a link the id decides and the words do not (T-1280): the page draws
+   * whoever the id is, under today's login, so calling anyone else — or
+   * nobody, after a rename — would make the page say what did not happen. An
+   * id is a number anyone can make up, so all of them are answered from one
+   * read of the member list: an account outside the project, a deactivated
+   * one and one that does not exist take the same path to the same nothing.
+   *
    * Resolved ids accumulate on the resolver so `resolveText` can dedupe and
    * hand them to its caller.
    */
-  private async mention(login: string): Promise<Resolution | null> {
+  private async mention(user: MentionedUser): Promise<Resolution | null> {
     if (this.world.mentions === false) return null;
-    const cached = this.memberByLogin.get(login);
-    if (cached !== undefined) {
-      if (cached === null) return null;
-      this.mentioned.push(cached);
-      return { target: { kind: "user", userId: cached }, card: null };
-    }
-    const rows = await this.ctx.router
-      .system()
-      .select({ id: users.id })
-      .from(users)
-      .innerJoin(
-        projectMembers,
-        and(
-          eq(projectMembers.projectId, this.project.id),
-          eq(projectMembers.userId, users.id),
-        ),
-      )
-      .where(eq(users.login, login));
-    const id = rows[0]?.id ?? null;
-    this.memberByLogin.set(login, id);
-    if (id === null) return null;
+    this.members ??= this.readMembers();
+    const { byLogin, active } = await this.members;
+    const id =
+      user.kind === "login"
+        ? byLogin.get(user.login)
+        : active.has(user.id)
+          ? user.id
+          : undefined;
+    if (id === undefined) return null;
     this.mentioned.push(id);
     return { target: { kind: "user", userId: id }, card: null };
+  }
+
+  private async readMembers(): Promise<ProjectPeople> {
+    const rows = await this.ctx.router
+      .system()
+      .select({
+        id: users.id,
+        login: users.login,
+        disabledAt: users.disabledAt,
+      })
+      .from(projectMembers)
+      .innerJoin(users, eq(projectMembers.userId, users.id))
+      .where(eq(projectMembers.projectId, this.project.id));
+    return {
+      byLogin: new Map(rows.map((row) => [row.login, row.id])),
+      active: new Set(
+        rows.filter((row) => row.disabledAt === null).map((row) => row.id),
+      ),
+    };
   }
 
   /** The project a pointer names, or null when nothing here answers to it. */

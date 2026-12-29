@@ -189,6 +189,7 @@ export async function pushSpec(
       inputs: refInputs,
       text: file.body,
       self: { projectId: project.id, number: issueNumber },
+      replaces: null,
     });
     files.push({ path: file.path, body: resolved.storedText });
   }

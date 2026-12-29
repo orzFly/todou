@@ -166,6 +166,7 @@ export async function executeCommands(
           inputs: refInputs,
           text: body,
           self: { projectId: project.id, number: issueNumber },
+          replaces: null,
         });
   /**
    * A submission that is nothing but `/hide-all` leaves `updated_at` and the

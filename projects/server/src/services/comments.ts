@@ -236,6 +236,7 @@ export async function createComment(
     inputs: refInputs,
     text: input.kind === "action" ? input.body.trim() : input.body,
     self: { projectId: project.id, number: issueNumber },
+    replaces: null,
   });
   const events: ChangeEvent[] = [];
   const { row, ts } = await db.transaction(async (tx) => {
@@ -453,6 +454,7 @@ export async function updateComment(
     inputs: refInputs,
     text: body,
     self: { projectId, number: issueNumber },
+    replaces: row.body,
   });
   // Storing the resolved text is what makes this a no-op the second time
   // round: an unchanged body reaches the guard above and stops there.
