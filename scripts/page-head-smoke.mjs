@@ -111,9 +111,23 @@ async function settled(page, fn, what, ...given) {
   throw new Error(`never saw ${what}, last ${last}`);
 }
 
-/** The router's own way there, with nothing loaded again. */
-const go = (page, path) =>
-  evaluate(page, (to) => window.history.pushState({}, "", to), path);
+/**
+ * The router's own way there, with nothing loaded again. The address says the
+ * new page while the old one is still drawn, for as long as the new one's code
+ * takes to come: measured then, the insights had the title of the search, and
+ * a fault in their own bar was not seen (T-1292).
+ */
+async function go(page, path) {
+  await evaluate(page, (to) => window.history.pushState({}, "", to), path);
+  await settled(
+    page,
+    () => {
+      const { latestLocation, state } = window.__TSR_ROUTER__;
+      return state.resolvedLocation?.href === latestLocation.href || null;
+    },
+    `the router at ${path}`,
+  );
+}
 
 /** Runs in the page: where its title is, and what the title's row spans. */
 function title(path, loading) {
