@@ -21,6 +21,7 @@ import {
   ToolbarLabel,
   ToolbarOverflow,
   ToolbarSpacer,
+  useToolbar,
 } from "@orz/ui/components/toolbar";
 import type { SpecVersionInfo } from "@todou/shared";
 import { clsx } from "clsx";
@@ -33,6 +34,7 @@ import {
   WrapTextIcon,
 } from "lucide-react";
 import {
+  type ComponentProps,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -40,6 +42,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { STICKY_CAP } from "@/components/shared/sticky-cap.ts";
 import { ToolbarToggle } from "@/components/shared/toolbar-toggle.tsx";
 import { PassageFinder } from "@/components/spec/passages.tsx";
@@ -159,6 +162,38 @@ export type DisplayToggle =
   | { kind: "wrap"; pressed: boolean; onToggle: () => void };
 
 /**
+ * A command that goes on in a field: `into` draws it and gives it the focus,
+ * told what hands the focus over, which for one in the ⋯ is the ⋯ itself.
+ *
+ * All of it inside the tap, as iOS raises the keyboard only for a focus that
+ * the tap itself gives (T-1286). The ⋯ is closed first: while it is open, it
+ * takes the focus back from anything outside it (T-1297).
+ */
+function FieldCommand({
+  into,
+  ...button
+}: Omit<ComponentProps<typeof ToolbarButton>, "onClick"> & {
+  into: (opener: HTMLElement | null) => void;
+}) {
+  const toolbar = useToolbar();
+  return (
+    <ToolbarButton
+      {...button}
+      onClick={({ currentTarget }) => {
+        // Not said from the bar: whatever closes the ⋯ next would then leave
+        // the focus nowhere.
+        if (currentTarget.getAttribute("role") !== "menuitem") {
+          into(currentTarget);
+          return;
+        }
+        flushSync(() => toolbar?.closeOverflow({ restoreFocus: false }));
+        into(toolbar?.overflowTriggerRef.current ?? null);
+      }}
+    />
+  );
+}
+
+/**
  * The spec page's controls (T-801). In two rows, both pinned: who and what
  * with the review's actions, then how the document is read. A phone has the
  * two as well, or its title is three letters beside ↑↓ and Finish review
@@ -235,19 +270,10 @@ export function SpecToolbar({
 }) {
   const [filesOpen, setFilesOpen] = useState(false);
   const [finding, setFinding] = useState(false);
-  // The button pressed, while it is on the bar; from the ⋯ the bar itself.
   const finderRef = useRef<HTMLElement>(null);
-  const openFinder = (pressed: HTMLElement) => {
-    const onBar = barRef.current?.contains(pressed) === true;
-    finderRef.current = onBar
-      ? pressed
-      : (barRef.current?.querySelector<HTMLElement>(
-          // The bar's own words for its ⋯, with a count after them at times.
-          '[aria-label^="More actions"]',
-        ) ?? barRef.current);
-    // The ⋯ takes the focus back as it shuts, after this press.
-    if (onBar) setFinding(true);
-    else setTimeout(() => setFinding(true));
+  const openFinder = (opener: HTMLElement | null) => {
+    finderRef.current = opener ?? barRef.current;
+    setFinding(true);
   };
   // Crossing lg puts the rail back beside the document; a sheet left open
   // over it would hold a second copy of the same tree.
@@ -353,23 +379,20 @@ export function SpecToolbar({
     </ToolbarGroup>
   );
   const commentCommand = commentFile !== undefined && (
-    <ToolbarButton
+    <FieldCommand
       priority={1}
       disabled={commentFile.disabled}
-      onClick={commentFile.onClick}
+      into={commentFile.onClick}
       {...focusHome("spec-comment")}
     >
       Comment file
-    </ToolbarButton>
+    </FieldCommand>
   );
   const passageCommand = passages !== null && (
     // No `aria-haspopup`, as on Files: it would keep it out of the ⋯.
-    <ToolbarButton
-      priority={1}
-      onClick={(event) => openFinder(event.currentTarget)}
-    >
+    <FieldCommand priority={1} into={openFinder}>
       Comment on…
-    </ToolbarButton>
+    </FieldCommand>
   );
   const finder = passages !== null && (
     <PassageFinder

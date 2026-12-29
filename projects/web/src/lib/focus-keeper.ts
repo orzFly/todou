@@ -29,6 +29,8 @@ const CONTROL = 'a[href], button, summary, [tabindex]:not([tabindex="-1"])';
 const EMPTY = sel("orz-empty-state");
 // What is landed on is to say which row it is; ↑ and ↓ would move it.
 const MOVERS = sel("orz-reorder-buttons");
+const BAR = sel("orz-toolbar");
+const MORE = sel("orz-toolbar-overflow-trigger");
 
 const enabled = (el: Element) =>
   !el.matches(":disabled, [aria-disabled=true]") &&
@@ -54,6 +56,11 @@ function landing(el: Element): HTMLElement | null {
   return empty as HTMLElement | null;
 }
 
+/** The ⋯ that a command its bar has no room for is in (T-1297). */
+const moreOver = (command: Element): HTMLElement | null =>
+  command.closest("[inert]") &&
+  (command.closest(BAR)?.querySelector<HTMLElement>(MORE) ?? null);
+
 /** Where something was taken out: between these two of `parent`'s. */
 type Gap = { parent: Node; before: Node | null; after: Node | null };
 
@@ -65,11 +72,14 @@ function* siblings(from: Node | null, step: "nextSibling" | "previousSibling") {
 
 function successor(back: string | null, gap: Gap, root: HTMLElement) {
   if (back) {
-    const homes = root.querySelectorAll(
-      `[data-focus-home="${CSS.escape(back)}"]`,
-    );
-    const home = [...homes].find(enabled);
-    if (home) return home as HTMLElement;
+    const homes = [
+      ...root.querySelectorAll<HTMLElement>(
+        `[data-focus-home="${CSS.escape(back)}"]`,
+      ),
+    ];
+    const home =
+      homes.find(enabled) ?? homes.map(moreOver).find((more) => more !== null);
+    if (home) return home;
   }
 
   let { parent, before, after } = gap;
@@ -164,18 +174,24 @@ export function keepFocus(root: HTMLElement): () => void {
     if (last === null) return;
     if (last.isConnected && last.matches(":disabled")) parked = true;
     if (held !== null && !held.isConnected) {
-      for (const record of records) {
-        // Taken out with it inside, or later with the place it was in.
-        const from = gap?.parent ?? held;
-        if (from.isConnected) break;
-        for (const node of record.removedNodes) {
-          if (!node.contains(from)) continue;
-          gap = {
-            parent: record.target,
-            before: record.previousSibling,
-            after: record.nextSibling,
-          };
-        }
+      // Taken out with it inside, or with the place it was in; and not always
+      // in that order: CodeMirror empties its box once React has taken that out.
+      const taken = new Set(records);
+      const outOf = (from: Node) =>
+        from.isConnected
+          ? undefined
+          : [...taken].find(({ removedNodes }) =>
+              [...removedNodes].some((node) => node.contains(from)),
+            );
+      let record = outOf(gap?.parent ?? held);
+      while (record) {
+        taken.delete(record);
+        gap = {
+          parent: record.target,
+          before: record.previousSibling,
+          after: record.nextSibling,
+        };
+        record = outOf(gap.parent);
       }
     }
     if (held?.isConnected) gap = null;

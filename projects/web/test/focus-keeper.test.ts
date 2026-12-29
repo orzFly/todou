@@ -86,6 +86,16 @@ describe("the control that had the focus is gone (T-1163)", () => {
     expect(focused()).toBe("menu");
   });
 
+  it("goes to the ⋯ that what opened it is in (T-1297)", async () => {
+    draw(
+      `<div class="${cls("orz-toolbar")}"><button id="first">Files</button><button id="command" data-focus-home="body" inert>Comment file</button><button id="more" class="${cls("orz-toolbar-overflow-trigger")}">⋯</button></div><div id="box" data-focus-back="body"><button id="cancel">Cancel</button></div>`,
+    );
+    by("cancel").focus();
+    by("box").remove();
+    await settled();
+    expect(focused()).toBe("more");
+  });
+
   it("goes to the title of the card now in its place, though one more is ticked first", async () => {
     draw(
       `<ul><li id="gone"><button id="status">Next</button></li><li><button id="tick">select</button><a id="name" href="/8" data-focus-first="">Eight</a></li></ul>`,

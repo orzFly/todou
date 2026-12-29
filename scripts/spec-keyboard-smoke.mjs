@@ -5,7 +5,11 @@
  * the source has a ring, Tab comes in where the reader is and moves nothing,
  * a fence taller than the window is gone through before it is left, folded
  * lines are seen to be the place and open, words typed to say where are
- * painted, and a press gives the arrows back to the page.
+ * painted, and a press gives the arrows back to the page. And about a comment
+ * begun from the toolbar's ⋯, by a key, a mouse or a finger (T-1297): what is
+ * typed next is in its field, the ⋯ has the focus once that is given up, and
+ * for a finger the field has it before the tap is over, without which an iPhone
+ * leaves its keyboard down.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -22,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { rewriteModules } from "./lib/rewrite-modules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { values: args } = parseArgs({
@@ -59,6 +64,14 @@ async function press(page, key, { shift = false } = {}) {
   for (const type of ["keyDown", "keyUp"])
     await page.send("Input.dispatchKeyEvent", { type, ...event });
   await sleep(60);
+}
+
+async function touch(page, at) {
+  for (const [type, touchPoints] of [
+    ["touchStart", [at]],
+    ["touchEnd", []],
+  ])
+    await page.send("Input.dispatchTouchEvent", { type, touchPoints });
 }
 
 async function click(page, { x, y }) {
@@ -134,8 +147,159 @@ const ROWS = () =>
 const inRows = (css) =>
   `setInterval(()=>{const r=document.querySelector("diffs-container")?.shadowRoot;if(!r||r.querySelector("#fault"))return;const s=document.createElement("style");s.id="fault";s.textContent=${JSON.stringify(css)};r.append(s)},10)`;
 
+/** Runs in the page: where `name` is, given the focus where `isKey`. */
+const command = (name, isKey) => {
+  const found = [...document.querySelectorAll("button, [role=menuitem]")].find(
+    (one) =>
+      (one.ariaLabel ?? one.innerText).trim().startsWith(name) &&
+      one.closest("[inert]") === null &&
+      one.checkVisibility({ visibilityProperty: true }),
+  );
+  if (found === undefined) return null;
+  if (isKey) found.focus();
+  const { left, top, width, height } = found.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
+};
+/** By a key, a mouse or a finger, once it stands still. */
+async function pressOn(page, name, by) {
+  let at = null;
+  for (const end = Date.now() + 20_000; ; await sleep(120)) {
+    const now = await evaluate(page, command, name, by === "key");
+    if (now !== null && now.x === at?.x && now.y === at.y) break;
+    if (Date.now() > end) throw new Error(`nothing is called ${name}`);
+    at = now;
+  }
+  if (by === "key") await press(page, "Enter");
+  else await (by === "touch" ? touch : click)(page, at);
+}
+
+/**
+ * `window.__inTap`: a field was given the focus before the click was over, not
+ * a moment later, which is when iOS raises its keyboard (T-1286).
+ */
+const HEARS_THE_TAP = `{
+  let isTap = false;
+  addEventListener("click", () => { isTap = true; window.__inTap = false; }, true);
+  addEventListener("click", () => { isTap = false; });
+  addEventListener("focusin", ({ target }) => {
+    if (isTap && target.matches("input, [contenteditable]")) window.__inTap = true;
+  }, true);
+}`;
+const TOOLBAR = "src/components/spec/spec-toolbar.tsx";
+const KEEPER = "src/lib/focus-keeper.ts";
+/** The field that `name` opens, in a window with no room for `name`. */
+const fromTheMenu = ({ name, field, by, viewport, faults }) => ({
+  name: `${name.toLowerCase().replaceAll(/\W+/g, "-")}-from-the-menu-by-${by}`,
+  search: rendered,
+  ready: DOCUMENT,
+  viewport,
+  touch: by === "touch",
+  script: HEARS_THE_TAP,
+  run: async (page) => {
+    await pressOn(page, "More actions", by);
+    await sleep(400);
+    await pressOn(page, name, by);
+    await sleep(900);
+    for (const key of "step") await press(page, key);
+    const typed = await evaluate(
+      page,
+      (field) => {
+        const el = document.querySelector(field);
+        return {
+          text: el?.value ?? el?.innerText.trim(),
+          inTap: window.__inTap,
+        };
+      },
+      field,
+    );
+    // The box's own suggestions, looked for after every key, take an Escape.
+    await sleep(400);
+    await press(page, "Escape");
+    await sleep(500);
+    const back = await evaluate(
+      page,
+      () => document.activeElement.ariaLabel ?? document.activeElement.tagName,
+    );
+    return {
+      ok: typed.text === "step" && typed.inTap && /^More actions/.test(back),
+      saw: { ...typed, back },
+    };
+  },
+  faults,
+});
+const ROW = { width: 700, height: 800 };
+const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
+const FROM_THE_MENU = [
+  { by: "key", viewport: ROW },
+  { by: "mouse", viewport: ROW },
+  { by: "touch", viewport: PHONE },
+].flatMap((how) => [
+  fromTheMenu({
+    ...how,
+    name: "Comment file",
+    field: "[aria-label='Spec comment']",
+    faults: {
+      "with-the-menu-open": {
+        module: TOOLBAR,
+        from: "flushSync(() => toolbar?.closeOverflow({ restoreFocus: false }));",
+        to: "",
+      },
+      "back-to-the-bar": {
+        module: KEEPER,
+        from: "homes.map(moreOver)",
+        to: "[null]",
+      },
+    },
+  }),
+  fromTheMenu({
+    ...how,
+    name: "Comment on…",
+    field: "[aria-label='Lines or words']",
+    faults: {
+      "a-moment-later": {
+        module: TOOLBAR,
+        from: "setFinding(true);",
+        to: "setTimeout(() => setFinding(true));",
+      },
+    },
+  }),
+]);
+
 /** `run` says whether the case holds, and what it saw. */
 const CASES = [
+  ...FROM_THE_MENU,
+  {
+    // What opened it is not to be pressed there, so it is to the next thing.
+    name: "a-line-given-up-keeps-the-focus",
+    search: diff,
+    ready: ROWS,
+    run: async (page) => {
+      const at = await evaluate(page, () => {
+        const box = document
+          .querySelector("diffs-container")
+          .shadowRoot.querySelector("[data-column-number]")
+          .getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      });
+      await click(page, at);
+      await until(
+        page,
+        () => document.activeElement.ariaLabel === "Spec comment",
+        "the box",
+      );
+      await press(page, "Escape");
+      await sleep(500);
+      const on = await evaluate(page, () => document.activeElement.tagName);
+      return { ok: on !== "BODY", saw: { on } };
+    },
+    faults: {
+      "in-the-order-told": {
+        module: KEEPER,
+        from: "record = outOf(gap.parent);",
+        to: "record = undefined;",
+      },
+    },
+  },
   {
     name: "button-hangs-from-the-block",
     search: rendered,
@@ -446,20 +610,26 @@ async function once(browser, stack, fixture, test, fault, picture) {
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
-      viewport: { deviceScaleFactor: 1, ...VIEWPORT },
+      viewport: { deviceScaleFactor: 1, ...(test.viewport ?? VIEWPORT) },
       cookie: {
         name: fixture.cookie.split("=")[0],
         value: fixture.cookie.slice(fixture.cookie.indexOf("=") + 1),
         url: stack.webUrl,
       },
-      scripts: fault?.script
-        ? [fault.script]
-        : fault?.css
+      scripts: [
+        ...(test.script ? [test.script] : []),
+        ...(fault?.script ? [fault.script] : []),
+        ...(fault?.css
           ? [
               `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault.css)};document.head.append(s)})`,
             ]
-          : [],
+          : []),
+      ],
     });
+    const rewrites = fault?.module ? [{ ...fault, applied: false }] : [];
+    if (rewrites.length > 0) await rewriteModules(page, rewrites);
+    if (test.touch)
+      await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await page.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
@@ -468,7 +638,10 @@ async function once(browser, stack, fixture, test, fault, picture) {
       await page.navigate(`${stack.webUrl}${fixture.path}${test.search}`);
       await until(page, test.ready, "the document");
       await sleep(600);
-      return await test.run(page);
+      const answer = await test.run(page);
+      if (rewrites.some(({ applied }) => !applied))
+        throw new Error(`${test.name}: the fault was never put in`);
+      return answer;
     } finally {
       if (picture !== undefined) {
         const { data } = await page.send("Page.captureScreenshot", {
