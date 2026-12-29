@@ -123,7 +123,7 @@ export function pages({
   });
   const openEditor = [
     button(/^edit comment$/i, { in: NO_PHONE }),
-    button(/^Comment actions$/i, { in: PHONE }),
+    button(/^Comment actions/i, { in: PHONE }),
     { click: /^edit$/i, among: "[role=menuitem]", in: PHONE },
   ];
   const revisions = (what) => ({ url: /\/revisions(\?|$)/, ...what });

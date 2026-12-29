@@ -90,7 +90,7 @@ function mark(
    * Skip the same-line precondition, on the rows where a wrap is the design
    * rather than a sign the sample was never found — `markCommentHeader` has
    * never had the precondition for this same reason. Below `sm` a comment
-   * header puts its meta on a second line (T-445), so a preview's stamp
+   * header may put its meta on a second line (T-445), so a preview's stamp
    * sits below its author on purpose, and dropping the mark there would
    * report the row as absent.
    */
@@ -122,8 +122,8 @@ function mark(
 
 /**
  * The author chip of a comment header. Up to two levels deeper than in every
- * other row here: a comment header wraps its identity in a group so the row
- * can put the meta on a second line below `sm` (T-445), and wraps that group
+ * other row here: a comment header wraps its identity in a group so the line
+ * can put the meta on a second one below `sm` (T-445), and wraps that group
  * again in the line the row centres as one (T-487). Still bounded to those
  * levels rather than a bare descendant search, because the rows this marks
  * carry comment bodies that hold user links of their own.
@@ -137,9 +137,8 @@ function authorChipOf(row: Element | null) {
 }
 
 /**
- * The header meta's id and time. One link holds both since T-696, so they
- * are told apart inside it: the id is the selectable token, the stamp is the
- * `<time>`. The token is marked even where it is `display: none` (below `sm`,
+ * The header meta's id and time: the id is the selectable token, the stamp is
+ * the `<time>`, in a link or in what opens a phone's menu (T-1275). The token is marked even where it is `display: none` (below `sm`,
  * where no header draws it); the runner records such a role as hidden by
  * design instead of measuring a box that is not there.
  */
@@ -243,7 +242,7 @@ function markRows(commentId?: number, annotationId?: number) {
       body,
       "body-block",
       authorChipOf(body),
-      body.querySelector('[data-testid="comment-header-meta"] > time'),
+      body.querySelector('[data-testid="comment-header-meta"] time'),
       {},
       true,
     );

@@ -447,7 +447,6 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
     expectSplitHeader(row, {
       identity: ["Alice", "v2"],
       actions: [row.querySelector("button")],
-      spacer: true,
       anchor: true,
     });
   });
@@ -464,7 +463,6 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
     expect(row.querySelector("button")).toBeNull();
     expectSplitHeader(row, {
       identity: ["Alice", "v2"],
-      spacer: true,
       anchor: true,
     });
     expectOnTextLine(row, "resolved");
@@ -480,7 +478,6 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
     expectSplitHeader(row, {
       identity: ["Alice", "v1"],
       actions: [row.querySelector("button")],
-      spacer: true,
       anchor: true,
     });
     // Beside the author's group, not in it: one word that cannot shrink
@@ -507,7 +504,6 @@ describe("spec annotation headers split in two below sm (T-445)", () => {
           button.textContent?.includes("Resolve"),
         ),
       ],
-      spacer: true,
       anchor: true,
     });
 

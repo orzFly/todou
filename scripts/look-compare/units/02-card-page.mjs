@@ -169,7 +169,7 @@ export function pages({ 0: { cards }, 2: own }) {
       storage: { "todou:plain-text-editor:v1": "on" },
       env: ["mouse-1280-light", "touch-390-dark"],
       acts: [
-        { ...button(/^Description actions$/i), in: PHONE },
+        { ...button(/^Description actions/i), in: PHONE },
         { ...item(/^edit$/i), in: PHONE },
         { ...button(/^edit body$/i), in: MOUSE },
       ],
@@ -234,7 +234,7 @@ export function pages({ 0: { cards }, 2: own }) {
     }),
     page("quote", card(cards[1]), {
       acts: [
-        button(/^Description actions$/i),
+        button(/^Description actions/i),
         { ...item(/reference in a new issue/i), in: TOUCH },
         {
           hover: /reference in a new issue/i,

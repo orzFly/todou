@@ -122,9 +122,8 @@ describe("an action on the timeline", () => {
     expect(time?.getAttribute("href")).toBe(
       `/projects/todou/issues/7#comment-${ACTION.id}`,
     );
-    // The time is what lines up with an event's, so it is the last thing on a
-    // wide row even though the … follows it in the source.
-    expect(time?.className).toContain("sm:order-last");
+    // The time is what lines up with an event's, so it is the last thing.
+    expect(time?.parentElement?.lastElementChild).toBe(time);
 
     await openMenu(view.container);
     expect(

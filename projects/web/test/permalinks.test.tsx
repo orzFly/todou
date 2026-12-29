@@ -124,22 +124,25 @@ describe("timeline anchor parsing", () => {
 });
 
 describe("comment permalinks in the timeline", () => {
-  it("gives comments an anchor id and one permalink holding id and time", async () => {
+  it("gives comments an anchor id, and a permalink in the id and in the time", async () => {
     const view = renderWithProviders(
       <CommentItem slug="p" issueNumber={7} comment={commentOf(5)} />,
     );
-    // One link around the id and the time (T-696), where T-435 drew two.
-    const link = await waitFor(() => {
+    // The buttons stand between the two (T-1275), and the keyboard stops at
+    // the time alone.
+    const [id, link] = await waitFor(() => {
       const found = view.container.querySelectorAll<HTMLAnchorElement>(
         "a[href='/projects/p/issues/7#comment-5']",
       );
-      expect(found).toHaveLength(1);
-      return found[0];
+      expect(found).toHaveLength(2);
+      return found;
     });
-    const time = link.querySelector("time");
+    expect(id?.textContent).toBe("#comment-5");
+    expect(id?.getAttribute("tabindex")).toBe("-1");
+    const time = link?.querySelector("time");
+    expect(link?.hasAttribute("tabindex")).toBe(false);
     expect(time?.textContent).toBe(formatTimestamp("2026-08-12T00:00:00Z"));
     expect(time?.getAttribute("datetime")).toBe("2026-08-12T00:00:00.000Z");
-    expect(link.querySelector(".select-all")?.textContent).toBe("#comment-5");
     expect(view.container.querySelector("#comment-5")).not.toBeNull();
   });
 

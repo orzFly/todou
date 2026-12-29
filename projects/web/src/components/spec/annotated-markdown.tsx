@@ -44,9 +44,8 @@ import {
 } from "react";
 import type { PluggableList } from "unified";
 import {
-  COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ANCHOR,
-  COMMENT_HEADER_ROW,
+  COMMENT_HEADER_WORDS,
   COMMENT_SURFACE,
   CommentHeaderIdentity,
   CommentHeaderLine,
@@ -1118,12 +1117,7 @@ const AnnotationChip = memo(function AnnotationChip({
         className={clsx(POPOVER_ROW, COMMENT_SURFACE)}
         data-resolved={item.item.resolved !== null ? "" : undefined}
       >
-        <div
-          className={clsx(
-            "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
-            COMMENT_HEADER_ROW,
-          )}
-        >
+        <div className="todou-spec-thread-head mb-1 flex flex-wrap items-baseline">
           <CommentHeaderLine>
             <CommentHeaderIdentity>
               <UserChip user={item.item.author} />
@@ -1131,46 +1125,35 @@ const AnnotationChip = memo(function AnnotationChip({
                 {locate(item)} · v{item.item.anchor.version}
               </span>
             </CommentHeaderIdentity>
-            {/* Stays, against every instinct to sweep it up: it is what
-                pushes the meta right on the desktop row, and replacing it
-                with an `ml-auto` on the meta itself would cost the row one
-                `gap-2` and shift the desktop 8px (T-445). The grid below the
-                breakpoint places its children itself, where an unplaced box
-                of its own would take a cell. */}
-            <span className="ml-auto max-sm:hidden" />
             <CommentHeaderMeta
-              slug={slug}
-              issueNumber={issueNumber}
-              commentId={item.item.comment_id}
+              comment={{ slug, issueNumber, id: item.item.comment_id }}
               createdAt={item.item.created_at}
-            />
-            {/* The mark sits on the header's baseline and the button does
-                not, which is the whole of why the ternary is split across
-                the line's edge (T-487). */}
-            {item.item.resolved !== null && (
-              <span
-                className="todou-spec-thread-resolved-mark"
-                title={`resolved by ${displayNameOf(item.item.resolved.by)}`}
-              >
-                resolved
-              </span>
-            )}
-          </CommentHeaderLine>
-          {item.item.resolved === null && onResolve && (
-            <Button
-              size="sm"
-              variant="outline"
-              className={clsx(
-                "todou-spec-thread-button self-center touch:h-field-touch",
-                COMMENT_HEADER_ACTION,
-              )}
-              disabled={resolving}
-              onClick={() => onResolve(item.item.comment_id)}
             >
-              <CheckIcon className="todou-spec-thread-button-icon" />
-              Resolve
-            </Button>
-          )}
+              {item.item.resolved !== null ? (
+                <span
+                  className="todou-spec-thread-resolved-mark"
+                  title={`resolved by ${displayNameOf(item.item.resolved.by)}`}
+                >
+                  resolved
+                </span>
+              ) : (
+                onResolve && (
+                  <span className={COMMENT_HEADER_WORDS}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="todou-spec-thread-button touch:h-field-touch"
+                      disabled={resolving}
+                      onClick={() => onResolve(item.item.comment_id)}
+                    >
+                      <CheckIcon className="todou-spec-thread-button-icon" />
+                      Resolve
+                    </Button>
+                  </span>
+                )
+              )}
+            </CommentHeaderMeta>
+          </CommentHeaderLine>
         </div>
         <p className="todou-spec-thread-body whitespace-pre-wrap">
           {item.item.body}

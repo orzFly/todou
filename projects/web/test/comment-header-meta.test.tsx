@@ -96,7 +96,7 @@ describe("a timeline comment's own header (T-435)", () => {
         view.container.querySelectorAll(
           "a[href='/projects/p/issues/7#comment-12']",
         ),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
     });
     expectHeaderMeta(
       view.container,
@@ -149,7 +149,7 @@ describe("a timeline comment's own header (T-435)", () => {
         view.container.querySelectorAll(
           "a[href='/projects/p/issues/7#comment-12']",
         ),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
     });
     expectHeaderMeta(
       view.container,
@@ -301,7 +301,7 @@ describe("a timeline comment's own header (T-435)", () => {
         view.container.querySelectorAll(
           "a[href='/projects/p/issues/7#comment-12']",
         ),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
     });
     expectHeaderMeta(
       view.container,

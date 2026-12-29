@@ -8,7 +8,6 @@ import { clsx } from "clsx";
 import type { ReactNode } from "react";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
-  COMMENT_HEADER_ROW,
   COMMENT_SURFACE,
   CommentHeaderIdentity,
   CommentHeaderLine,
@@ -41,12 +40,7 @@ export function CommentHoverCard({
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       <HoverCardContent className={COMMENT_SURFACE}>
         <HoverDepth.Provider value={1}>
-          <div
-            className={clsx(
-              "todou-hover-card-head todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline",
-              COMMENT_HEADER_ROW,
-            )}
-          >
+          <div className="todou-hover-card-head todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline">
             <CommentHeaderLine>
               <CommentHeaderIdentity>
                 <UserChip user={comment.author} />
@@ -56,10 +50,7 @@ export function CommentHoverCard({
                 />
               </CommentHeaderIdentity>
               <CommentHeaderMeta
-                className="todou-comment-meta--at-end"
-                slug={slug}
-                issueNumber={issueNumber}
-                commentId={comment.id}
+                comment={{ slug, issueNumber, id: comment.id }}
                 createdAt={comment.created_at}
               />
             </CommentHeaderLine>

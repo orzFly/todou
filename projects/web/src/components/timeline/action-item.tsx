@@ -17,6 +17,7 @@ import { api } from "@/api/queries.ts";
 import {
   EntryActionsMenu,
   QUOTE_HOST,
+  useTimeOpensMenu,
 } from "@/components/issue/entry-actions-menu.tsx";
 import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import { CardLink } from "@/components/shared/card-link.tsx";
@@ -115,10 +116,8 @@ export function ActionItem({
   const place = useRunPlace();
   const nameless = place !== null;
   const time = <RunTime at={comment.created_at} place={place} />;
-  const timeClass = clsx(
-    TIME,
-    nameless ? "order-last" : ["sm:order-last", TIMELINE_TIME_NARROW],
-  );
+  const timeOpensMenu = useTimeOpensMenu();
+  const timeClass = clsx(TIME, !nameless && TIMELINE_TIME_NARROW);
   const icon = (
     <span
       className={clsx(
@@ -277,9 +276,8 @@ export function ActionItem({
           </>
         )}
       </div>
-      {/* The time is last on a wide row, where every event's time lines up
-          against the right edge, so the `…` sits before it there; below sm
-          an event's time runs on from its sentence, and the `…` follows. */}
+      {/* The time is last, where every event's time lines up against the
+          right edge, and the `…` before it. */}
       <span
         className={clsx(
           "todou-action-item-meta",
@@ -290,21 +288,11 @@ export function ActionItem({
       >
         {pending ? (
           <>
-            <span className={timeClass}>{time}</span>{" "}
-            <span className="todou-action-item-sending">sending…</span>
+            <span className="todou-action-item-sending">sending…</span>{" "}
+            <span className={timeClass}>{time}</span>
           </>
         ) : (
           <>
-            <CardLink
-              slug={slug}
-              number={issueNumber}
-              hash={commentAnchor(comment.id)}
-              hashScrollIntoView={false}
-              state={returnState}
-              className={timeClass}
-            >
-              {time}
-            </CardLink>{" "}
             <EntryActionsMenu
               slug={slug}
               issueNumber={issueNumber}
@@ -312,15 +300,15 @@ export function ActionItem({
               body={comment.body}
               bodyRef={bodyRef}
               label="Comment actions"
+              time={
+                timeOpensMenu ? <span className={TIME}>{time}</span> : undefined
+              }
               triggerRef={menuTrigger}
-              // Inline, a middle-aligned box one line tall still pokes out of
-              // the line box; the negative margin keeps it from counting.
-              triggerClassName={clsx(
-                "todou-action-item-menu",
-                place === null
-                  ? "-my-1 align-middle sm:my-0 sm:self-center"
-                  : "self-center",
-              )}
+              triggerClassName={
+                timeOpensMenu
+                  ? clsx(!nameless && TIMELINE_TIME_NARROW)
+                  : "todou-action-item-menu self-center"
+              }
               onCloseAutoFocus={(e) => {
                 if (!openingEditor.current) return;
                 openingEditor.current = false;
@@ -385,6 +373,18 @@ export function ActionItem({
                 </>
               ) : null}
             </EntryActionsMenu>
+            {!timeOpensMenu && (
+              <CardLink
+                slug={slug}
+                number={issueNumber}
+                hash={commentAnchor(comment.id)}
+                hashScrollIntoView={false}
+                state={returnState}
+                className={timeClass}
+              >
+                {time}
+              </CardLink>
+            )}
           </>
         )}
       </span>

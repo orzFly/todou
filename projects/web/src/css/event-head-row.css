@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-event-head-row {
-      @apply py-1.5 pl-1 sm:gap-2;
+      @apply py-1.5 pr-(--run-end) pl-1 sm:gap-2;
     }
     .todou-event-head-row:not([data-loading]) {
       @apply text-ui text-muted-foreground;

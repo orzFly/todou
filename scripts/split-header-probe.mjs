@@ -1,8 +1,8 @@
 /*
- * Browser probes for a comment header's narrow shape below `sm` — T-445's,
- * as T-696 reshaped it: the author and the time share one line while they
- * fit, the time wraps under them only when they do not, and the actions hold
- * the top-right corner either way.
+ * Browser probes for a comment header's shape: the author and the time share
+ * one line while they fit, the time wraps under them only when they do not
+ * (T-696), and the time ends the header at every width, with what the reader
+ * may do before it (T-1275).
  *
  * Like user-baseline-faults.mjs, this module has no process, fixture, React
  * or runner imports — `probeSplitHeader` is serialized with `fn.toString()`
@@ -22,7 +22,7 @@
 /** Anything closer than this reads as the same line, or the same edge. */
 const EPSILON = 0.5;
 
-/** The row's column gap, which is as far right of an action as is allowed. */
+/** The gap between two things on the header's line. */
 const COLUMN_GAP = 8;
 
 /** Criterion 7's floor: below this the identity items have visibly merged. */
@@ -45,10 +45,8 @@ export function probeSplitHeaderCount() {
       // before they have a box, and a readiness check looser than the
       // measurement lets the measurement run against nothing.
       //
-      // The row, two levels up, and not the meta's own parent: that one is
-      // the baseline line (T-487), which is `display: contents` below `sm`
-      // and reports an empty rect at every width this runner measures
-      // narrow, so asking it would report a drawn page as never ready.
+      // The row, two levels up: the meta's own parent is the baseline line
+      // (T-487).
       const rect = meta.parentElement?.parentElement?.getBoundingClientRect();
       if (rect && rect.width > 0 && rect.height > 0) found += 1;
     }
@@ -75,23 +73,17 @@ export async function probeSplitHeader(options = {}) {
 
   // Import the values the running app uses, inside its Vite/DOM context.
   // Looking only at the rendered classList would also include each caller's
-  // legitimate desktop classes, which are outside these three constants.
+  // legitimate desktop classes, which are outside this constant.
   const exported = await import(
     "/src/components/shared/comment-header-meta.tsx"
   );
   const classConstants = Object.fromEntries(
-    [
-      "COMMENT_HEADER_ROW",
-      "COMMENT_HEADER_ACTION",
-      "COMMENT_HEADER_IDENTITY",
-    ].map((name) => [name, exported[name]]),
+    ["COMMENT_HEADER_IDENTITY"].map((name) => [name, exported[name]]),
   );
   // Mutate real class tokens and install the same changes on their DOM
-  // targets below. Spacer deletion remains a separate structural fault.
+  // targets below.
   const tokenFaults = {
-    "desktop-grid": ["COMMENT_HEADER_ROW", "max-sm:grid", "grid"],
     "desktop-identity-flex": ["COMMENT_HEADER_IDENTITY", "contents", "flex"],
-    "action-unconditional": ["COMMENT_HEADER_ACTION", null, "w-full"],
   };
   const tokenFault = tokenFaults[fault];
   if (tokenFault) {
@@ -203,16 +195,13 @@ export async function probeSplitHeader(options = {}) {
     seen.set(base, nth);
     const id = nth === 1 ? base : `${base}#${nth}`;
 
-    // What the row lays out, read through the line: above the breakpoint the
-    // line is a box holding the identity, the meta and the marks beside them,
-    // and below it the line is `contents` and the grid places the same
-    // elements itself. Flattening it keeps every criterion measuring the same
-    // four roles it measured before the line existed.
+    // What the row lays out, read through the line, which holds the identity,
+    // the meta and the marks between them.
     const children = [...row.children].flatMap((child) =>
       child === line ? [...child.children] : [child],
     );
     // Structural, never by the classes under test: an identity group found
-    // by `max-sm:col-start-1` would go missing exactly when the class did,
+    // by `max-sm:flex` would go missing exactly when the class did,
     // and the criterion would pass by measuring nothing.
     const identity =
       children.find(
@@ -221,26 +210,13 @@ export async function probeSplitHeader(options = {}) {
           (child.matches("a[href^='/users/']") ||
             child.querySelector("a[href^='/users/']") !== null),
       ) ?? null;
-    const spacer =
-      children.find(
-        (child) =>
-          child !== meta &&
-          child !== identity &&
-          child.tagName === "SPAN" &&
-          child.childElementCount === 0 &&
-          (child.textContent ?? "") === "",
-      ) ?? null;
-    // What the row places beside the line, not in it: a `resolved` or
-    // `sending…` mark rides the text line since T-696 and is graded there,
-    // by criterion 4, rather than as a control holding the corner.
-    const actions = [...row.children].filter(
+    // What the meta holds between the id and the time. On a phone a comment's
+    // time is itself what the reader presses, and no control beside it.
+    const actions = [...meta.children].filter(
       (child) =>
-        child !== line &&
-        child !== meta &&
-        child !== identity &&
-        child !== spacer,
+        !child.matches(".select-all") && child.querySelector("time") === null,
     );
-    headers.push({ id, row, line, meta, identity, spacer, actions });
+    headers.push({ id, row, line, meta, identity, actions });
   }
 
   if (headers.length === 0) {
@@ -280,48 +256,17 @@ export async function probeSplitHeader(options = {}) {
     stripIn(document);
   }
 
-  for (const { row, meta, identity, spacer, actions } of headers) {
+  for (const { meta, identity } of headers) {
     if (tokenFault) {
-      const [name, removed, added] = tokenFault;
-      const targets =
-        name === "COMMENT_HEADER_ROW"
-          ? [row]
-          : name === "COMMENT_HEADER_IDENTITY"
-            ? [identity]
-            : actions;
-      for (const target of targets.filter(Boolean)) {
-        if (removed) target.classList.remove(removed);
-        target.classList.add(added);
-      }
+      const [, removed, added] = tokenFault;
+      identity?.classList.remove(removed);
+      identity?.classList.add(added);
     }
     switch (fault) {
-      case "drop-spacer":
-        spacer?.remove();
-        break;
       case "meta-unconditional":
-        // The private `box` class string is not one of the exported
-        // constants. Exercise its real DOM token on both measurement pages.
+        // The meta's class string is not one of the exported constants.
+        // Exercise its real DOM token on both measurement pages.
         meta.classList.add("w-full");
-        break;
-      case "meta-auto":
-        // The design "simplified" back to the minimal fix this card rejected:
-        // the row a wrapping flex again, and the right-hand edge the meta's
-        // `ml-auto` rather than a column of its own. Every other `ml-auto` in
-        // these rows lives on the meta, so that is where a later reader will
-        // put this one — and the row is then free to wrap the controls onto a
-        // line the meta is not on, which is where they go left.
-        //
-        // Taking only the placement off the controls proves nothing: grid
-        // auto-flow drops them into the very cell the explicit placement
-        // named, so the shape survives its own rule being deleted.
-        row.style.display = "flex";
-        row.style.flexWrap = "wrap";
-        for (const action of actions) {
-          action.style.gridColumnStart = "auto";
-          action.style.gridRowStart = "auto";
-          action.style.justifySelf = "auto";
-        }
-        meta.style.marginLeft = "auto";
         break;
       case "id-shown":
         // The rule the user set for phones: no id there, not even on the
@@ -341,11 +286,14 @@ export async function probeSplitHeader(options = {}) {
         // the time trails the author and the line is ragged on the right.
         meta.style.marginLeft = "0px";
         break;
-      case "actions-center":
-        // T-445's centring, back on the controls: once the time wraps they
-        // drift down between the two lines instead of holding the corner.
-        for (const action of actions) action.style.alignSelf = "center";
+      case "time-first": {
+        // As it was: the time, and what the reader may do after it.
+        const time = [...meta.children].find((child) =>
+          child.querySelector("time"),
+        );
+        if (time) time.style.order = "-1";
         break;
+      }
       case "identity-wrap":
         // The author's group allowed to break, with nothing in it willing
         // to give way first — the pill and the name then take a line each.
@@ -372,10 +320,14 @@ export async function probeSplitHeader(options = {}) {
   const overlaps = (a, b) => a.bottom > b.top + 0.5 && b.bottom > a.top + 0.5;
 
   const rows = headers.map((header) => {
-    const { id, row, line, meta, identity, spacer, actions } = header;
+    const { id, row, line, meta, identity, actions } = header;
     const box = contentBox(row);
     const rowRect = row.getBoundingClientRect();
-    const shown = [...row.querySelectorAll("*")].filter(visible);
+    // Not the button round a phone's time: its ground reaches past the words
+    // on purpose, and is only drawn while it is held.
+    const shown = [...row.querySelectorAll("*")].filter(
+      (el) => visible(el) && !el.matches(".todou-entry-time"),
+    );
     const overflowRight =
       shown.length === 0
         ? 0
@@ -383,25 +335,7 @@ export async function probeSplitHeader(options = {}) {
           box.right;
 
     const liveActions = actions.filter(visible);
-    const actionInset =
-      liveActions.length === 0
-        ? null
-        : box.right -
-          Math.max(
-            ...liveActions.map((el) => el.getBoundingClientRect().right),
-          );
-
-    const rowContentTop =
-      rowRect.top +
-      parseFloat(getComputedStyle(row).borderTopWidth) +
-      parseFloat(getComputedStyle(row).paddingTop);
-    const actionTop =
-      liveActions.length === 0
-        ? null
-        : Math.min(...liveActions.map((el) => el.getBoundingClientRect().top));
-    // Below `sm` the line is the grid's first cell and a box of its own
-    // (T-696); above it the line is a box too, so its content edges are
-    // what the time is held against at every width.
+    // The line's content edges are what the time is held against.
     const lineBox = contentBox(line);
     const metaRect = meta.getBoundingClientRect();
     // What the meta needs, not what it was given: a meta stretched across
@@ -435,15 +369,7 @@ export async function probeSplitHeader(options = {}) {
     ) {
       if (visible(el)) between += 8 + el.getBoundingClientRect().width;
     }
-    // Whatever shares the time's line inside the line box — the meta itself,
-    // and a `resolved` or `sending…` mark after it — so "right-aligned" is
-    // read off the last of them rather than off the time alone.
-    const onTimeLine = timeRect
-      ? [...line.children]
-          .filter(visible)
-          .map((el) => el.getBoundingClientRect())
-          .filter((box) => overlaps(box, timeRect))
-      : [];
+    const actionRects = liveActions.map((el) => el.getBoundingClientRect());
 
     const kids = identity ? [...identity.children].filter(visible) : [];
     const identityGaps = [];
@@ -459,29 +385,24 @@ export async function probeSplitHeader(options = {}) {
         identityGaps.push(round(after.left - before.right));
       }
     }
-    // Still where the row lays it out, which since T-487 means the line as
-    // well as the row itself — `drop-spacer` removes the element, and this
-    // is what tells that apart from the spacer merely moving a level in.
-    const hasSpacer =
-      spacer?.isConnected === true &&
-      (spacer.parentElement === row || spacer.parentElement === line);
-    const spacerStyle = hasSpacer ? getComputedStyle(spacer) : null;
 
     return {
       id,
       metaTokens: [...meta.classList],
       hasIdentity: identity !== null,
-      hasSpacer,
-      // Empty flex spacers can be zero-height and still contribute a gap.
-      // Check that the connected element generates an in-flow layout box.
-      spacerShown:
-        hasSpacer &&
-        !["none", "contents"].includes(spacerStyle.display) &&
-        !["absolute", "fixed"].includes(spacerStyle.position) &&
-        spacer.getClientRects().length > 0,
       actions: liveActions.length,
-      actionInset: round(actionInset),
-      actionDrop: actionTop === null ? null : round(actionTop - rowContentTop),
+      // How far before the time the last of them ends, and whether they are
+      // all on its line.
+      actionLead:
+        actionRects.length === 0 || timeRect === null
+          ? null
+          : round(
+              timeRect.left -
+                Math.max(...actionRects.map(({ right }) => right)),
+            ),
+      actionsOnTimeLine:
+        timeRect !== null &&
+        actionRects.every((box) => overlaps(box, timeRect)),
       overflowRight: round(overflowRight),
       rowScrolls: row.scrollWidth > row.clientWidth + 1,
       lineWidth: round(lineBox.right - lineBox.left),
@@ -494,10 +415,7 @@ export async function probeSplitHeader(options = {}) {
       // Criterion 3's question: did the time leave the author's line?
       wrapped:
         identityRect && timeRect ? !overlaps(identityRect, timeRect) : null,
-      timeLineRight:
-        onTimeLine.length === 0
-          ? null
-          : round(Math.max(...onTimeLine.map((box) => box.right))),
+      timeRight: timeRect === null ? null : round(timeRect.right),
       // Criterion 8: every drawn member of the author's group on one line.
       identityLines:
         kids.length === 0
@@ -627,11 +545,7 @@ export function assessSplitHeaders(measured, width, baseline = null) {
   const narrow = width < 640;
   if (!narrow) {
     const contracts = measured.classContract ?? [];
-    for (const name of [
-      "COMMENT_HEADER_ROW",
-      "COMMENT_HEADER_ACTION",
-      "COMMENT_HEADER_IDENTITY",
-    ]) {
+    for (const name of ["COMMENT_HEADER_IDENTITY"]) {
       const contract = contracts.find((entry) => entry.name === name);
       if (!contract?.valid) {
         note(5, name, "missing or empty DOM-side class constant");
@@ -651,40 +565,17 @@ export function assessSplitHeaders(measured, width, baseline = null) {
 
   for (const row of measured.rows) {
     if (!narrow) {
-      // These surfaces explicitly render the empty desktop spacer. The
-      // expectation comes from the surface, never from finding the node:
-      // deletion must still be checked, including the cached detached node.
-      const needsSpacer = [
-        "unplaced-comment",
-        "spec-annotation-bubble",
-        "annotation-chip",
-      ].includes(row.id.replace(/#\d+$/, ""));
-      if (needsSpacer && (!row.hasSpacer || !row.spacerShown)) {
-        note(
-          5,
-          row.id,
-          "required desktop spacer is missing or has no in-flow box",
-        );
-      }
-      // CommentHeaderMeta's private `box` predates T-445 with these tokens;
-      // its gap, its text and the end it stands at are drawn by
-      // `todou-comment-meta` (T-1077). All current callers add only
-      // `todou-comment-meta--at-end` (or no className): comment-item, both
-      // hover cards, and spec-view's unplaced comments. Do not derive
-      // this allowlist from current product source: doing so would silently
-      // bless an unconditional regression such as w-full.
+      // CommentHeaderMeta's own; its gap and its text are drawn by
+      // `todou-comment-meta` (T-1077). Do not derive this allowlist from
+      // current product source: doing so would silently bless an unconditional
+      // regression such as w-full.
       const metaBaseTokens = new Set([
         "todou-comment-meta",
+        "ml-auto",
         "flex",
         "flex-wrap",
         "items-baseline",
-        "todou-comment-meta--at-end",
-        "shrink-0",
         "whitespace-nowrap",
-        // TanStack Link's default `activeProps`: the router stamps it on a
-        // link to the page it is on, which the fixture now is, and nothing
-        // in the stylesheet targets it.
-        "active",
       ]);
       if (!Array.isArray(row.metaTokens) || row.metaTokens.length === 0) {
         note(5, row.id, "missing or empty DOM meta box class tokens");
@@ -711,6 +602,26 @@ export function assessSplitHeaders(measured, width, baseline = null) {
       note(2, row.id, `overflows its header by ${row.overflowRight}px`);
     }
     if (row.rowScrolls) note(2, row.id, "the header scrolls");
+
+    // 1. What the reader may do stands before the time, on its line.
+    if (row.actionLead !== null && row.actionLead < -EPSILON) {
+      note(1, row.id, `controls reach ${-row.actionLead}px past the time`);
+    }
+    if (!row.actionsOnTimeLine) {
+      note(1, row.id, "controls are not on the time's line");
+    }
+
+    // 4. Whichever line the time is on, it ends that line, at the right edge.
+    if (row.timeRight === null) {
+      note(4, row.id, "no time in this header");
+    } else if (Math.abs(row.timeRight - row.lineRight) > EPSILON) {
+      note(
+        4,
+        row.id,
+        `the time ends at ${row.timeRight}, the header line at ${row.lineRight}` +
+          (row.wrapped ? " (wrapped)" : ""),
+      );
+    }
 
     if (!narrow) {
       // Equality cannot pass criterion 5; differences still help diagnosis.
@@ -745,20 +656,6 @@ export function assessSplitHeaders(measured, width, baseline = null) {
       continue;
     }
 
-    // 1. The controls hold the top-right corner: against the right edge,
-    //    and on the author's line even when the time has wrapped under it.
-    if (row.actions > 0 && row.actionInset > COLUMN_GAP + EPSILON) {
-      note(1, row.id, `controls sit ${row.actionInset}px from the right edge`);
-    }
-    if (row.actionDrop !== null && Math.abs(row.actionDrop) > EPSILON) {
-      note(
-        1,
-        row.id,
-        `controls sit ${row.actionDrop}px below the top of the header` +
-          (row.wrapped ? " (time wrapped)" : ""),
-      );
-    }
-
     // 3. The time leaves the author's line only when the two do not fit
     //    side by side.
     if (row.wrapped === null) {
@@ -776,18 +673,6 @@ export function assessSplitHeaders(measured, width, baseline = null) {
         `time wrapped though ${row.identityWidth}` +
           (row.betweenWidth > 0 ? ` + ${row.betweenWidth}` : "") +
           ` + ${COLUMN_GAP} + ${row.metaWidth} fits ${row.lineWidth}`,
-      );
-    }
-
-    // 4. Whichever line the time is on, that line ends at the right edge.
-    if (row.timeLineRight === null) {
-      note(4, row.id, "no time in this header");
-    } else if (Math.abs(row.timeLineRight - row.lineRight) > EPSILON) {
-      note(
-        4,
-        row.id,
-        `time's line ends at ${row.timeLineRight}, the header line at ${row.lineRight}` +
-          (row.wrapped ? " (wrapped)" : ""),
       );
     }
 

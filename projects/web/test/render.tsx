@@ -191,6 +191,14 @@ export function renderWithProviders(
  * its own says so. Put back to 1024 when the case ends.
  */
 export function pageOnItsOwn(width = 900) {
+  windowAt(width);
+}
+
+/**
+ * A window this wide till the case ends. Before the mount: happy-dom says
+ * nothing to a media query when a window's width changes.
+ */
+export function windowAt(width: number) {
   const happy = window as unknown as {
     happyDOM: { setViewport: (viewport: { width: number }) => void };
   };

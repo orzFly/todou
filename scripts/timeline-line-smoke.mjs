@@ -11,8 +11,11 @@
  * A comment's own head gives way to the strip where the two have the author at
  * one place, so that nothing jumps, and the strip stays to the end of the run;
  * and what the keyboard goes back to is not under it. The box round a row that
- * an address names has 8px after the time, as before a face, and moves nothing
- * (T-1184). The page fades out under the title and the strips little by
+ * an address names has room after the time, and moves nothing (T-1184). Every
+ * time down the page ends where the words of a card do, with nothing after it
+ * and on the baseline of the name before it; on a phone the time is what opens
+ * a menu, there under a finger, and no button is drawn beside it (T-1275). The
+ * page fades out under the title and the strips little by
  * little, not over a head that is being taken over, and not at all where
  * nothing has gone under (T-1198). The mark that says which agent it was does
  * not cut the tails off the letters of its name (T-1213). A reference to a
@@ -256,6 +259,149 @@ async function clearOfTheStrip(page, at) {
   };
 }
 
+/** Where each time on the page ends, and what is about it. */
+function measureTimes() {
+  const lines = [...document.querySelectorAll(".todou-comment-body p")];
+  // The words of a comment: Luna Desk's description has a frame of its own.
+  const words = Math.max(
+    ...lines
+      .filter((p) => p.closest(".todou-comment"))
+      .map((p) => p.getBoundingClientRect().right),
+  );
+  const baseline = (el) => {
+    const mark = document.createElement("i");
+    mark.style.cssText = "display:inline-block;width:0;height:0";
+    el.append(mark);
+    const { bottom } = mark.getBoundingClientRect();
+    mark.remove();
+    return bottom;
+  };
+  const kinds = {
+    description: ".todou-issue-description .todou-comment-head",
+    head: ".todou-comment .todou-comment-head",
+    corner: ".todou-comment-corner",
+    strip: ".todou-timeline-run-strip",
+    row: ".todou-event-head-row",
+    action: ".todou-action-item",
+  };
+  const saw = { short: {}, after: [], off: [], icons: 0, count: {} };
+  for (const [kind, selector] of Object.entries(kinds)) {
+    const places = [...document.querySelectorAll(selector)];
+    saw.count[kind] = places.length;
+    for (const place of places) {
+      // A strip's two are one range, which ends in its last.
+      const time = [...place.querySelectorAll("time")].at(-1);
+      const box = (
+        time.closest(".todou-timeline-run-span") ?? time
+      ).getBoundingClientRect();
+      const short = Math.round((words - box.right) * 100) / 100;
+      if (short !== 0) saw.short[`${kind} ${time.textContent}`] = short;
+      for (const el of place.querySelectorAll("a, button, svg")) {
+        const { left, width } = el.getBoundingClientRect();
+        if (width > 0 && left >= box.right) saw.after.push(kind);
+      }
+      if (
+        place.matches(
+          ":is(.todou-comment-head, .todou-comment-corner, .todou-action-item)",
+        )
+      )
+        saw.icons += [...place.querySelectorAll("button")].filter(
+          (el) =>
+            el.querySelector("svg") &&
+            el.offsetWidth > 0 &&
+            // Who it was, and no thing to do.
+            !el.matches(".todou-agent-badge"),
+        ).length;
+      const name = place.querySelector(".todou-user-chip-name");
+      if (name === null) continue;
+      const off = baseline(name) - baseline(time);
+      // Under the name, where the two have no room beside each other.
+      if (off > -15 && Math.abs(off) > 0.25) saw.off.push(`${kind} ${off}`);
+    }
+  }
+  return saw;
+}
+
+async function timesOnOneLine(page) {
+  const phone = await evaluate(page, () => innerWidth < 640);
+  if (phone) {
+    // A button there is orz's for a finger, which has no baseline.
+    await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "pointer", value: "coarse" },
+        { name: "hover", value: "none" },
+      ],
+    });
+    await sleep(100);
+  }
+  const saw = await evaluate(page, measureTimes);
+  if (phone) {
+    // In a head, in a corner and in a row.
+    saw.opened = [];
+    for (const place of [
+      ".todou-issue-description .todou-comment-head",
+      ".todou-comment-corner",
+      ".todou-action-item",
+    ]) {
+      const at = await evaluate(
+        page,
+        async (place) => {
+          const time = document.querySelector(`${place} time`);
+          time.scrollIntoView({ block: "center", behavior: "instant" });
+          await new Promise((done) => setTimeout(done, 200));
+          const box = time.getBoundingClientRect();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        },
+        place,
+      );
+      for (const type of ["mousePressed", "mouseReleased"])
+        await page.send("Input.dispatchMouseEvent", {
+          type,
+          ...at,
+          button: "left",
+          clickCount: 1,
+        });
+      await sleep(500);
+      saw.opened.push(
+        await evaluate(page, () => {
+          const menu = document.querySelector('[role="menu"]');
+          const sheet = menu?.closest('[role="dialog"]') ?? menu;
+          const named = sheet?.getAttribute("aria-labelledby");
+          return (
+            document.getElementById(named)?.textContent ??
+            sheet?.getAttribute("aria-label") ??
+            ""
+          );
+        }),
+      );
+      await page.send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+      await sleep(400);
+    }
+  }
+  const { count } = saw;
+  return {
+    ok:
+      Object.keys(saw.short).length === 0 &&
+      saw.after.length === 0 &&
+      saw.off.length === 0 &&
+      (phone
+        ? saw.icons === 0 &&
+          saw.opened.join() ===
+            "Description actions,Comment actions,Comment actions"
+        : saw.icons > 0) &&
+      count.description === 1 &&
+      Math.min(count.head, count.corner, count.strip, count.row) >= 2 &&
+      count.action >= 1,
+    saw,
+  };
+}
+
 async function roomInTheBox(page, at) {
   const saw = await evaluate(
     page,
@@ -286,8 +432,7 @@ async function roomInTheBox(page, at) {
     ok:
       saw.flashed &&
       saw.rows.every(
-        ({ room, moved }) =>
-          Math.abs(room - 8) <= TOLERANCE && Math.abs(moved) <= TOLERANCE,
+        ({ room, moved }) => room >= 8 && Math.abs(moved) <= TOLERANCE,
       ) &&
       saw.wider <= 0,
     saw,
@@ -789,6 +934,37 @@ const CASES = [
           },
         ]
       : []),
+    {
+      name: `times-on-one-line-${name}`,
+      place,
+      path: card,
+      run: timesOnOneLine,
+      faults: {
+        "rows-to-the-card's-edge": {
+          css: ".todou-event-head-row { padding-right: 0 !important }",
+        },
+        "a-head-as-it-was": {
+          css: ".todou-comment-head { padding-right: 8px !important }",
+        },
+        "a-corner-as-it-was": {
+          css: ".todou-comment-corner { margin-right: 6px !important }",
+        },
+        ...(place.mobile
+          ? {
+              "a-button-has-no-baseline": {
+                css: ".todou-comment-head-words::before { content: none !important }",
+              },
+              "nothing-to-press": {
+                css: ".todou-entry-time { pointer-events: none !important }",
+              },
+            }
+          : {
+              "the-time-before-the-buttons": {
+                css: ".todou-comment-meta-time { order: -1 !important }",
+              },
+            }),
+      },
+    },
     {
       name: `hands-over-${name}`,
       place,

@@ -558,7 +558,7 @@ const COMMENT_LINES = ["w-11/12", "w-4/5", "w-3/5"];
  * A comment as the timeline draws it, or with `description` the card's own
  * text, which is drawn the same way: in orz's `Card`. The header is the real
  * header's `CardHeader` and class list, so the three can only change together;
- * inside it the line is as high as the header's action buttons.
+ * inside it the line is as high as the real one.
  */
 export function CommentSkeleton({
   lines = 2,
@@ -584,17 +584,10 @@ export function CommentSkeleton({
             data-loading=""
             data-testid="comment-skeleton-header"
           >
-            <div
-              className={clsx(
-                CONTROL_SM,
-                "relative flex min-w-0 grow items-center gap-2 self-center",
-              )}
-            >
+            <div className="relative flex h-5 min-w-0 grow items-center gap-2 self-center max-sm:h-8">
               <Skeleton className="todou-page-skeleton-author absolute" />
               <Skeleton className="h-5 w-28 min-w-0 shrink" />
-              {/* As far from the edge as the last button's icon is in its box,
-                  which the grid's gap does below sm. */}
-              <Skeleton className="ms-auto h-4 w-20 shrink-0 sm:me-2" />
+              <Skeleton className="ms-auto h-4 w-20 shrink-0" />
             </div>
           </CardHeader>
           {/* A markdown paragraph's line: 14px type on a 22.4px line (measured

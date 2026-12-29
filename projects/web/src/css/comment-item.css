@@ -19,7 +19,7 @@
     /* In a run, where the head has the author: what is left of a comment's
        own head, at the end of its first line of words. */
     .todou-comment-corner {
-      @apply mr-1.5 ml-3 h-6 gap-1.5 text-ui-sm text-muted-foreground;
+      @apply mr-(--run-end) ml-3 h-6 gap-1.5 text-ui-sm text-muted-foreground;
     }
     .todou-comment-corner-time {
       @apply hover:underline;
@@ -51,7 +51,7 @@
 
   @layer context {
     /* The text's line is what these stand in, and they are taller. */
-    .todou-comment-corner .todou-comment-actions > * {
+    .todou-comment-corner .todou-comment-actions > .orz-button {
       @apply size-6;
     }
     .todou-comment-reach > .orz-button {

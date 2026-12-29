@@ -23,8 +23,9 @@ import {
   QuoteReplyProvider,
   useQuoteSink,
 } from "../src/components/timeline/quote-reply.tsx";
+import { RunPlaceContext } from "../src/components/timeline/timeline-run.tsx";
 import { BodyBlock } from "../src/pages/issue-detail.tsx";
-import { renderWithProviders, testQueryClient } from "./render.tsx";
+import { renderWithProviders, testQueryClient, windowAt } from "./render.tsx";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -145,9 +146,15 @@ function press(element: Element) {
  * menu's fallback read finds the selection still standing, and the capture on
  * pointerdown goes untested.
  */
-async function openMenu(view: View, { collapseSelection = false } = {}) {
+async function openMenu(
+  view: View,
+  {
+    collapseSelection = false,
+    name = "Comment actions",
+  }: { collapseSelection?: boolean; name?: string | RegExp } = {},
+) {
   const trigger = await waitFor(() =>
-    within(view.container).getByRole("button", { name: "Comment actions" }),
+    within(view.container).getByRole("button", { name }),
   );
   press(trigger);
   if (collapseSelection) window.getSelection()?.removeAllRanges();
@@ -254,19 +261,21 @@ describe("EntryActionsMenu on a comment", () => {
   });
 
   it("carries the header's pencil for narrow screens only (T-696)", async () => {
-    const view = renderComment({
-      viewer: { id: 2, role: "admin" },
-    });
-    const pencil = await waitFor(() =>
-      within(view.container).getByRole("button", { name: "edit comment" }),
-    );
+    const wide = renderComment({ viewer: { id: 2, role: "admin" } });
     // The two halves of one swap: either missing leaves a width with no way
     // to edit, or with two.
-    expect(pencil.classList).toContain("max-sm:hidden");
-    await openMenu(view);
-    const edit = menuItem("Edit");
-    expect(edit.classList).toContain("sm:hidden");
-    fireEvent.click(edit);
+    await within(wide.container).findByRole("button", { name: "edit comment" });
+    await openMenu(wide);
+    expect(menuItem("Edit").classList).toContain("sm:hidden");
+    wide.unmount();
+
+    windowAt(390);
+    const view = renderComment({ viewer: { id: 2, role: "admin" } });
+    await openMenu(view, { name: /^Comment actions / });
+    expect(
+      within(view.container).queryByRole("button", { name: "edit comment" }),
+    ).toBeNull();
+    fireEvent.click(menuItem("Edit"));
     // The editor, not the trigger the menu would hand the focus back to.
     await waitFor(() =>
       expect(document.activeElement).toBe(
@@ -914,6 +923,87 @@ describe("EntryActionsMenu on the issue body", () => {
       "Copy Markdown",
       "Reference in a new issue",
     ]);
+  });
+});
+
+describe("the time that opens the menu on a narrow screen (T-1275)", () => {
+  /** The time drawn once, in a button that says it and what it does. */
+  const theTime = (view: View, label: string) => {
+    const times = view.container.querySelectorAll("time");
+    expect(times).toHaveLength(1);
+    const button = times[0]?.closest("button");
+    expect(button).toBe(
+      within(view.container).getByRole("button", {
+        // Before AM is a space of another kind, which a name has none of.
+        name: `${label} ${times[0]?.textContent?.replace(/\s/g, " ")}`,
+      }),
+    );
+    expect(times[0]?.closest("a")).toBeNull();
+    return button as HTMLElement;
+  };
+
+  it("opens a comment's, where the link it was is still to be had", async () => {
+    windowAt(390);
+    const view = renderComment();
+    press(await waitFor(() => theTime(view, "Comment actions")));
+    await waitFor(() => expect(itemNames()).toContain("Copy link"));
+  });
+
+  it("opens a comment's in a run, and an action's", async () => {
+    windowAt(390);
+    for (const kind of [undefined, "action"]) {
+      const view = renderWithProviders(
+        <QuoteReplyProvider>
+          <RunPlaceContext.Provider value="time">
+            <CommentItem
+              slug="p"
+              issueNumber={7}
+              comment={{ ...comment(), kind }}
+            />
+          </RunPlaceContext.Provider>
+        </QuoteReplyProvider>,
+      );
+      press(await waitFor(() => theTime(view, "Comment actions")));
+      await waitFor(() => expect(itemNames()).toContain("Copy link"));
+      view.unmount();
+    }
+  });
+
+  it("opens the description's", async () => {
+    windowAt(390);
+    const view = renderBody();
+    const time = await waitFor(() => theTime(view, "Description actions"));
+    press(time);
+    await waitFor(() => expect(screen.getByRole("menu")).toBeTruthy());
+    expect(itemNames()).toEqual([
+      "Edit",
+      "Copy link",
+      "Copy Markdown",
+      "Reference in a new issue",
+    ]);
+  });
+
+  it("is a link beside the … from sm up", async () => {
+    windowAt(640);
+    const view = renderComment();
+    await openMenu(view);
+    const time = view.container.querySelector("time");
+    expect(time?.closest("button")).toBeNull();
+    expect(time?.closest("a")?.getAttribute("href")).toBe(
+      "/projects/p/issues/7#comment-1234",
+    );
+  });
+
+  it("is a time and nothing else while the comment is being sent", async () => {
+    windowAt(390);
+    const view = renderWithProviders(
+      <QuoteReplyProvider>
+        <CommentItem slug="p" issueNumber={7} comment={comment()} pending />
+      </QuoteReplyProvider>,
+    );
+    await within(view.container).findByText("sending…");
+    expect(view.container.querySelectorAll("time")).toHaveLength(1);
+    expect(view.container.querySelector("button")).toBeNull();
   });
 });
 

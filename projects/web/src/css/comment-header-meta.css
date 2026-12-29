@@ -11,14 +11,11 @@
     .todou-comment-meta {
       @apply justify-end gap-x-2 text-ui-sm text-muted-foreground;
     }
-    /* Where the header has no spacer of its own. */
-    .todou-comment-meta--at-end {
-      @apply ml-auto;
+    .todou-comment-head-words::before {
+      content: "\200b";
     }
-    @media (hover: hover) {
-      .todou-comment-meta:hover .todou-comment-meta-time {
-        @apply underline;
-      }
+    a:is(.todou-comment-id, .todou-comment-meta-time) {
+      @apply hover:underline;
     }
 
     /* Always there on the comment the address names, on another only while
@@ -38,16 +35,29 @@
 
   @layer context {
     .todou-comment-head {
-      @apply min-h-10 items-baseline gap-2 py-1.25 pr-2 pl-(--run-words) text-ui;
+      @apply min-h-10 items-baseline gap-2 py-1.25 pr-(--run-end) pl-(--run-words) text-ui;
     }
     /* Room over the name for the avatar, which is taller, where the time has
-       wrapped under it; and as high as a finger's buttons, filled from its
-       top, so that the name is as far down with one line as with two. */
+       wrapped under it; and as high as that avatar, filled from its top, so
+       that the name is as far down with one line as with two. */
     .todou-comment-head > .todou-comment-head-line {
       @apply max-sm:min-h-8 max-sm:content-start;
     }
     .todou-comment-head .todou-comment-identity {
       @apply max-sm:pt-1.25 max-sm:pb-0.25;
+    }
+    /* The time that opens a menu: as any time to look at, till it is pressed,
+       and then on the ground a button has. That reaches past the words, which
+       alone take up room: a line of them is as high as without it. */
+    .todou-entry-time {
+      @apply -mx-2 -my-1.5 h-7 px-2 text-ui-sm font-normal text-muted-foreground;
+    }
+    /* What orz gives a finger round it, less high, and more of it under the
+       time than over it: a name may have the line above, a link the one
+       below. */
+    .todou-entry-time::after {
+      top: calc(50% + --spacing(0.5));
+      min-height: --spacing(9);
     }
     .todou-comment-head .todou-user-chip-name {
       @apply text-ui font-semibold text-foreground;

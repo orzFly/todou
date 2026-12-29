@@ -1,7 +1,7 @@
 import { Timestamp } from "@orz/ui/components/timestamp";
 import { useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { CardLink } from "@/components/shared/card-link.tsx";
 import { useReturnLinkState } from "@/components/shared/return-context.tsx";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
@@ -14,21 +14,6 @@ import { commentAnchor } from "@/lib/timeline-anchors.ts";
 export const COMMENT_SURFACE = "todou-comment";
 
 /**
- * A comment header's narrow-screen shape, merged into the row of all seven
- * entry points: the text line takes the first column and whatever the reader
- * may do takes the second, so the buttons hold the top-right corner however
- * the text wraps.
- *
- * Every class below the breakpoint and none above it, here, in the two names
- * under it and in what `src/css` draws on them. That is what makes "the
- * desktop row is untouched" a property of the code rather than a comparison
- * somebody remembered to run — T-426 let a narrow-screen concession reach the
- * desktop, and T-443 had to take it back.
- */
-export const COMMENT_HEADER_ROW =
-  "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto]";
-
-/**
  * A comment's and the description's `CardHeader` (T-883): both stand on the
  * page's ground, where orz draws a comment as a `Card` (its Styles guideline,
  * and its pull request demo). Over orz's header it keeps the row the names are
@@ -36,31 +21,35 @@ export const COMMENT_HEADER_ROW =
  * `todou-comment-head` sets — because T-433/T-435/T-487 hold the author, the
  * id and the time on that one baseline.
  *
- * From the breakpoint up the row and the line in it are flex boxes that wrap,
- * and wrapping counts an item at the width it would like, so a name longer than
- * the card put the time on a line of its own and the buttons on a third
- * (T-1270). Here, and not where a narrow popover has a head like it, the line
- * starts from nothing and takes what the buttons leave, and the name, the first
- * in it, asks for no more than leaves 16rem for the badge, the id and the time.
+ * From the breakpoint up the line in it is a flex box that wraps, and wrapping
+ * counts an item at the width it would like, so a name longer than the card put
+ * the time on a line of its own (T-1270). Here, and not where a narrow popover
+ * has a head like it, the name, the first in it, asks for no more than leaves
+ * 20rem for the badge, the id, the buttons and the time.
  */
 export const COMMENT_CARD_HEADER = clsx(
   "todou-comment-head",
-  COMMENT_HEADER_ROW,
-  "sm:[&>:first-child]:basis-0",
-  "sm:[&>:first-child>:first-child>:first-child]:max-w-[min(100%,max(14rem,100%-16rem))]",
+  "sm:[&>:first-child>:first-child>:first-child]:max-w-[min(100%,max(14rem,100%-20rem))]",
 );
 
 /**
- * Whatever a header's reader may do here: the timeline's action group, a
- * spec annotation's `Resolve`.
+ * The icons a header's reader may press, between the comment's id and its time
+ * (T-1275).
  *
- * `self-start`, not centred: on one line the buttons are what make the row
- * as tall as it is, so the two come out the same, and once the time has
- * wrapped, centring would leave the buttons hanging between the author and
- * the time instead of on the author's line.
+ * One line of the words high, with what is in it reaching past it over and
+ * under: the buttons are sized for a pointer, and as tall as they are they
+ * would take the names off the middle of the head (T-487).
  */
 export const COMMENT_HEADER_ACTION =
-  "max-sm:col-start-2 max-sm:row-start-1 max-sm:justify-self-end max-sm:self-start";
+  "flex h-lh shrink-0 items-center self-center";
+
+/**
+ * Around a button in a header that has words of its own, which belong on the
+ * baseline of the others. An orz button contains its layout, and so has no
+ * baseline to give; the empty character its sheet puts first in here has.
+ */
+export const COMMENT_HEADER_WORDS =
+  "todou-comment-head-words inline-flex shrink-0 items-center";
 
 /**
  * Everything that names the author — the chip, the agent badge, the edit
@@ -79,9 +68,8 @@ export const COMMENT_HEADER_ACTION =
  *
  * A state mark — `outdated`, `resolved` — sits beside the group, never in
  * it. It is one word that cannot shrink, so inside the group it would take
- * its width from the anchor, and an `outdated` comment at 320px would run
- * the header 12px into its Resolve button (T-826). Beside the group it
- * wraps the way the time does.
+ * its width from the anchor (T-826). Beside the group it wraps the way the
+ * time does.
  */
 export const COMMENT_HEADER_IDENTITY =
   "todou-comment-identity contents max-sm:flex max-sm:min-w-0 max-sm:items-baseline";
@@ -114,18 +102,14 @@ export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
 }
 
 /**
- * Everything in a header that sits on one baseline — the identity group, the
- * meta, `sending…`, the `resolved` mark — held in a box of its own so that
- * the row can centre the lot of it.
+ * Everything in a header, on one baseline — the identity group, the marks, the
+ * meta — held in a box of its own so that the row can centre the lot of it.
  *
  * Flexbox lays a baseline-aligned group flush with the line's cross-start, so
- * as soon as one item is taller than the group — the action buttons always
- * are, being sized for a pointer rather than for text — every pixel of the
- * leftover falls below the names and none above them, and the header draws
- * its first line hard against the top of a box the buttons decide the height
- * of (T-487). Wrapping the baseline participants makes them one item, and
- * `self-center` then moves the group as a unit. Because nothing in the group
- * is taller than the header's own text any more, what ends up centred is the
+ * in a head that is taller than its words every pixel of the leftover would
+ * fall below the names and none above them (T-487). One box around them is one
+ * item, and `self-center` then moves the group as a unit. Because nothing in
+ * the group is taller than the header's own text, what ends up centred is the
  * text line, and the baseline lands where the header's text puts it.
  *
  * It has to be the group and not each participant. Centring them one by one
@@ -133,12 +117,11 @@ export function CommentHeaderIdentity({ children }: { children: ReactNode }) {
  * different heights hold their baselines at different distances from their
  * own centres — and that baseline is what T-433 and T-435 are.
  *
- * Below the breakpoint the line is the grid's first cell. One line while the
- * author and the time fit beside each other, and the time wraps under them
- * only when they do not — the narrow gap is the one between those two lines.
+ * One line while the author and the time fit beside each other, and the time
+ * wraps under them only when they do not, with the buttons before it.
  */
 export const COMMENT_HEADER_LINE =
-  "todou-comment-head-line flex min-w-0 grow flex-wrap items-baseline self-center max-sm:col-start-1 max-sm:row-start-1";
+  "todou-comment-head-line flex min-w-0 grow flex-wrap items-baseline self-center";
 
 export function CommentHeaderLine({
   className,
@@ -153,10 +136,10 @@ export function CommentHeaderLine({
 }
 
 /**
- * The creation time a comment's own header carries, and behind it the
- * comment's `#comment-N` (T-435), narrow on purpose: the author chip, the
- * edited marker and the action group stay with the call site, which is the
- * only thing that knows what this reader may do here.
+ * The end of every comment's header: the comment's `#comment-N` (T-435), what
+ * the reader may do with it, and when it was written. The time is last, with
+ * nothing after it, so that all the times down a card's page end on one line
+ * (T-1275).
  *
  * The id is out of sight until it is wanted (T-696): pointing at the comment,
  * focus inside it, or this comment being the one the address names — and on
@@ -165,63 +148,113 @@ export function CommentHeaderLine({
  * issue reference, so a reader who copied it would be pointing somewhere
  * else entirely.
  *
- * One link around both, to the comment in its own issue's timeline, never to
- * the spec document a spec comment is anchored to — the file/line links
- * beside it already go there, and one control cannot mean both.
+ * Both link to the comment in its own issue's timeline, never to the spec
+ * document a spec comment is anchored to — the file/line links beside it
+ * already go there, and one control cannot mean both.
  *
  * Deliberately not an `IssueLink`: the short suffix is the whole text, so
  * resolving a title would cost a request per rendered header and open a
  * preview inside a preview. A reference written *elsewhere* spells the issue
  * out (T-434); here the card around it already says which issue this is.
  */
-export function CommentHeaderMeta(
-  props: { createdAt: string; className?: string } & (
-    | {
-        /**
-         * Nothing to point at, so the time stands alone.
-         *
-         * An optimistic comment has no persisted id — not a placeholder one,
-         * which is why this branch cannot be handed a `commentId` to render.
-         * The temporary ids the composer mints decrement (`-1 - key`), so
-         * anything testing for `-1` instead would let the second unsent
-         * comment of a session claim a permalink of its own.
-         *
-         * The issue body takes the same branch for a different reason: it is
-         * not a comment, and the card around it is already where a permalink
-         * would send the reader.
-         */
-        unlinked: true;
-      }
-    | {
-        unlinked?: false;
-        slug: string;
-        issueNumber: number;
-        commentId: number;
-      }
-  ),
-) {
-  // Wraps rather than squeezes: each half is `whitespace-nowrap`, so in a
-  // container too narrow for both the time drops under the id instead of
-  // the pair being squeezed a character per line. That takes a box free to
+export function CommentHeaderMeta({
+  createdAt,
+  comment,
+  timed = true,
+  children,
+}: {
+  createdAt: string;
+  /**
+   * Absent where there is nothing to point at, and the time stands alone.
+   *
+   * An optimistic comment has no persisted id. The temporary ids the composer
+   * mints decrement (`-1 - key`), so anything testing for `-1` instead would
+   * let the second unsent comment of a session claim a permalink of its own.
+   *
+   * The issue body is not a comment, and the card around it is already where a
+   * permalink would send the reader.
+   */
+  comment?: { slug: string; issueNumber: number; id: number };
+  /** Off where the last of `children` says the time: a phone's menu. */
+  timed?: boolean;
+  /** What stands before the time. */
+  children?: ReactNode;
+}) {
+  const time = <Timestamp value={createdAt} />;
+  // Wraps rather than squeezes: each part is `whitespace-nowrap`, so in a
+  // container too narrow for all of them the time drops under the id instead
+  // of a part being squeezed a character per line. That takes a box free to
   // shrink — no `shrink-0` here, or a five-digit id and the time hold one
   // line and run past the header at 320px. Right-justified, so a
-  // second line stays against the same edge as the first. `max-sm:ml-auto`
-  // because the two spec rows push the meta right with a spacer of their
-  // own, which is gone below the breakpoint.
-  const box = clsx(
-    "todou-comment-meta flex flex-wrap items-baseline whitespace-nowrap max-sm:ml-auto",
-    props.className,
+  // second line stays against the same edge as the first.
+  return (
+    <span
+      className="todou-comment-meta ml-auto flex flex-wrap items-baseline whitespace-nowrap"
+      data-testid="comment-header-meta"
+    >
+      {comment && <CommentId {...comment} />}
+      {children}
+      {!timed ? null : comment ? (
+        <CommentLink {...comment} className="todou-comment-meta-time">
+          {time}
+        </CommentLink>
+      ) : (
+        <span className="todou-comment-meta-time">{time}</span>
+      )}
+    </span>
   );
+}
 
-  if (props.unlinked) {
-    return (
-      <span className={box} data-testid="comment-header-meta">
-        <Timestamp value={props.createdAt} />
-      </span>
-    );
-  }
+function CommentLink({
+  slug,
+  issueNumber,
+  id,
+  ...link
+}: {
+  slug: string;
+  issueNumber: number;
+  id: number;
+} & Pick<ComponentProps<"a">, "className" | "tabIndex" | "children"> & {
+    "data-target"?: string;
+  }) {
+  const returnState = useReturnLinkState();
+  return (
+    <CardLink
+      slug={slug}
+      number={issueNumber}
+      hash={commentAnchor(id)}
+      // The anchor is a destination, not a scroll: arriving at it is
+      // useTimelineAnchor's job, and it has collapsed runs to open first.
+      hashScrollIntoView={false}
+      state={returnState}
+      {...link}
+    />
+  );
+}
 
-  return <LinkedMeta {...props} box={box} />;
+/**
+ * The one span the reader can select on its own, so a drag across it copies the
+ * suffix and nothing else — no author, no timestamp, and no issue ref quietly
+ * appended (T-427).
+ *
+ * Hidden with opacity and not removed, above the breakpoint: the space stays
+ * held, so pointing at a comment never moves its buttons or wraps its header.
+ * Below it the id is never drawn, not even on the comment the address names:
+ * there is no pointer to bring it back, every pixel of the first line is spoken
+ * for, and the menu's Copy reference is how a phone reaches it.
+ *
+ * Tab goes past it, to the time, which leads to the same place.
+ */
+function CommentId(comment: { slug: string; issueNumber: number; id: number }) {
+  const named = useCommentNamed(comment.slug, comment.issueNumber, comment.id);
+  return (
+    <CommentLink
+      {...comment}
+      tabIndex={-1}
+      className="todou-comment-id select-all max-sm:hidden"
+      data-target={named ? "" : undefined}
+    >{`#${commentAnchor(comment.id)}`}</CommentLink>
+  );
 }
 
 /** Whether the address names this comment. */
@@ -241,53 +274,4 @@ export function useCommentNamed(
       s.location.hash === anchor &&
       s.location.pathname === `/projects/${slug}/issues/${issueNumber}`,
   });
-}
-
-function LinkedMeta({
-  slug,
-  issueNumber,
-  commentId,
-  createdAt,
-  box,
-}: {
-  slug: string;
-  issueNumber: number;
-  commentId: number;
-  createdAt: string;
-  box: string;
-}) {
-  const returnState = useReturnLinkState();
-  const anchor = commentAnchor(commentId);
-  const named = useCommentNamed(slug, issueNumber, commentId);
-  return (
-    <CardLink
-      slug={slug}
-      number={issueNumber}
-      hash={anchor}
-      // The anchor is a destination, not a scroll: arriving at it is
-      // useTimelineAnchor's job, and it has collapsed runs to open first.
-      hashScrollIntoView={false}
-      state={returnState}
-      className={box}
-      data-testid="comment-header-meta"
-    >
-      {/* The one span the reader can select on its own, so a drag across it
-          copies the suffix and nothing else — no author, no timestamp, and
-          no issue ref quietly appended (T-427).
-
-          Hidden with opacity and not removed, above the breakpoint: the
-          space stays held, so pointing at a comment never moves its time
-          or wraps its header. Below it the id is never drawn, not even on
-          the comment the address names: there is no pointer to bring it
-          back, every pixel of the first line is spoken for, and the menu's
-          Copy reference is how a phone reaches it. */}
-      <span
-        className="todou-comment-id select-all max-sm:hidden"
-        data-target={named ? "" : undefined}
-      >{`#${anchor}`}</span>
-      <span className="todou-comment-meta-time">
-        <Timestamp value={createdAt} />
-      </span>
-    </CardLink>
-  );
 }

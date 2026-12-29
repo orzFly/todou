@@ -113,12 +113,10 @@ async function openIssue(context, fixture, edited) {
       const ready = await evaluate(
         page,
         (expectedEdited) => {
-          const button = document.querySelector(
-            '[aria-label="Description actions"]',
+          const header = document.querySelector(
+            ".todou-issue-description .todou-comment-head",
           );
-          const header = button?.parentElement?.parentElement;
-          if (!header || !header.querySelector('[aria-label="edit body"]'))
-            return false;
+          if (!header?.querySelector("button time")) return false;
           // A descendant search, not the row's own children: T-487 moved the
           // edited marker into the baseline group one level in.
           const hasRevision = [...header.querySelectorAll("button")].some(

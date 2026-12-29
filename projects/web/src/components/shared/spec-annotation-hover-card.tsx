@@ -13,7 +13,6 @@ import { clsx } from "clsx";
 import { FileTextIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
-  COMMENT_HEADER_ROW,
   COMMENT_SURFACE,
   CommentHeaderIdentity,
   CommentHeaderLine,
@@ -63,21 +62,13 @@ export function SpecAnnotationHoverCard({
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       <HoverCardContent className={COMMENT_SURFACE}>
         <HoverDepth.Provider value={1}>
-          <div
-            className={clsx(
-              "todou-hover-card-head todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline",
-              COMMENT_HEADER_ROW,
-            )}
-          >
+          <div className="todou-hover-card-head todou-hover-card-head--kind-comment mb-2 flex flex-wrap items-baseline">
             <CommentHeaderLine>
               <CommentHeaderIdentity>
                 <UserChip user={annotation.author} />
               </CommentHeaderIdentity>
               <CommentHeaderMeta
-                className="todou-comment-meta--at-end"
-                slug={slug}
-                issueNumber={issueNumber}
-                commentId={annotation.comment_id}
+                comment={{ slug, issueNumber, id: annotation.comment_id }}
                 createdAt={annotation.created_at}
               />
             </CommentHeaderLine>

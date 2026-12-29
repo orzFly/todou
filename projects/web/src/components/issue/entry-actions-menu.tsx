@@ -10,12 +10,14 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@orz/ui/components/dropdown-menu";
+import { useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { copyToClipboard } from "@orz/ui/lib/clipboard";
 import { rehypeSourceLines } from "@orz/ui-markdown/lib/rehype-source-lines";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { Project } from "@todou/shared";
 import { can } from "@todou/shared";
+import { clsx } from "clsx";
 import {
   CircleDotIcon,
   CopyIcon,
@@ -34,10 +36,15 @@ import {
 } from "react";
 import { projectQuery, projectsQuery, useCanIfLoaded } from "@/api/queries.ts";
 import { useProjectOrder } from "@/api/useProjectOrder.ts";
+import {
+  COMMENT_HEADER_ACTION,
+  COMMENT_HEADER_WORDS,
+} from "@/components/shared/comment-header-meta.tsx";
 import type { MarkdownHost } from "@/components/shared/markdown-view.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useQuoteReply } from "@/components/timeline/quote-reply.tsx";
+import { TAILWIND_SM_UP } from "@/lib/breakpoints.ts";
 import { focusHome } from "@/lib/focus-keeper.ts";
 import { matchProject } from "@/lib/project-match.ts";
 import { sourceLines } from "@/lib/quote-markdown.ts";
@@ -58,6 +65,44 @@ export const QUOTE_HOST: MarkdownHost = {
   },
 };
 
+/** Whether an entry's time opens its menu, in place of the `…` (T-1275). */
+export const useTimeOpensMenu = (): boolean => !useMediaQuery(TAILWIND_SM_UP);
+
+/**
+ * An entry's buttons in its header, before its time: icons on the line's
+ * middle, the menu last of them. A menu that the time opens is words, and
+ * stands on their baseline beside whatever icon is left.
+ */
+export function EntryHeaderActions({
+  className,
+  mark,
+  pencil,
+  menu,
+}: {
+  className: string;
+  /** What stays on a narrow screen as well. */
+  mark?: ReactNode;
+  pencil: ReactNode;
+  menu: ReactNode;
+}) {
+  const timeOpensMenu = useTimeOpensMenu();
+  const box = clsx(className, COMMENT_HEADER_ACTION);
+  if (!timeOpensMenu)
+    return (
+      <span className={box}>
+        {mark}
+        {pencil}
+        {menu}
+      </span>
+    );
+  return (
+    <>
+      {mark && <span className={box}>{mark}</span>}
+      {menu}
+    </>
+  );
+}
+
 /** Where the quote comes from, whichever project the new card is filed in. */
 type QuoteSource = {
   quote_project: string;
@@ -69,6 +114,10 @@ type QuoteSource = {
 /**
  * The `…` on a comment and on an issue body: what the reader may do with the
  * entry, then whatever the caller's capabilities add below a rule.
+ *
+ * On a narrow screen the entry's `time` is what opens it: beside a time that
+ * ends where every other does, a button was one more thing in a head with no
+ * room for it (T-1275). Its link is in the menu, as Copy link.
  *
  * Nothing here asks for a capability: a timeline holds one of these menus per
  * comment, and each would subscribe to the project for it. Quote reply comes
@@ -82,6 +131,7 @@ export function EntryActionsMenu({
   body,
   bodyRef,
   label,
+  time,
   triggerRef,
   triggerClassName,
   onCloseAutoFocus,
@@ -97,6 +147,8 @@ export function EntryActionsMenu({
   /** The rendered body, for reading which blocks the reader selected. */
   bodyRef: RefObject<HTMLElement | null>;
   label: string;
+  /** When the entry was written, where `useTimeOpensMenu` says so. */
+  time?: ReactNode;
   /** For callers whose own dialogs have to hand focus back here on close. */
   triggerRef?: RefObject<HTMLButtonElement | null>;
   triggerClassName?: string;
@@ -166,6 +218,15 @@ export function EntryActionsMenu({
     quote(picked === "" ? body : picked);
   };
 
+  const trigger = {
+    ref: triggerRef,
+    variant: "ghost",
+    ...(edit ? focusHome(edit.name) : {}),
+    onPointerDown: () => {
+      selected.current = readSelection();
+    },
+  } as const;
+
   return (
     <DropdownMenu
       open={open}
@@ -174,23 +235,37 @@ export function EntryActionsMenu({
         if (!next) selected.current = null;
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={triggerRef}
-          size="icon-sm"
-          variant="ghost"
-          aria-label={label}
-          className={triggerClassName}
-          {...(edit ? focusHome(edit.name) : {})}
-          onPointerDown={() => {
-            selected.current = readSelection();
-          }}
-        >
-          <EllipsisIcon />
-        </Button>
-      </DropdownMenuTrigger>
+      {time ? (
+        <span className={clsx(COMMENT_HEADER_WORDS, triggerClassName)}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              {...trigger}
+              size="sm"
+              className="todou-entry-time relative whitespace-nowrap"
+            >
+              {/* The time has to be in the name: it is what a reader who
+                  speaks to the phone sees, and says. */}
+              <span className="sr-only">{label}</span> {time}
+            </Button>
+          </DropdownMenuTrigger>
+        </span>
+      ) : (
+        <DropdownMenuTrigger asChild>
+          <Button
+            {...trigger}
+            size="icon-sm"
+            aria-label={label}
+            className={triggerClassName}
+          >
+            <EllipsisIcon />
+          </Button>
+        </DropdownMenuTrigger>
+      )}
       {/* The entries need more room than the trigger's 28px. */}
       <DropdownMenuContent
+        // On a phone the title over it, which would be the trigger's name with
+        // the time in it.
+        aria-label={time ? label : undefined}
         className="w-auto"
         align="end"
         onCloseAutoFocus={(event) => {

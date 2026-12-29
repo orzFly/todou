@@ -75,7 +75,9 @@ import {
 } from "@/components/issue/blocks-section.tsx";
 import {
   EntryActionsMenu,
+  EntryHeaderActions,
   QUOTE_HOST,
+  useTimeOpensMenu,
 } from "@/components/issue/entry-actions-menu.tsx";
 import { HeadingControl } from "@/components/issue/heading-control.tsx";
 import { IssueDetailsSheet } from "@/components/issue/issue-details-sheet.tsx";
@@ -118,7 +120,6 @@ import { AgentContextBadge } from "@/components/shared/agent-badge.tsx";
 import {
   COMMENT_BODY,
   COMMENT_CARD_HEADER,
-  COMMENT_HEADER_ACTION,
   CommentHeaderIdentity,
   CommentHeaderLine,
   CommentHeaderMeta,
@@ -889,6 +890,7 @@ export function BodyBlock({
   const [editing, setEditing] = useState(false);
   const editor = useRef<MarkdownEditorHandle>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const timeOpensMenu = useTimeOpensMenu();
   const quoteRef = useQuoteTarget(issue.body, bodyRef);
   const images = useIssueImages(slug, issue);
   const opened = useOpenedEvent(slug, issue.number);
@@ -1034,48 +1036,50 @@ export function BodyBlock({
               )}
             </CommentHeaderIdentity>
             <CommentHeaderMeta
-              unlinked
-              className="todou-comment-meta--at-end"
               createdAt={issue.created_at}
-            />
-          </CommentHeaderLine>
-          <div
-            className={clsx(
-              "todou-issue-description-actions flex shrink-0 self-center items-center",
-              COMMENT_HEADER_ACTION,
-            )}
-          >
-            {!readOnly && (
-              // Folded into the menu below the breakpoint, as on every comment
-              // under it (T-696).
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="edit body"
-                className="max-sm:hidden"
-                onClick={toggleEditor}
-                {...focusHome("description")}
-              >
-                <PencilIcon />
-              </Button>
-            )}
-            <EntryActionsMenu
-              slug={slug}
-              issueNumber={issue.number}
-              body={issue.body}
-              bodyRef={bodyRef}
-              label="Description actions"
-              edit={
-                readOnly
-                  ? undefined
-                  : {
-                      open: openEditor,
-                      focus: () => editor.current?.focus(),
-                      name: "description",
+              timed={!timeOpensMenu}
+            >
+              <EntryHeaderActions
+                className="todou-issue-description-actions"
+                pencil={
+                  !readOnly && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="edit body"
+                      onClick={toggleEditor}
+                      {...focusHome("description")}
+                    >
+                      <PencilIcon />
+                    </Button>
+                  )
+                }
+                menu={
+                  <EntryActionsMenu
+                    slug={slug}
+                    issueNumber={issue.number}
+                    body={issue.body}
+                    bodyRef={bodyRef}
+                    label="Description actions"
+                    time={
+                      timeOpensMenu ? (
+                        <Timestamp value={issue.created_at} />
+                      ) : undefined
                     }
-              }
-            />
-          </div>
+                    edit={
+                      readOnly
+                        ? undefined
+                        : {
+                            open: openEditor,
+                            focus: () => editor.current?.focus(),
+                            name: "description",
+                          }
+                    }
+                  />
+                }
+              />
+            </CommentHeaderMeta>
+          </CommentHeaderLine>
         </CardHeader>
         <CardContent className={COMMENT_BODY}>
           {editing ? (

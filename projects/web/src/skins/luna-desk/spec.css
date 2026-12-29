@@ -177,23 +177,6 @@
   .todou-spec-thread-head > .todou-comment-head-line {
     flex-basis: 0;
   }
-  .todou-spec-thread-head > .todou-comment-head-line > span:empty {
-    order: 1;
-  }
-  .todou-spec-thread-head
-    > .todou-comment-head-line
-    > .todou-spec-thread-resolved-mark {
-    order: 2;
-    flex-grow: 1;
-    text-align: right;
-  }
-  .todou-spec-thread--place-source
-    > .todou-spec-thread-head
-    > .todou-comment-head-line
-    > .todou-spec-thread-resolved-mark {
-    order: 0;
-    flex-grow: 0;
-  }
   /* One line between two of them. */
   .todou-spec-thread--place-source {
     margin-top: -1px;

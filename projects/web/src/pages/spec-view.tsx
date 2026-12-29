@@ -82,9 +82,8 @@ import {
   useCardSearch,
 } from "@/components/shared/card-link.tsx";
 import {
-  COMMENT_HEADER_ACTION,
   COMMENT_HEADER_ANCHOR,
-  COMMENT_HEADER_ROW,
+  COMMENT_HEADER_WORDS,
   COMMENT_SURFACE,
   CommentHeaderIdentity,
   CommentHeaderLine,
@@ -1850,12 +1849,7 @@ function UnplacedComment({
       className={clsx("todou-spec-thread", COMMENT_SURFACE)}
       data-resolved={item.resolved !== null ? "" : undefined}
     >
-      <div
-        className={clsx(
-          "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
-          COMMENT_HEADER_ROW,
-        )}
-      >
+      <div className="todou-spec-thread-head mb-1 flex flex-wrap items-baseline">
         <CommentHeaderLine>
           <CommentHeaderIdentity>
             <UserChip user={item.author} />
@@ -1864,40 +1858,29 @@ function UnplacedComment({
           {item.outdated && (
             <span className="todou-spec-tag self-center">outdated</span>
           )}
-          {/* Stays, against every instinct to sweep it up: it is what pushes
-              the meta right on the desktop row, and replacing it with an
-              `ml-auto` on the meta itself would cost the row one `gap-2` and
-              shift the desktop 8px (T-445). The grid below the breakpoint
-              places its children itself, where an unplaced box of its own
-              would take a cell. */}
-          <span className="ml-auto max-sm:hidden" />
           <CommentHeaderMeta
-            slug={slug}
-            issueNumber={issueNumber}
-            commentId={item.comment_id}
+            comment={{ slug, issueNumber, id: item.comment_id }}
             createdAt={item.created_at}
-          />
-          {/* The mark sits on the header's baseline and the button does not,
-              which is the whole of why the ternary is split across the line's
-              edge (T-487). */}
-          {item.resolved !== null && (
-            <span className="todou-spec-thread-resolved-mark">resolved</span>
-          )}
-        </CommentHeaderLine>
-        {item.resolved === null && onResolve && (
-          <Button
-            size="sm"
-            variant="outline"
-            className={clsx(
-              "todou-spec-thread-button self-center touch:h-field-touch",
-              COMMENT_HEADER_ACTION,
-            )}
-            disabled={resolving}
-            onClick={() => onResolve(item.comment_id)}
           >
-            Resolve
-          </Button>
-        )}
+            {item.resolved !== null ? (
+              <span className="todou-spec-thread-resolved-mark">resolved</span>
+            ) : (
+              onResolve && (
+                <span className={COMMENT_HEADER_WORDS}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="todou-spec-thread-button touch:h-field-touch"
+                    disabled={resolving}
+                    onClick={() => onResolve(item.comment_id)}
+                  >
+                    Resolve
+                  </Button>
+                </span>
+              )
+            )}
+          </CommentHeaderMeta>
+        </CommentHeaderLine>
       </div>
       {item.anchor.quote !== "" && (
         <div className="todou-spec-thread-quote mb-1 whitespace-pre-wrap">
@@ -2642,12 +2625,7 @@ function DiffAnnotation({
       )}
       data-resolved={item.resolved !== null ? "" : undefined}
     >
-      <div
-        className={clsx(
-          "todou-spec-thread-head mb-1 flex flex-wrap items-baseline",
-          COMMENT_HEADER_ROW,
-        )}
-      >
+      <div className="todou-spec-thread-head mb-1 flex flex-wrap items-baseline">
         <CommentHeaderLine>
           <CommentHeaderIdentity>
             <UserChip user={item.author} />
@@ -2657,10 +2635,7 @@ function DiffAnnotation({
             <span className="todou-spec-thread-resolved-mark">resolved</span>
           )}
           <CommentHeaderMeta
-            className="todou-comment-meta--at-end"
-            slug={slug}
-            issueNumber={issueNumber}
-            commentId={item.comment_id}
+            comment={{ slug, issueNumber, id: item.comment_id }}
             createdAt={item.created_at}
           />
         </CommentHeaderLine>

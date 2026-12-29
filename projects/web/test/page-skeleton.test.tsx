@@ -23,6 +23,7 @@ import {
   SearchResultsSkeleton,
   UserProfileSkeleton,
 } from "../src/components/page-skeleton.tsx";
+import { COMMENT_CARD_HEADER } from "../src/components/shared/comment-header-meta.tsx";
 import {
   ContentWidthContext,
   LayoutContext,
@@ -467,11 +468,11 @@ describe("the shared skeletons (T-762)", () => {
     expect(comment.getAttribute("aria-hidden")).toBe("true");
     expect(comment.getAttribute("data-slot")).toBe("card");
     const header = two.getByTestId("comment-skeleton-header");
-    // The real header: orz's card header with the timeline's own classes,
-    // the narrow-screen grid included.
+    // The real header: orz's card header with the timeline's own classes.
     expect(header.getAttribute("data-slot")).toBe("card-header");
     expect(look.on(header)).toMatchObject(look.words("items-baseline"));
-    expect(header.className).toContain("max-sm:grid");
+    for (const own of COMMENT_CARD_HEADER.split(" "))
+      expect(header.classList).toContain(own);
     expect(two.getAllByTestId("comment-skeleton-line")).toHaveLength(2);
     two.unmount();
 

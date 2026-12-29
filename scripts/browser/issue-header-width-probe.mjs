@@ -27,10 +27,10 @@
  *   // Missing elements/font/pressure are coverage errors, NOT a successful red.
  *   // A source-level revert needs no fault argument: run the same clean probe.
  *
- * What it reads, below the breakpoint (T-696):
- *   header row ── line ──── identity group ── chip, [agent badge], [(edited)]
- *              │        └── meta ──────────── <time> (@orz/ui Timestamp)
- *              └─ actions ── [edit body, hidden here], Description actions
+ * What it reads, below the breakpoint (T-696, T-1275):
+ *   header row ── line ── identity group ── chip, [agent badge], [(edited)]
+ *                      └─ meta ──────────── Description actions, whose words
+ *                                           are the <time> (orz's Timestamp)
  * The line wraps and the group does not: when the author and the time do not
  * fit side by side, the time takes a row of its own and the chip keeps its
  * letters. The time never truncates.
@@ -38,7 +38,7 @@
  * Seed every case through the API (POST issue, PATCH a different body, PATCH
  * /me), rather than synthesizing an (edited) button. All measurements use the
  * mounted production header and its real UserChip, RevisionHistory, Timestamp
- * and action buttons. Only the timestamp's text and, optionally, one fault's
+ * and menu button. Only the timestamp's text and, optionally, one fault's
  * classes are changed; finally restores them even on failure. Do not run
  * concurrently with edits or navigation.
  */
@@ -69,8 +69,11 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
   };
   // Locate by semantics/structure, never by the class under test.
   const menus = [
-    ...document.querySelectorAll('[aria-label="Description actions"]'),
-  ].filter(visible);
+    ...document.querySelectorAll('[data-testid="comment-header-meta"] button'),
+  ].filter(
+    (button) =>
+      button.textContent.startsWith("Description actions") && visible(button),
+  );
   if (menus.length !== 1) {
     return {
       ok: false,
@@ -80,8 +83,9 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     };
   }
   const menu = menus[0];
-  const actions = menu.parentElement;
-  const header = actions?.parentElement;
+  const meta = menu.closest('[data-testid="comment-header-meta"]');
+  const line = meta.parentElement;
+  const header = line?.parentElement;
   // orz's CardHeader (T-883) leads with a module marker, which an icon-less
   // header keeps in the tree but does not render. Only that one is skipped: a
   // marker a style draws is a box in the row the checks below never measure.
@@ -90,18 +94,11 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
       !child.matches('[data-slot="module-marker"]') ||
       getComputedStyle(child).display !== "none",
   );
-  const line = headerChildren.find(
-    (child) => child !== actions && child.querySelector('a[href^="/users/"]'),
-  );
   const lineChildren = [...(line?.children ?? [])];
-  const meta = lineChildren.find((child) =>
-    child.matches('[data-testid="comment-header-meta"]'),
-  );
   const group = lineChildren.find((child) => child !== meta);
   const timestamp =
-    meta?.children.length === 1 &&
-    meta.children[0].matches('time[data-slot="timestamp"]')
-      ? meta.children[0]
+    meta.children.length === 1
+      ? menu.querySelector('time[data-slot="timestamp"]')
       : null;
   const instant = new Date(timestamp?.dateTime ?? "");
   const groupChildren = [...(group?.children ?? [])];
@@ -112,18 +109,13 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     (child) =>
       child.tagName === "BUTTON" && child.textContent.trim() === "(edited)",
   );
-  // Present but not required visible: below the breakpoint it is folded into
-  // the menu (T-696), and its absence would mean a read-only header instead.
-  const edit = actions?.querySelector('[aria-label="edit body"]');
   if (
-    headerChildren.length !== 2 ||
+    headerChildren.length !== 1 ||
     lineChildren.length !== 2 ||
-    !meta ||
     !group ||
     !timestamp ||
     Number.isNaN(instant.getTime()) ||
-    !identity ||
-    !edit
+    !identity
   ) {
     return {
       ok: false,
@@ -214,11 +206,7 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
         parseFloat(css.paddingRight),
     };
   };
-  // A hidden button measures 0×0 at the origin, which every comparison below
-  // would read as a button pushed out of its group.
-  const buttons = [...actions.querySelectorAll("button")].filter(visible);
-  const baselineButtons = buttons.map(rectOf);
-  const baselineActions = rectOf(actions);
+  const baselineMenu = rectOf(menu);
   const locale = formatter.resolvedOptions();
   // The existing browser smoke uses Chromium's Gregorian locale. Fail closed
   // if another calendar would make the Gregorian candidate ranges misleading.
@@ -440,13 +428,12 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     const lineContent = contentOf(line);
     const groupRect = rectOf(group);
     const metaRect = rectOf(meta);
-    const actionRect = rectOf(actions);
+    const menuRect = rectOf(menu);
     const identityRect = rectOf(identity);
     const timestampRect = rectOf(timestamp);
     const members = [...group.children].filter(visible);
     const participants = [...members, timestamp];
     const participantRects = participants.map(rectOf);
-    const buttonRects = buttons.map(rectOf);
     const textRange = document.createRange();
     textRange.selectNodeContents(timestamp);
     const naturalWidth = textRange.getBoundingClientRect().width;
@@ -495,7 +482,8 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     ) {
       failures.push("header-outside-viewport");
     }
-    if (!within(actionRect, content)) failures.push("actions-outside-header");
+    // Its ground reaches past the words, and stays inside the card.
+    if (!within(menuRect, headerRect)) failures.push("menu-outside-header");
     // Down to the participants: the group is `min-w-0`, so a chip that will
     // not shrink runs out of a group that itself stays inside the line.
     if (
@@ -522,15 +510,10 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
     if (timestampRect.width <= 0 || timestampRect.height <= 0)
       failures.push("timestamp-disappeared");
     if (
-      Math.abs(actionRect.width - baselineActions.width) > epsilon ||
-      buttonRects.some(
-        (rect, i) =>
-          Math.abs(rect.width - baselineButtons[i].width) > epsilon ||
-          Math.abs(rect.height - baselineButtons[i].height) > epsilon ||
-          !within(rect, actionRect),
-      )
+      Math.abs(menuRect.height - baselineMenu.height) > epsilon ||
+      !within(timestampRect, menuRect)
     ) {
-      failures.push("action-buttons-lost-space");
+      failures.push("menu-lost-space");
     }
     // Where the two do not fit side by side, the time is what moves (T-696):
     // a name clipped on the time's own row gave its letters to the time.
@@ -581,10 +564,9 @@ export async function probeIssueHeaderWidth(options = {}, fault = {}) {
         lineContent,
         group: groupRect,
         meta: metaRect,
-        actions: actionRect,
+        menu: menuRect,
         timestamp: timestampRect,
         participants: participantRects,
-        buttons: buttonRects,
         gap: lineGap,
         groupGap,
         groupNaturalWidth,

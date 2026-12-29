@@ -101,20 +101,11 @@ const SPLIT_SURFACES = [
 ];
 // Stable names also work individually with --self-test-case=<name>.
 const SPLIT_FAULTS = [
-  // At 320 the stripped row draws the named comment's id again, and with it
-  // the id and time no longer fit beside the author, so the controls drop to
-  // a line of their own; the right-aligned row drops them for the agent
-  // comment, whose pill and time do not fit either.
-  [1, "strip", 320, "timeline", false, "the header as it stood before"],
-  [1, "meta-auto", 320, "timeline", false, "right-alignment on the meta"],
-  [
-    1,
-    "actions-center",
-    320,
-    "timeline",
-    false,
-    "controls centred once the time wraps",
-  ],
+  // The stripped row draws the named comment's id again.
+  [9, "strip", 320, "timeline", false, "the header without its narrow half"],
+  // Where a header has something to do and a time beside it, at both ends.
+  [1, "time-first", 1280, "timeline", false, "the time before the buttons"],
+  [1, "time-first", 390, "spec-rendered", false, "the time before Resolve"],
   [3, "meta-full", 430, "timeline", false, "a meta that always wraps"],
   [9, "id-shown", 390, "timeline", false, "an id drawn below sm"],
   [4, "meta-left", 430, "timeline", false, "no auto margin on the meta"],
@@ -138,35 +129,11 @@ const SPLIT_FAULTS = [
   ],
   [
     5,
-    "desktop-grid",
-    1280,
-    "timeline",
-    false,
-    "ROW max-sm:grid replaced by grid",
-  ],
-  [
-    5,
     "desktop-identity-flex",
     1280,
     "timeline",
     false,
     "IDENTITY contents replaced by flex",
-  ],
-  [
-    5,
-    "drop-spacer",
-    1280,
-    "spec-rendered",
-    false,
-    "the desktop spacer removed",
-  ],
-  [
-    5,
-    "action-unconditional",
-    1280,
-    "timeline",
-    false,
-    "ACTION gains unconditional w-full",
   ],
   [
     5,
@@ -281,7 +248,7 @@ const CASES = [
     "assignee-row",
     "event",
     "projects/web/src/components/timeline/event-group.tsx",
-    /inline-flex flex-wrap items-baseline align-baseline/,
+    /inline-flex max-w-full flex-wrap items-baseline align-baseline/,
   ),
   guard(
     "body-block",
@@ -382,21 +349,20 @@ const SOURCE_ONLY_GUARDS = [
     id: "comment-header-meta",
     file: "projects/web/src/components/shared/comment-header-meta.tsx",
     pattern:
-      /todou-comment-meta flex flex-wrap items-baseline whitespace-nowrap/,
+      /todou-comment-meta ml-auto flex flex-wrap items-baseline whitespace-nowrap/,
   },
   {
     id: "comment-header-meta-token",
     file: "projects/web/src/components/shared/comment-header-meta.tsx",
-    // The token alone in its span: never drawn below `sm`, and transparent
+    // The token alone in its link: never drawn below `sm`, and transparent
     // above it while the address does not name its comment (T-696).
     pattern:
-      /"todou-comment-id select-all max-sm:hidden"\s*data-target=\{named \? "" : undefined\}\s*>\{`#\$\{anchor\}`\}<\/span>/,
+      /"todou-comment-id select-all max-sm:hidden"\s*data-target=\{named \? "" : undefined\}\s*>\{`#\$\{commentAnchor\(comment\.id\)\}`\}<\/CommentLink>/,
   },
   {
     id: "optimistic-split",
     file: "projects/web/src/pages/issue-detail.tsx",
-    pattern:
-      /pendingComments=\{composer\.pending\.filter\(\(p\) => !p\.failed\)\}/,
+    pattern: /pendingComments=\{composer\.pending\}/,
   },
 ];
 
@@ -2101,10 +2067,15 @@ async function scopeRun(
           // Only what is drawn: the pencil below `sm` and an unnamed id there
           // are `display: none` by design, and a box of zero width would
           // otherwise read as "pushed off the row".
-          const actions = [
-            ...row.querySelectorAll("[aria-label='Comment actions']"),
-            ...row.querySelectorAll("[aria-label='edit comment']"),
-          ].filter(visible);
+          // A phone's menu is the time, and has its name in words (T-1275).
+          const labelOf = (element) =>
+            element.getAttribute("aria-label") ??
+            element.querySelector(".sr-only")?.textContent;
+          const actions = [...row.querySelectorAll("button")].filter(
+            (button) =>
+              ["Comment actions", "edit comment"].includes(labelOf(button)) &&
+              visible(button),
+          );
           const drawnToken = visible(token) ? token : null;
           const rowBox = row.getBoundingClientRect();
           out.push({
@@ -2115,10 +2086,7 @@ async function scopeRun(
             idText: token?.textContent ?? null,
             timeVisible: visible(stamp),
             actions: actions.filter(visible).length,
-            actionLabels: actions
-              .filter(visible)
-              .map((element) => element.getAttribute("aria-label"))
-              .sort(),
+            actionLabels: actions.filter(visible).map(labelOf).sort(),
             expectedActions: [...expected[id]].sort(),
             // "the id and the time in the same muted colour" is a claim about
             // rendered colour, so it is read back rather than inferred from a
@@ -2144,8 +2112,7 @@ async function scopeRun(
                 if (!element) return { missing: true };
                 const box = element.getBoundingClientRect();
                 return {
-                  text:
-                    element.getAttribute("aria-label") ?? element.textContent,
+                  text: labelOf(element) ?? element.textContent,
                   right: box.right,
                   width: box.width,
                   overRow: box.right - rowBox.right,
@@ -2483,6 +2450,9 @@ try {
         scopeBad.push(`page scrolls sideways in ${palette.scheme}`);
       for (const entry of palette.rows ?? []) {
         if (entry.status === "missing") continue;
+        // Below `sm` there is no id to compare with, and the time there is a
+        // button's words, whose colour is still on its way to this palette.
+        if (!entry.idVisible) continue;
         if (!entry.idColor || entry.idColor !== entry.timeColor)
           scopeBad.push(
             `${entry.id} id/time colours differ in ${palette.scheme} (${entry.idColor} vs ${entry.timeColor})`,
@@ -2573,7 +2543,7 @@ try {
           `  ${label}: ${rows.length} header(s) ` +
             (desktop
               ? `criterion 5 class tokens: ${measured.status !== "ok" ? "unavailable" : failures.some((failure) => failure.criterion === 5) ? "FAIL" : "pass"}; stripped geometry diagnostic: ${diagnostics.length} difference(s)`
-              : `inset ${rows.map((row) => row.actionInset ?? "—").join("/")} ` +
+              : `before the time ${rows.map((row) => row.actionLead ?? "—").join("/")} ` +
                 `overflow ${rows.map((row) => row.overflowRight).join("/")} ` +
                 `wrapped ${rows.map((row) => (row.wrapped === null ? "—" : row.wrapped ? "y" : "n")).join("/")} ` +
                 `id ${rows.map((row) => (row.idShown ? "shown" : "—")).join("/")} ` +

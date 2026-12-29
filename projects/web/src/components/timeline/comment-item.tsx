@@ -13,7 +13,9 @@ import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
 import {
   EntryActionsMenu,
+  EntryHeaderActions,
   QUOTE_HOST,
+  useTimeOpensMenu,
 } from "@/components/issue/entry-actions-menu.tsx";
 import {
   StagedFileTray,
@@ -25,7 +27,6 @@ import { CardLink } from "@/components/shared/card-link.tsx";
 import {
   COMMENT_BODY,
   COMMENT_CARD_HEADER,
-  COMMENT_HEADER_ACTION,
   COMMENT_SURFACE,
   CommentHeaderIdentity,
   CommentHeaderLine,
@@ -290,6 +291,7 @@ function PlainCommentItem({
   const returnState = useReturnLinkState();
   // The head of the run says who wrote it (T-1161).
   const nameless = place !== null;
+  const timeOpensMenu = useTimeOpensMenu();
   const editor = useRef<MarkdownEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const staging = useStagedFiles();
@@ -404,13 +406,11 @@ function PlainCommentItem({
     </Button>
   );
   const pencil = mayEdit && (
-    // Folded into the menu below the breakpoint, where it would cost the
-    // author's line the room the time needs (T-696).
+    // Below the breakpoint the menu has it (T-696).
     <Button
       size="icon-sm"
       variant="ghost"
       aria-label="edit comment"
-      className="max-sm:hidden"
       onClick={toggleEditor}
       {...focusHome(editorName)}
     >
@@ -425,6 +425,11 @@ function PlainCommentItem({
       body={comment.body}
       bodyRef={bodyRef}
       label="Comment actions"
+      time={
+        timeOpensMenu ? (
+          <RunTime at={comment.created_at} place={place} />
+        ) : undefined
+      }
       triggerRef={menuTrigger}
       edit={
         mayEdit
@@ -505,25 +510,29 @@ function PlainCommentItem({
           >
             {edited}
             {pending ? (
-              <RunTime at={comment.created_at} place={place} />
-            ) : (
-              <CardLink
-                slug={slug}
-                number={issueNumber}
-                hash={commentAnchor(comment.id)}
-                hashScrollIntoView={false}
-                state={returnState}
-                className="todou-comment-corner-time whitespace-nowrap"
-              >
+              <>
+                {sending}
                 <RunTime at={comment.created_at} place={place} />
-              </CardLink>
-            )}
-            {sending}
-            {!pending && (
-              <span className="todou-comment-actions flex shrink-0 items-center">
-                {unhide}
-                {menu}
-              </span>
+              </>
+            ) : (
+              <>
+                <span className="todou-comment-actions flex shrink-0 items-center">
+                  {unhide}
+                  {menu}
+                </span>
+                {!timeOpensMenu && (
+                  <CardLink
+                    slug={slug}
+                    number={issueNumber}
+                    hash={commentAnchor(comment.id)}
+                    hashScrollIntoView={false}
+                    state={returnState}
+                    className="todou-comment-corner-time whitespace-nowrap"
+                  >
+                    <RunTime at={comment.created_at} place={place} />
+                  </CardLink>
+                )}
+              </>
             )}
           </div>
         ) : (
@@ -545,34 +554,24 @@ function PlainCommentItem({
                 {edited}
               </CommentHeaderIdentity>
               {pending ? (
-                <CommentHeaderMeta
-                  unlinked
-                  className="todou-comment-meta--at-end"
-                  createdAt={comment.created_at}
-                />
+                <CommentHeaderMeta createdAt={comment.created_at}>
+                  {sending}
+                </CommentHeaderMeta>
               ) : (
                 <CommentHeaderMeta
-                  className="todou-comment-meta--at-end"
-                  slug={slug}
-                  issueNumber={issueNumber}
-                  commentId={comment.id}
+                  comment={{ slug, issueNumber, id: comment.id }}
                   createdAt={comment.created_at}
-                />
+                  timed={!timeOpensMenu}
+                >
+                  <EntryHeaderActions
+                    className="todou-comment-actions"
+                    mark={unhide}
+                    pencil={pencil}
+                    menu={menu}
+                  />
+                </CommentHeaderMeta>
               )}
-              {sending}
             </CommentHeaderLine>
-            {!pending && (
-              <div
-                className={clsx(
-                  "todou-comment-actions flex shrink-0 self-center items-center",
-                  COMMENT_HEADER_ACTION,
-                )}
-              >
-                {unhide}
-                {pencil}
-                {menu}
-              </div>
-            )}
           </CardHeader>
         )}
         <CardContent className={COMMENT_BODY}>

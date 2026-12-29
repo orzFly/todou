@@ -350,8 +350,9 @@ function pageHelpers() {
         const middle = window.innerHeight / 2;
         return (
           [
+            // On a phone, the time (T-1275).
             ...document.querySelectorAll(
-              'button[aria-label="Comment actions"]',
+              ":is(.todou-comment, .todou-action-item) .todou-entry-time",
             ),
           ].sort(
             (a, b) =>

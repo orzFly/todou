@@ -5,12 +5,17 @@
       --run-gap: --spacing(4.5);
     }
     /* The middle of every author's avatar down a card's page, of the icons
-       under it and of the line between them; and where the names and the
-       words beside them start. */
+       under it and of the line between them; where the names and the words
+       beside them start; and how far in from a card's right edge the times
+       end, in a card and out of one (T-1275): as far as a card's words do. */
     .todou-timeline,
     .todou-comment-head {
       --run-axis: --spacing(5.5);
       --run-words: --spacing(12);
+      --run-end: --spacing(4);
+      @media (width < 48rem) {
+        --run-end: --spacing(3);
+      }
     }
     /* Everything the timeline stacks: a comment, an event, a group of them, a
        run of hidden comments, a placeholder, the fold. What one author did in
@@ -39,12 +44,9 @@
   }
 
   @layer context {
-    /* orz's box round what an address names: as much room in it after the time
-       as before the face, and the words of a group's row off both its edges.
-       Out past the row by as much, so that nothing in it moves. */
-    :is(.todou-event-head-row, .todou-action-item).anchor-flash {
-      @apply -mr-2 pr-2;
-    }
+    /* orz's box round what an address names: the words of a group's row off
+       both its edges, and out past the row by as much, so that nothing in it
+       moves. A row that has a time has the room already. */
     .todou-event-group-item.anchor-flash {
       @apply -mx-2 px-2;
     }

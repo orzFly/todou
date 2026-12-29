@@ -5,7 +5,7 @@ import {
   COMMENT_HEADER_ANCHOR,
   COMMENT_HEADER_IDENTITY,
   COMMENT_HEADER_LINE,
-  COMMENT_HEADER_ROW,
+  COMMENT_HEADER_WORDS,
 } from "../src/components/shared/comment-header-meta.tsx";
 
 /**
@@ -16,20 +16,33 @@ import {
  */
 
 /**
- * The one link a settled header draws (T-696), with the id and the time it
- * holds. `id` is the selectable token, not a link of its own any more.
+ * The end of a settled header, with the two links in it: the id, which is the
+ * selectable token, and the time (T-1275).
  */
 export function metaLinks(root: ParentNode, href: string) {
   const links = [
-    ...root.querySelectorAll<HTMLAnchorElement>(`a[href='${href}']`),
-  ].filter((link) => link.dataset.testid === "comment-header-meta");
-  const link = links[0];
+    ...root.querySelectorAll<HTMLAnchorElement>(
+      `[data-testid='comment-header-meta'] a[href='${href}']`,
+    ),
+  ];
+  const link = links.find((each) => each.querySelector("time"));
   return {
     links,
     link,
-    id: link?.querySelector<HTMLElement>(".select-all") ?? undefined,
+    id: links.find((each) => each.classList.contains("select-all")),
     stamp: link?.querySelector("time") ?? undefined,
   };
+}
+
+/**
+ * That nothing in a header stands after its time: all of them end on one line
+ * down the page (T-1275).
+ */
+export function expectTimeLast(root: ParentNode) {
+  const row = headerRowOf(root);
+  const meta = row.querySelector("[data-testid='comment-header-meta']");
+  expect(row.lastElementChild?.lastElementChild).toBe(meta);
+  expect(meta?.lastElementChild?.querySelector("time")).not.toBeNull();
 }
 
 /**
@@ -43,11 +56,12 @@ export function expectHeaderMeta(
   createdAt: string,
 ) {
   const { links, link, id: token, stamp } = metaLinks(root, href);
-  // One link around both: two side by side went to the same place and
-  // cost the keyboard two stops for one destination.
-  expect(links).toHaveLength(1);
+  // Both go to the same place, so the keyboard stops at the time alone.
+  expect(links).toEqual([token, link]);
+  expect(token?.getAttribute("tabindex")).toBe("-1");
   // Navigation is a link, not a handler hung on a button.
   expect(link?.tagName).toBe("A");
+  expectTimeLast(root);
   // One selectable token holding the suffix alone — the timestamp is a
   // sibling, so a drag across the id copies neither it nor the author. Never
   // `#12`: in a body that is an issue reference.
@@ -85,30 +99,23 @@ export function headerRowOf(root: ParentNode): HTMLElement {
   return row as HTMLElement;
 }
 
-/**
- * What the row lays out, read through the baseline line: the identity, the
- * meta and the marks beside them, which are the line's children at every
- * width, and the actions beside the line.
- */
+/** What the row lays out: the line's children, and those of its end. */
 export function headerItems(row: HTMLElement): Element[] {
-  return [...row.children].flatMap((child) =>
-    child.className === COMMENT_HEADER_LINE ? [...child.children] : [child],
+  return [...(row.firstElementChild?.children ?? [])].flatMap((child) =>
+    child.matches("[data-testid='comment-header-meta']")
+      ? [child, ...child.children]
+      : [child],
   );
 }
 
 /**
- * That a mark — `sending…`, `resolved` — rides the header's text line rather
- * than the action column (T-696). Below `sm` the line is a box of its own
- * now, so a mark asking for the grid's second column would ask in vain, and
- * the class it carried would only mislead the next reader.
+ * That a mark — `sending…`, `resolved` — is on the header's text line, and
+ * before the time.
  */
 export function expectOnTextLine(row: HTMLElement, text: string) {
   const mark = headerItems(row).find((child) => child.textContent === text);
   expect(mark, `no ${text} in this header`).toBeTruthy();
-  expect(mark?.parentElement?.className).toBe(COMMENT_HEADER_LINE);
-  for (const token of COMMENT_HEADER_ACTION.split(" ")) {
-    expect(mark?.classList).not.toContain(token);
-  }
+  expectTimeLast(row.parentElement as HTMLElement);
 }
 
 function expectClasses(element: Element, classes: string, what: string) {
@@ -140,13 +147,12 @@ export function expectSplitHeader(
      * telling them apart.
      */
     actions?: Array<Element | null | undefined>;
-    /** Whether this row is one of the two carrying a spacer span. */
-    spacer?: boolean;
     /** Whether the identity group holds a spec annotation's anchor. */
     anchor?: true;
   },
 ) {
-  expectClasses(row, COMMENT_HEADER_ROW, "the header row");
+  // One line and nothing beside it, so that the time is the end of the row.
+  expect(row.children).toHaveLength(1);
 
   const identity = headerItems(row).filter(
     (child) => child.className === COMMENT_HEADER_IDENTITY,
@@ -174,33 +180,21 @@ export function expectSplitHeader(
 
   for (const action of expected.actions ?? []) {
     expect(action, "an expected action is not rendered").toBeTruthy();
-    // The class belongs on whatever the row itself lays out, which for the
-    // timeline is the group around the buttons rather than a button.
-    const placed = headerItems(row).find(
-      (child) => child === action || child.contains(action as Node),
-    );
-    expect(placed, "an action sits outside the header row").toBeTruthy();
-    expectClasses(
-      placed as Element,
-      COMMENT_HEADER_ACTION,
-      (action as Element).tagName.toLowerCase(),
-    );
+    // Icons on the middle of the line, words on its baseline.
+    expect(
+      [COMMENT_HEADER_ACTION, COMMENT_HEADER_WORDS].some((classes) =>
+        classes
+          .split(" ")
+          .every((token) => action?.parentElement?.classList.contains(token)),
+      ),
+      "an action stands in neither of a header's boxes",
+    ).toBe(true);
+    expect(
+      row
+        .querySelector("[data-testid='comment-header-meta']")
+        ?.contains(action as Node),
+      "an action is not at the end of the header",
+    ).toBe(true);
   }
-
-  // Empty, inert and exactly the sort of thing a later reader deletes: it is
-  // the `gap-2` between it and the meta that holds the desktop row where it
-  // is, so the assertion is that it is still here, not merely hidden.
-  const spacers = headerItems(row).filter(
-    (child) =>
-      child.tagName === "SPAN" &&
-      child.classList.contains("ml-auto") &&
-      !child.hasAttribute("data-testid"),
-  );
-  if (expected.spacer !== true) {
-    expect(spacers).toHaveLength(0);
-    return;
-  }
-  expect(spacers, "the desktop spacer span is gone").toHaveLength(1);
-  expect(spacers[0].classList).toContain("max-sm:hidden");
-  expect(spacers[0].textContent).toBe("");
+  expectTimeLast(row.parentElement as HTMLElement);
 }

@@ -42,7 +42,7 @@
       --inset: --spacing(2);
       margin-left: calc(var(--run-words) - var(--inset));
       padding-left: var(--inset);
-      @apply h-8 gap-2 rounded-control pr-2.5;
+      @apply h-8 gap-2 rounded-control pr-(--run-end);
     }
     .dark .todou-timeline-run-strip {
       @apply bg-groove;

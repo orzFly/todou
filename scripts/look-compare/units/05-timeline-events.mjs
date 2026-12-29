@@ -329,7 +329,7 @@ export function pages({ 0: common, 5: unit }) {
       }),
     },
   ];
-  const menu = { click: /^Comment actions$/, among: "button" };
+  const menu = { click: /^Comment actions/, among: "button" };
   const edit = { click: /^edit action$/i, among: "[role=menuitem]" };
   return [
     {

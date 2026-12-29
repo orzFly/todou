@@ -198,22 +198,13 @@
     align-items: center;
     gap: 7px;
     min-height: 30px;
-    padding: 6px 5px 5px var(--run-words);
+    padding: 6px var(--run-end) 5px var(--run-words);
     border: 0;
     border-bottom: 1px solid var(--rule);
     border-radius: 6px 6px 0 0;
     background: var(--caption-idle);
     font-size: 13px;
     line-height: 18px;
-  }
-  /* The words are as high as the head is, the faces and the buttons reach past
-     them: words on a second line have the same room under them as over them. */
-  .todou-comment-head
-  > :is(.todou-comment-actions, .todou-issue-description-actions) {
-    margin-block: -4px;
-  }
-  .todou-comment-head > .todou-issue-description-actions {
-    margin-block: -2px;
   }
   .todou-comment-head-line {
     gap: 3px 8px;
@@ -226,12 +217,6 @@
     gap: 0 8px;
     font-size: 12px;
     color: var(--dim);
-  }
-  .todou-comment-meta--at-end {
-    margin-left: 0;
-  }
-  .todou-comment-meta .todou-comment-id {
-    order: 2;
   }
   .todou-comment-head .orz-button--variant-ghost svg {
     color: var(--b-deep);
@@ -268,11 +253,13 @@
   .todou-issue-description .todou-comment-head {
     --run-axis: 20px;
     --run-words: 46px;
+    --run-end: 14px;
   }
   /* inside the card's border */
   .todou-comment .todou-comment-head {
     --run-axis: 19px;
     --run-words: 45px;
+    --run-end: 13px;
   }
   .todou-timeline > .todou-timeline-unit:not([data-close]) {
     padding-bottom: var(--run-gap);
@@ -291,7 +278,7 @@
   /* who did what stands under it: the head a comment has, over the whole run */
   .todou-timeline-run-strip {
     /* its border and this come to the inset */
-    padding: 0 8px 0 7px;
+    padding: 0 calc(var(--run-end) - 1px) 0 7px;
     border: 1px solid var(--rule);
     border-radius: 6px 6px 0 0;
     background: var(--caption-idle);
@@ -302,7 +289,7 @@
   }
   /* on the words' first line, which starts 9px down */
   .todou-comment-corner {
-    margin: 7px 5px 0 12px;
+    margin: 7px calc(var(--run-end) - 1px) 0 12px;
   }
   .todou-comment-corner .orz-button--variant-ghost svg {
     color: var(--b-deep);
@@ -315,7 +302,7 @@
   }
   .todou-issue-description .todou-comment-head {
     margin: 0 -3px;
-    padding: 6px 6px 6px var(--run-words);
+    padding: 6px var(--run-end) 6px var(--run-words);
     border: 0;
     border-radius: 8px 8px 0 0;
     background: var(--caption);
@@ -350,6 +337,23 @@
   }
   .todou-issue-description .todou-issue-description-actions {
     gap: 5px;
+  }
+  /* a phone's time opens the menu, and is a button only while it is held */
+  .orz-button.todou-entry-time,
+  .todou-issue-description .todou-comment-head .todou-entry-time {
+    width: auto;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .orz-button.todou-entry-time:not(:active, [aria-expanded="true"]) {
+    color: inherit;
+    text-shadow: inherit;
+  }
+  .todou-issue-description .todou-comment-head .todou-entry-time {
+    background: none;
   }
   /* blue on blue: the hexagon has the white frame the square one has */
   .todou-issue-description
@@ -558,7 +562,7 @@
   .todou-event-head-row,
   .todou-action-item {
     min-height: 26px;
-    padding: 3px 8px;
+    padding: 3px var(--run-end) 3px 8px;
     font-size: 13px;
     line-height: 20px;
     color: var(--dim);
@@ -694,10 +698,7 @@
     font-size: 13px;
     line-height: 20px;
   }
-  /* what an address names: a row has the box's room after its time already */
-  :is(.todou-event-head-row, .todou-action-item).anchor-flash {
-    margin-right: 0;
-  }
+  /* what an address names */
   .todou-event-group-item.anchor-flash {
     padding-inline: 8px;
   }

@@ -1,7 +1,7 @@
 @layer components {
   @layer default {
     .todou-action-item {
-      @apply py-1.5 text-ui text-muted-foreground sm:gap-x-2;
+      @apply py-1.5 pr-(--run-end) text-ui text-muted-foreground sm:gap-x-2;
     }
     /* As an event's row is, in a run and alone. */
     .todou-action-item[data-run="in"] {
@@ -71,6 +71,13 @@
     /* One line tall, so the row is exactly as tall as an event's. */
     .todou-action-item-menu {
       @apply size-5 text-muted-foreground;
+    }
+    /* Beside words a size larger than in a card's head. */
+    .todou-action-item .todou-comment-head-words {
+      @apply text-ui leading-5;
+    }
+    .todou-action-item .todou-entry-time {
+      @apply -my-1;
     }
   }
 }

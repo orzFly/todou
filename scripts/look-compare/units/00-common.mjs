@@ -502,7 +502,7 @@ export function pages({ 0: { cards, embeds, pairs, forms, files } }) {
     opened(
       "edit-body",
       card(1),
-      { ...button(/^Description actions$/i), in: PHONE },
+      { ...button(/^Description actions/i), in: PHONE },
       { ...item(/^edit$/i), in: PHONE },
       { ...button(/^edit body$/i), in: [...MOUSE, "touch-820-light"] },
     ),
