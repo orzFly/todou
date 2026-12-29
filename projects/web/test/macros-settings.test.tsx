@@ -8,6 +8,8 @@ import {
   MacrosSettingsPage,
 } from "../src/pages/macros-settings.tsx";
 import { cmSetValue } from "./cm.ts";
+import { hasEmptyStateIcon } from "./empty-state.ts";
+import { partOf } from "./orz-part.ts";
 import { renderWithProviders, testQueryClient } from "./render.tsx";
 
 /** The two places macros are kept (T-1002): the account's and a project's. */
@@ -78,9 +80,19 @@ function section(name: string) {
   return screen.getByRole("region", { name });
 }
 
-async function renderAccount() {
+/** What a section says in place of its rows, or null where it has rows. */
+function saysNone(name: string) {
+  const title = within(section(name)).queryByText("No macros yet");
+  if (title === null) return null;
+  expect(within(section(name)).queryByRole("list")).toBeNull();
+  expect(hasEmptyStateIcon(title)).toBe(true);
+  return partOf(title.closest("[data-slot=empty-state]"), "empty-state")
+    .orientation;
+}
+
+async function renderAccount(macros = MINE) {
   const client = testQueryClient();
-  client.setQueryData(macrosQuery.queryKey, MINE);
+  client.setQueryData(macrosQuery.queryKey, macros);
   client.setQueryData(projectsQuery.queryKey, [
     { ...ALPHA, viewer_role: "writer" } as unknown as Project,
   ]);
@@ -88,9 +100,12 @@ async function renderAccount() {
   await screen.findByRole("heading", { name: "Macros" });
 }
 
-async function renderProject(viewerRole: Project["viewer_role"]) {
+async function renderProject(
+  viewerRole: Project["viewer_role"],
+  macros = SHARED,
+) {
   const client = testQueryClient();
-  client.setQueryData(projectMacrosQuery("alpha").queryKey, SHARED);
+  client.setQueryData(projectMacrosQuery("alpha").queryKey, macros);
   client.setQueryData(projectQuery("alpha").queryKey, {
     ...ALPHA,
     viewer_role: viewerRole,
@@ -114,6 +129,17 @@ describe("the account's macros", () => {
         .getAllByRole("listitem")
         .map((row) => row.textContent),
     ).toEqual(["WeeklyAll projectstext"]);
+  });
+
+  it("says so when there are none, beside the button that makes one (T-1264)", async () => {
+    stubFetch();
+    await renderAccount([]);
+    for (const name of ["Comments", "New issues"]) {
+      expect(saysNone(name)).toBe("horizontal");
+      expect(
+        within(section(name)).getByRole("button", { name: "New macro" }),
+      ).toBeTruthy();
+    }
   });
 
   it("creates one, of the section's kind", async () => {
@@ -217,6 +243,21 @@ describe("a project's shared macros", () => {
     ).toEqual(["Triagetext", "Repro?text"]);
     expect(within(comments).queryAllByRole("button")).toEqual([]);
     expect(comments.querySelector('[data-slot="reorder-handle"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: "New macro" })).toBeNull();
+  });
+
+  it("say so of the kind there are none of, and only of that one (T-1264)", async () => {
+    stubFetch();
+    await renderProject("reporter");
+    expect(saysNone("Comments")).toBeNull();
+    expect(saysNone("New issues")).toBe("horizontal");
+  });
+
+  it("say so of both kinds to someone who cannot add any (T-1264)", async () => {
+    stubFetch();
+    await renderProject("reporter", []);
+    expect(saysNone("Comments")).toBe("horizontal");
+    expect(saysNone("New issues")).toBe("horizontal");
     expect(screen.queryByRole("button", { name: "New macro" })).toBeNull();
   });
 

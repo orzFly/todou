@@ -1,5 +1,6 @@
 import { Button } from "@orz/ui/components/button";
 import { ConfirmDialog } from "@orz/ui/components/confirm-dialog";
+import { EmptyState } from "@orz/ui/components/empty-state";
 import { GroupHeading } from "@orz/ui/components/group-heading";
 import { List, ListItem } from "@orz/ui/components/list";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@orz/ui/components/reorder";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { Macro, MacroKind } from "@todou/shared";
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PencilIcon, PlusIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import { useId, useState } from "react";
 import {
   macrosQuery,
@@ -153,7 +154,13 @@ function MacroList({
           </Button>
         )}
       </div>
-      {macros.length > 0 && (
+      {macros.length === 0 ? (
+        <EmptyState
+          icon={ZapIcon}
+          title="No macros yet"
+          orientation="horizontal"
+        />
+      ) : (
         <List variant="collection" framed className="@container">
           {mayManage ? (
             <Reorder
