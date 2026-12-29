@@ -36,8 +36,21 @@
     /* A groove, the field sunk in it and its buttons on the groove's floor. */
     .todou-composer {
       /* As high as the draft in it may grow: beyond that the box would leave
-         little of the page to be seen. */
-      --composer-most: 40dvh;
+         little of the page to be seen. Nor does the box go up behind the bars
+         at the window's top, where the line that was tapped went with it
+         (T-1290): in the room its dock has, it has its button row, the lips of
+         the groove and the dock's edges besides. */
+      --composer-most: min(
+        40dvh,
+        max(
+          --spacing(16),
+          var(--dock-room, 100dvh) -
+          --spacing(10) -
+          3 *
+          var(--orz-spacing-lip) -
+          --spacing(7)
+        )
+      );
       @apply rounded-[calc(var(--orz-radius-control)+var(--orz-spacing-lip))] bg-groove p-lip shadow-groove [--orz-background:var(--orz-color-groove)] forced-colors:outline forced-colors:-outline-offset-1;
     }
 

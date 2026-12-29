@@ -117,6 +117,15 @@
         env(safe-area-inset-bottom, 0px) -
         var(--orz-vv-bottom, 0px)
       );
+      /* What a keyboard leaves under the bars at the window's top. They are
+         taken for shown, or the box would grow as the header slides away. */
+      --dock-room: calc(
+        100dvh -
+        var(--orz-vv-top, 0px) -
+        var(--orz-vv-bottom, 0px) -
+        var(--row-top, 0px) -
+        var(--title-mirror)
+      );
       /* A card draws its edge and its shadow round itself, two pixels out of
          the column on either side, and they are to end behind the box as the
          card does (T-1256). */

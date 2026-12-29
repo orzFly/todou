@@ -1711,6 +1711,84 @@ CASES.push(
 );
 
 /**
+ * A draft longer than the room under the bars at the window's top: the line of
+ * it that is tapped is seen as the keyboard comes, and none of the box is
+ * behind them (T-1290).
+ */
+const tappedInADraft = ({ name, theme }) => ({
+  name: `tapped-line-of-a-long-draft-in-${name}`,
+  path: (at) => `${HOME}/issues/${at.long}`,
+  viewport: PHONE,
+  touch: true,
+  script: `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))});${safariFocuses(27)}`,
+  ready: "[data-composer-opener]",
+  run: async (page) => {
+    const EDITOR = "[aria-label='Write a comment']";
+    await downTo(page, 900);
+    await evaluate(page, () =>
+      document.querySelector("[data-composer-opener]").click(),
+    );
+    await until(
+      page,
+      (editor) => document.activeElement.matches(editor),
+      "the box",
+      EDITOR,
+    );
+    for (let i = 1; i <= 30; i++) {
+      if (i > 1) await press(page, "Enter");
+      await page.send("Input.insertText", { text: `Line ${i}` });
+    }
+    await evaluate(page, () => document.activeElement.blur());
+    await sleep(500);
+    const at = await evaluate(
+      page,
+      (editor) => {
+        const line = [...document.querySelectorAll(`${editor} .cm-line`)].find(
+          (line) => {
+            const { left, top, height } = line.getBoundingClientRect();
+            return line.contains(
+              document.elementFromPoint(left + 8, top + height / 2),
+            );
+          },
+        );
+        const { left, top, height } = line.getBoundingClientRect();
+        return { x: left + 12, y: top + height / 2, words: line.innerText };
+      },
+      EDITOR,
+    );
+    await touch(page, at);
+    await sleep(300);
+    await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+    await sleep(700);
+    const { seen, line } = await evaluate(page, typedLine);
+    const [bars, box, words] = await evaluate(page, () => [
+      Math.round(
+        document
+          .querySelector("[data-testid=issue-return-row]")
+          .getBoundingClientRect().bottom,
+      ),
+      Math.round(
+        document.querySelector(".todou-composer").getBoundingClientRect().top,
+      ),
+      getSelection().anchorNode.parentElement.closest(".cm-line")?.innerText,
+    ]);
+    return {
+      ok: seen && box >= bars && words === at.words,
+      saw: { line, seen, bars, box, tapped: at.words, words },
+    };
+  },
+  faults: {
+    "as-high-as-it-is-without-a-keyboard": {
+      css: ".todou-composer{--composer-most:40dvh!important}",
+    },
+  },
+});
+CASES.push(
+  tappedInADraft({ name: "default", theme: "default" }),
+  tappedInADraft({ name: "luna-desk", theme: "luna-desk" }),
+);
+
+/**
  * An iPhone's keyboard, as `__keys`: it comes for a focus that a tap gives
  * before its click is over, not for one a frame or a request later, and stays
  * for one that goes from field to field (WebKit's `_elementDidFocus`).

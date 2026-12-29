@@ -34,6 +34,7 @@ import {
   XIcon,
 } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -221,6 +222,7 @@ function IssueDetail() {
   // The shell's header first: the insets count only what they are given.
   const header = useShellHeader();
   usePageInsets({ top: [header, rowRef], bottom: [composerRef] });
+  const headerHeight = useHeaderHeight();
   const [end, setEnd] = useState<HTMLDivElement | null>(null);
   const atEnd = useInView(end);
   const openQuestions = useOpenQuestionsOnScreen();
@@ -477,7 +479,12 @@ function IssueDetail() {
                       // `data-vv-follow` (UI-521).
                       data-vv-follow=""
                       data-makes-room=""
-                      style={{ bottom: "var(--orz-vv-bottom, 0px)" }}
+                      style={
+                        {
+                          bottom: "var(--orz-vv-bottom, 0px)",
+                          "--row-top": `${headerHeight}px`,
+                        } as CSSProperties
+                      }
                       // What the box suggests is drawn in the box's own layer,
                       // and reaches up to the window's top where that is near:
                       // over the header and the title then, not under (T-1252).
