@@ -12,7 +12,8 @@
  * comment back in its box, there after a reload as well. A page read
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
- * comment is written in, nor anything on what that box suggests, and the box
+ * comment is written in, nor anything on what that box suggests, which keeps
+ * off the bars at the window's top where there is room under them, and the box
  * is clear of the bar along the foot of a phone held sideways, with nothing of
  * the cards that go by behind it coming out at its sides. What is typed
  * there, wherever on the app's pages, has no pinned bar over it in the little
@@ -34,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { rewriteModules } from "./lib/rewrite-modules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { values: args } = parseArgs({
@@ -773,23 +775,59 @@ for (const [name, viewport] of [
 }
 
 /**
- * What the box suggests for a `#` is over all of the page: on a short card over
- * the page's foot, whose Reload would be pressed in its place, and on a phone
- * held sideways, where it goes up from the box to the window's top, over the
- * header and the title (T-1252).
+ * Nothing of the page is over what the box suggests for a `#`: not the page's
+ * foot on a short card, whose Reload would be pressed in its place, nor, on a
+ * phone held sideways with its keyboard up, the title, where there is no room
+ * for a row of it anywhere else (T-1252). Where there is, it stops short of
+ * the bars at the window's top (T-1253).
  */
-for (const [name, card, viewport, under, lines] of [
-  ["footer", "bare", PHONE, ".todou-footer-reload", ""],
+const SIDEWAYS = { ...PHONE, width: 844, height: 390 };
+const TITLE_ROW = "[data-testid=issue-return-row]";
+for (const [name, card, viewport, by, meets, lines, faults] of [
   [
-    "header",
+    "over-the-footer",
+    "bare",
+    PHONE,
+    ".todou-footer-reload",
+    true,
+    "",
+    {
+      "a-page-in-a-layer-of-its-own": {
+        css: "main{view-transition-name:todou-card!important}",
+      },
+    },
+  ],
+  [
+    "over-the-title",
     "long",
-    { ...PHONE, width: 844, height: 390 },
-    "header.sticky",
+    { ...SIDEWAYS, height: 200 },
+    TITLE_ROW,
+    true,
     "One\nTwo\nThree\n",
+    {
+      "no-higher-than-the-box": {
+        css: ".todou-issue-dock{z-index:10!important}",
+      },
+    },
+  ],
+  [
+    "clear-of-the-title",
+    "long",
+    SIDEWAYS,
+    TITLE_ROW,
+    false,
+    "One\nTwo\nThree\n",
+    {
+      "bars-nobody-tells-of": {
+        module: "src/pages/issue-detail.tsx",
+        from: "top: [header, rowRef]",
+        to: "top: []",
+      },
+    },
   ],
 ]) {
   CASES.push({
-    name: `suggestions-over-the-${name}`,
+    name: `suggestions-${name}`,
     path: (at) => `${HOME}/issues/${at[card]}`,
     viewport,
     touch: true,
@@ -839,9 +877,9 @@ for (const [name, card, viewport, under, lines] of [
       await sleep(400);
       const saw = await evaluate(
         page,
-        (under) => {
+        (by) => {
           const list = document.querySelector(".cm-tooltip-autocomplete");
-          const [a, b] = [list, document.querySelector(under)].map((el) =>
+          const [a, b] = [list, document.querySelector(by)].map((el) =>
             el.getBoundingClientRect(),
           );
           const meet =
@@ -860,25 +898,16 @@ for (const [name, card, viewport, under, lines] of [
             }
           return {
             list: [a.top, a.bottom].map(Math.round),
-            under: [b.top, b.bottom].map(Math.round),
+            by: [b.top, b.bottom].map(Math.round),
             meet,
             over: [...over].slice(0, 4),
           };
         },
-        under,
+        by,
       );
-      return { ok: saw.meet && saw.over.length === 0, saw };
+      return { ok: saw.meet === meets && saw.over.length === 0, saw };
     },
-    faults: {
-      "a-page-in-a-layer-of-its-own": {
-        css: "main{view-transition-name:todou-card!important}",
-      },
-      ...(name === "header" && {
-        "no-higher-than-the-box": {
-          css: ".todou-issue-dock{z-index:10!important}",
-        },
-      }),
-    },
+    faults,
   });
 }
 
@@ -1132,7 +1161,6 @@ const pinnedBars = () => {
 const BARS_STAY = {
   script: `new MutationObserver(()=>document.querySelector("[data-low-window]")?.removeAttribute("data-low-window")).observe(document,{subtree:true,attributes:true,attributeFilter:["data-low-window"]})`,
 };
-const SIDEWAYS = { ...PHONE, width: 844, height: 390 };
 /** `open` brings the editor up; `docked`: it is pinned to the window's foot. */
 const typedSideways = ({
   name,
@@ -1915,6 +1943,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
       ],
     });
     try {
+      if (fault?.module) await rewriteModules(page, [fault]);
       await page.navigate(`${stack.webUrl}${test.path(fixture.at)}`);
       await until(
         page,
@@ -1922,6 +1951,8 @@ async function once(browser, stack, fixture, test, fault, picture) {
         test.ready,
         test.ready,
       );
+      if (fault?.module && !fault.applied)
+        throw new Error("the fault was not injected");
       await sleep(400);
       return await test.run(page);
     } finally {
