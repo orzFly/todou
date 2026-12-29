@@ -1,0 +1,9 @@
+todou v0.7.0
+
+A new look with the inbox as home, macros, guests, unsent comments that are
+kept, cards that call no outside site unasked, an Administration area, and a
+web app reworked for phones.
+
+Back up before upgrading: 0.6.8 cannot open the migrated database. oidc mode
+needs http.public_origin, everyone on https signs in once more, and CLI 0.6.8
+cannot log in through the browser.
