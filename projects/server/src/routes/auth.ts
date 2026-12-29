@@ -13,6 +13,7 @@ import {
   oidcLinkRedirect,
   oidcLoginChoice,
   oidcLoginRedirect,
+  refusedSignIn,
 } from "../auth/oidc.ts";
 import { findUserByIdentity } from "../auth/provision.ts";
 import { destroySession } from "../auth/session.ts";
@@ -29,7 +30,8 @@ const modeRoute = createRoute({
   path: "/mode",
   summary:
     "How humans sign in to this deployment (public; the web login page " +
-    "branches on it)",
+    "branches on it). To a browser whose own oidc sign-in was refused with " +
+    "provision_denied, also the subject it was refused for",
   responses: {
     200: {
       description: "The configured auth mode",
@@ -146,9 +148,14 @@ export function authRoutes(ctx: AppContext) {
     id,
     label,
   }));
-  app.openapi(modeRoute, (c) =>
-    c.json(mode === "oidc" ? { mode, providers } : { mode }, 200),
-  );
+  app.openapi(modeRoute, (c) => {
+    if (mode !== "oidc") return c.json({ mode }, 200);
+    const refused = refusedSignIn(c, ctx.config);
+    if (refused === undefined) return c.json({ mode, providers }, 200);
+    // From here on it is about one browser, and no cache's to hand to another.
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ mode, providers, refused_sign_in: refused }, 200);
+  });
 
   app.openapi(loginRoute, async (c) => {
     if (mode !== "single") throw wrongMode("single", mode);

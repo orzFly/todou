@@ -283,7 +283,7 @@ describe("each provider's own admission and auto_create", () => {
     // gate of [auth.oidc], which b does not inherit.
     idpB.idTokenClaims = { preferred_username: "newcomer" };
     expect((await signIn(gated, "b")).headers.get("location")).toBe(
-      "/login?error=provision_denied&provider=b&subject=newcomer-sub",
+      "/login?error=provision_denied&provider=b",
     );
     // While [auth.oidc] still creates accounts.
     idpA.subject = "insider";

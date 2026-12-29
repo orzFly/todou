@@ -82,12 +82,8 @@ export function SignInSettingsPage() {
   }
 
   const providers = authMode.data?.providers ?? [];
-  const errorProvider =
-    typeof search.provider === "string" ? search.provider : undefined;
-  const errorLabel =
-    errorProvider === undefined
-      ? undefined
-      : (providers.find((p) => p.id === errorProvider)?.label ?? errorProvider);
+  // A provider the server does not list goes unnamed, as on the login page.
+  const errorLabel = providers.find((p) => p.id === search.provider)?.label;
 
   // Only providers configured now count: a sign-in left behind under one the
   // deployment dropped can no longer sign anybody in.
@@ -103,7 +99,7 @@ export function SignInSettingsPage() {
     <>
       <PageHead title="Sign-in" />
       <div className="space-y-4">
-        {errorCode !== null && (
+        {errorCode !== null && !authMode.isPending && (
           <p role="alert" className="todou-sign-in-settings-error">
             {linkErrorText(errorCode, errorLabel)}
           </p>

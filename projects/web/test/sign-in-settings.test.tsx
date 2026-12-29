@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { AuthProvider, Identity } from "@todou/shared";
+import type { AuthMode, AuthProvider, Identity } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, authModeQuery } from "../src/api/queries.ts";
 import { oidcErrorText } from "../src/pages/login.tsx";
@@ -159,11 +159,36 @@ describe("Sign-in settings page (T-675)", () => {
     ).toBeTruthy();
   });
 
-  it("falls back to the provider's id when it is no longer configured", async () => {
-    renderPage([identity("oidc")], {
-      initialEntry: "/?error=provider_unavailable&provider=gone",
+  it("names no provider that is not configured (T-1051)", async () => {
+    for (const code of ["provider_unavailable", "identity_taken"]) {
+      const { unmount } = renderPage([identity("oidc")], {
+        initialEntry: `/?error=${code}&provider=gone`,
+      });
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Couldn't sign in.",
+      );
+      unmount();
+    }
+  });
+
+  it("holds a link error back until it can name the provider (T-1051)", async () => {
+    const client = testQueryClient();
+    let answer = (_: AuthMode) => {};
+    vi.spyOn(api, "authMode").mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    vi.spyOn(api, "listMyIdentities").mockResolvedValue({ identities: [] });
+    renderWithProviders(<SignInSettingsPage />, client, {
+      initialEntry: "/?error=already_linked&provider=cloud",
     });
-    expect(await screen.findByText("Couldn't reach gone.")).toBeTruthy();
+    await screen.findByRole("heading", { name: "Sign-in" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    answer({ mode: "oidc", providers: [HOME, CLOUD] });
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This account is already linked to Cloud SSO.",
+    );
   });
 
   it("offers Retry when the sign-ins cannot be loaded", async () => {

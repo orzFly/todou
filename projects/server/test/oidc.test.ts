@@ -412,11 +412,12 @@ describe("oidc provisioning denials", () => {
         )}`,
         { headers: { cookie } },
       );
-      // The subject rides along: it is what an admin needs for
-      // `todou-server user bind-subject`.
       expect(res.headers.get("location")).toBe(
-        "/login?error=provision_denied&provider=oidc&subject=denied-sub",
+        "/login?error=provision_denied&provider=oidc",
       );
+      // What an admin needs for `todou-server user bind-subject`;
+      // refused-sign-in.test.ts has how the login page gets it.
+      expect(setCookieFor(res, "__Host-todou_oidc_refused")).toBeTruthy();
     } finally {
       await strict.cleanup();
     }

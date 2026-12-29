@@ -10,6 +10,15 @@ export const AuthProvider = lazySchema(() =>
 );
 export type AuthProvider = z.infer<typeof AuthProvider>;
 
+export const RefusedSignIn = lazySchema(() =>
+  z.object({
+    /** The id of the provider, which `subject` means nothing without. */
+    provider: z.string(),
+    subject: z.string(),
+  }),
+);
+export type RefusedSignIn = z.infer<typeof RefusedSignIn>;
+
 /**
  * Public discovery endpoint payload: how humans sign in to this deployment.
  * The web login page branches on it; PAT/Bearer auth is mode-independent.
@@ -19,6 +28,11 @@ export const AuthMode = lazySchema(() =>
     mode: z.enum(["single", "oidc", "forward"]),
     /** Only in oidc mode, in configuration order. */
     providers: z.array(AuthProvider).optional(),
+    /**
+     * Only for a browser whose own sign-in was refused with
+     * `provision_denied`, and only for a while: who the provider said it was.
+     */
+    refused_sign_in: RefusedSignIn.optional(),
   }),
 );
 export type AuthMode = z.infer<typeof AuthMode>;

@@ -99,6 +99,15 @@ export async function startStubIssuer(clientId: string): Promise<StubIssuer> {
                     stub.tokenAuthMethodsSupported,
                 }),
           });
+        // For a real browser, which goes wherever it is sent: whoever
+        // `subject` names has signed in already.
+        case "/authorize": {
+          const back = new URL(url.searchParams.get("redirect_uri") ?? "");
+          back.searchParams.set("code", "stub-code");
+          back.searchParams.set("state", url.searchParams.get("state") ?? "");
+          res.writeHead(302, { location: back.toString() });
+          return res.end();
+        }
         case "/jwks":
           return send(200, { keys: [jwk] });
         case "/token": {

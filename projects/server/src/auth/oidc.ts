@@ -1,4 +1,4 @@
-import { isSameSitePath } from "@todou/shared";
+import { isSameSitePath, RefusedSignIn } from "@todou/shared";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as oidc from "openid-client";
@@ -37,6 +37,17 @@ import { validateSession } from "./session.ts";
 /** state + PKCE verifier + resume path, alive only for the IdP round-trip. */
 const TRANSIENT_COOKIE = "todou_oidc";
 const TRANSIENT_MAX_AGE_S = 300;
+
+/**
+ * Who the IdP said the person was whose sign-in was just refused for want of
+ * an account. The login page states it as a fact about this browser's own
+ * sign-in, so it stays with the browser and out of the page's address. Signing
+ * it there would not do: a signature is as good in any other browser.
+ */
+const REFUSED_COOKIE = "todou_oidc_refused";
+// Time to find out whom to send it to. After that, signing in once more
+// brings it back.
+const REFUSED_MAX_AGE_S = 60 * 60;
 
 /**
  * Left by an oidc logout so the next login makes the IdP ask for credentials
@@ -264,6 +275,37 @@ function decodeTransient(value: string): TransientPayload | null {
 // biome-ignore lint/suspicious/noExplicitAny: works for every route env
 type AnyContext = Context<any>;
 
+function rememberRefusal(
+  c: AnyContext,
+  config: Config,
+  refused: RefusedSignIn,
+): void {
+  writeLoginCookie(
+    c,
+    config,
+    REFUSED_COOKIE,
+    Buffer.from(JSON.stringify(refused)).toString("base64url"),
+    { maxAge: REFUSED_MAX_AGE_S },
+  );
+}
+
+/** What this browser's own last sign-in was refused as, for the login page. */
+export function refusedSignIn(
+  c: AnyContext,
+  config: Config,
+): RefusedSignIn | undefined {
+  const value = readLoginCookie(c, config, REFUSED_COOKIE);
+  if (value === undefined) return undefined;
+  try {
+    return RefusedSignIn.parse(
+      JSON.parse(Buffer.from(value, "base64url").toString("utf8")),
+    );
+  } catch {
+    // A mangled cookie reads as no refusal.
+    return undefined;
+  }
+}
+
 /** `path?query` with the unset entries left out, and no "?" when none is
  *  left. A resume path of "/" is the default and goes unsaid. */
 function pageUrl(
@@ -438,7 +480,7 @@ export async function oidcCallback(
   clearLoginCookie(c, ctx.config, TRANSIENT_COOKIE);
   const transient = transientRaw ? decodeTransient(transientRaw) : null;
 
-  const fail = (code: OidcErrorCode, subject?: string) => {
+  const fail = (code: OidcErrorCode) => {
     if (transient?.intent === "link") {
       return c.redirect(
         pageUrl(SIGN_IN_SETTINGS, {
@@ -458,7 +500,6 @@ export async function oidcCallback(
       pageUrl("/login", {
         error: code,
         provider: named,
-        subject,
         // The cookie is unsigned, so what it carries is checked like any
         // input.
         redirect: transient ? safeRedirect(transient.redirect) : undefined,
@@ -612,16 +653,17 @@ export async function oidcCallback(
       // The subject is exactly what an admin needs for `todou-server user
       // bind-subject` — hand it to the person standing at the closed door.
       // A disabled account is already bound, so there it would only mislead.
-      return fail(
-        cause.reason,
-        cause.reason === "provision_denied" ? subject : undefined,
-      );
+      if (cause.reason === "provision_denied") {
+        rememberRefusal(c, ctx.config, { provider: provider.id, subject });
+      }
+      return fail(cause.reason);
     }
     throw cause;
   }
 
   await startSession(c, ctx.config, db, user.id);
   deleteCookie(c, REAUTH_COOKIE, { path: REAUTH_PATH });
+  clearLoginCookie(c, ctx.config, REFUSED_COOKIE);
   return c.redirect(safeRedirect(transient.redirect), 302);
 }
 

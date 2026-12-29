@@ -81,7 +81,7 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 
 | Entry | What it gives |
 |---|---|
-| `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it. The same poll redeems the one-time code of a browser login. |
+| `/api/auth/*` | The sign-in method and the provider labels; starting and completing a sign-in; creating a CLI login request and polling it. The same poll redeems the one-time code of a browser login. A browser whose own sign-in was refused for want of an account is told, for an hour, the subject the provider gave for it. |
 | `/api/version` | The version, the addresses the deployment declares as its own (`http.public_origin` and `http.usercontent_origin`), the origins in `external_content.trusted_origins`, and whether the image proxy is on |
 | `/api/branding/{image}` | The logo an instance admin gave the instance, as a PNG; 404 while there is none |
 | `/api/cli`, `/api/cli/{name}` | The CLI downloads, where `http.cli_dist_dir` is set |
@@ -102,6 +102,10 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 - The sign-in flow cannot be misused. It does not sign a browser in to an attacker's account, it
   does not deliver an authorization code to another host, and it does not redirect off the site
   afterwards.
+- What the login page and Settings → Sign-in state about a person or a provider is what the server
+  knows. The subject shown to somebody who was refused is the one their own sign-in in that browser
+  has just brought back, and a provider is called by the name the configuration gives it. The address
+  of the page chooses which of todou's own sentences is shown, and puts no words of its own in one.
 - Every anonymous request has a bounded cost; see [Availability](#availability).
 
 ### Confidentiality
@@ -427,6 +431,9 @@ Adjustments:
 - For a finding against the CLI, the host in the first row is the machine the CLI runs on. A finding
   that only the server's operator, or whoever has compromised the server, can carry out is rated in
   the "Needs an account" column.
+- A finding that takes over an account only once an instance admin has bound a sign-in to it by hand
+  is Low, whoever starts it. It waits for a step by the account's owner and another by the admin, in a
+  deployment where a provider does not create accounts.
 - A finding against the CLI that needs another account on the machine it runs on is rated in the
   "Needs an account" column.
 

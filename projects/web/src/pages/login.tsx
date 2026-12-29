@@ -71,10 +71,6 @@ export function LoginPage() {
 
   const redirect = safeRedirect(search.redirect);
   const oidcError = typeof search.error === "string" ? search.error : null;
-  const assertedSubject =
-    typeof search.subject === "string" && search.subject !== ""
-      ? search.subject
-      : null;
   const loggedOut = search.logged_out === true;
   const brand = useBranding();
   const providers = mode.data?.providers ?? [];
@@ -82,13 +78,15 @@ export function LoginPage() {
   // provider would shut the door whenever that one is down.
   const choosing = providers.length > 1;
   const onlyProvider = choosing ? undefined : providers[0]?.id;
-  const failedProvider =
-    typeof search.provider === "string" ? search.provider : undefined;
-  const failedLabel =
-    failedProvider === undefined
-      ? undefined
-      : (providers.find((p) => p.id === failedProvider)?.label ??
-        failedProvider);
+  // What the page names is what the server answered. The address only says
+  // which of those it is about.
+  const failedProvider = providers.find((p) => p.id === search.provider);
+  const refused = mode.data?.refused_sign_in;
+  // The address and the answer can be of two sign-ins, one in another tab.
+  const refusedSubject =
+    oidcError === "provision_denied" && refused?.provider === search.provider
+      ? refused?.subject
+      : undefined;
 
   const login = useMutation({
     mutationFn: () => api.login(),
@@ -170,12 +168,12 @@ export function LoginPage() {
           ) : modeName === "oidc" && oidcError ? (
             <>
               <p className="todou-auth-page-error todou-auth-page-error--size-ui text-center">
-                {oidcErrorText(oidcError, failedLabel)}
+                {oidcErrorText(oidcError, failedProvider?.label)}
               </p>
-              {assertedSubject ? (
+              {refusedSubject !== undefined ? (
                 <div className="todou-auth-page-subject-group flex w-full flex-col items-center">
                   <code className="todou-auth-page-subject block w-full break-all">
-                    {assertedSubject}
+                    {refusedSubject}
                   </code>
                   <p className="todou-auth-page-text todou-auth-page-text--size-ui-sm text-center">
                     This is the subject your identity provider asserted. If you

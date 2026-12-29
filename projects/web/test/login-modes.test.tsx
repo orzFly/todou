@@ -8,7 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { fireEvent, render, waitFor } from "@testing-library/react";
-import type { AuthProvider } from "@todou/shared";
+import type { AuthProvider, RefusedSignIn } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../src/api/queries.ts";
 import { setBranding } from "../src/lib/branding.ts";
@@ -49,11 +49,13 @@ function renderLogin(client: QueryClient, url: string) {
 function clientWithMode(
   mode: "single" | "oidc" | "forward",
   providers?: AuthProvider[],
+  refused?: RefusedSignIn,
 ): QueryClient {
   const client = testQueryClient();
   client.setQueryData(["auth-mode"], {
     mode,
     ...(providers ? { providers } : {}),
+    ...(refused ? { refused_sign_in: refused } : {}),
   });
   return client;
 }
@@ -224,33 +226,36 @@ describe("LoginPage with several oidc providers (T-675)", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("names the provider it could not reach, by its label or else its id", async () => {
+  it("names the provider it could not reach, by its label", async () => {
     const labelled = renderLogin(
       clientWithMode("oidc", [HOME, CLOUD]),
       "/login?error=provider_unavailable&provider=cloud",
     );
     await labelled.findByText("Couldn't reach Cloud SSO.");
-    labelled.unmount();
+  });
 
-    const unknown = renderLogin(
+  it("names no provider that is not configured (T-1051)", async () => {
+    const view = renderLogin(
       clientWithMode("oidc", [HOME, CLOUD]),
       "/login?error=provider_unavailable&provider=gone",
     );
-    await unknown.findByText("Couldn't reach gone.");
+    await view.findByText("Couldn't sign in.");
+    expect(view.queryByText(/gone/)).toBeNull();
   });
 
   it("points a provision_denied at linking, only when there is another provider", async () => {
+    const refused = { provider: "cloud", subject: "idp-sub-42" };
     const two = renderLogin(
-      clientWithMode("oidc", [HOME, CLOUD]),
-      "/login?error=provision_denied&subject=idp-sub-42&provider=cloud",
+      clientWithMode("oidc", [HOME, CLOUD], refused),
+      "/login?error=provision_denied&provider=cloud",
     );
     await two.findByText("idp-sub-42");
     expect(two.getByText(HINT)).toBeTruthy();
     two.unmount();
 
     const one = renderLogin(
-      clientWithMode("oidc", [CLOUD]),
-      "/login?error=provision_denied&subject=idp-sub-42&provider=cloud",
+      clientWithMode("oidc", [CLOUD], refused),
+      "/login?error=provision_denied&provider=cloud",
     );
     await one.findByText("idp-sub-42");
     expect(one.queryByText(HINT)).toBeNull();
@@ -348,15 +353,46 @@ describe("LoginPage per auth mode", () => {
     expect(view.getByText("Try again")).toBeTruthy();
   });
 
-  it("oidc: provision_denied shows the asserted subject for the admin", async () => {
-    const view = renderLogin(
-      clientWithMode("oidc"),
-      "/login?error=provision_denied&subject=idp-sub-42",
+  it.each(["idp-sub-42", "104273519846120384756", "007", "true"])(
+    "oidc: provision_denied shows the asserted subject %s for the admin",
+    async (subject) => {
+      const view = renderLogin(
+        clientWithMode("oidc", [HOME], { provider: "oidc", subject }),
+        "/login?error=provision_denied&provider=oidc",
+      );
+      await view.findByText(oidcErrorText("provision_denied"));
+      expect(view.getByText(subject)).toBeTruthy();
+      expect(view.getByText(/send it to your administrator/)).toBeTruthy();
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("oidc: the subject is the server's to name, not the address's (T-1051)", async () => {
+    const refused = { provider: "cloud", subject: "idp-sub-42" };
+    for (const [answered, search] of [
+      [undefined, "error=provision_denied&provider=cloud&subject=other"],
+      [refused, "error=provision_denied&provider=oidc&subject=other"],
+      [refused, "error=provision_denied&subject=other"],
+      [refused, "error=claim_missing&provider=cloud&subject=other"],
+      [refused, "error=x&provider=cloud&subject=other"],
+    ] as const) {
+      const view = renderLogin(
+        clientWithMode("oidc", [HOME, CLOUD], answered),
+        `/login?${search}`,
+      );
+      await view.findByRole("link", { name: "Sign in with Home SSO" });
+      expect(view.container.querySelector("code"), search).toBeNull();
+      expect(view.queryByText(/send it to your administrator/)).toBeNull();
+      expect(view.queryByText("other")).toBeNull();
+      view.unmount();
+    }
+
+    const own = renderLogin(
+      clientWithMode("oidc", [HOME, CLOUD], refused),
+      "/login?error=provision_denied&provider=cloud&subject=other",
     );
-    await view.findByText(oidcErrorText("provision_denied"));
-    expect(view.getByText("idp-sub-42")).toBeTruthy();
-    expect(view.getByText(/send it to your administrator/)).toBeTruthy();
-    expect(assign).not.toHaveBeenCalled();
+    await own.findByText("idp-sub-42");
+    expect(own.queryByText("other")).toBeNull();
   });
 
   it("oidc: account_disabled says so, with nothing about a subject (T-909)", async () => {

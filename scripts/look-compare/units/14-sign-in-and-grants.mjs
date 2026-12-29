@@ -2,6 +2,7 @@
 
 const FROM = "2026-10-22T10:00:00.000Z";
 const CODE = "ABCD2345";
+const SUBJECT = "a-subject-too-long-for-one-line-of-the-card-7f3a";
 /** Where the card that a code leads to fits the window it was typed in. */
 const ROOMY = ["mouse-1280-light", "mouse-700-dark", "touch-820-light"];
 
@@ -30,12 +31,14 @@ export function pages({ 0: { me, agent } }) {
           id: label.toLowerCase().replaceAll(" ", "-"),
           label,
         })),
+        // Read by the pages at `denied` alone.
+        refused_sign_in: { provider: "cloud-sso", subject: SUBJECT },
       },
     });
   const login = (name, search, ...routes) =>
     page(`login${name}`, `/login${search}`, routes);
-  const denied =
-    "?error=provision_denied&provider=cloud-sso&subject=a-subject-too-long-for-one-line-of-the-card-7f3a";
+  // In the address as well, for a build from before T-1051 to compare with.
+  const denied = `?error=provision_denied&provider=cloud-sso&subject=${SUBJECT}`;
 
   const machine = (id, login, display_name, more) => ({
     ...me,

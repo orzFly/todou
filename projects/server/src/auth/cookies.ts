@@ -5,8 +5,11 @@ import type { Db } from "../db/driver.ts";
 import { type RequestLike, requestProto } from "../http/proxy.ts";
 import { createSession, destroySession } from "./session.ts";
 
-/** Who is signed in, and the oidc flow under way in this browser. */
-type LoginCookie = "todou_session" | "todou_oidc";
+/**
+ * Who is signed in, the oidc flow under way in this browser, and the sign-in
+ * it was last refused.
+ */
+type LoginCookie = "todou_session" | "todou_oidc" | "todou_oidc_refused";
 
 export const SESSION_COOKIE = "todou_session" satisfies LoginCookie;
 
