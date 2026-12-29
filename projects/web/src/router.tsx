@@ -87,6 +87,7 @@ import { BoardRoute } from "@/pages/board.tsx";
 import { CliAuthPage } from "@/pages/cli-auth.tsx";
 import { GrantAccessPage } from "@/pages/grant-access.tsx";
 import { HomePage } from "@/pages/home.tsx";
+import { InvitePage } from "@/pages/invite.tsx";
 import { IssueDetailPage } from "@/pages/issue-detail.tsx";
 import { IssueListPage } from "@/pages/issue-list.tsx";
 import { IssueRouteError, SpecRouteError } from "@/pages/issue-route-error.tsx";
@@ -160,6 +161,13 @@ const loginRoute = createRoute({
     ...(typeof search.error === "string" ? { error: search.error } : {}),
     ...(search.logged_out === true ? { logged_out: true as const } : {}),
   }),
+});
+
+// Beside /login, because whoever opens one may have no account yet (T-674).
+const inviteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/invite/$token",
+  component: InvitePage,
 });
 
 /** Everything below requires a session; 401 bounces to /login. */
@@ -844,6 +852,7 @@ const mailPartRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  inviteRoute,
   authedRoute.addChildren([
     indexRoute,
     inboxRoute,

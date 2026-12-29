@@ -160,6 +160,9 @@ export function titleFor(
       return `Give an agent access · ${site}`;
     case "/login":
       return `Log in · ${site}`;
+    // The tab says whose site it is, and nothing of who invites whom.
+    case "/invite/$token":
+      return site;
     default:
       return site;
   }

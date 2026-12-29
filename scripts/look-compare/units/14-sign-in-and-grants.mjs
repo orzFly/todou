@@ -1,4 +1,4 @@
-/** Unit 14: signing in, letting a CLI in and giving an agent access. */
+/** Unit 14: signing in, letting a CLI in, giving access and an invite. */
 
 const FROM = "2026-10-22T10:00:00.000Z";
 const CODE = "ABCD2345";
@@ -117,6 +117,23 @@ export function pages({ 0: { me, agent } }) {
 
   const grant = (name, search, routes, ...acts) =>
     page(`grant${name}`, `/grant-access?${search}`, routes, ...acts);
+  const invite = (name, routes) =>
+    page(`invite${name}`, "/invite/k3Vx9QmT2bWc8LrY5nHs7PdFz4JuGa1E", routes);
+  const nobody = {
+    url: /^\/me$/,
+    status: 401,
+    json: { error: { code: "unauthorized", message: "Nobody is signed in." } },
+  };
+  const preview = {
+    project_name: "Alpha",
+    invited_by: "Bob Neutral",
+    role: "reporter",
+  };
+  const opened = (json, what) => ({
+    method: "POST",
+    url: new RegExp(`^/invites/${what}$`),
+    json,
+  });
   const all = `target=alpha&target=beacon&target=nowhere%2Fat-all&target=once&login=${agent.login}&uid=${agent.id}#reason=${encodeURIComponent("The build reads both.\nA second line, and one word that is long: " + "x".repeat(90))}`;
   const directory = {
     url: /^\/me\/reference-directory/,
@@ -270,6 +287,36 @@ export function pages({ 0: { me, agent } }) {
       }),
     ]),
     grant("-unreadable", "target=alpha", [agents(refused)]),
+
+    invite("-signed-out", [
+      oidc("Home SSO"),
+      nobody,
+      opened(preview, "preview"),
+    ]),
+    invite("-providers", [
+      oidc("Home SSO", "Cloud SSO"),
+      nobody,
+      opened(preview, "preview"),
+    ]),
+    invite("", [
+      oidc("Home SSO"),
+      opened({ invite: preview, member: null }, "open"),
+    ]),
+    invite("-member", [
+      oidc("Home SSO"),
+      opened(
+        { invite: null, member: { slug: "alpha", name: "Alpha" } },
+        "open",
+      ),
+    ]),
+    invite("-dead", [
+      oidc("Home SSO"),
+      {
+        ...opened(undefined, "open"),
+        status: 404,
+        json: { error: { code: "not_found", message: "invite not found" } },
+      },
+    ]),
   ];
 }
 

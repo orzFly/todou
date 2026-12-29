@@ -2,14 +2,21 @@
   @layer default {
     .todou-auth-page {
       /* One question on one card, with a measure of its own in each: signing
-         in, letting a CLI in, giving an agent access. Signing in has no shell
-         around it, so there the page is its own ground, a `todou-page`. */
+         in, letting a CLI in, giving an agent access, joining by an invite.
+         Signing in and joining have no shell around them, so there the page is
+         its own ground, a `todou-page`. */
     }
     .todou-auth-page--kind-cli {
       @apply px-4 py-20;
     }
     .todou-auth-page--kind-grant {
       @apply gap-4 py-8 sm:py-16;
+    }
+    .todou-auth-page--kind-invite {
+      @apply px-4 py-8;
+    }
+    .todou-auth-page-sheet {
+      @apply gap-5;
     }
 
     .todou-auth-page-head {
@@ -75,7 +82,8 @@
 
   @layer context {
     /* The same room on every side of what is in it. */
-    .todou-auth-page > .orz-card {
+    .todou-auth-page > .orz-card,
+    .todou-auth-page-sheet > .orz-card {
       --orz-card-spacing: --spacing(6);
     }
     .todou-auth-page--kind-grant > .orz-card {
@@ -88,6 +96,10 @@
     }
     .todou-auth-page-body {
       @apply gap-5;
+    }
+    /* A button that says a name in full, on as many lines as it takes. */
+    .todou-auth-page-act {
+      @apply h-auto min-h-control-lg py-1.5 text-center text-balance wrap-anywhere whitespace-normal;
     }
     .todou-auth-page--kind-sign-in .todou-auth-page-body {
       @apply gap-4;

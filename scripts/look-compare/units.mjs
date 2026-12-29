@@ -107,6 +107,7 @@ export const UNITS = {
       "pages/project-settings",
       "pages/macros-settings",
       "components/settings/statuses-section",
+      "components/settings/add-person-dialog",
       "components/settings-layout",
       "components/shared/role-permissions-table",
     ],
@@ -214,8 +215,8 @@ export const UNITS = {
   },
   14: {
     files: [
-      ...under("pages", "login", "cli-auth", "grant-access"),
-      "components/shared/auth-target-picker",
+      ...under("pages", "login", "cli-auth", "grant-access", "invite"),
+      ...parts("shared", "auth-target-picker", "access-pair"),
     ],
   },
   15: {

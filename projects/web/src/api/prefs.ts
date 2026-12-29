@@ -17,7 +17,7 @@ export const prefsQuery = queryOptions({
   staleTime: 60_000,
 });
 
-const PREF_DEFAULTS = MePrefs.parse({});
+export const PREF_DEFAULTS = MePrefs.parse({});
 
 /** The surfaces that render a ref and a title together (T-157). */
 export type RefSurface = "list" | "board" | "detail" | "reference";
