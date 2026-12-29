@@ -286,6 +286,13 @@ const ROWS: Row[] = [
     absent: ["script"],
     text: "<scr ipt>alert(1)</scr ipt>",
   },
+  {
+    // On todou's own pages Safari holds one to no policy (docs/threat-model.md).
+    n: "31",
+    source: '<embed type="application/pdf" src="https://evil.example/a.pdf">\n',
+    absent: ["embed"],
+    text: '<embed type="application/pdf" src="https://evil.example/a.pdf">',
+  },
 ];
 
 async function mount(source: string, props: Surface): Promise<HTMLElement> {

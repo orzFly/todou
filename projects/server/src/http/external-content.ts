@@ -86,6 +86,8 @@ export function frameHeaders({
       `style-src ${sources("'unsafe-inline'")}`,
       `form-action ${only}`,
       `base-uri ${only}`,
+      // Safari lets a PDF past this, and past `default-src` on iOS 27.3; there
+      // the `sandbox` above is all that stops one (T-1244).
       "object-src 'none'",
     ].join("; "),
     "connection-allowlist": `(${[

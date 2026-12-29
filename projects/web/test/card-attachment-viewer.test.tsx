@@ -4,7 +4,10 @@
  *
  * @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
  */
-import { useAttachmentViewer } from "@orz/ui-content/attachment";
+import {
+  type FileSource,
+  useAttachmentViewer,
+} from "@orz/ui-content/attachment";
 import {
   act,
   cleanup,
@@ -18,6 +21,7 @@ import { attachmentsQuery } from "../src/api/attachments.ts";
 import { versionQuery } from "../src/api/queries.ts";
 import { CardAttachmentViewer } from "../src/components/issue/attachment-markdown.tsx";
 import { renderWithClient, testQueryClient } from "./render.tsx";
+import { asTouchWebKit } from "./touch-webkit.ts";
 
 const KEY = "todou:image-look:v1";
 
@@ -186,6 +190,65 @@ describe("CardAttachmentViewer's HTML frame (T-873)", () => {
       ).toBe(true),
     );
     expect(dialog.querySelector("iframe")).toBeNull();
+  });
+});
+
+describe("a PDF in the viewer", () => {
+  function FileOpener({ file }: { file: FileSource }) {
+    const viewer = useAttachmentViewer();
+    return (
+      <button type="button" onClick={() => viewer?.show(file)}>
+        open pdf
+      </button>
+    );
+  }
+
+  /** What the viewer frames `url` in, and at which address. */
+  async function framed(url: string) {
+    const client = testQueryClient();
+    client.setQueryData(attachmentsQuery("b", 7).queryKey, []);
+    renderWithClient(
+      <CardAttachmentViewer slug="b" issueNumber={7}>
+        <FileOpener
+          file={{ kind: "file", name: "a.pdf", mime: "application/pdf", url }}
+        />
+      </CardAttachmentViewer>,
+      client,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "open pdf" }));
+    const dialog = await screen.findByRole("dialog");
+    return waitFor(() => {
+      const found = [...dialog.querySelectorAll("iframe, embed, object")];
+      expect(found).not.toEqual([]);
+      return found.map((el) => [
+        el.localName,
+        el.getAttribute("type"),
+        el.getAttribute("src"),
+      ]);
+    });
+  }
+
+  const SENT = "/api/projects/b/attachments/9/download/a.pdf";
+  const VIEWED = "/api/projects/b/attachments/9/view/a.pdf";
+  const UNSENT = "blob:http://localhost:3000/88888888";
+
+  it.each([
+    ["a file of the card's", SENT, VIEWED],
+    ["one not sent yet, or a mail's part", UNSENT, UNSENT],
+  ])(
+    "is embedded on an iPhone at the address todou answers for: %s (T-1244)",
+    async (_what, url, src) => {
+      const fetch = vi.fn(async () => Response.json({}));
+      vi.stubGlobal("fetch", fetch);
+      asTouchWebKit();
+      expect(await framed(url)).toEqual([["embed", "application/pdf", src]]);
+      // Read by a script, a file in a storage bucket is refused by its CORS.
+      expect(JSON.stringify(fetch.mock.calls)).not.toContain("a.pdf");
+    },
+  );
+
+  it("is framed everywhere else", async () => {
+    expect(await framed(SENT)).toEqual([["iframe", null, VIEWED]]);
   });
 });
 

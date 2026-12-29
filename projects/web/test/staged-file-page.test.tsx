@@ -14,8 +14,8 @@ import {
   restoreAppRouterPage,
   teardownAppRouter,
 } from "./app-router.tsx";
-import { browsersOf, pretend } from "./browsers.ts";
 import { testQueryClient } from "./render.tsx";
+import { asTouchWebKit } from "./touch-webkit.ts";
 
 const ME = {
   id: 9,
@@ -113,23 +113,20 @@ describe("the tab a file not sent yet opens in (T-1080)", () => {
     expect(frame()?.hasAttribute("sandbox")).toBe(false);
   });
 
-  it.each(browsersOf(true).map((browser, i) => [browser, i] as const))(
-    "embeds a PDF at its own URL on %s, which frames the first page alone (T-1244)",
-    async (browser, i) => {
-      pretend(browser);
-      const url = `blob:http://localhost:3000/6666666${i}`;
-      const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
-      open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: file });
-      await waitFor(() => expect(embed()).not.toBeNull());
-      expect(embed()?.getAttribute("src")).toBe(url);
-      expect(embed()?.getAttribute("type")).toBe("application/pdf");
-      expect(embed()?.title).toBe("a.pdf");
-      expect(frame()).toBeNull();
-    },
-  );
+  it("embeds a PDF at its own URL on an iPhone, which frames the first page alone (T-1244)", async () => {
+    asTouchWebKit();
+    const url = "blob:http://localhost:3000/66666666";
+    const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: file });
+    await waitFor(() => expect(embed()).not.toBeNull());
+    expect(embed()?.getAttribute("src")).toBe(url);
+    expect(embed()?.getAttribute("type")).toBe("application/pdf");
+    expect(embed()?.title).toBe("a.pdf");
+    expect(frame()).toBeNull();
+  });
 
   it("embeds no file on an iPhone that only its address calls a PDF (T-1244)", async () => {
-    pretend("Safari on an iPhone");
+    asTouchWebKit();
     const url = "blob:http://localhost:3000/77777777";
     open(stagedTabHref("a.pdf", "application/pdf", url), { [url]: PAGE });
     await waitFor(() => expect(frame()).not.toBeNull());

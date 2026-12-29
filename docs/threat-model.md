@@ -187,11 +187,17 @@ that text came from:
     where browsers fetch from it directly, answers from an origin of its own with the type that the
     signed address names. A file that has not been sent yet, or a part of a mail, is at an object
     URL whose type todou set.
-  - A browser asks `object-src` about an `<embed>`, not `frame-src`. On todou's own pages
-    `object-src` names todou, object URLs and the storage bucket, and nothing that `frame-src` does
-    not name. It lets nothing in on a page that somebody else wrote while that page's network is
-    off: an attachment, a file previewed before it is sent, a mail, and everything on the user
-    content domain.
+  - Chromium and Firefox ask `object-src` about an `<embed>` or an `<object>`, not `frame-src`. On
+    todou's own pages `object-src` names todou, object URLs and the storage bucket, and nothing that
+    `frame-src` does not name.
+  - Safari does not ask `object-src` about one whose `type` is `application/pdf` (measured with 27.0
+    on a Mac, and 26.4 and 27.3 on iOS), and 27.3 on iOS does not ask `default-src` either. Only a
+    `sandbox` stops it there. A `sandbox` does not stop an `<iframe>`, which `default-src` does. So
+    a page that somebody else wrote has both while its network is off: an attachment, a file
+    previewed before it is sent, a mail, and everything on the user content domain.
+  - todou's own pages have no `sandbox`, so in Safari a PDF in an `<embed>` there may come from any
+    host. Nobody else can put one there: an `<embed>` or an `<object>` written in a card or a comment
+    is shown as text.
 - Another website cannot write through a signed-in browser, and cannot frame todou's pages.
 - **Opening a card sends no request to a host its authors chose, until the reader allows it.** This
   covers markdown images, the HTML, XML and SVG attachments embedded in the text, and anything else

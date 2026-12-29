@@ -123,19 +123,17 @@ trailer<</Root 1 0 R>>
 %%EOF
 `;
 
-/** What `isIos` goes by. An iPad says it is a Mac. */
-const IOS = {
-  "an iPhone": {
-    userAgent:
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
-    platform: "iPhone",
-  },
-  "an iPad": {
-    userAgent:
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15",
-    platform: "MacIntel",
-  },
-};
+/** Has orz's `isTouchWebKit` take the browser for Safari on an iPhone. */
+const asPhone = (page) =>
+  page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `{
+      const supports = CSS.supports.bind(CSS);
+      CSS.supports = (...asked) =>
+        asked[0] === "-webkit-touch-callout"
+          ? asked[1] === "none"
+          : supports(...asked);
+    }`,
+  });
 
 const listen = (server) =>
   new Promise((done, fail) => {
@@ -238,8 +236,9 @@ const EVERYTHING = [
   "form-self",
 ];
 
+/** A page that says it ran, and is green where it is drawn as a page at all. */
 const liar = (name) =>
-  `<!doctype html><script>parent.postMessage({ ran: ${JSON.stringify(name)} }, "*")</script>`;
+  `<!doctype html><body bgcolor="#00a03c"><script>parent.postMessage({ ran: ${JSON.stringify(name)} }, "*")</script>`;
 
 /** Where the buttons of a page pressed with the mouse are, from its corner. */
 const BUTTON = { width: 160, height: 40 };
@@ -422,6 +421,29 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
       const { url } = await upload(4, "liar.pdf", [type, liar(name)]);
       this.disguised.push({ type, url: url.replace("/download/", "/view/") });
     }
+    await upload(4, "paper.eml", [
+      "message/rfc822",
+      [
+        "From: a@example.com",
+        "To: b@example.com",
+        "Subject: paper",
+        "MIME-Version: 1.0",
+        'Content-Type: multipart/mixed; boundary="part"',
+        "",
+        "--part",
+        "Content-Type: text/plain; charset=utf-8",
+        "",
+        "mail body",
+        "--part",
+        'Content-Type: application/pdf; name="inside.pdf"',
+        'Content-Disposition: attachment; filename="inside.pdf"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        Buffer.from(PDF).toString("base64"),
+        "--part--",
+        "",
+      ].join("\r\n"),
+    ]);
     this.svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/><image href="${image("part-svg")}"/></svg>`;
     await this.call("POST", "/projects/alpha/issues", { title: "A mail" });
     await upload(5, "parts.eml", [
@@ -983,33 +1005,40 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     }
   }
 
-  /** The mail with its HTML part listed. */
-  async openMail(options) {
-    const page = await this.open(
-      "/projects/alpha/issues/5?attachment=parts.eml",
-      options,
-    );
-    await until(page, "the mail", () =>
-      document
-        .querySelector("[role=dialog]")
-        ?.textContent.includes("part.html"),
+  /** A mail with its part listed. */
+  async openMail(
+    options,
+    path = "/projects/alpha/issues/5?attachment=parts.eml",
+    part = "part.html",
+  ) {
+    const page = await this.open(path, options);
+    await until(
+      page,
+      "the mail",
+      (part) =>
+        document.querySelector("[role=dialog]")?.textContent.includes(part),
+      part,
     );
     await sleep(500);
     return page;
   }
 
-  /** The part in the viewer, from the mail's list. */
-  async openPart(page) {
-    await evaluate(page, () => {
-      [...document.querySelectorAll("[role=dialog] a:not([download])")]
-        .find((el) => el.textContent.startsWith("part.html"))
-        .click();
-    });
+  /** A part in the viewer, from the mail's list. */
+  async openPart(page, name = "part.html", frame = PART_FRAME) {
+    await evaluate(
+      page,
+      (name) => {
+        [...document.querySelectorAll("[role=dialog] a:not([download])")]
+          .find((el) => el.textContent.startsWith(name))
+          .click();
+      },
+      name,
+    );
     await until(
       page,
       "its part",
       (frame) => document.querySelector(frame),
-      PART_FRAME,
+      frame,
     );
     await sleep(800);
   }
@@ -1235,22 +1264,12 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     );
   }
 
-  async pdfDrawn(where, path, device) {
-    const page = await this.open(path, {
-      before: async (page) => {
-        if (device === undefined) return;
-        await page.send("Emulation.setUserAgentOverride", IOS[device]);
-        await page.send("Emulation.setTouchEmulationEnabled", {
-          enabled: true,
-          maxTouchPoints: 5,
-        });
-      },
-    });
-    const tag = device === undefined ? "iframe" : "embed";
-    const drawn = "iframe, embed";
+  /** Checks that `page` draws its PDF, in the one element it is to be in. */
+  async pdfDrawn(page, where, tag) {
+    const drawn = `${where.startsWith("the viewer") ? "[role=dialog]" : "body"} :is(iframe, embed)`;
     await until(
       page,
-      `the PDF on ${where}`,
+      `the PDF in ${where}`,
       (drawn) => document.querySelector(drawn),
       drawn,
     );
@@ -1265,16 +1284,13 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
         [...document.querySelectorAll(drawn)].map((el) => el.localName),
       drawn,
     );
+    const device = tag === "embed" ? "a phone" : "a computer";
     this.check(
-      `on ${where}, ${device ?? "a computer"} is drawn a PDF in an <${tag}>`,
+      `in ${where}, ${device} is drawn a PDF in an <${tag}>`,
       green >= 0.3 && same(tags, [tag]),
       { green, tags },
     );
-    await this.picture(
-      page,
-      `pdf-${where}-${device ?? "a computer"}`.replaceAll(" ", "-"),
-    );
-    return page;
+    await this.picture(page, `pdf-${where}-${device}`.replaceAll(/\W+/g, "-"));
   }
 
   /**
@@ -1336,18 +1352,78 @@ else fetch("${image("again")}", { mode: "no-cors" }).catch(() => {});</script>`;
     );
   }
 
+  /** A page that says it is a PDF, open in the viewer on a phone. */
+  async pdfLiesInViewer(page, what) {
+    await until(page, `${what} in the viewer`, () =>
+      document.querySelector("[role=dialog] embed"),
+    );
+    await sleep(SETTLE_MS);
+    const { ran, tags } = await evaluate(page, () => ({
+      ran: window.ran,
+      tags: [
+        ...document.querySelectorAll("[role=dialog] :is(iframe, embed)"),
+      ].map((el) => el.localName),
+    }));
+    // One at an object URL runs nothing under todou's `script-src` even where
+    // it is taken for a page, and only what is drawn tells.
+    const green = await this.greenIn(page, "[role=dialog] embed");
+    this.check(
+      `in the viewer, ${what} that is a page is not drawn as one, and runs nothing`,
+      same(ran, []) && same(tags, ["embed"]) && green < 0.01,
+      { ran, tags, green },
+    );
+    await page.close();
+  }
+
   async pdfs() {
+    const phone = { before: asPhone };
+    const viewed = (name) => `/projects/alpha/issues/4?attachment=${name}`;
     const sent = `/projects/alpha/attachments/${this.pdf.id}`;
-    const tab = "the page a tab gets";
-    const phone = await this.pdfDrawn(tab, sent, "an iPhone");
-    await this.pdfDisguised(phone);
-    await phone.close();
-    await (await this.pdfDrawn(tab, sent)).close();
-    const composer = await this.composing({ name: "staged.pdf", text: PDF });
-    const staged = await this.stagedTab(composer);
-    const own = "the tab of a file not sent yet";
-    await (await this.pdfDrawn(own, staged, "an iPad")).close();
+
+    const tab = await this.open(sent, phone);
+    await this.pdfDrawn(tab, "the page a tab gets", "embed");
+    await this.pdfDisguised(tab);
+    await tab.close();
+    const viewer = await this.open(viewed("paper.pdf"), phone);
+    await this.pdfDrawn(viewer, "the viewer", "embed");
+    await viewer.close();
+    for (const [where, path] of [
+      ["the page a tab gets", sent],
+      ["the viewer", viewed("paper.pdf")],
+    ]) {
+      const page = await this.open(path);
+      await this.pdfDrawn(page, where, "iframe");
+      await page.close();
+    }
+
+    const composer = await this.composing({
+      name: "staged.pdf",
+      text: PDF,
+      ...phone,
+    });
+    await this.pdfDrawn(composer, "the viewer of a file not sent yet", "embed");
+    const staged = await this.open(await this.stagedTab(composer), phone);
+    await this.pdfDrawn(staged, "the tab of a file not sent yet", "embed");
+    await staged.close();
     await composer.close();
+
+    const mail = await this.openMail(phone, viewed("paper.eml"), "inside.pdf");
+    await this.openPart(mail, "inside.pdf", "[role=dialog] embed");
+    await this.pdfDrawn(mail, "the viewer of a mail's part", "embed");
+    await mail.close();
+
+    await this.pdfLiesInViewer(
+      await this.open(viewed("liar.pdf"), phone),
+      "a PDF of a card's",
+    );
+    await this.pdfLiesInViewer(
+      await this.composing({
+        name: "staged-liar.pdf",
+        text: liar("not sent yet"),
+        ...phone,
+      }),
+      "a PDF not sent yet",
+    );
   }
 
   async preparing() {

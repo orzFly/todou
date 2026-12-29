@@ -1,4 +1,4 @@
-import { isIos } from "@/lib/ios.ts";
+import { isTouchWebKit } from "@orz/ui/lib/platform";
 
 /**
  * A PDF in the browser's own viewer, filling the page. In an `<iframe>` iOS
@@ -11,7 +11,7 @@ import { isIos } from "@/lib/ios.ts";
  */
 export function PdfFrame({ src, title }: { src: string; title: string }) {
   const place = "todou-attachment-frame block min-h-0 w-full flex-1";
-  return isIos() ? (
+  return isTouchWebKit() ? (
     <embed type="application/pdf" src={src} title={title} className={place} />
   ) : (
     <iframe src={src} title={title} className={place} />

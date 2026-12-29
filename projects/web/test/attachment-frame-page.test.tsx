@@ -25,9 +25,9 @@ import {
   restoreAppRouterPage,
   teardownAppRouter,
 } from "./app-router.tsx";
-import { browsersOf, pretend } from "./browsers.ts";
 import { currentMarks } from "./current-marks.ts";
 import { testQueryClient } from "./render.tsx";
+import { asTouchWebKit } from "./touch-webkit.ts";
 
 const SENTENCE = "The page below isn't part of todou.";
 
@@ -818,48 +818,23 @@ describe("PDF on the shell page (T-950)", () => {
     );
   const embed = () => document.querySelector("embed");
 
-  // An address of its own each: the router stays put on the one it is at.
-  const numbered = (ios: boolean, from: number) =>
-    browsersOf(ios).map((browser, i) => [browser, from + i] as const);
-
-  it.each(numbered(true, 80))(
-    "embeds it on %s, which frames the first page alone (T-1244)",
-    async (browser, id) => {
-      pretend(browser);
-      open("website", id, {
-        [`/projects/website/attachments/${id}`]: media(
-          id,
-          "doc.pdf",
-          "application/pdf",
-        ),
-      });
-      await screen.findByText(SENTENCE);
-      await waitFor(() => expect(embed()).not.toBeNull());
-      expect(attributesOf(embed())).toEqual({
-        type: "application/pdf",
-        src: `/api/projects/website/attachments/${id}/view/doc.pdf`,
-        title: "doc.pdf",
-      });
-      expect(frame()).toBeNull();
-    },
-  );
-
-  it.each(numbered(false, 90))("frames it on %s", async (browser, id) => {
-    pretend(browser);
-    open("website", id, {
-      [`/projects/website/attachments/${id}`]: media(
-        id,
+  it("embeds it on an iPhone, which frames the first page alone (T-1244)", async () => {
+    asTouchWebKit();
+    open("website", 80, {
+      "/projects/website/attachments/80": media(
+        80,
         "doc.pdf",
         "application/pdf",
       ),
     });
     await screen.findByText(SENTENCE);
-    await waitFor(() => expect(frame()).not.toBeNull());
-    expect(attributesOf(frame())).toEqual({
-      src: `/api/projects/website/attachments/${id}/view/doc.pdf`,
+    await waitFor(() => expect(embed()).not.toBeNull());
+    expect(attributesOf(embed())).toEqual({
+      type: "application/pdf",
+      src: "/api/projects/website/attachments/80/view/doc.pdf",
       title: "doc.pdf",
     });
-    expect(embed()).toBeNull();
+    expect(frame()).toBeNull();
   });
 
   it.each([
@@ -869,7 +844,7 @@ describe("PDF on the shell page (T-950)", () => {
   ])(
     "never embeds #%s, a doc.pdf that is stored as %s (T-1244)",
     async (id, type) => {
-      pretend("Safari on an iPhone");
+      asTouchWebKit();
       open("website", id, {
         [`/projects/website/attachments/${id}`]: media(id, "doc.pdf", type),
       });
