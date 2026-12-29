@@ -408,14 +408,21 @@ describe("what the insights are counted from (T-1226)", () => {
       await busy(30);
       const written = await everything();
       await forget(home);
-      // The version is written last, and here it cannot be.
-      const update = vi.spyOn(home.db, "update").mockImplementationOnce(() => {
-        throw new Error("cut short");
-      });
+      // Of its two batches the first is written, and then the process dies.
+      const transaction = home.db.transaction.bind(home.db);
+      const died = vi
+        .spyOn(home.db, "transaction")
+        .mockImplementationOnce(transaction)
+        .mockImplementationOnce(() => {
+          throw new Error("cut short");
+        });
       await expect(ensureFilled(t.ctx, home.row)).rejects.toThrow("cut short");
-      expect(update).toHaveBeenCalledOnce();
+      expect(died).toHaveBeenCalledTimes(2);
+      died.mockRestore();
+      const { histories } = await everything();
+      expect(histories).toHaveLength(25);
       expect(await versionOf(home)).toBe(0);
-      // Half of it is gone as well, and one row says something else.
+      // Some of what was written is gone as well, and some says otherwise.
       await home.db.delete(issueHistories).where(sql`issue_id % 2 = 0`);
       await home.db
         .update(activityEvidence)

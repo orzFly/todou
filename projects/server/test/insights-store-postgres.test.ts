@@ -135,6 +135,14 @@ describe.skipIf(!PG_URL)("the insights' rows on real postgres", () => {
         .set({ statusId: two.id })
         .where(eq(issues.id, id));
     });
+    // Until the second is held up by the first, which both have to be for the
+    // one to have written its event without the other's in sight.
+    await vi.waitFor(async () => {
+      const { rows } = (await db().execute(
+        sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      )) as unknown as { rows: unknown[] };
+      expect(rows).toHaveLength(1);
+    });
     release();
     await Promise.all([first, second]);
     const [history] = await db()
