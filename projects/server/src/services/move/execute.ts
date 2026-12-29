@@ -24,6 +24,7 @@ import { IssueMovingError, NotFoundError } from "../../errors.ts";
 import { type ProjectRow, routeInfoOf } from "../access.ts";
 import { markDraftAttachments } from "../attachments.ts";
 import { announceBlockChanges, evaluateBlockerStatus } from "../blocks.ts";
+import { settleMovedCard } from "../insights-store/settle.ts";
 import { getIssue } from "../issues.ts";
 import { lineageOf, recordAliases, registerMove } from "../relocation.ts";
 import {
@@ -764,6 +765,9 @@ async function writeMovedIn(
       // biome-ignore lint/suspicious/noExplicitAny: explicit created_at
     } as any)
     .returning({ id: issueEvents.id });
+  // The copy went past the functions that keep the insights' rows in step, and
+  // what it brought along is not this project's to count (T-1226).
+  await settleMovedCard(tx, plan.target.project.id, landed.issueId);
   return inserted[0]?.id;
 }
 
