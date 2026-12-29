@@ -11,6 +11,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Attachment } from "@todou/shared";
 import { clsx } from "clsx";
+import { DownloadIcon } from "lucide-react";
 import { useMemo } from "react";
 import { attachmentsQuery, useAttachmentDeleted } from "@/api/attachments.ts";
 import {
@@ -21,7 +22,11 @@ import { AttachmentDeleteButton } from "@/components/issue/attachment-delete.tsx
 import { attachmentItem } from "@/components/issue/attachment-markdown.tsx";
 import { SidebarSection } from "@/components/issue/sidebar-section.tsx";
 import { RICH_CHIP_SKIN } from "@/components/shared/rich-chip.ts";
-import { attachmentAnchorHref, attachmentHref } from "@/lib/attachment-refs.ts";
+import {
+  attachmentAnchorHref,
+  attachmentHref,
+  opensInBrowserTab,
+} from "@/lib/attachment-refs.ts";
 
 /**
  * The icon a file wears wherever todou draws one of its own rows beside
@@ -218,11 +223,11 @@ function SidebarRow({ attachment }: { attachment: Attachment }) {
  * issue's attachments query (already cached by AttachmentList).
  *
  * Plain on purpose (T-371). It is drawn as the references of the rows beside
- * it are, without the download that a file named in a text has at its end
- * (T-1214). Nor has it a `title`: `ListGroup` hangs the row's exact timestamp
- * off the `<li>`, and a `title` here would cover it over the filename. The
- * type icon is what it borrows from the rich link (T-401), so the row reads
- * like the `referenced` rows beside it.
+ * it are, whole however many lines that takes, and without a `title`:
+ * `ListGroup` hangs the row's exact timestamp off the `<li>`, and a `title`
+ * here would cover it over the filename. What it has of the rich link is the
+ * type icon (T-401), so the row reads like the `referenced` rows beside it,
+ * and a download after a name that opens the file, as in a text (T-1214).
  */
 export function AttachmentEventLink({
   slug,
@@ -254,6 +259,10 @@ export function AttachmentEventLink({
   const url = attachment
     ? attachmentAnchorHref(attachment)
     : attachmentHref(slug, attachmentId, filename);
+  // By the viewer, or by the browser, where /view is what it goes to.
+  const opens =
+    attachment !== undefined &&
+    ((viewer !== null && viewable) || opensInBrowserTab(attachment));
   // The filename alone already answers most types, so the icon is right on
   // the first frame instead of changing once the query lands.
   const Icon = attachmentIcon(attachment ?? { filename });
@@ -269,10 +278,10 @@ export function AttachmentEventLink({
       </span>
     );
   }
-  return (
+  const link = (
     <a
       href={url}
-      className={clsx("todou-attachment-link", RICH_CHIP_SKIN)}
+      className={clsx("todou-attachment-link", !opens && RICH_CHIP_SKIN)}
       onClick={(e) => {
         if (viewer !== null && viewable && isPlainClick(e)) {
           e.preventDefault();
@@ -290,5 +299,21 @@ export function AttachmentEventLink({
       />
       {filename}
     </a>
+  );
+  if (!opens) return link;
+  return (
+    <span className={clsx("todou-attachment-pair", RICH_CHIP_SKIN)}>
+      {link}
+      <a
+        href={attachment.url}
+        download={filename}
+        aria-label={`Download ${filename}`}
+        // Over the row's own, which is its time.
+        title="Download"
+        className="todou-attachment-save inline-block w-[1.6em] touch:w-6"
+      >
+        <DownloadIcon aria-hidden className="inline" />
+      </a>
+    </span>
   );
 }

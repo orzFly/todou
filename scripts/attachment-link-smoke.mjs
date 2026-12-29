@@ -20,6 +20,10 @@
  *                 nothing.
  *   keys          Tab goes from the words to the icon, which shows then, has a
  *                 ring and says what it saves; Enter saves it.
+ *   in-a-row      In the timeline, where nothing comes after a name, the same:
+ *                 the download is after one that a press opens and no other,
+ *                 comes up on one ground with it, moves nothing, and makes its
+ *                 row no higher.
  *   copied        A sentence dragged over, copied and pasted is the sentence.
  *   by-finger     The icon is in the line from the start, 24px wide, on the
  *                 line of the name's end at every width of a phone, and a tap
@@ -370,6 +374,83 @@ async function savedByName(page) {
   };
 }
 
+async function inARow(page) {
+  const saw = {};
+  const row = (name) =>
+    evaluate(
+      page,
+      (n) => {
+        const { box, words } = window.smoke;
+        const link = [
+          ...document.querySelectorAll(".todou-attachment-link"),
+        ].find((a) => a.textContent === n);
+        const pair = link.closest(".todou-attachment-pair");
+        const save = pair?.querySelector(".todou-attachment-save");
+        const ground = getComputedStyle(pair ?? link);
+        return {
+          words: words(),
+          high: box(link.closest("li")).height,
+          link: box(link),
+          from: box(link.querySelector("svg")).x,
+          ground: ground.backgroundColor,
+          save: save && {
+            ...box(save),
+            shown: Number(getComputedStyle(save).opacity),
+          },
+        };
+      },
+      name,
+    );
+  const clear = "rgba(0, 0, 0, 0)";
+  const { touch } = PLACES[page.place];
+  for (const [name, opens] of [
+    ["guide.md", true],
+    ["logs.tar.gz", false],
+  ]) {
+    const { words, ...before } = await row(name);
+    if (!touch) await mouse(page, "mouseMoved", middle(before.link));
+    await sleep(SHOWN_MS);
+    const { words: after, ...pointed } = await row(name);
+    const moved = Math.max(
+      ...after.map(([x, y], i) =>
+        Math.max(Math.abs(x - words[i]?.[0]), Math.abs(y - words[i]?.[1])),
+      ),
+    );
+    const drawn = opens
+      ? touch
+        ? before.save?.shown === 1 && before.save.width >= 24
+        : before.save?.shown === 0 && pointed.save?.shown > 0
+      : !before.save;
+    saw[name] = { before, pointed, moved, drawn };
+    saw[name].ok =
+      drawn &&
+      moved < 0.02 &&
+      (touch || (before.ground === clear && pointed.ground !== clear));
+  }
+  saw.level =
+    Math.abs(saw["guide.md"].before.high - saw["logs.tar.gz"].before.high) <
+      0.1 &&
+    Math.abs(saw["guide.md"].before.from - saw["logs.tar.gz"].before.from) <
+      0.1;
+  const at = saw["guide.md"].before.save;
+  if (at) await press(page, middle(at));
+  const saved = await came(page);
+  page.saved.length = 0;
+  await press(page, middle(saw["guide.md"].before.link));
+  const opened = await came(page);
+  return {
+    ok:
+      saw["guide.md"].ok &&
+      saw["logs.tar.gz"].ok &&
+      saw.level &&
+      !saved.open &&
+      saved.saved.length === 1 &&
+      opened.open &&
+      opened.saved.length === 0,
+    saw: { ...saw, saved, opened },
+  };
+}
+
 async function saves(page) {
   const saw = [];
   for (const name of ["guide.md", "demo.html"]) {
@@ -618,6 +699,21 @@ const CHECKS = [
     },
   ],
   [
+    "in-a-row",
+    inARow,
+    ["desk", "dark", "luna", "phone"],
+    {
+      "none-at-all": ".todou-attachment-save { display: none !important }",
+      "a-higher-row":
+        ".todou-attachment-save svg { height: 2em !important; width: 2em !important }",
+      "after-every-name": {
+        module: "src/components/issue/attachment-list.tsx",
+        from: "if (!opens) return link;",
+        to: "",
+      },
+    },
+  ],
+  [
     "saves",
     saves,
     ["desk", "luna"],
@@ -725,6 +821,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
           `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault)};document.head.append(s)})`,
       ].filter(Boolean),
     });
+    page.place = test.on;
     page.saved = [];
     page.on("Page.downloadWillBegin", ({ url }) => page.saved.push(url));
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });

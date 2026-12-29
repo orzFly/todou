@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { waitFor } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import type { Attachment } from "@todou/shared";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -48,6 +48,14 @@ const ITEMS = [
   attachment(1, "demo.html", "text/html"),
   attachment(2, "archive.zip", "application/zip"),
 ];
+
+/** What a press on the name does, by what is stored as the file's type. */
+const ROWS = [
+  [3, "mail.eml", "message/rfc822", true],
+  [4, "notes.md", "text/markdown", true],
+  [5, "old.pdf", "application/octet-stream", false],
+  [6, "logs.tar.gz", "application/gzip", false],
+] as const;
 
 function seeded(): QueryClient {
   const client = testQueryClient();
@@ -116,9 +124,68 @@ describe("timeline attached-event link", () => {
     await waitFor(() => {
       expect(hrefs(view.container)).toEqual([
         "/api/projects/demo/attachments/1/view/demo.html",
+        // The download after a name that opens the file (T-1214).
+        "/api/projects/demo/attachments/1/download/demo.html",
+      ]);
+    });
+    const save = view.container.querySelector("a[download]");
+    expect(save?.getAttribute("aria-label")).toBe("Download demo.html");
+    expect(save?.getAttribute("download")).toBe("demo.html");
+    expect(view.container.textContent).toBe("demo.html");
+  });
+
+  it("has no download after a name that saves the file itself (T-1214)", async () => {
+    const view = renderWithProviders(
+      <AttachmentEventLink
+        slug="demo"
+        issueNumber={7}
+        attachmentId={2}
+        filename="archive.zip"
+      />,
+      seeded(),
+    );
+    await waitFor(() => {
+      expect(hrefs(view.container)).toEqual([
+        "/api/projects/demo/attachments/2/download/archive.zip",
       ]);
     });
   });
+
+  it.each(ROWS)(
+    "%i, %s (%s): a download after it if a press opens it, %s (T-1214)",
+    async (id, filename, type, opens) => {
+      const client = seeded();
+      client.setQueryData(attachmentsQuery("demo", 7).queryKey, [
+        attachment(id, filename, type),
+      ]);
+      const view = onPage(
+        <AttachmentEventLink
+          slug="demo"
+          issueNumber={7}
+          attachmentId={id}
+          filename={filename}
+        />,
+        client,
+      );
+      const link = await waitFor(() => {
+        const el = view.container.querySelector("a:not([download])");
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      });
+      let left = true;
+      window.addEventListener(
+        "click",
+        (event) => {
+          left = !event.defaultPrevented;
+          event.preventDefault();
+        },
+        { once: true },
+      );
+      fireEvent.click(link);
+      expect(!left).toBe(opens);
+      expect(view.container.querySelector("a[download]") !== null).toBe(opens);
+    },
+  );
 
   it("falls back to the download URL for an unresolvable id", async () => {
     // Nothing seeded: the query 404s offline, so the event payload is all

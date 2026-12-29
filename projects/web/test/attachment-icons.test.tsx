@@ -146,7 +146,7 @@ describe("the shared attachment icon table", () => {
     );
     await waitFor(() =>
       expect(
-        [...view.container.querySelectorAll("a")].map((a) =>
+        [...view.container.querySelectorAll("a:not([download])")].map((a) =>
           identityOf(a.querySelector("svg")),
         ),
       ).toEqual(WANTED),

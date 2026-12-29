@@ -10,5 +10,44 @@
     .todou-attachment-link-icon {
       @apply size-3.5;
     }
+    /* With its download after it, where a press on the name opens the file
+       (T-1214): the two are on one ground, `rich-chip.css`'s, and the icon
+       stays with the name's last word. Its place is kept in the row, whose end
+       this is, so nothing moves as it comes up. */
+    .todou-attachment-pair {
+      white-space: nowrap;
+    }
+    .todou-attachment-pair > .todou-attachment-link {
+      @apply rounded-chip outline-none focus-visible:focus-ring focus-visible:outline-offset-0;
+      white-space: normal;
+    }
+    .todou-attachment-pair:has(:focus-visible) {
+      background-color: var(--rich-chip-ground);
+    }
+    .todou-attachment-save {
+      transition: opacity 0.25s ease;
+      @apply rounded-chip text-center text-muted-foreground outline-none select-none focus-visible:focus-ring-inset motion-reduce:transition-none;
+    }
+    .todou-attachment-save svg {
+      @apply size-[1em] align-[-0.14em];
+    }
+    @media (hover: hover) {
+      .todou-attachment-save {
+        opacity: 0;
+      }
+      .todou-attachment-pair:is(:hover, :has(:focus-visible))
+        .todou-attachment-save {
+        opacity: 0.5;
+        color: var(--rich-chip-words);
+      }
+      .todou-attachment-pair .todou-attachment-save:is(:hover, :focus-visible) {
+        opacity: 1;
+      }
+    }
+    @media print {
+      .todou-attachment-save {
+        display: none;
+      }
+    }
   }
 }
