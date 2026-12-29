@@ -2325,9 +2325,6 @@ for (const theme of ["default", "luna-desk"])
         "filter-goes-by": {
           css: ".orz-dropdown-menu-filter-box{position:relative!important}",
         },
-        "scrolls-with-room-as-well": {
-          css: ".orz-popover-content{overflow:auto!important}",
-        },
         "page-shows-below": {
           css: "[data-radix-popper-content-wrapper]::after{content:none!important}",
         },
@@ -2413,10 +2410,9 @@ for (const theme of ["default", "luna-desk"]) {
         };
       },
       faults: {
-        "out-of-the-sheet": {
-          module: ENTRY_MENU,
-          from: "isSheet ? list",
-          to: "false ? list",
+        // It asks orz for that itself, wherever it stands (UI-770).
+        "never-told-of-the-keyboard": {
+          css: "[data-radix-popper-content-wrapper]:has(.orz-dropdown-menu-sub-content){--orz-menu-sheet-bottom:0px!important}",
         },
       },
     },
@@ -2463,8 +2459,8 @@ for (const theme of ["default", "luna-desk"]) {
         // As the menu itself is while it opens and closes.
         "in-a-menu-that-moves": {
           module: ENTRY_MENU,
-          from: "isSheet ? list",
-          to: "true ? list",
+          from: "DropdownMenuPortal,",
+          to: "DropdownMenuGroup as DropdownMenuPortal,",
           css: ".orz-dropdown-menu-content{transform:translateY(0)}",
         },
       },

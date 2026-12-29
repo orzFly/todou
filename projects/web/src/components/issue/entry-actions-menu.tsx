@@ -416,29 +416,15 @@ function ReferenceInNewIssue({
   const pointer = useRef<string | null>(null);
   /** Drops the one submenu-open Radix runs behind a modified click. */
   const suppressOpen = useRef(false);
-  const [isSheet, setSheet] = useState(false);
-  const row = useCallback((el: HTMLElement | null) => {
-    if (el) setSheet(el.closest("[data-form=sheet]") !== null);
-  }, []);
-
-  const list = <QuoteTargets slug={slug} quoteSource={quoteSource} />;
-  // Beside the menu, the list is portalled out of it, which scrolls and clips
-  // what is in it. On a phone the menu is a sheet and the list takes its place,
-  // from inside: only what is in there rises with it over the keyboard (T-1289).
-  const submenu = isSheet ? (
-    list
-  ) : (
-    <DropdownMenuPortal>{list}</DropdownMenuPortal>
-  );
 
   if (!here) {
     if (elsewhere(projects.data ?? [], slug).length === 0) return null;
     return (
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger ref={row}>
-          {REFERENCE_ROW}
-        </DropdownMenuSubTrigger>
-        {submenu}
+        <DropdownMenuSubTrigger>{REFERENCE_ROW}</DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <QuoteTargets slug={slug} quoteSource={quoteSource} />
+        </DropdownMenuPortal>
       </DropdownMenuSub>
     );
   }
@@ -456,7 +442,6 @@ function ReferenceInNewIssue({
       {/* This row files the card here; the submenu is for filing it
           somewhere else. Hovering, `→` and a tap all still open it. */}
       <DropdownMenuSubTrigger
-        ref={row}
         asChild
         onPointerDown={(e) => {
           pointer.current = e.pointerType;
@@ -514,7 +499,11 @@ function ReferenceInNewIssue({
           {REFERENCE_ROW}
         </Link>
       </DropdownMenuSubTrigger>
-      {submenu}
+      {/* Portalled out of the parent content, which scrolls and clips its
+          own overflow. */}
+      <DropdownMenuPortal>
+        <QuoteTargets slug={slug} quoteSource={quoteSource} />
+      </DropdownMenuPortal>
     </DropdownMenuSub>
   );
 }

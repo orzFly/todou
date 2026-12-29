@@ -564,11 +564,9 @@ function pageHelpers() {
           return {
             slot: element.getAttribute("data-slot"),
             form: element.getAttribute("data-form"),
-            // The condition orz hides a menu sheet on (`SHEET_PARENT`): a
-            // submenu's sheet standing in its place.
-            standsAside: element.matches(
-              ':has([data-slot="dropdown-menu-sub-content"][data-state="open"])',
-            ),
+            // orz's own mark on a menu's sheet that a submenu's stands in for,
+            // inside it or out of it (UI-771).
+            standsAside: element.hasAttribute("data-behind"),
             top: rect.top,
             left: rect.left,
             bottom: rect.bottom,
