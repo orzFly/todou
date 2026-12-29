@@ -9,12 +9,15 @@
  * - it reaches the marks of an inbox row (T-1242): the count marks the card
  *   read, the spec's opens the review and the question's opens the question.
  * - it does not slide the page sideways (T-1259), pushed across a search.
+ * - it sends an iPhone's keyboard away with the ✓ over its keys, and the page
+ *   behind the box is where it was, with pinyin still open in it too (T-1291).
  * - it folds the phone open and shut in the middle of a long card, and the
  *   reader is still at the line they were at (T-1243), or at the end. Also
  *   where the browser scrolls by itself afterwards, as Safari does.
  *
  * Every case runs once as the page is, and once more for its fault, which has
- * to turn it red. Chromium's own touch, not iOS's.
+ * to turn it red. Chromium's own touch, not iOS's: what Safari does with a word
+ * left open is played back from what was logged on iOS 26.4 and 27.3 (UI-769).
  *
  * Usage: node scripts/finger-smoke.mjs [--only <regex>] [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -335,6 +338,168 @@ const folds = (share, astray) => async (page, cards) => {
   };
 };
 
+/** orz takes the browser for Safari on an iPhone by this. */
+const AS_IPHONE = `{
+  const supports = CSS.supports.bind(CSS);
+  CSS.supports = (...asked) =>
+    asked[0] === "-webkit-touch-callout" ? asked[1] === "none" : supports(...asked);
+}`;
+/** Of the window, over an iPhone's keyboard. */
+const KEYS_LEAVE = 383;
+
+/** Runs in the page: its keyboard has come, or gone. */
+const setKeys = (left) => {
+  if (left === null) delete visualViewport.height;
+  else
+    Object.defineProperty(visualViewport, "height", {
+      configurable: true,
+      get: () => left,
+    });
+  visualViewport.dispatchEvent(new Event("resize"));
+};
+
+/**
+ * Runs in the page: the ✓ over the keys, with the caret in a box that rides
+ * them. For a word left open Safari comes back 12ms later, writes it in, and
+ * then scrolls the page by as much as the caret was behind the keys as it did,
+ * or, up to 123ms later, is behind what `scroll-padding` keeps clear over them
+ * (UI-778: 48 on both, 49 by this). The keys are gone after 465ms.
+ */
+const pressDone = (isOpen) => {
+  const field = document.activeElement;
+  let bar = field;
+  while (!["fixed", "sticky"].includes(getComputedStyle(bar).position))
+    bar = bar.parentElement;
+  const { focusNode, focusOffset } = getSelection();
+  const from = Math.round(scrollY);
+  const feet = [];
+  const look = () => {
+    const foot = Math.round(bar.getBoundingClientRect().bottom);
+    if (foot !== feet.at(-1)) feet.push(foot);
+    if (left.length === 0) requestAnimationFrame(look);
+  };
+  const left = [];
+  look();
+  field.blur();
+  if (isOpen)
+    setTimeout(() => {
+      getSelection().collapse(focusNode, focusOffset);
+      // Safari has that give the field the focus; Chromium does not.
+      field.focus({ preventScroll: true });
+      const behind = (kept) =>
+        [...field.querySelectorAll(".cm-line")].at(-1).getBoundingClientRect()
+          .bottom -
+        visualViewport.height +
+        kept;
+      const reveal = (top) => {
+        if (top > 0) window.scrollBy({ top, behavior: "instant" });
+        return top > 0;
+      };
+      const under = behind(0);
+      setTimeout(() => reveal(under), 60);
+      field.dispatchEvent(
+        new CompositionEvent("compositionend", { bubbles: true }),
+      );
+      const until = performance.now() + 130;
+      const keepClear = () => {
+        // A slow page may draw this frame once the box is down.
+        if (performance.now() > until) return;
+        const { scrollPaddingBottom } = getComputedStyle(
+          document.documentElement,
+        );
+        if (!reveal(behind(Number.parseFloat(scrollPaddingBottom) || 0)))
+          requestAnimationFrame(keepClear);
+      };
+      requestAnimationFrame(keepClear);
+    }, 12);
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      delete visualViewport.height;
+      visualViewport.dispatchEvent(new Event("resize"));
+    }, 465);
+    setTimeout(() => {
+      left.push(document.activeElement);
+      resolve({
+        went: Math.round(scrollY) - from,
+        feet,
+        isLeft: left[0] !== field,
+        text: field.innerText.trim(),
+      });
+    }, 1500);
+  });
+};
+
+/**
+ * Types in a box that `open` brings up in the middle of a long page, and sends
+ * the keyboard away: with pinyin no word is picked for yet, with one that is,
+ * and with English.
+ */
+const keysGo =
+  ({ path, ready, open, box }) =>
+  async (page, cards) => {
+    await page.navigate(`${cards.web}${path(cards)}`);
+    await still(page, ready);
+    await sleep(800);
+    // Down, and a little back: the button that opens the box shows on the way up.
+    for (const top of [900, 700]) {
+      await evaluate(
+        page,
+        (top) => {
+          dispatchEvent(new Event("wheel"));
+          window.scrollTo({ top, behavior: "instant" });
+        },
+        top,
+      );
+      await sleep(400);
+    }
+    const saw = {};
+    for (const way of ["open", "picked", "plain"]) {
+      if (way === "open") await open(page);
+      const isIn = () =>
+        evaluate(
+          page,
+          (box) =>
+            document.activeElement?.matches(box) === true &&
+            document.hasFocus(),
+          box,
+        );
+      for (let tries = 0; !(await isIn()); tries++) {
+        if (tries === 8) throw new Error(`${box} never had the focus`);
+        await sleep(400);
+        if (await isIn()) break;
+        await tap(page, await still(page, `${box} .cm-line:last-of-type`));
+      }
+      await evaluate(page, setKeys, KEYS_LEAVE);
+      // By then orz no longer takes the keyboard to be on its way.
+      await sleep(1200);
+      const compose = (type) =>
+        evaluate(
+          page,
+          (type) =>
+            document.activeElement.dispatchEvent(
+              new CompositionEvent(type, { bubbles: true }),
+            ),
+          type,
+        );
+      if (way !== "plain") await compose("compositionstart");
+      await page.send("Input.insertText", { text: "hello" });
+      if (way === "picked") await compose("compositionend");
+      await sleep(300);
+      saw[way] = await evaluate(page, pressDone, way === "open");
+      await sleep(300);
+    }
+    return {
+      ok: Object.values(saw).every(
+        ({ went, feet, isLeft, text }) =>
+          went === 0 && feet.length === 2 && isLeft && text.includes("hello"),
+      ),
+      saw,
+    };
+  };
+/** Nobody hears that a word is open. */
+const UNHEARD =
+  'addEventListener("compositionstart",(e)=>e.stopImmediatePropagation(),true);';
+
 const list = (slug) => `/projects/${slug}`;
 const board = (slug) => `/projects/${slug}/board`;
 const search = (slug) => `/projects/${slug}/search?q=potatoes`;
@@ -374,6 +539,47 @@ const CASES = LOOKS.flatMap((look) => [
     look,
     run: holds,
     fault: { css: ".todou-search-bar{margin-inline:-20px!important}" },
+  },
+  {
+    name: `keys-go-from-a-comment-${look}`,
+    look,
+    long: true,
+    script: AS_IPHONE,
+    run: keysGo({
+      path: ({ slug, long }) => `/projects/${slug}/issues/${long}`,
+      ready: "[data-testid=timeline-scroll] [data-unit]:last-child",
+      open: async (page) =>
+        tap(page, await still(page, "[data-composer-opener]")),
+      box: "[aria-label='Write a comment']",
+    }),
+    fault: { script: UNHEARD },
+  },
+  {
+    name: `keys-go-from-a-spec-comment-${look}`,
+    look,
+    long: true,
+    script: AS_IPHONE,
+    run: keysGo({
+      path: ({ slug, written }) =>
+        `/projects/${slug}/issues/${written}/spec?v=1&file=design.md`,
+      ready: "p[data-loc]",
+      // On the file: words that are commented on are brought out from under
+      // the bars once those are back (T-1236).
+      open: async (page) => {
+        const more = await still(page, "button[aria-label='More actions']");
+        await tap(page, more);
+        await sleep(500);
+        await evaluate(page, () => {
+          const item = [...document.querySelectorAll("[role^=menuitem]")].find(
+            (el) => /^comment file$/i.test(el.innerText.trim()),
+          );
+          item.id = "comment-file";
+        });
+        await tap(page, await still(page, "#comment-file"));
+      },
+      box: "[aria-label='Spec comment']",
+    }),
+    fault: { script: UNHEARD },
   },
   {
     name: `folds-in-the-middle-${look}`,
@@ -483,6 +689,7 @@ async function seed(stack) {
     // Twice as many paragraphs in one comment as in the next, and each long
     // enough to be folded into other lines when the page gets wider.
     let long;
+    let written;
     if (isLong) {
       long = await issue("What was said of the potatoes");
       for (let i = 1; i <= 24; i++)
@@ -493,8 +700,23 @@ async function seed(stack) {
               `${i}.${n + 1} ${"They were green, and somebody had to say so before they were peeled. ".repeat(2 + ((i + n) % 5))}`,
           ).join("\n\n"),
         });
+      written = await issue("How the potatoes are to be boiled");
+      const said = Array.from(
+        { length: 30 },
+        (_, i) => `${i + 1}: ${"The water is to be cold at first. ".repeat(3)}`,
+      );
+      await request(
+        "POST",
+        `/projects/${slug}/issues/${written}/spec/push`,
+        {
+          files: [
+            { path: "design.md", body: `# Design\n\n${said.join("\n\n")}\n` },
+          ],
+        },
+        token,
+      );
     }
-    return { slug, web: stack.webUrl, pushed, asked, long };
+    return { slug, web: stack.webUrl, pushed, asked, long, written };
   };
   return { project, cookie: () => cookie };
 }
@@ -513,6 +735,7 @@ async function once(browser, stack, account, test, fault, cards, picture) {
       },
       scripts: [
         `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ theme: test.look, mode: "light" }))})`,
+        ...(test.script ? [test.script] : []),
         ...(fault?.script ? [fault.script] : []),
         ...(fault?.css
           ? [
