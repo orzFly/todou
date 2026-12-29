@@ -18,7 +18,6 @@ import {
   judgeActivity,
 } from "../activity-calendar/evidence.ts";
 import {
-  type ActivitySource,
   isLegacyMove,
   legacyFinishedAt,
   type MovedIn,
@@ -28,7 +27,7 @@ import {
 import {
   byCard,
   dropEvidence,
-  type EvidenceKey,
+  type Evidence,
   historyOf,
   putEvidence,
   putHistories,
@@ -44,17 +43,6 @@ export type Settled = {
   malformed: Map<string, number>;
   /** Cards moved here before moves recorded what they copied, by a move whose end is not on record. */
   unfinishedMoves: number;
-};
-
-type Evidence = {
-  source: ActivitySource;
-  id: number;
-  projectId: number;
-  issueId: number;
-  commentId: number | null;
-  actorId: number;
-  otherProjectId: number | null;
-  at: string;
 };
 
 /**
@@ -312,15 +300,13 @@ async function settleIn(
   if (reportOnly) return settled;
 
   for (const source of ["event", "comment", "revision"] as const) {
-    const of = (rows: Evidence[]) =>
-      rows.filter((row) => row.source === source);
     await dropEvidence(
       tx,
       source,
-      of(wrong).map((row) => row.id),
+      wrong.filter((row) => row.source === source).map((row) => row.id),
     );
-    await putEvidence(tx, source, of(missing) satisfies EvidenceKey[]);
   }
+  await putEvidence(tx, missing);
   if (gone.length > 0) {
     await tx
       .delete(issueHistories)

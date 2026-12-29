@@ -1,12 +1,4 @@
-import {
-  and,
-  asc,
-  eq,
-  getTableColumns,
-  inArray,
-  is,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, getTableColumns, is, sql } from "drizzle-orm";
 import { PgTransaction } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/driver.ts";
 import { microIso } from "../../db/micro-iso.ts";
@@ -23,13 +15,6 @@ import {
   countsAsActivity,
 } from "../activity-calendar/evidence.ts";
 import {
-  type ActivitySource,
-  type MovedIn,
-  membership,
-} from "../activity-calendar/membership.ts";
-import {
-  byCard,
-  dropEvidence,
   historyOf,
   putEvidence,
   putHistories,
@@ -41,6 +26,12 @@ import {
  * (T-1226): each keeps what the insights are counted from in step, in the same
  * transaction. `insights-writes.guard.test.ts` refuses a write that goes past
  * them. Moving a card does, in `move/`, and works the card out afresh after.
+ *
+ * What is written now is taken to have happened in the project its card is in.
+ * That is not looked into, as every write would pay for it. The check would
+ * leave out a row its clock dates before its card, and one on a card that a
+ * version before v0.6 moved here without saying what it copied; it corrects
+ * those if there ever are any.
  */
 
 type EventInsert = typeof issueEvents.$inferInsert;
@@ -80,26 +71,29 @@ export async function insertEvents(
   rows: EventInsert[],
 ): Promise<Array<EventRow & { ts: string }>> {
   if (rows.length === 0) return [];
-  const insert = (tx: Db) =>
-    tx
-      .insert(issueEvents)
-      .values(rows)
-      .returning({
-        ...getTableColumns(issueEvents),
-        ts: microIso(issueEvents.createdAt),
-      });
+  const columns = {
+    ...getTableColumns(issueEvents),
+    ts: microIso(issueEvents.createdAt),
+  };
   // The rest, references above all, are nothing the insights look at.
-  if (!rows.some((row) => KEPT.has(row.type))) return insert(db);
+  if (!rows.some((row) => KEPT.has(row.type))) {
+    return db.insert(issueEvents).values(rows).returning(columns);
+  }
   return atomically(db, async (tx) => {
-    const events = await insert(tx);
-    await keep(
+    const events = await tx.insert(issueEvents).values(rows).returning(columns);
+    await putEvidence(
       tx,
-      "event",
       events
         .filter((event) => countsAsActivity(event.type, event.payload))
         .map((event) => ({
+          source: "event",
           id: event.id,
+          projectId: event.projectId,
+          issueId: event.issueId,
+          commentId: null,
+          actorId: event.actorId,
           otherProjectId: authorKeptTo(event.type, event.payload),
+          at: event.ts,
         })),
     );
     const statuses = new Map<number, number | undefined>();
@@ -123,11 +117,25 @@ export async function insertComments(
 ): Promise<CommentRow[]> {
   if (rows.length === 0) return [];
   return atomically(db, async (tx) => {
-    const written = await tx.insert(comments).values(rows).returning();
-    await keep(
+    const written = await tx
+      .insert(comments)
+      .values(rows)
+      .returning({
+        ...getTableColumns(comments),
+        ts: microIso(comments.createdAt),
+      });
+    await putEvidence(
       tx,
-      "comment",
-      written.map(({ id }) => ({ id })),
+      written.map((comment) => ({
+        source: "comment",
+        id: comment.id,
+        projectId: comment.projectId,
+        issueId: comment.issueId,
+        commentId: comment.id,
+        actorId: comment.authorId,
+        otherProjectId: null,
+        at: comment.ts,
+      })),
     );
     return written;
   });
@@ -147,13 +155,21 @@ export async function recordRevision(
     const [row] = await tx
       .insert(revisions)
       .values(input)
-      .returning({ id: revisions.id });
+      .returning({
+        id: revisions.id,
+        ts: microIso(revisions.createdAt),
+      });
     if (!row) throw new Error("revision insert returned no row");
-    await keep(tx, "revision", [
+    await putEvidence(tx, [
       {
+        source: "revision",
         id: row.id,
+        projectId: input.projectId,
         issueId,
         commentId: input.subjectType === "comment" ? input.subjectId : null,
+        actorId: input.actorId,
+        otherProjectId: null,
+        at: row.ts,
       },
     ]);
   });
@@ -189,91 +205,17 @@ export async function forgetComment(
   });
 }
 
+// Written out rather than given as parameters, which would take longer to hand
+// over than the events take to read.
+const isReplayed = sql.raw(
+  `type in (${REPLAY_EVENT_TYPES.map((type) => `'${type}'`).join(", ")})`,
+);
+
 /** Where a change of status went; undefined for any other event. */
 function statusAfter(event: EventRow): number | undefined {
   if (!["closed", "reopened", "status_changed"].includes(event.type)) return;
   const { to } = event.payload as { to?: { id?: unknown } | null };
   return typeof to?.id === "number" ? to.id : undefined;
-}
-
-async function keep(
-  tx: Db,
-  source: ActivitySource,
-  keys: Parameters<typeof putEvidence>[2],
-): Promise<void> {
-  const doubtful = await putEvidence(tx, source, keys);
-  for (const [issueId, rows] of byCard(doubtful)) {
-    await dropStrangers(
-      tx,
-      source,
-      issueId,
-      rows.map((row) => row.id),
-    );
-  }
-}
-
-/**
- * What is written now is written after the card moved here, so nearly all of it
- * stays. Dropped is what `membership` would not let the check keep: a card
- * whose move did not record what it copied, a clock that was set back.
- */
-async function dropStrangers(
-  tx: Db,
-  source: ActivitySource,
-  issueId: number,
-  ids: number[],
-): Promise<void> {
-  const [card] = await tx
-    .select({
-      projectId: issues.projectId,
-      createdAt: microIso(issues.createdAt),
-    })
-    .from(issues)
-    .where(eq(issues.id, issueId));
-  if (!card) return;
-  const belongs = membership({
-    createdAt: card.createdAt,
-    movedIn: await latestMovedIn(tx, card.projectId, issueId),
-    // Moves without a record of what they copied are older than this server,
-    // so the ones there are have ended.
-    finishedAt: "",
-  });
-  const rows = await tx
-    .select({
-      id: activityEvidence.sourceId,
-      at: microIso(activityEvidence.at),
-    })
-    .from(activityEvidence)
-    .where(
-      and(
-        eq(activityEvidence.source, source),
-        inArray(activityEvidence.sourceId, ids),
-      ),
-    );
-  await dropEvidence(
-    tx,
-    source,
-    rows.filter((row) => !belongs(source, row.id, row.at)).map((row) => row.id),
-  );
-}
-
-async function latestMovedIn(
-  tx: Db,
-  projectId: number,
-  issueId: number,
-): Promise<MovedIn | null> {
-  const rows = await tx
-    .select({ id: issueEvents.id, payload: issueEvents.payload })
-    .from(issueEvents)
-    .where(
-      and(
-        eq(issueEvents.type, "moved_in"),
-        eq(issueEvents.projectId, projectId),
-        eq(issueEvents.issueId, issueId),
-      ),
-    )
-    .orderBy(asc(issueEvents.id));
-  return rows.at(-1) ?? null;
 }
 
 /** Work one card's history out again and store it. */
@@ -305,16 +247,14 @@ async function replay(
       createdAt: issueEvents.createdAt,
     })
     .from(issueEvents)
-    .where(ofHistory(card.projectId, [issueId]));
+    .where(
+      and(
+        eq(issueEvents.issueId, issueId),
+        eq(issueEvents.projectId, card.projectId),
+        isReplayed,
+      ),
+    );
   await putHistories(tx, [
     historyOf({ ...card, statusId: statusId ?? card.statusId }, events),
   ]);
-}
-
-function ofHistory(projectId: number, issueIds: number[]): SQL {
-  return and(
-    eq(issueEvents.projectId, projectId),
-    inArray(issueEvents.issueId, issueIds),
-    inArray(issueEvents.type, [...REPLAY_EVENT_TYPES]),
-  ) as SQL;
 }

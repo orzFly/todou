@@ -194,14 +194,18 @@ describe("what the insights are counted from (T-1226)", () => {
       },
     ]);
     expect(event?.ts).toBe(at);
-    // Dated before the card was made, it is not of the card.
-    expect(await evidenceOf(home.db, id)).toHaveLength(1);
+    const kept = async () =>
+      (await evidenceOf(home.db, id)).map((row) => row.at);
+    expect(await kept()).toContain(at);
+    // It is dated before its card, which the check does not let stand.
+    await settleInsights(t.ctx);
+    expect(await kept()).not.toContain(at);
     await home.db
       .update(issues)
       .set({ createdAt: sql`${at}::timestamptz` })
       .where(eq(issues.id, id));
     await settleInsights(t.ctx);
-    expect((await evidenceOf(home.db, id)).map((row) => row.at)).toContain(at);
+    expect(await kept()).toContain(at);
   });
 
   it("goes with a comment that is deleted, and its edits, and nothing else does", async () => {
@@ -323,26 +327,33 @@ describe("what the insights are counted from (T-1226)", () => {
       await settleInsights(t.ctx);
     };
 
-    it("counts what is written on it since", async () => {
+    it("counts what is written on it since, and nothing it brought", async () => {
       const { id, number } = await card();
-      // Its map of comments is missing: which ones it brought is not known,
-      // and never will be, of new ones either.
-      await movedIn(id, { move_token: "old" });
+      const brought = await bob.client.createComment("home", number, "before");
+      await movedIn(id, {
+        move_token: "old",
+        id_map: { comments: { "900": brought.id } },
+      });
       expect(await evidenceOf(home.db, id)).toEqual([]);
-      const said = await bob.client.createComment("home", number, "hello");
+      const said = await bob.client.createComment("home", number, "after");
       await bob.client.updateIssue("home", number, { title: "renamed" });
-      expect((await evidenceOf(home.db, id)).map((row) => row.source)).toEqual([
-        "event",
+      const kept = await evidenceOf(home.db, id);
+      expect(kept.map((row) => [row.source, row.comment])).toEqual([
+        ["comment", said.id],
+        ["event", null],
       ]);
-      await movedIn(id, { move_token: "later", id_map: { comments: {} } });
-      expect((await evidenceOf(home.db, id)).map((row) => row.id)).toEqual([
-        said.id,
-      ]);
-      const more = await bob.client.createComment("home", number, "again");
-      expect((await evidenceOf(home.db, id)).map((row) => row.id)).toEqual([
-        said.id,
-        more.id,
-      ]);
+    });
+
+    it("counts none of its comments if the move did not say which it brought", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { id, number } = await card();
+      await bob.client.createComment("home", number, "before");
+      await movedIn(id, { move_token: "old" });
+      // Whoever writes a comment does not look into it; the check does.
+      await bob.client.createComment("home", number, "after");
+      expect(await evidenceOf(home.db, id)).toHaveLength(1);
+      expect((await checkProject(t.ctx, home.row)).corrected).toEqual([id]);
+      expect(await evidenceOf(home.db, id)).toEqual([]);
     });
 
     it("goes by its latest move, by id and not by time", async () => {
