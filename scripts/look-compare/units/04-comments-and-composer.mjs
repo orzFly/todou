@@ -157,7 +157,7 @@ export function pages({
       loading: true,
       routes: [{ url: /\/issues\/\d+(\/timeline)?(\?|$)/, hold: true }],
     }),
-    page("revealed", [button(/reveal|show/i)]),
+    page("revealed", [button(/^reveal all$/i)]),
     page("preview", [{ hover: `p a[href$="#comment-${first}"]` }], {
       env: MOUSE,
     }),

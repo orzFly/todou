@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { startBrowser } from "../../lib/browser-cdp.mjs";
 import { stopProcessGroup } from "../../lib/browser-stack.mjs";
+import { pointerArgs } from "./pages.mjs";
 import { Side } from "./side.mjs";
 import { waitForMemory } from "./turn.mjs";
 
@@ -40,15 +41,11 @@ export class Slot {
     if (this.#touch !== touch) {
       await this.close();
       mkdirSync(this.dir, { recursive: true });
-      // Headless Chromium has neither a mouse nor a finger unless told.
-      const pointer = touch
-        ? "primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"
-        : "primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2";
       this.#browser = await Slot.#afterTheOthers(
         {
           dir: this.dir,
           args: [
-            `--blink-settings=${pointer}`,
+            ...pointerArgs(environment),
             "--lang=en-US",
             // Pages gone by, six to a tab, are most of what a browser holds.
             "--disable-features=BackForwardCache",

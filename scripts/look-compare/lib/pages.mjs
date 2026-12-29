@@ -9,6 +9,20 @@ export const ENVIRONMENTS = [
   { name: "touch-820-light", width: 820, height: 1180, touch: true },
 ];
 
+/**
+ * The switches that give a browser this environment's pointer. Headless
+ * Chromium has neither a mouse nor a finger unless told, and a page opened in
+ * it answers as to neither: a picker keeps the focus from its box, and what is
+ * typed goes nowhere (T-1292).
+ */
+export const pointerArgs = ({ touch = false }) => [
+  `--blink-settings=${
+    touch
+      ? "primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"
+      : "primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"
+  }`,
+];
+
 export async function loadUnits() {
   const dir = join(import.meta.dirname, "../units");
   const units = [];

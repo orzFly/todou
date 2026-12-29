@@ -354,14 +354,54 @@ export function install(config) {
 
   let released = 0;
   let moved = 0;
+  /** What the last look for something to press found, and what was pressed. */
+  let aimed = null;
+  let astray = null;
+  addEventListener(
+    "pointerdown",
+    ({ target }) => {
+      if (aimed !== null && !aimed.contains(target)) astray = labelOf(target);
+    },
+    true,
+  );
   // Not `mouseup`, which a page that prevents `pointerdown` never sees.
   addEventListener("pointerup", () => released++, true);
   addEventListener("pointermove", () => moved++, true);
 
+  /** What an act can mean, in the order it stands. */
+  const fitting = ({ selector, name, flags }) => {
+    const wanted = name === undefined ? null : new RegExp(name, flags);
+    return [...document.querySelectorAll(selector)].filter((el) => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width === 0 || height === 0) return false;
+      const called =
+        el.getAttribute("aria-label") ??
+        el.getAttribute("placeholder") ??
+        el.textContent ??
+        "";
+      return wanted === null || wanted.test(called.trim());
+    });
+  };
+  /** Its middle, scrolled to, and what is on top there. */
+  const middle = (el) => {
+    el.scrollIntoView({ block: "center" });
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const at = { x: x + width / 2, y: y + height / 2 };
+    return { at, hit: document.elementFromPoint(at.x, at.y) };
+  };
+
   window.__look = {
     hold,
-    /** How many times the pointer has moved and let go. */
-    felt: () => ({ moved, released }),
+    /** How often the pointer has moved and let go, and what it pressed amiss. */
+    felt: () => ({ moved, released, astray }),
+    /** What has the focus, and whether it takes words. */
+    focused() {
+      const el = document.activeElement ?? document.body;
+      return {
+        name: labelOf(el),
+        takes: el.isContentEditable || el.matches("input,textarea"),
+      };
+    },
     /** Whether the page holds still, and a number for where everything is. */
     still(waits) {
       if (document.readyState !== "complete") return "loading";
@@ -549,33 +589,27 @@ export function install(config) {
       return found;
     },
     /** Where to point for an act: the middle of the first thing that fits. */
-    find({ selector, name, flags }) {
-      /** Its middle, if that is where a press on it would land. */
-      const middle = (el) => {
-        const drawn = el.getBoundingClientRect();
-        if (drawn.width === 0 || drawn.height === 0) return null;
-        el.scrollIntoView({ block: "center" });
-        const { x, y, width, height } = el.getBoundingClientRect();
-        const at = { x: x + width / 2, y: y + height / 2 };
-        const hit = document.elementFromPoint(at.x, at.y);
-        return hit !== null && (el.contains(hit) || hit.contains(el))
-          ? at
-          : null;
-      };
-      const called = (el) =>
-        (
-          el.getAttribute("aria-label") ??
-          el.getAttribute("placeholder") ??
-          el.textContent ??
-          ""
-        ).trim();
-      const wanted = name === undefined ? null : new RegExp(name, flags);
-      for (const el of document.querySelectorAll(selector)) {
-        if (wanted !== null && !wanted.test(called(el))) continue;
-        const at = middle(el);
-        if (at !== null) return at;
+    find({ press, ...what }) {
+      aimed = null;
+      astray = null;
+      for (const el of fitting(what)) {
+        const { at, hit } = middle(el);
+        // A press on what is round it, as round a disabled button, which takes
+        // none, is not one on it. A pointer over it is there all the same.
+        if (hit === null || !(el.contains(hit) || (!press && hit.contains(el))))
+          continue;
+        if (press) aimed = el;
+        return at;
       }
       return null;
+    },
+    /** Why `find` found nothing, for as much as there is to say. */
+    missed(what) {
+      const [el] = fitting(what);
+      if (el === undefined) return "";
+      const { hit } = middle(el);
+      if (el.contains(hit)) return `: ${labelOf(el)} keeps moving`;
+      return `: a press on ${labelOf(el)}${el.matches(":disabled") ? ", disabled," : ""} would land on ${hit === null ? "nothing" : labelOf(hit)}`;
     },
   };
 }

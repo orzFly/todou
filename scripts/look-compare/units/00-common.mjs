@@ -511,7 +511,24 @@ export function pages({ 0: { cards, embeds, pairs, forms, files } }) {
     opened("comment-actions", card(1), button(/Comment actions/i)),
     opened("skip", card(1), button(/skip unanswered/i)),
     opened("theme", "/", button(/^theme$/i)),
-    opened("rename", `${A}/settings`, button(/^rename$/i)),
+    {
+      ...opened(
+        "rename",
+        `${A}/settings`,
+        { click: 'input[aria-label="Slug"]' },
+        { type: "-once" },
+        button(/^rename$/i),
+      ),
+      // An old address of another project, which it asks about.
+      routes: [
+        {
+          method: "PATCH",
+          url: /^\/projects\/alpha$/,
+          status: 409,
+          json: { error: { code: "slug_reserved", message: "It was." } },
+        },
+      ],
+    },
     {
       ...opened("select", A, button(/^select every issue in/i)),
       env: MOUSE,

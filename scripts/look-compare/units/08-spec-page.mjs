@@ -248,7 +248,13 @@ export function pages({ 0: { cards }, 8: { number, at } }) {
       acts: onTheFile,
     }),
     page("file-comment-written", `${spec}?v=4&file=design.md`, {
-      acts: [...onTheFile, { type: "Words on the file." }],
+      acts: [
+        ...onTheFile,
+        // Asked for in the menu, it opens without the focus, which goes back
+        // to the button of the menu.
+        { click: '.cm-content[aria-label="Spec comment"]', in: WITH_MORE },
+        { type: "Words on the file." },
+      ],
     }),
     page("file-comment-plain", `${spec}?v=4&file=design.md`, {
       storage: { "todou:plain-text-editor:v1": "on" },

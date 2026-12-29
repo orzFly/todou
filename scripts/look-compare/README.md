@@ -61,7 +61,7 @@ A page has a `name` no other page has (open it with the unit, `u5-`), a `path`, 
 
 | | |
 |---|---|
-| `acts` | What to do before it is read, in order. `{ click }` and `{ hover }` take a pattern for the accessible name, looked for `among` a selector (buttons, links, tabs and comboboxes unless said), or a selector by itself; classes are written long (`.orz-list-item`, `.todou-composer`), and a build has no `data-testid` to look for. `{ type: "words" }` goes to what has the focus, `{ press: "Enter" }` too. `{ files: [paths], into: selector }` picks files for an `<input type="file">`. `in: [names]` keeps an act to some environments. An act that finds nothing fails the page. |
+| `acts` | What to do before it is read, in order. `{ click }` and `{ hover }` take a pattern for the accessible name, looked for `among` a selector (buttons, links, tabs and comboboxes unless said), or a selector by itself; classes are written long (`.orz-list-item`, `.todou-composer`), and a build has no `data-testid` to look for. `{ type: "words" }` goes to what has the focus, `{ press: "Enter" }` too. `{ files: [paths], into: selector }` picks files for an `<input type="file">`. `in: [names]` keeps an act to some environments. An act that finds nothing fails the page, and so does a press that lands on something else (a disabled button takes none), or words with the focus on nothing that takes them. |
 | `routes` | Answers in place of the server's, the first that fits: `url` is a pattern for the path after `/api`, `method` is `GET` unless said, and then one of `hold: true` (never answered: loading, sending), `status` and `json`, or `change: (json) => json` on what the server said. |
 | `env` | The environments it exists in, by name; all of them unless said. |
 | `loading` | `true` where the placeholders are what is compared. Without it a page is read once they are gone. |
@@ -72,3 +72,7 @@ A page has a `name` no other page has (open it with the unit, `u5-`), a `path`, 
 Nothing a page does reaches the database: every request that writes is held, so the page shows it as
 being sent, unless one of its routes answers it. Seed what has to be there. Data of one unit shows
 on the pages of all of them, which is fine: both builds have it.
+
+A script of your own that opens these pages with `lib/side.mjs` starts its browser with
+`pointerArgs(environment)` of `lib/pages.mjs`. Without it the browser has neither a mouse nor a
+finger, and `Side.open` refuses it.

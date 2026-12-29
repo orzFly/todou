@@ -38,6 +38,9 @@ export class Side {
   #open = new Map();
   #held = new Set();
   #quietSince = 0;
+  /** The document that is open, and the one the last visit left. */
+  #loader = null;
+  #left = null;
   #script = null;
   #routes = [];
   #errors = [];
@@ -64,7 +67,14 @@ export class Side {
   async #prepare() {
     const { page, environment } = this;
     page.on("Network.requestWillBeSent", (event) => {
-      const { requestId, request, type, loaderId } = event;
+      const { requestId, request, type, loaderId, frameId } = event;
+      if (type === "Document" && frameId === page.targetId) {
+        this.#loader = loaderId;
+      }
+      // The page being left can still ask for something, as when the window is
+      // made wider for the next one, and is gone before it hears the end of it
+      // (T-1292).
+      if (loaderId === this.#left) return;
       // A worker's own script has no loader, and its end is told to nobody;
       // that of a frame's page is told to the frame.
       if (type === "EventSource" || type === "Document" || loaderId === "") {
@@ -108,6 +118,15 @@ export class Side {
         ? [page.send("Emulation.setTouchEmulationEnabled", { enabled: true })]
         : []),
     ]);
+    const { result } = await page.send("Runtime.evaluate", {
+      expression: 'matchMedia("(hover: hover) and (pointer: fine)").matches',
+      returnByValue: true,
+    });
+    if (result.value === (environment.touch ?? false)) {
+      throw new Error(
+        `this browser does not have the pointer of ${environment.name}: start it with pointerArgs`,
+      );
+    }
     // After DOM.enable, which it needs.
     await page.send("CSS.enable", {}, CALL_MS);
     await this.motion("reduce");
@@ -196,6 +215,7 @@ export class Side {
     const { page, environment, config } = this;
     this.#routes = spec.routes ?? [];
     this.#errors = [];
+    this.#left = this.#loader;
     this.#open.clear();
     this.#held.clear();
     if (this.#script !== null) {
@@ -283,7 +303,10 @@ export class Side {
           : typeof at === "string"
             ? at
             : "things keep moving";
-        throw new PageFailed(`never came to rest: ${why}`);
+        const threw = this.#errors[0];
+        throw new PageFailed(
+          `never came to rest: ${why}${threw ? `; the page threw: ${threw}` : ""}`,
+        );
       }
       await sleep(80);
     }
@@ -300,6 +323,12 @@ export class Side {
   async #act(act) {
     const { page } = this;
     if (act.type !== undefined) {
+      const { name, takes } = await this.call("focused");
+      if (!takes) {
+        throw new PageFailed(
+          `nowhere to type “${act.type.slice(0, 20)}”: the focus is on ${name}`,
+        );
+      }
       await page.send("Input.insertText", { text: act.type }, CALL_MS);
       return;
     }
@@ -326,7 +355,8 @@ export class Side {
     if (target === undefined) {
       throw new Error(`cannot do ${JSON.stringify(act)}`);
     }
-    const at = await this.#find({
+    const what = {
+      press: act.click !== undefined,
       selector: shorten(
         typeof target === "string"
           ? target
@@ -336,8 +366,12 @@ export class Side {
       ...(typeof target === "string"
         ? {}
         : { name: target.source, flags: target.flags }),
-    });
-    if (at === null) throw new PageFailed(`found nothing for ${target}`);
+    };
+    const at = await this.#find(what);
+    if (at === null) {
+      const why = await this.call("missed", what);
+      throw new PageFailed(`found nothing for ${target}${why}`);
+    }
     if (this.environment.touch && act.click !== undefined) {
       // A menu opens under a mouse as it goes down, and takes its letting go
       // for a choice; a finger opens it as it lifts.
@@ -347,6 +381,7 @@ export class Side {
         await touch("touchStart", [at]);
         await touch("touchEnd", []);
       });
+      await this.#landed(target);
       return;
     }
     const press = { button: "left", clickCount: 1 };
@@ -356,6 +391,15 @@ export class Side {
       await this.#pointer("mousePressed", at, press);
       await this.#pointer("mouseReleased", at, press);
     });
+    await this.#landed(target);
+  }
+
+  /** The page can move between the look for a control and the press on it. */
+  async #landed(target) {
+    const { astray } = await this.call("felt");
+    if (astray !== null) {
+      throw new PageFailed(`the press on ${target} landed on ${astray}`);
+    }
   }
 
   /**
