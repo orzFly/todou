@@ -26,6 +26,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
+import { pinnedAnchor } from "@/lib/pinned-anchor.ts";
 import { type PierreLines, sourcePassages } from "@/lib/source-passages.ts";
 import {
   type PassageSurface,
@@ -213,9 +214,11 @@ export function PassageFinder({
   anchor: RefObject<HTMLElement | null>;
 }) {
   const staged = useRef(false);
+  // What it finds is scrolled to as it is typed.
+  const hung = useRef(pinnedAnchor(anchor));
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverAnchor virtualRef={anchor as RefObject<HTMLElement>} />
+      <PopoverAnchor virtualRef={hung} />
       <PopoverContent
         align="end"
         aria-label="Comment on a passage"

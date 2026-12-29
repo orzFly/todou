@@ -9,7 +9,8 @@
  * begun from the toolbar's ⋯, by a key, a mouse or a finger (T-1297): what is
  * typed next is in its field, the ⋯ has the focus once that is given up, and
  * for a finger the field has it before the tap is over, without which an iPhone
- * leaves its keyboard down.
+ * leaves its keyboard down; and the field words are looked for in stays in the
+ * window as the page goes to what is found.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -265,9 +266,96 @@ const FROM_THE_MENU = [
   }),
 ]);
 
+/**
+ * An iPhone whose page a script scrolls with the keyboard up, as iOS 26.4 and
+ * 27.3 were recorded (T-1297): until the frame after the scroll's own event what
+ * is pinned is said to be off by as far as the page went, `pageTop` is the old
+ * one, and no event says when that is over.
+ */
+const LATE_AFTER_A_SCROLL = `{
+  const supports = CSS.supports.bind(CSS);
+  CSS.supports = (...asked) =>
+    asked[0] === "-webkit-touch-callout" ? asked[1] === "none" : supports(...asked);
+  let was = null;
+  const late = () => (was === null ? 0 : was - scrollY);
+  const { scrollIntoView, getBoundingClientRect } = Element.prototype;
+  Element.prototype.scrollIntoView = function (how) {
+    const from = scrollY;
+    scrollIntoView.call(this, how);
+    if (scrollY !== from) was = from;
+  };
+  Element.prototype.getBoundingClientRect = function () {
+    const { x, y, width, height } = getBoundingClientRect.call(this);
+    return new DOMRect(x, y + late(), width, height);
+  };
+  Object.defineProperty(visualViewport, "pageTop", { get: () => scrollY + late() });
+  addEventListener("scroll", () => {
+    requestAnimationFrame(() => requestAnimationFrame(() => { was = null; }));
+  }, true);
+}`;
+/** An iPhone's window held sideways, and what its keyboard leaves of that. */
+const SIDEWAYS = { ...PHONE, width: 750, height: 338 };
+const SIDEWAYS_LEFT = 106;
+
 /** `run` says whether the case holds, and what it saw. */
 const CASES = [
   ...FROM_THE_MENU,
+  {
+    name: "the-finder-stays-as-the-page-goes",
+    search: rendered,
+    ready: DOCUMENT,
+    viewport: SIDEWAYS,
+    touch: true,
+    script: LATE_AFTER_A_SCROLL,
+    run: async (page) => {
+      await evaluate(page, () => {
+        dispatchEvent(new WheelEvent("wheel"));
+        scrollTo(0, 1500);
+      });
+      await sleep(400);
+      await pressOn(page, "More actions", "touch");
+      await sleep(400);
+      await evaluate(page, () =>
+        [...document.querySelectorAll("[role=menuitem]")]
+          .at(-1)
+          .scrollIntoView({ block: "nearest" }),
+      );
+      await pressOn(page, "Comment on…", "touch");
+      await sleep(400);
+      await evaluate(
+        page,
+        (left) => {
+          Object.defineProperty(visualViewport, "height", { get: () => left });
+          visualViewport.dispatchEvent(new Event("resize"));
+        },
+        SIDEWAYS_LEFT,
+      );
+      await sleep(400);
+      const look = () => ({
+        y: Math.round(scrollY),
+        field: Math.round(
+          document
+            .querySelector("[aria-label='Lines or words']")
+            .getBoundingClientRect().top,
+        ),
+      });
+      const from = await evaluate(page, look);
+      await page.send("Input.insertText", { text: "3" });
+      await sleep(700);
+      const to = await evaluate(page, look);
+      return {
+        ok: from.y - to.y > 1000 && to.field === from.field,
+        saw: { from, to },
+      };
+    },
+    faults: {
+      "as-safari-says": {
+        module: "src/lib/pinned-anchor.ts",
+        from: "y - late",
+        to: "y",
+      },
+    },
+  },
   {
     // What opened it is not to be pressed there, so it is to the next thing.
     name: "a-line-given-up-keeps-the-focus",
