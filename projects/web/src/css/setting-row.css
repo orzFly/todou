@@ -58,7 +58,8 @@
     .todou-setting-row--list-member.todou-setting-row--indented {
       @apply pl-8;
     }
-    .todou-setting-row--list-denial {
+    .todou-setting-row--list-denial,
+    .todou-setting-row--list-invite {
       @apply gap-3 py-1.5 pr-1.5 pl-2.5;
     }
 
@@ -90,8 +91,15 @@
     .todou-setting-row--list-macro .todou-setting-row-body {
       @apply gap-x-3 py-1.5;
     }
-    .todou-setting-row--list-denial .todou-setting-row-body {
+    .todou-setting-row--list-denial .todou-setting-row-body,
+    .todou-setting-row--list-invite .todou-setting-row-body {
       @apply gap-0.5;
+    }
+    .todou-setting-row--list-invite .todou-setting-row-name {
+      @apply gap-x-2;
+    }
+    .todou-setting-row--list-invite .todou-setting-row-role {
+      @apply font-medium;
     }
     .todou-setting-row-note {
       @apply text-ui-sm text-muted-foreground;

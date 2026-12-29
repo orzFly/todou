@@ -348,6 +348,8 @@ function entityInvalidations(event: ChangeEvent, slug: string): Invalidation[] {
         refetch(["user-issues"]),
         refetch(["members", slug]),
         refetch(["access-denials", slug]),
+        // So does an invite link that is made or revoked (T-674).
+        refetch(["invites", slug]),
         refetch(["projects"]),
         refetch(["agent-memberships"]),
         refetch(["reference-directory"]),

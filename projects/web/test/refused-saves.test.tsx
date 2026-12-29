@@ -390,10 +390,10 @@ const CASES: Case[] = [
     ui: <MembersSection slug="todou" />,
     fill: async () => {
       await press("Add person");
-      await type("login to add", "bob");
+      await type("Login", "bob");
     },
     submit: "Add",
-    about: { field: "login to add", code: "not_found", status: 404 },
+    about: { field: "Login", code: "not_found", status: 404 },
     says: "Couldn't add bob",
     close: cancel,
   },

@@ -8,20 +8,5 @@
     .todou-project-settings-value {
       @apply text-ui;
     }
-
-    .todou-project-settings-add-person-line {
-      @apply gap-2;
-    }
-    /* A picker row's height without its inset: the avatar starts on the form's
-       own left edge, under the `@`, not 8px in from it. */
-    .todou-project-settings-add-person-found {
-      @apply min-h-7.5 gap-2 py-1 text-ui;
-    }
-  }
-
-  @layer context {
-    .todou-project-settings-add-person {
-      @apply gap-2 p-3;
-    }
   }
 }

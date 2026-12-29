@@ -406,7 +406,7 @@ const RETURNS = {
     presses: [/^edit status Todo$/, /^Cancel$/],
     back: /^edit status Todo$/,
   },
-  // Its button is across from the title, and gone while the form is there.
+  // A dialog, which hands the focus back to the button that opened it.
   "person-cancel": {
     path: () => `${HOME}/settings/members`,
     presses: [/^Add person$/, /^Cancel$/],

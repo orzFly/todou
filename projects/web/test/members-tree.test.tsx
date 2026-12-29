@@ -395,7 +395,7 @@ describe("MembersSection adding a person by login", () => {
     await renderSection([member(ALICE, "admin")], meFrom(ALICE));
 
     fireEvent.click(screen.getByRole("button", { name: /Add person/ }));
-    fireEvent.change(screen.getByLabelText("login to add"), {
+    fireEvent.change(screen.getByLabelText("Login"), {
       target: { value: "Newcomer " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));

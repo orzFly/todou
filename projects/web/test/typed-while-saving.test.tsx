@@ -849,19 +849,19 @@ describe("accounts", () => {
     client.setQueryData(agentsQuery.queryKey, []);
     renderWithProviders(<MembersSection slug="todou" />, client);
     fireEvent.click(await screen.findByRole("button", { name: "Add person" }));
-    type(field("login to add"), "bob");
+    type(field("Login"), "bob");
     fireEvent.click(button("Add"));
-    type(field("login to add"), "bobby");
+    type(field("Login"), "bobby");
     await (await one(sent)).refuse();
     expect(screen.getByText("refused")).toBeTruthy();
-    expect(field("login to add").value).toBe("bobby");
+    expect(field("Login").value).toBe("bobby");
     fireEvent.click(button("Add"));
-    type(field("login to add"), "carol");
+    type(field("Login"), "carol");
     await (await one(sent, 1)).land(undefined);
-    expect(field("login to add").value).toBe("carol");
+    expect(field("Login").value).toBe("carol");
     fireEvent.click(button("Add"));
     await (await one(sent, 2)).land(undefined);
-    expect(screen.queryByLabelText("login to add")).toBeNull();
+    expect(screen.queryByLabelText("Login")).toBeNull();
   });
 });
 

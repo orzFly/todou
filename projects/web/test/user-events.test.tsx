@@ -350,6 +350,7 @@ describe("invalidationsFor (SSE → invalidation descriptors)", () => {
       { key: ["user-issues"], scope: "refetch" },
       { key: ["members", "p"], scope: "refetch" },
       { key: ["access-denials", "p"], scope: "refetch" },
+      { key: ["invites", "p"], scope: "refetch" },
       { key: ["projects"], scope: "refetch" },
       { key: ["agent-memberships"], scope: "refetch" },
       { key: ["reference-directory"], scope: "refetch" },

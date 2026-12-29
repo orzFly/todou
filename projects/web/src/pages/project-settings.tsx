@@ -11,7 +11,7 @@ import { Label } from "@orz/ui/components/label";
 import { List, ListItem } from "@orz/ui/components/list";
 import { Switch } from "@orz/ui/components/switch";
 import { Textarea } from "@orz/ui/components/textarea";
-import { Timestamp } from "@orz/ui/components/timestamp";
+import { Timestamp, useTimestampOptions } from "@orz/ui/components/timestamp";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import {
   useMutation,
@@ -25,10 +25,10 @@ import {
   type Autolink,
   enumValue,
   formatRef,
+  type Invite,
   type LabelCreateInput,
   type Label as LabelEntity,
   type LabelUpdateInput,
-  Login,
   MEMBER_ROLES,
   type Member,
   type MemberRole,
@@ -50,6 +50,7 @@ import {
   accessDenialsQuery,
   agentsQuery,
   api,
+  invitesQuery,
   labelsQuery,
   labelUsageQuery,
   membersQuery,
@@ -59,9 +60,9 @@ import {
   useNotRefused,
 } from "@/api/queries.ts";
 import { referenceConfigQuery } from "@/api/references.ts";
-import { userQuery } from "@/api/users.ts";
 import { LabelChip } from "@/components/issue/label-chip.tsx";
 import { PageRefused } from "@/components/page-failure.tsx";
+import { AddPersonDialog } from "@/components/settings/add-person-dialog.tsx";
 import { RolePicker } from "@/components/settings/role-picker.tsx";
 import { StatusesSection } from "@/components/settings/statuses-section.tsx";
 import { projectSettings } from "@/components/settings-categories.ts";
@@ -73,14 +74,13 @@ import { PageHead } from "@/components/shared/page-head.tsx";
 import { projectIconFallback } from "@/components/shared/project-icon.tsx";
 import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
-import { UserOption } from "@/components/shared/user-picker.tsx";
 import {
   CAPITALS_FIELD,
   useComposedInput,
   VERBATIM_FIELD,
 } from "@/lib/composed-input.ts";
+import { expiresIn } from "@/lib/expires-in.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
-import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { labelColorFor, PRESET_COLORS } from "@/lib/labels.ts";
 import { useNavCurrent } from "@/lib/nav-current.ts";
 import { cappedRole } from "@/lib/roles.ts";
@@ -159,6 +159,7 @@ export function ProjectMembersSettingsPage() {
   return (
     <div className="space-y-8">
       <MembersSection slug={slug} />
+      <InviteLinksSection slug={slug} />
       <AccessDenialsSection slug={slug} />
     </div>
   );
@@ -878,7 +879,6 @@ export function MembersSection({ slug }: { slug: string }) {
   // Only the removal dialog names the project; the page shell has it cached.
   const project = useQuery(projectQuery(slug));
   const queryClient = useQueryClient();
-  const [addingPerson, setAddingPerson] = useState(false);
   // A person whose machines here would leave with them: asked before.
   const [confirming, setConfirming] = useState<{
     member: Member;
@@ -931,14 +931,6 @@ export function MembersSection({ slug }: { slug: string }) {
     onError: (error, vars) =>
       toastFailure(`Couldn't remove ${displayNameOf(vars.member.user)}`, error),
   });
-  const addPerson = useMutation({
-    mutationFn: (vars: { slug: string; login: string; role: MemberRole }) =>
-      api.addMember(vars.slug, { login: vars.login, role: vars.role }),
-    // Not returned: the form would wait for the list to be read again.
-    onSuccess: (_data, vars) => {
-      invalidate(vars.slug);
-    },
-  });
 
   const rows = members.data;
   // The same rule `projectRoleOf` applies server-side: an instance admin is
@@ -981,27 +973,10 @@ export function MembersSection({ slug }: { slug: string }) {
               setRole.mutate({ slug, userId: agent.id, role: addAgentRole });
             }}
           />
-          {iAmAdmin && !addingPerson && (
-            <Button
-              variant="outline"
-              onClick={() => setAddingPerson(true)}
-              {...focusHome("add-person")}
-            >
-              <PlusIcon /> Add person
-            </Button>
-          )}
+          {iAmAdmin && <AddPersonDialog slug={slug} />}
         </div>
       </PageHead>
       <div className="todou-settings-group">
-        {iAmAdmin && addingPerson && (
-          <AddPersonForm
-            busy={addPerson.isPending}
-            onClose={() => setAddingPerson(false)}
-            onAdd={(login, role) =>
-              addPerson.mutateAsync({ slug, login, role })
-            }
-          />
-        )}
         <MemberList groups={groups} {...rowProps} />
         <div className="flex justify-end">
           <RolePermissionsDialog />
@@ -1246,111 +1221,93 @@ function RoleCell({
 }
 
 /**
- * Add by exact login. No directory, no search box: a picker over every
- * account on the instance is a different thing to hand a project admin than
- * the ability to confirm one login they already knew.
+ * The invite links that still work (T-674), under the members they bring in.
+ * An admin's alone, as the server has it, so nobody else asks for them.
  */
-function AddPersonForm({
-  busy,
-  onAdd,
-  onClose,
-}: {
-  busy: boolean;
-  /** Settles once the write does; the form closes only if it succeeded. */
-  onAdd: (login: string, role: MemberRole) => Promise<unknown>;
-  onClose: () => void;
-}) {
-  const [login, setLogin] = useState("");
-  const [role, setRole] = useState<MemberRole>("reporter");
-  useDirtySource(() => login.trim() !== "");
-  const added = useAnsweredSave(() => ({ login: login.trim(), role }), onClose);
-  const refused = useRefusedSave({
-    fields: ["login"],
-    about: { conflict: "login", not_found: "login" },
-  });
-  // Who the login names, shown before Add (T-677): this is the one user
-  // picker whose result is otherwise invisible until it has been written.
-  const [settled, setSettled] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(login), 250);
-    return () => clearTimeout(timer);
-  }, [login]);
-  // An all-digit ref reads as a user id, never a login (T-637).
-  const lookable = Login.safeParse(settled).success && !/^\d+$/.test(settled);
-  // A 404 says nothing: an account that shares no project with you reads as
-  // missing here, and Add still finds it.
-  const found = useQuery({
-    ...userQuery(settled),
-    enabled: lookable,
-    retry: false,
-  });
-  const current = lookable && settled === login;
-  const loginInput = useComposedInput(
-    login,
-    (next) => {
-      setLogin(next);
-      refused.edited("login");
+export function InviteLinksSection({ slug }: { slug: string }) {
+  return useCan(slug, "invite.list") ? <InviteLinks slug={slug} /> : null;
+}
+
+function InviteLinks({ slug }: { slug: string }) {
+  const invites = useSuspenseQuery(invitesQuery(slug));
+  const { now } = useTimestampOptions();
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  // Apart from `confirming`, so the dialog keeps its title while it fades out.
+  const [target, setTarget] = useState<Invite | null>(null);
+  const revoke = useMutation({
+    mutationFn: (vars: { slug: string; id: number; name: string }) =>
+      api.revokeInvite(vars.slug, vars.id),
+    onError: (error, vars) =>
+      toastFailure(`Couldn't revoke the link ${vars.name}`, error),
+    // Refused, it is most likely gone already, used up or revoked by another.
+    onSettled: (_data, _error, vars) => {
+      setConfirming(false);
+      queryClient.invalidateQueries({
+        queryKey: invitesQuery(vars.slug).queryKey,
+      });
     },
-    (raw) => raw.trim().toLowerCase(),
-  );
+  });
+  const nameOf = (invite: Invite) => `${invite.prefix}…`;
+
+  if (invites.data.length === 0) return null;
 
   return (
-    // A box set in the settings pane's flow is orz's frame (T-883).
-    <Frame inset asChild>
-      <form
-        className={clsx("todou-project-settings-add-person grid", FORM_WIDTH)}
-        {...focusBack("add-person")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!login.trim()) return;
-          const sent = { login: login.trim(), role };
-          const sending = refused.sending();
-          onAdd(sent.login, sent.role).then(
-            () => added(sent),
-            (reason) =>
-              refused.refuse(sending, `Couldn't add ${sent.login}`, reason),
-          );
+    <Group title="Invite links">
+      <List variant="collection" framed>
+        <ul>
+          {invites.data.map((invite) => (
+            <ListItem key={invite.id} asChild>
+              <li className="todou-setting-row todou-setting-row--list-invite flex items-center">
+                <span className="todou-setting-row-body grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
+                  <span className="todou-setting-row-name flex flex-wrap items-baseline">
+                    <span className="todou-setting-row-role">
+                      {invite.role}
+                    </span>
+                    <span>
+                      {invite.single_use
+                        ? "One person"
+                        : invite.joined === 0
+                          ? "Anyone with the link"
+                          : `Anyone with the link · ${invite.joined} joined`}
+                    </span>
+                  </span>
+                  <span className="todou-setting-row-note wrap-anywhere">
+                    <span className="todou-code">{nameOf(invite)}</span> ·{" "}
+                    {expiresIn(invite.expires_at, now)} · by{" "}
+                    {displayNameOf(invite.created_by)}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Revoke the link ${nameOf(invite)}`}
+                  onClick={() => {
+                    setTarget(invite);
+                    setConfirming(true);
+                  }}
+                >
+                  <Trash2Icon />
+                </Button>
+              </li>
+            </ListItem>
+          ))}
+        </ul>
+      </List>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={target === null ? "" : `Revoke the link ${nameOf(target)}?`}
+        confirmLabel="Revoke"
+        destructive
+        pending={revoke.isPending}
+        onConfirm={() => {
+          if (target !== null) {
+            revoke.mutate({ slug, id: target.id, name: nameOf(target) });
+          }
         }}
-      >
-        <div className="todou-project-settings-add-person-line flex flex-wrap items-center">
-          <span className="todou-note">@</span>
-          <Input
-            {...loginInput}
-            {...VERBATIM_FIELD}
-            {...refused.control("login")}
-            placeholder="their exact login"
-            aria-label="login to add"
-            className="w-56"
-            autoFocus
-          />
-          <RolePicker
-            value={role}
-            onValueChange={setRole}
-            aria-label="Role to add as"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            disabled={busy || login.trim() === ""}
-          >
-            {busy ? "Adding…" : "Add"}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-        {current && found.data !== undefined && (
-          <div
-            aria-live="polite"
-            className="todou-project-settings-add-person-found flex w-fit max-w-full items-center"
-          >
-            <UserOption user={found.data} />
-          </div>
-        )}
-        {refused.errorLine("login")}
-        {refused.failures}
-      </form>
-    </Frame>
+      />
+    </Group>
   );
 }
 
