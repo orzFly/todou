@@ -1,6 +1,7 @@
 import { Button } from "@orz/ui/components/button";
 import { Card, CardContent, CardHeader } from "@orz/ui/components/card";
 import { formatAnchorRange } from "@todou/shared";
+import { clsx } from "clsx";
 import { FileTextIcon, XIcon } from "lucide-react";
 import { type RefObject, useState } from "react";
 import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
@@ -90,7 +91,14 @@ export function SpecComposer({
       className="todou-spec-composer sticky z-20 has-[.cm-tooltip-autocomplete]:z-45"
     >
       <Card className="todou-spec-composer-card">
-        <CardHeader className="todou-spec-composer-anchor flex-nowrap">
+        <CardHeader
+          className={clsx(
+            "todou-spec-composer-anchor flex-nowrap",
+            // A phone held sideways has room for one line over the box: what
+            // the comment is on, rather than where it is (T-1294).
+            shown.length > 0 && "in-data-[low-window]:hidden",
+          )}
+        >
           <FileTextIcon className="todou-spec-composer-icon shrink-0" />
           <span className="todou-code truncate">{staging.path}</span>
           <span className="shrink-0">
@@ -108,10 +116,10 @@ export function SpecComposer({
           </Button>
         </CardHeader>
         {shown.length > 0 && (
-          <div className="todou-spec-composer-quote whitespace-pre-wrap">
+          <div className="todou-spec-composer-quote whitespace-pre-wrap in-data-[low-window]:truncate">
             {shown.join("\n")}
             {hidden > 0 && (
-              <div className="todou-spec-composer-quote-more">
+              <div className="todou-spec-composer-quote-more in-data-[low-window]:hidden">
                 … +{hidden} more line{hidden === 1 ? "" : "s"}
               </div>
             )}

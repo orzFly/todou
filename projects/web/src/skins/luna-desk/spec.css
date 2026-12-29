@@ -247,6 +247,10 @@
   .todou-spec-composer-card {
     box-shadow: var(--drop);
   }
+  /* as little as leaves a line of the text over it on a phone held sideways */
+  [data-low-window] .todou-spec-composer-card .todou-spec-composer-body {
+    padding-block: 4px 7px;
+  }
   .todou-spec-anchor-line[data-target] {
     background: color-mix(in oklab, var(--hot-lite) 45%, var(--paper));
   }

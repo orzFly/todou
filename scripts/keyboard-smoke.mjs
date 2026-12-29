@@ -1524,6 +1524,75 @@ const AS_IPHONE = `{
     asked[0] === "-webkit-touch-callout" ? asked[1] === "none" : supports(...asked);
 }`;
 /**
+ * Held sideways, a phone has room for one line over the box a spec's comment is
+ * typed in, and that is what the comment is on, from its first word (T-1294).
+ */
+for (const theme of ["default", "luna-desk"])
+  CASES.push({
+    name: `what-a-comment-is-on-sideways-in-${theme}`,
+    path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+    viewport: SIDEWAYS,
+    touch: true,
+    script: `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))})`,
+    ready: "p[data-loc]",
+    run: async (page) => {
+      await downTo(page, 600);
+      const first = await evaluate(page, () => {
+        const blocks = [...document.querySelectorAll("p[data-loc]")];
+        const at = blocks.findIndex(
+          (el) => el.getBoundingClientRect().top > innerHeight / 3,
+        );
+        const [from, to] = [blocks[at], blocks[at + 1]];
+        getSelection().setBaseAndExtent(from, 0, to, to.childNodes.length);
+        return from.innerText.slice(0, 24);
+      });
+      const button = "[data-selection-action] button";
+      await until(
+        page,
+        (q) => document.querySelector(q) !== null,
+        button,
+        button,
+      );
+      await evaluate(page, (q) => document.querySelector(q).click(), button);
+      await until(
+        page,
+        () => document.activeElement.ariaLabel === "Spec comment",
+        "the box",
+      );
+      await sleep(300);
+      await keyboard(page, SIDEWAYS, SIDEWAYS_LEFT, true);
+      await page.send("Input.insertText", { text: "One word" });
+      await sleep(600);
+      const { seen: isTypedSeen } = await evaluate(page, typedLine);
+      const quote = await evaluate(page, () => {
+        const el = document.querySelector(".todou-spec-composer-quote");
+        const { left, top, bottom, height } = el.getBoundingClientRect();
+        return {
+          says: el.innerText.slice(0, 24),
+          from: Math.round(top - visualViewport.offsetTop),
+          height: Math.round(height),
+          seen: [top + 1, bottom - 2].every((y) =>
+            el.contains(document.elementFromPoint(left + 20, y)),
+          ),
+        };
+      });
+      return {
+        ok:
+          isTypedSeen && quote.seen && quote.from >= 0 && quote.says === first,
+        saw: { isTypedSeen, first, quote },
+      };
+    },
+    faults: {
+      "all-of-its-lines": {
+        css: ".todou-spec-composer-quote{white-space:pre-wrap!important}",
+      },
+      "where-it-is-as-well": {
+        css: ".todou-spec-composer-anchor{display:flex!important}.todou-spec-composer-quote{margin-top:0!important;padding-block:6px!important}",
+      },
+    },
+  });
+
+/**
  * An iPhone's Safari as it gives a field the focus: whether the page is to be
  * scrolled for it is noted once, by the first focus it is told of in 26, and in
  * 27 by the last before it draws, with the ones that a selection set in an

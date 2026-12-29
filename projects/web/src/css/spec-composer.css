@@ -16,6 +16,10 @@
     .todou-spec-composer-quote {
       @apply mb-lip rounded-control bg-card px-2.5 py-1.5 font-mono shadow-raised text-ui-sm text-muted-foreground forced-colors:outline forced-colors:-outline-offset-1;
     }
+    /* The one line there is room for, right at the window's top (T-1294). */
+    [data-low-window] .todou-spec-composer-quote {
+      @apply mt-0.5 py-px;
+    }
     .todou-spec-composer-quote-more {
       @apply pt-0.5 text-[11px] italic;
     }
