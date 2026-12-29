@@ -2,7 +2,7 @@ import { and, isNotNull, lte, or } from "drizzle-orm";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
 import { refreshStatistics } from "../db/statistics.ts";
-import { sessions, tokens } from "../db/system-schema.ts";
+import { projectInvites, sessions, tokens } from "../db/system-schema.ts";
 import { S3Storage } from "../storage/s3.ts";
 import { repairBlocks } from "./blocks.ts";
 import { sweepMoves } from "./move/execute.ts";
@@ -67,6 +67,30 @@ export async function sweepAuthRows(
     )
     .returning({ id: tokens.id });
   return { sessions: deadSessions.length, tokens: deadTokens.length };
+}
+
+/**
+ * A link's row outlives the link, so that somebody who joined by it and opens
+ * it again is taken to the project rather than told it no longer works.
+ */
+export const DEAD_INVITE_DAYS = 30;
+
+/** Delete invite links that ended, by their date or by hand, that long ago. */
+export async function sweepInvites(
+  db: Db,
+  now: Date = new Date(),
+): Promise<number> {
+  const before = new Date(now.getTime() - DEAD_INVITE_DAYS * 24 * 60 * 60_000);
+  const dead = await db
+    .delete(projectInvites)
+    .where(
+      or(
+        lte(projectInvites.expiresAt, before),
+        lte(projectInvites.revokedAt, before),
+      ),
+    )
+    .returning({ id: projectInvites.id });
+  return dead.length;
 }
 
 /**
@@ -239,6 +263,10 @@ export async function runHousekeepingTick(ctx: AppContext): Promise<void> {
       console.log(
         `housekeeping: purged ${swept.sessions} session(s), ${swept.tokens} token(s)`,
       );
+    }
+    const invites = await sweepInvites(ctx.router.system());
+    if (invites > 0) {
+      console.log(`housekeeping: purged ${invites} invite link(s)`);
     }
   } catch (err) {
     // Sweep failures must never take the server down; the next tick retries.

@@ -11,9 +11,10 @@ const json = (res: Response): Promise<any> => res.json() as Promise<any>;
 /**
  * Every route that lists, issues, rescopes or revokes a token, or approves a
  * CLI login — the credential routes, which only a session, a forward
- * identity or a human's token holding `auth` may call (T-640) — and the
+ * identity or a human's token holding `auth` may call (T-640) — the
  * Administration routes that bind or remove a sign-in or grant instance
- * admin (T-909), each a new way in. Adding a route whose path has `/tokens`
+ * admin (T-909), each a new way in, and the two that make and revoke a
+ * project's invite links (T-674). Adding a route whose path has `/tokens`
  * in it fails the first test below until it is listed here, which is the
  * point: its author has to decide.
  */
@@ -21,6 +22,7 @@ const CREDENTIAL_ROUTES = [
   "DELETE /api/admin/users/{ref}/identities/{provider}",
   "DELETE /api/agents/{id}/tokens/{tokenId}",
   "DELETE /api/me/tokens/{id}",
+  "DELETE /api/projects/{slug}/invites/{id}",
   "GET /api/agents/{id}/tokens",
   "GET /api/me/tokens",
   "PATCH /api/me/tokens/{id}",
@@ -28,37 +30,47 @@ const CREDENTIAL_ROUTES = [
   "POST /api/auth/cli/grants",
   "POST /api/auth/cli/requests/by-code/{code}/approve",
   "POST /api/me/tokens",
+  "POST /api/projects/{slug}/invites",
   "PUT /api/admin/users/{ref}/identities/{provider}",
   "PUT /api/admin/users/{ref}/instance-admin",
 ];
 
-/** Named by path, since nothing in these paths says "token". */
+/**
+ * Named one by one, since nothing in these paths says "token". Listing a
+ * project's invite links is not here: it reads out no credential.
+ */
 const NAMED_ROUTES = [
-  "/api/auth/cli/grants",
-  "/api/auth/cli/requests/by-code/{code}/approve",
-  "/api/admin/users/{ref}/instance-admin",
-  "/api/admin/users/{ref}/identities/{provider}",
+  "DELETE /api/admin/users/{ref}/identities/{provider}",
+  "DELETE /api/projects/{slug}/invites/{id}",
+  "POST /api/auth/cli/grants",
+  "POST /api/auth/cli/requests/by-code/{code}/approve",
+  "POST /api/projects/{slug}/invites",
+  "PUT /api/admin/users/{ref}/identities/{provider}",
+  "PUT /api/admin/users/{ref}/instance-admin",
 ];
 
 /**
  * The files under `src` that reach a function minting, rescoping or
- * revoking a token, or approving a CLI login. A new file reaching one fails
+ * revoking a token or an invite link, or approving a CLI login. A new file reaching one fails
  * the census, so whoever wires it up sees this guard and the routes above.
  */
 const MINTING_FILES = [
   "routes/cli-auth.ts",
   "routes/me.ts",
+  "routes/projects.ts",
   "services/agents.ts",
   "services/cli-auth.ts",
+  "services/invites.ts",
   "services/tokens.ts",
 ];
 const MINTING_IDENTIFIERS =
-  /\b(issueToken|revokeToken|rotateToken|updateTokenScopes|approveCliAuthRequest|createCliAuthGrant)\b/;
+  /\b(issueToken|revokeToken|rotateToken|updateTokenScopes|approveCliAuthRequest|createCliAuthGrant|createInvite|revokeInvite)\b/;
 
 // Blind spots, neither of which either test can see: a route that issues a
 // credential without `/tokens` in its path is invisible to the route list
-// unless NAMED_ROUTES names it (the two CLI approvals and the three
-// Administration routes are in only because they are named), and a further
+// unless NAMED_ROUTES names it (the two CLI approvals, the three
+// Administration routes and the two for invite links are in only because they
+// are named), and a further
 // call from a file already in MINTING_FILES is invisible to the census.
 describe("credential routes need the auth capability (T-640)", () => {
   let t: TestApp;
@@ -102,11 +114,11 @@ describe("credential routes need the auth capability (T-640)", () => {
     for (const [path, ops] of Object.entries<Record<string, unknown>>(
       doc.paths,
     )) {
-      if (!path.includes("/tokens") && !NAMED_ROUTES.includes(path)) {
-        continue;
-      }
       for (const method of Object.keys(ops)) {
-        routes.push(`${method.toUpperCase()} ${path}`);
+        const route = `${method.toUpperCase()} ${path}`;
+        if (path.includes("/tokens") || NAMED_ROUTES.includes(route)) {
+          routes.push(route);
+        }
       }
     }
     routes.sort();

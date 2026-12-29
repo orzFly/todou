@@ -2,6 +2,9 @@ import { Readable } from "node:stream";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   AccessDenial,
+  Invite,
+  InviteCreated,
+  InviteCreateInput,
   Member,
   MemberAddInput,
   MemberSetInput,
@@ -10,6 +13,7 @@ import {
   ProjectRef,
   ProjectUpdateInput,
 } from "@todou/shared";
+import { requireAuthScope } from "../auth/capability.ts";
 import type { AppEnv } from "../auth/middleware.ts";
 import { ValidationFailedError } from "../errors.ts";
 import { requireCapability } from "../services/access.ts";
@@ -18,6 +22,11 @@ import {
   removeDenial,
   setDenial,
 } from "../services/access-denials.ts";
+import {
+  createInvite,
+  listInvites,
+  revokeInvite,
+} from "../services/invites.ts";
 import {
   addMemberByLogin,
   listMembers,
@@ -48,6 +57,11 @@ const memberParams = z.object({
 
 const jsonBody = <T extends z.ZodType>(schema: T) => ({
   content: { "application/json": { schema } },
+});
+
+const inviteParams = z.object({
+  slug: ProjectRef,
+  id: z.coerce.number().int().positive(),
 });
 
 /** Same shape as `POST /me/avatar`'s body. */
@@ -171,6 +185,41 @@ const removeMemberRoute = createRoute({
   summary: `Remove a member, never yourself ${roleTag("member.remove")}`,
   request: { params: memberParams },
   responses: { 204: { description: "Member removed" } },
+});
+
+const listInvitesRoute = createRoute({
+  method: "get",
+  path: "/{slug}/invites",
+  summary: `Invite links that still work, newest first ${roleTag("invite.list")}`,
+  request: { params: slugParam },
+  responses: {
+    200: { description: "Invites", ...jsonBody(z.array(Invite)) },
+  },
+});
+
+const createInviteRoute = createRoute({
+  method: "post",
+  path: "/{slug}/invites",
+  middleware: [requireAuthScope],
+  summary: `Make an invite link; its token is in this answer and in no other ${roleTag("invite.manage")}`,
+  description:
+    "The link is `/invite/{token}` on the web client. It brings whoever " +
+    "signs in and presses Join into the project, in a role below admin, for " +
+    "as long as the person who made it is an admin here. 400 " +
+    "`wrong_auth_mode` in single mode, which has nobody to invite.",
+  request: { params: slugParam, body: jsonBody(InviteCreateInput) },
+  responses: {
+    201: { description: "Invite made", ...jsonBody(InviteCreated) },
+  },
+});
+
+const revokeInviteRoute = createRoute({
+  method: "delete",
+  path: "/{slug}/invites/{id}",
+  middleware: [requireAuthScope],
+  summary: `Revoke an invite link, whoever made it ${roleTag("invite.manage")}`,
+  request: { params: inviteParams },
+  responses: { 204: { description: "Invite revoked" } },
 });
 
 const listDenialsRoute = createRoute({
@@ -299,6 +348,33 @@ export function projectRoutes() {
   app.openapi(removeMemberRoute, async (c) => {
     const { slug, userId } = c.req.valid("param");
     await removeMember(c.get("appCtx"), c.get("user"), slug, userId);
+    return c.body(null, 204);
+  });
+
+  app.openapi(listInvitesRoute, async (c) => {
+    return c.json(
+      await listInvites(
+        c.get("appCtx"),
+        c.get("user"),
+        c.req.valid("param").slug,
+      ),
+      200,
+    );
+  });
+
+  app.openapi(createInviteRoute, async (c) => {
+    const invite = await createInvite(
+      c.get("appCtx"),
+      c.get("user"),
+      c.req.valid("param").slug,
+      c.req.valid("json"),
+    );
+    return c.json(invite, 201);
+  });
+
+  app.openapi(revokeInviteRoute, async (c) => {
+    const { slug, id } = c.req.valid("param");
+    await revokeInvite(c.get("appCtx"), c.get("user"), slug, id);
     return c.body(null, 204);
   });
 

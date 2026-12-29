@@ -40,6 +40,7 @@ import { externalImageUrlRoutes } from "./routes/external-image-urls.ts";
 import { identityRoutes } from "./routes/identities.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
 import { insightsRoutes } from "./routes/insights.ts";
+import { invitePublicRoutes, inviteRoutes } from "./routes/invites.ts";
 import { issueWatchRoutes } from "./routes/issue-watch.ts";
 import { issueRoutes } from "./routes/issues.ts";
 import { labelRoutes } from "./routes/labels.ts";
@@ -211,6 +212,9 @@ export function createApp(ctx: AppContext) {
   // Public for the same reason: bootstrapping a machine that has no todou
   // credentials yet is exactly what these downloads are for.
   api.route("/", cliDistRoutes(ctx));
+  // Public because whoever holds a link may have no account yet, and the page
+  // says who sent it and for what before it asks them to sign in (T-674).
+  api.route("/", invitePublicRoutes());
   // Before the auth guard on purpose: sub-requests re-enter the app and
   // are authorized individually, and an unauthenticated mixed batch (the
   // login page pairs /auth/mode with /me) must degrade per item — a 401
@@ -232,7 +236,8 @@ export function createApp(ctx: AppContext) {
         "or any agent for an instance admin. With agents:create as well, " +
         "an agent that does not exist yet is created on first use, owned " +
         "by the token's holder. Listing, issuing, rescoping and revoking " +
-        "tokens, and approving CLI logins, need a browser session or a " +
+        "tokens, approving CLI logins, and making and revoking a project's " +
+        "invite links need a browser session or a " +
         "human's token holding the auth scope; any token can read, " +
         "rotate and revoke itself through /me/token.",
     },
@@ -261,6 +266,7 @@ export function createApp(ctx: AppContext) {
   api.route("/", meRoutes());
   api.route("/", identityRoutes());
   api.route("/", inboxRoutes());
+  api.route("/", inviteRoutes());
   api.route("/", muteRoutes());
   api.route("/", myMacroRoutes());
   api.route("/", userRoutes());
