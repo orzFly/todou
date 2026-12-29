@@ -192,6 +192,11 @@ const PINNED_BY_A_SKIN: typeof PINNED = {
     html: `<div class="orz-dialog-content"><h2 class="orz-dialog-title"></h2></div>`,
     ground: ".orz-dialog-title",
   },
+  ":is(.orz-popover-content, .orz-dropdown-menu-sub-content)[data-short] .orz-dropdown-menu-filter-box":
+    {
+      html: `<div class="orz-popover-content" data-short=""><div class="orz-dropdown-menu-filter-box"></div></div>`,
+      ground: ".orz-dropdown-menu-filter-box",
+    },
   ".todou-page-main nav:has(> .orz-tree)::before": {
     html: `<main class="todou-page-main"><nav><div class="orz-tree"></div></nav></main>`,
     ground: "nav::before",

@@ -706,13 +706,11 @@
     padding-top: 36px;
     background: linear-gradient(180deg, var(--pane-top), var(--pane-end));
   }
-  /* Behind it, for Safari on iOS alone: it paints both its bars with the one
-     colour the sheet has, so the middle of the pane's, which is a step from
-     either end (T-1169). */
-  @supports (-webkit-touch-callout: none) {
-    .orz-sheet-content:has(> .todou-home-sidebar-places--host-sheet) {
-      background-color: color-mix(in oklab, var(--pane-top), var(--pane-end));
-    }
+  /* What Safari on iOS is to paint its two bars with, as it finds no colour in
+     a gradient: each end of the pane's (T-1169). */
+  .orz-sheet-content:has(> .todou-home-sidebar-places--host-sheet) {
+    --orz-bar-edge-top: var(--pane-top);
+    --orz-bar-edge-bottom: var(--pane-end);
   }
   .todou-home-sidebar-places--host-sheet > .orz-nav-list::before {
     content: "Home";

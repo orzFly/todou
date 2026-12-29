@@ -15,22 +15,21 @@ import { type TodouLook, todouLook } from "./todou-look.ts";
  * `LocalFrameView::fixedContainerEdges`).
  *
  * While a dialog or a sheet is open, orz lays strips along both edges for
- * Safari to read, which draw nothing (UI-728). They take the
- * `background-color` of the scrim, and that of a surface that reaches the
- * edge. So each of these has to have one that goes with what is seen of it.
+ * Safari to read, which draw nothing (UI-728). It reads what they are to be off
+ * the page: the header with the scrim over it, or the title bar of a surface
+ * that reaches the edge (UI-745). A gradient it cannot read, and takes what the
+ * skin says in `--orz-bar-edge-*`, or else the plain `background-color`, so
+ * each of these has to have one that goes with what is seen of it.
  *
- * iOS gets a colour under the header, one behind the pane of places and no
- * grey on a scrim, by a condition that only WebKit there meets. No other
- * browser shows what any of them is for, which makes them look like ones to
- * tidy away; and none of them is to change for it: the header's colour is a
- * line along its edge on a screen at 125%. By WebKit's source the strips are
- * found before a scrim's filter is, and the grey could come back on iOS; that
- * has not been looked at there.
+ * iOS gets a colour under the header and no grey on a scrim, by a condition
+ * that only WebKit there meets. No other browser shows what any of this is for,
+ * which makes it look like something to tidy away; and none of them is to
+ * change for it: the header's colour is a line along its edge on a screen at
+ * 125%. By WebKit's source the strips are found before a scrim's filter is, and
+ * the grey could come back on iOS; that has not been looked at there.
  *
- * What it cannot see: the bars themselves, and a skin's part other than these
- * that is pinned to an edge. Nor that a surface may be of two colours, as Luna
- * Desk's sheets from the side are, blue in the title bar and pale below: the
- * strips have one for both edges.
+ * What it cannot see: the bars themselves, which `scripts/safari-bars.mjs` works
+ * out, and a skin's part other than these that is pinned to an edge.
  */
 const SKINS = join(process.cwd(), "src/skins");
 const skins = readdirSync(SKINS);
@@ -137,19 +136,53 @@ describe.each(skins)("what Safari's bars are painted with in %s", (skin) => {
     }
   });
 
-  it("the sheet of places has its pane's colour on iOS, and nowhere else", () => {
-    const sheet = document.createElement("div");
-    sheet.className = SURFACES[1];
-    const pane = document.createElement("nav");
-    pane.className =
-      "todou-home-sidebar-places todou-home-sidebar-places--host-sheet";
-    sheet.append(pane);
+  /**
+   * What orz cannot read, a gradient, the skin says, and what it says is what
+   * is seen beside the bar: the header under the scrim, a window's title bar,
+   * and either end of the pane of places.
+   */
+  it("what stands along an edge in a gradient has its colour said", () => {
+    const drawn = (tag: string, name: string, ...more: string[]) => {
+      const part = document.createElement(tag);
+      part.className = name;
+      for (const each of more) {
+        const child = document.createElement("div");
+        child.className = each;
+        part.append(child);
+      }
+      return part;
+    };
     const look = (root: postcss.Root, part: Element) =>
       (looks.get(root) as TodouLook).on(part, { touch: true, width: 390 });
-    const plain = groundOf(ios, "div", SURFACES[1]);
-    const covered = look(ios, pane)["background-image"] !== undefined;
-    expect(look(ios, sheet)["background-color"] !== plain).toBe(covered);
-    expect(look(others, sheet)["background-color"]).toBe(plain);
+    // Not on iOS, where the header has a colour under its gradient.
+    const isPicture = (part: Element) => {
+      const { "background-image": image, "background-color": colour } = look(
+        others,
+        part,
+      );
+      return /gradient\(/.test(image ?? "") || pictures.has(colour ?? "");
+    };
+    const said = (part: Element, edge: string) =>
+      look(ios, part)[`--orz-bar-edge-${edge}`];
+
+    const header = isPicture(drawn("header", "orz-masthead"));
+    for (const scrim of SCRIMS) {
+      const top = said(drawn("div", scrim), "top");
+      expect(top !== undefined, scrim).toBe(header);
+    }
+    const title = isPicture(drawn("h2", "orz-sheet-title"));
+    for (const surface of SURFACES) {
+      const top = said(drawn("div", surface), "top");
+      expect(top !== undefined, surface).toBe(title);
+    }
+    const places =
+      "todou-home-sidebar-places todou-home-sidebar-places--host-sheet";
+    const sheet = drawn("div", SURFACES[1], places);
+    if (!isPicture(sheet.children[0])) return;
+    const plain = drawn("div", SURFACES[1]);
+    expect(said(sheet, "top")).toMatch(COLOUR);
+    expect(said(sheet, "top")).not.toBe(said(plain, "top"));
+    expect(said(sheet, "bottom")).toMatch(COLOUR);
   });
 
   it("nothing has a backdrop filter on iOS", () => {

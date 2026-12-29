@@ -17,8 +17,9 @@
  * is clear of the bar along the foot of a phone held sideways, with nothing of
  * the cards that go by behind it coming out at its sides. What is typed
  * there, wherever on the app's pages, has no pinned bar over it in the little
- * that an on-screen keyboard leaves of the window; no headless browser raises
- * one, so the visual viewport says what it would, or the window is that low.
+ * that an on-screen keyboard leaves of the window, and what a menu's filter
+ * finds is seen there with it; no headless browser raises one, so the visual
+ * viewport says what it would, or the window is that low.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -1273,6 +1274,92 @@ CASES.push(
     editor: "[aria-label='Description']",
   }),
 );
+
+/**
+ * What a menu's filter finds is under it in the little that a keyboard leaves
+ * of a phone held sideways, and the ground of the sheet they are in goes on
+ * down to the keys (T-1255, T-1257). Luna Desk draws both itself.
+ */
+/** Safari keeps a page clear of an iPhone's corners, and a wider one floats its menus. */
+const BETWEEN_CORNERS = { ...SIDEWAYS, width: 750 };
+for (const theme of ["default", "luna-desk"])
+  CASES.push({
+    name: `filter-and-what-it-finds-in-${theme}`,
+    path: () => HOME,
+    viewport: BETWEEN_CORNERS,
+    touch: true,
+    script: `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))})`,
+    ready: 'button[aria-label="Theme"]',
+    run: async (page) => {
+      const filter = ".orz-dropdown-menu-filter-input";
+      await sleep(600);
+      await evaluate(page, () =>
+        document.querySelector('button[aria-label="Theme"]').click(),
+      );
+      await until(
+        page,
+        (q) => document.querySelector(q) !== null,
+        "the filter",
+        filter,
+      );
+      await sleep(400);
+      await tap(page, filter);
+      await keyboard(page, BETWEEN_CORNERS, SIDEWAYS_LEFT, true);
+      await page.send("Input.insertText", { text: "tess" });
+      await sleep(500);
+      const saw = await evaluate(
+        page,
+        (filter) => {
+          const { height, offsetTop } = visualViewport;
+          const isSeen = (el) => {
+            const box = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + 40,
+              box.top + box.height / 2,
+            );
+            return (
+              box.top >= offsetTop - 1 &&
+              box.bottom <= offsetTop + height + 1 &&
+              hit !== null &&
+              el.contains(hit)
+            );
+          };
+          const sheet = document.querySelector("[data-form=sheet]");
+          const { content, backgroundColor } = getComputedStyle(
+            sheet.parentElement,
+            "::after",
+          );
+          return {
+            filter: isSeen(document.querySelector(filter)),
+            found: [...sheet.querySelectorAll(".orz-filter-menu-row")]
+              .filter(isSeen)
+              .map((row) => row.innerText.split("\n")[0]),
+            below: content === "none" ? null : backgroundColor,
+            ground: getComputedStyle(sheet).backgroundColor,
+          };
+        },
+        filter,
+      );
+      return {
+        ok: saw.filter && saw.found.length > 0 && saw.below === saw.ground,
+        saw,
+      };
+    },
+    faults: {
+      "as-if-there-were-room": {
+        script:
+          'new MutationObserver(()=>document.querySelector("[data-short]")?.removeAttribute("data-short")).observe(document,{subtree:true,attributes:true,attributeFilter:["data-short"]})',
+      },
+      ...(theme === "luna-desk" && {
+        "filter-goes-by": {
+          css: ".orz-dropdown-menu-filter-box{position:relative!important}",
+        },
+        "page-shows-below": {
+          css: "[data-radix-popper-content-wrapper]::after{content:none!important}",
+        },
+      }),
+    },
+  });
 
 /** Held upright, and on a tablet, there is room for them all. */
 const LOW_THOUGH_IT_IS_NOT = `Object.defineProperty(visualViewport,"scale",{get:()=>0.3})`;

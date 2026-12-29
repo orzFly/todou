@@ -24,7 +24,8 @@
     .todou-spec-toolbar:not([data-loading]),
     .todou-page-main nav:has(> .orz-tree)::before,
     .orz-card-header.todou-spec-file-head,
-    .orz-dialog-title:not([data-in-bar]) {
+    .orz-dialog-title:not([data-in-bar]),
+    .orz-dropdown-menu-filter-box {
       background-color: Canvas;
     }
     /* A border's gradient, which these are drawn with from one side of the

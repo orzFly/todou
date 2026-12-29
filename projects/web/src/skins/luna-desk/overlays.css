@@ -164,6 +164,13 @@
     border: 0;
     background: var(--caption-idle);
   }
+  /* In a sheet that a phone's keyboard leaves little height, which scrolls
+     whole, it stays over the rows: at the very top, as it has no lip round it. */
+  :is(.orz-popover-content, .orz-dropdown-menu-sub-content)[data-short]
+  .orz-dropdown-menu-filter-box {
+    position: sticky;
+    top: 0;
+  }
   .orz-dropdown-menu-filter-icon {
     position: absolute;
     left: 14px;
@@ -323,6 +330,9 @@
   .orz-dialog-overlay,
   .orz-sheet-overlay--overlay-dim,
   .orz-modal-page-scrim {
+    /* The status bar's: the header's blue with the scrim over it, which orz
+       cannot read off a gradient (T-1272). */
+    --orz-bar-edge-top: color-mix(in srgb, var(--dim) 30%, var(--b));
     background: color-mix(in oklab, var(--dim) 30%, transparent);
   }
   @supports not (-webkit-touch-callout: none) {
@@ -334,6 +344,8 @@
   }
   .orz-dialog-content {
     --orz-background: var(--face);
+    /* its title bar's, as a sheet's below */
+    --orz-bar-edge-top: var(--b);
     gap: 12px;
     padding: 0 14px 14px;
     border: 3px solid var(--b);
@@ -367,6 +379,15 @@
     margin: 0 -14px;
     padding: 6px 34px 6px 10px;
     background: var(--caption);
+  }
+  /* Their words are an item of a row, which is as wide as the longest of them:
+     one that is longer than the line, a file's name, breaks. */
+  .orz-dialog-title:not([data-in-bar]),
+  .orz-sheet-title,
+  .orz-card-title,
+  .orz-empty-state-title,
+  .orz-empty-state-description {
+    overflow-wrap: anywhere;
   }
   .orz-dialog-title-bar {
     display: flex;
@@ -685,6 +706,7 @@
   /* ---- sheets, windows and pages that open over one: each is a window ---- */
   .orz-sheet-content {
     --orz-background: var(--face);
+    --orz-bar-edge-top: var(--b);
     gap: 0;
     border: 0 solid var(--b);
     border-radius: 0;
@@ -770,6 +792,19 @@
     stroke-width: 3;
   }
 
+  /* The ground of a menu that a phone shows as a sheet runs on under it, down
+     to the keyboard: an iPhone shows the page between the two (T-1257). */
+  [data-radix-popper-content-wrapper]:has(
+    > [data-form="sheet"][data-over-keyboard]:not([data-state="closed"])
+  )::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 50vh;
+    pointer-events: none;
+    background: var(--paper);
+  }
   .orz-menu-sheet-title-bar {
     display: flex;
     flex: none;
