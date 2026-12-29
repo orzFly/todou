@@ -31,6 +31,7 @@ import {
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import {
   comments,
   issueEvents,
@@ -48,6 +49,7 @@ import { projectForRead, requireCapability, routeInfoOf } from "./access.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
 import { signedImages } from "./external-image/read.ts";
+import { insertComments, insertEvents } from "./insights-store/write.ts";
 import {
   contentResolver,
   owedOnce,
@@ -58,7 +60,6 @@ import {
   resolveContent,
 } from "./resolve-pass.ts";
 import { regionsInTurns } from "./spec-regions.ts";
-import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
   assertIssueWritable,
@@ -289,9 +290,8 @@ export async function pushSpec(
       })),
     );
 
-    const eventRows = await tx
-      .insert(issueEvents)
-      .values({
+    const eventRows = await insertEvents(tx, [
+      {
         projectId: project.id,
         issueId: issue.id,
         actorId: actor.id,
@@ -304,11 +304,8 @@ export async function pushSpec(
           removed,
         },
         agentContext,
-      })
-      // `created_at` comes back as µs text, not as the driver's Date: a
-      // Date carries milliseconds only, and entries sharing a millisecond
-      // are exactly what a cursor has to be able to tell apart.
-      .returning({ id: issueEvents.id, ts: microIso(issueEvents.createdAt) });
+      },
+    ]);
     const event = eventRows[0];
     if (!event) throw new Error("event insert returned no row");
 
@@ -429,17 +426,16 @@ export async function withdrawSpec(
           `the current spec v${current.number} is ${locked.specReviewStatus}; only an unreviewed spec can be withdrawn — refresh before retrying`,
         );
       }
-      const [event] = await tx
-        .insert(issueEvents)
-        .values({
+      const [event] = await insertEvents(tx, [
+        {
           projectId: project.id,
           issueId: issue.id,
           actorId: actor.id,
           type: "spec_withdrawn",
           payload: { version: current.number, reason: input.reason ?? null },
           agentContext,
-        })
-        .returning({ id: issueEvents.id, ts: microIso(issueEvents.createdAt) });
+        },
+      ]);
       if (!event) throw new Error("event insert returned no row");
       await tx
         .update(issues)
@@ -921,19 +917,17 @@ export async function submitSpecReview(
 
     const commentIds: number[] = [];
     if (anchored.length > 0) {
-      const inserted = await tx
-        .insert(comments)
-        .values(
-          anchored.map((a) => ({
-            projectId: project.id,
-            issueId: issue.id,
-            authorId: actor.id,
-            body: a.body,
-            component: { type: "spec_comment" as const, anchor: a.anchor },
-            agentContext,
-          })),
-        )
-        .returning({ id: comments.id });
+      const inserted = await insertComments(
+        tx,
+        anchored.map((a) => ({
+          projectId: project.id,
+          issueId: issue.id,
+          authorId: actor.id,
+          body: a.body,
+          component: { type: "spec_comment" as const, anchor: a.anchor },
+          agentContext,
+        })),
+      );
       for (const [index, row] of inserted.entries()) {
         commentIds.push(row.id);
         const texts = annotations[index];
@@ -949,16 +943,15 @@ export async function submitSpecReview(
 
     let summaryCommentId: number | null = null;
     if (summary !== undefined) {
-      const inserted = await tx
-        .insert(comments)
-        .values({
+      const inserted = await insertComments(tx, [
+        {
           projectId: project.id,
           issueId: issue.id,
           authorId: actor.id,
           body: summary.storedText,
           agentContext,
-        })
-        .returning({ id: comments.id });
+        },
+      ]);
       const row = inserted[0];
       if (!row) throw new Error("summary comment insert returned no row");
       summaryCommentId = row.id;
@@ -989,9 +982,8 @@ export async function submitSpecReview(
       );
     }
 
-    const eventRows = await tx
-      .insert(issueEvents)
-      .values({
+    const eventRows = await insertEvents(tx, [
+      {
         projectId: project.id,
         issueId: issue.id,
         actorId: actor.id,
@@ -1003,8 +995,8 @@ export async function submitSpecReview(
           annotation_count: anchored.length,
         },
         agentContext,
-      })
-      .returning();
+      },
+    ]);
     const event = eventRows[0];
     if (!event) throw new Error("event insert returned no row");
 
@@ -1134,17 +1126,16 @@ export async function resolveSpecComments(
       .set({ resolvedAt: now, resolvedBy: actor.id })
       .where(inArray(comments.id, ids));
 
-    const eventRows = await tx
-      .insert(issueEvents)
-      .values({
+    const eventRows = await insertEvents(tx, [
+      {
         projectId: project.id,
         issueId: issue.id,
         actorId: actor.id,
         type: "spec_comments_resolved",
         payload: { comment_ids: ids, paths },
         agentContext,
-      })
-      .returning();
+      },
+    ]);
     const event = eventRows[0];
     if (!event) throw new Error("event insert returned no row");
 

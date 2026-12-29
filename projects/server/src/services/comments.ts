@@ -16,7 +16,8 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
-import { comments, issueEvents, issues } from "../db/project-schema.ts";
+import { microIso } from "../db/micro-iso.ts";
+import { comments, issues } from "../db/project-schema.ts";
 import {
   ForbiddenError,
   NotFoundError,
@@ -32,6 +33,12 @@ import { commitDraftAttachments } from "./attachments.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
 import { componentTexts, signedImages } from "./external-image/read.ts";
+import {
+  forgetComment,
+  insertComments,
+  insertEvents,
+  recordRevision,
+} from "./insights-store/write.ts";
 import {
   canonicalizeComponent,
   questionCount,
@@ -49,8 +56,6 @@ import {
   recordLocalReferences,
   resolveContent,
 } from "./resolve-pass.ts";
-import { deleteRevisionsFor, recordRevision } from "./revisions.ts";
-import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
   assertIssueWritable,
@@ -141,9 +146,8 @@ export async function insertCommentInTx(
   const component = args.component ?? null;
   const issueNumber = issue.number;
 
-  const inserted = await tx
-    .insert(comments)
-    .values({
+  const inserted = await insertComments(tx, [
+    {
       projectId: project.id,
       issueId: issue.id,
       authorId: actorId,
@@ -151,8 +155,8 @@ export async function insertCommentInTx(
       kind: args.kind ?? "comment",
       component,
       agentContext,
-    })
-    .returning();
+    },
+  ]);
   const comment = inserted[0];
   if (!comment) throw new Error("comment insert returned no row");
 
@@ -475,6 +479,7 @@ export async function updateComment(
 
     await recordRevision(tx, {
       projectId,
+      issueId: row.issueId,
       subjectType: "comment",
       subjectId: row.id,
       body: row.body,
@@ -596,8 +601,7 @@ export async function deleteComment(
         counterChanged = true;
       }
     }
-    await tx.delete(comments).where(eq(comments.id, row.id));
-    await deleteRevisionsFor(tx, projectId, "comment", row.id);
+    await forgetComment(tx, { id: row.id, issueId: row.issueId, projectId });
   });
   ctx.bus.publish(projectId, {
     entity: "timeline",
@@ -689,17 +693,16 @@ export async function settleHiddenInTx(
         other: null,
         declined: true,
       }));
-      const inserted = await tx
-        .insert(issueEvents)
-        .values({
+      const inserted = await insertEvents(tx, [
+        {
           projectId: args.projectId,
           issueId: args.issueId,
           actorId: args.actorId,
           type: "question_answered",
           payload: { comment_id: row.id, answers, via: "hide" },
           agentContext: args.agentContext,
-        })
-        .returning();
+        },
+      ]);
       const event = inserted[0];
       if (!event) throw new Error("event insert returned no row");
       declined.push(row.id);
@@ -733,9 +736,8 @@ export async function settleHiddenInTx(
       .update(comments)
       .set({ resolvedAt: new Date(), resolvedBy: args.actorId })
       .where(inArray(comments.id, resolved));
-    const inserted = await tx
-      .insert(issueEvents)
-      .values({
+    const inserted = await insertEvents(tx, [
+      {
         projectId: args.projectId,
         issueId: args.issueId,
         actorId: args.actorId,
@@ -745,8 +747,8 @@ export async function settleHiddenInTx(
         // disappeared is indistinguishable from one that was answered.
         payload: { comment_ids: resolved, paths, via: "hide" },
         agentContext: args.agentContext,
-      })
-      .returning();
+      },
+    ]);
     const event = inserted[0];
     if (!event) throw new Error("event insert returned no row");
     await tx

@@ -27,6 +27,7 @@ import {
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import {
   comments,
   issueEvents,
@@ -62,7 +63,6 @@ import {
   unreadIssueState,
 } from "./reads.ts";
 import { currentRefPrefixes } from "./references.ts";
-import { microIso } from "./timeline.ts";
 import { live } from "./trash.ts";
 
 type GroupSlice = {

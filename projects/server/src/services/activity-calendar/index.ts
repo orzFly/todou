@@ -9,6 +9,7 @@ import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { UserRow } from "../../auth/pat.ts";
 import type { AppContext } from "../../bootstrap.ts";
 import type { Db } from "../../db/driver.ts";
+import { microIso } from "../../db/micro-iso.ts";
 import { issueMoves, projects, users } from "../../db/system-schema.ts";
 import { ConflictError } from "../../errors.ts";
 import {
@@ -22,7 +23,6 @@ import { PREVIEW_SOURCE_CHARS, previewOf } from "../body-preview.ts";
 import { localDateBoundarySql, rowsFrom } from "../calendar.ts";
 import { authorHiddenCondition } from "../cross-references.ts";
 import { currentPrefixes } from "../reference-directory.ts";
-import { microIso } from "../timeline.ts";
 import { resolveVisibleUser } from "../users.ts";
 import { type ActivityBucketPlan, buildActivityBuckets } from "./buckets.ts";
 import {

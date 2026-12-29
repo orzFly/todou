@@ -25,6 +25,7 @@ import { z } from "zod";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import {
   comments,
   issueEvents,
@@ -49,7 +50,6 @@ import {
 } from "./cross-references.ts";
 import { endedSnoozes, type MuteContext, silenced } from "./mutes.ts";
 import { SETTLING_EVENT_TYPES } from "./questions.ts";
-import { microIso } from "./timeline.ts";
 import { cardInScope, live } from "./trash.ts";
 
 /**

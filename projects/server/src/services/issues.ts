@@ -38,6 +38,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import {
   issueAssignees,
   issueEvents,
@@ -88,6 +89,7 @@ import {
   type ListCursor,
 } from "./cursor.ts";
 import { signedImages } from "./external-image/read.ts";
+import { insertEvents, recordRevision } from "./insights-store/write.ts";
 import { toLabel } from "./labels.ts";
 import { metadataEntriesByIssue, metadataRowsFor } from "./metadata.ts";
 import { loadMuteContext } from "./mutes.ts";
@@ -103,9 +105,7 @@ import {
   recordLocalReferences,
   resolveContent,
 } from "./resolve-pass.ts";
-import { recordRevision } from "./revisions.ts";
 import { toStatus, toStatuses } from "./statuses.ts";
-import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
   assertIssueWritable,
@@ -639,17 +639,16 @@ export async function createIssue(
           input.label_ids.map((labelId) => ({ issueId: issue.id, labelId })),
         );
     }
-    const opened = await tx
-      .insert(issueEvents)
-      .values({
+    const opened = await insertEvents(tx, [
+      {
         projectId: project.id,
         issueId: issue.id,
         actorId: actor.id,
         type: "opened",
         payload: openedPayload,
         agentContext,
-      })
-      .returning({ id: issueEvents.id });
+      },
+    ]);
 
     events.push({
       entity: "issue",
@@ -1188,17 +1187,16 @@ export async function updateIssue(
       type: (typeof issueEvents.$inferInsert)["type"],
       payload: Record<string, unknown>,
     ) => {
-      const inserted = await tx
-        .insert(issueEvents)
-        .values({
+      const inserted = await insertEvents(tx, [
+        {
           projectId: project.id,
           issueId: before.id,
           actorId: actor.id,
           type,
           payload,
           agentContext,
-        })
-        .returning({ id: issueEvents.id });
+        },
+      ]);
       pushTimeline(inserted[0]?.id);
     };
 
@@ -1305,6 +1303,7 @@ export async function updateIssue(
       // superseded text) and deliberately emit no event.
       await recordRevision(tx, {
         projectId: project.id,
+        issueId: before.id,
         subjectType: "issue_body",
         subjectId: before.id,
         body: before.body,
@@ -1485,9 +1484,8 @@ async function setTrashed(
       throw new Error("trash write matched no row the gate let through");
     }
 
-    const inserted = await tx
-      .insert(issueEvents)
-      .values({
+    const inserted = await insertEvents(tx, [
+      {
         projectId: project.id,
         issueId: row.id,
         actorId: actor.id,
@@ -1496,8 +1494,8 @@ async function setTrashed(
         type: trashed ? "deleted" : "restored",
         payload: {},
         agentContext,
-      })
-      .returning({ id: issueEvents.id });
+      },
+    ]);
     const eventId = inserted[0]?.id;
     if (eventId !== undefined) {
       events.push({

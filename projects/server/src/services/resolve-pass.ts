@@ -51,6 +51,7 @@ import { projectMembers, projects, users } from "../db/system-schema.ts";
 import type { PublishedChange } from "../events/bus.ts";
 import { type ProjectRow, projectRoleOf, routeInfoOf } from "./access.ts";
 import type { ReferenceInputs } from "./cross-references.ts";
+import { insertEvents } from "./insights-store/write.ts";
 import { currentRefPrefix } from "./references.ts";
 import { type Address, aliasOf, currentAddressOf } from "./relocation.ts";
 import { live, referenceable } from "./trash.ts";
@@ -1323,9 +1324,8 @@ async function insertReferenceEvents(
         : []),
     ];
     if (keys.some((key) => seen.has(key))) continue;
-    const inserted = await db
-      .insert(issueEvents)
-      .values({
+    const inserted = await insertEvents(db, [
+      {
         projectId: target.id,
         issueId: card.id,
         actorId,
@@ -1338,8 +1338,8 @@ async function insertReferenceEvents(
             ? {}
             : { by_comment: from.commentId }),
         },
-      })
-      .returning({ id: issueEvents.id });
+      },
+    ]);
     const id = inserted[0]?.id;
     if (id === undefined) continue;
     created.push({

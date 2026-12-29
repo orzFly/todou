@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { microIso } from "../src/db/micro-iso.ts";
 import { comments, issues } from "../src/db/project-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
-import { microIso } from "../src/services/timeline.ts";
 import { makeTestApp, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking

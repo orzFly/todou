@@ -2,6 +2,7 @@ import { and, eq, is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db/driver.ts";
+import { microIso } from "../src/db/micro-iso.ts";
 import * as projectSchema from "../src/db/project-schema.ts";
 import {
   attachments,
@@ -22,7 +23,6 @@ import {
   ISSUE_CHILD_TABLES,
   remapPayload,
 } from "../src/services/move/copy.ts";
-import { microIso } from "../src/services/timeline.ts";
 import { makeTestApp, type TestApp } from "./helpers.ts";
 import { PNG } from "./image-fixtures.ts";
 

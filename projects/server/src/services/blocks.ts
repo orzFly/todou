@@ -32,12 +32,7 @@ import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
-import {
-  issueEvents,
-  issues,
-  projectMeta,
-  statuses,
-} from "../db/project-schema.ts";
+import { issues, projectMeta, statuses } from "../db/project-schema.ts";
 import { issueBlocks, projects } from "../db/system-schema.ts";
 import {
   BlockSelfError,
@@ -57,6 +52,7 @@ import {
   type VisibleProjects,
   visibleProjects,
 } from "./cross-references.ts";
+import { insertEvents } from "./insights-store/write.ts";
 import {
   currentPrefixes,
   globalPrefixDirectory,
@@ -874,17 +870,16 @@ async function landEvent(
       );
     const issueId = rows[0]?.id;
     if (issueId === undefined) return false;
-    const inserted = await db
-      .insert(issueEvents)
-      .values({
+    const inserted = await insertEvents(db, [
+      {
         projectId: project.id,
         issueId,
         actorId,
         type,
         payload,
         agentContext,
-      })
-      .returning({ id: issueEvents.id });
+      },
+    ]);
     const eventId = inserted[0]?.id;
     const events: ChangeEvent[] = [];
     if (eventId !== undefined) {

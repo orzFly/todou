@@ -30,8 +30,8 @@ import {
   ATTACHMENT_OWNER as OWNER,
 } from "./attachment-links.ts";
 import { encodeNameSegment } from "./attachment-names.ts";
+import { recordRevision } from "./insights-store/write.ts";
 import { formerSlugsOf } from "./projects.ts";
-import { recordRevision } from "./revisions.ts";
 import { utf8Size } from "./spec.ts";
 
 export type RelabelReport = {
@@ -254,6 +254,7 @@ type Subject =
   | {
       kind: "comment";
       commentId: number;
+      issueId: number;
       actorId: number;
       number: number;
     }
@@ -313,6 +314,7 @@ async function relabelProject(
       subject: {
         kind: "comment",
         commentId: row.id,
+        issueId: row.issueId,
         actorId: row.authorId,
         number: numberOf.get(row.issueId) ?? 0,
       },
@@ -392,6 +394,7 @@ async function write(
         .where(eq(issues.id, subject.issueId));
       await recordRevision(db, {
         projectId,
+        issueId: subject.issueId,
         subjectType: "issue_body",
         subjectId: subject.issueId,
         body: before,
@@ -406,6 +409,7 @@ async function write(
         .where(eq(comments.id, subject.commentId));
       await recordRevision(db, {
         projectId,
+        issueId: subject.issueId,
         subjectType: "comment",
         subjectId: subject.commentId,
         body: before,

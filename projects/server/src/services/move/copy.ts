@@ -1,6 +1,7 @@
 import { and, eq, inArray, max, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/driver.ts";
+import { microIso } from "../../db/micro-iso.ts";
 import {
   activityEvidence,
   attachments,
@@ -18,7 +19,6 @@ import {
   specVersionFiles,
   specVersions,
 } from "../../db/project-schema.ts";
-import { microIso } from "../timeline.ts";
 
 /** Rows per read; a card's spec files are the reason this is not unbounded. */
 const BATCH = 500;

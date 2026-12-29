@@ -39,6 +39,7 @@ import type { AnyPgColumn, PgColumn } from "drizzle-orm/pg-core";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import { comments, issueEvents, issues } from "../db/project-schema.ts";
 import { NotFoundError, ValidationFailedError } from "../errors.ts";
 import {
@@ -73,16 +74,6 @@ import {
 
 const KIND_COMMENT = 0 as const;
 const KIND_EVENT = 1 as const;
-
-/**
- * A timestamp rendered at postgres's full microsecond precision. The
- * driver's Dates only hold milliseconds, so cursors and the merge order are
- * built from this text form instead (fixed-width, so lexicographic order is
- * chronological).
- */
-export function microIso(at: AnyPgColumn | SQL): SQL<string> {
-  return sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-}
 
 /** Comma-separated `types` filter → validated set (null = no filter). */
 function parseTypes(raw: string | undefined): Set<TimelineFilterType> | null {

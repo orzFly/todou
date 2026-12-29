@@ -49,6 +49,11 @@ const DECLARED: Record<string, string> = {
   "services/insights/aggregate.ts":
     "`state.statusId` is the replay's own in-memory cursor as it steps " +
     "through the days, not the stored column",
+  "services/insights-store/write.ts":
+    "reads each card's status to replay its history from; the change of " +
+    "status is its caller's, which re-evaluates",
+  "services/insights-store/settle.ts":
+    "reads each card's status to replay its history from",
   "services/insights-settings.ts":
     "`statusId` here is a filter parameter over the project's own status " +
     "ids, deciding which ones the chart counts",

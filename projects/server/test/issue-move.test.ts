@@ -1,5 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { microIso } from "../src/db/micro-iso.ts";
 import {
   attachments,
   comments,
@@ -11,7 +12,6 @@ import {
   specVersions,
 } from "../src/db/project-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
-import { microIso } from "../src/services/timeline.ts";
 import {
   addUserWithToken,
   makeTestApp,

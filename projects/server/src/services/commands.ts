@@ -16,7 +16,7 @@ import type { Db } from "../db/driver.ts";
 import {
   comments,
   issueAssignees,
-  issueEvents,
+  type issueEvents,
   issueLabels,
   issues,
   labels,
@@ -35,6 +35,7 @@ import {
   toTimelineComment,
 } from "./comments.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
+import { insertComments, insertEvents } from "./insights-store/write.ts";
 import {
   bundleIssues,
   type StatusRow,
@@ -520,16 +521,15 @@ async function applySpecReview(
   const { tx, issue } = target;
   let summaryId: number | null = null;
   if (command.body !== undefined) {
-    const [summary] = await tx
-      .insert(comments)
-      .values({
+    const [summary] = await insertComments(tx, [
+      {
         projectId: target.projectId,
         issueId: issue.id,
         authorId: target.actorId,
         body: resolved.storedText,
         agentContext: target.agentContext,
-      })
-      .returning({ id: comments.id });
+      },
+    ]);
     if (!summary) throw new Error("summary comment insert returned no row");
     summaryId = summary.id;
     target.events.push({
@@ -559,9 +559,8 @@ async function applySpecReview(
       resolved.mentions,
     );
   }
-  const [event] = await tx
-    .insert(issueEvents)
-    .values({
+  const [event] = await insertEvents(tx, [
+    {
       projectId: target.projectId,
       issueId: issue.id,
       actorId: target.actorId,
@@ -573,8 +572,8 @@ async function applySpecReview(
         annotation_count: 0,
       },
       agentContext: target.agentContext,
-    })
-    .returning({ id: issueEvents.id });
+    },
+  ]);
   if (!event) throw new Error("event insert returned no row");
   await tx
     .update(issues)
@@ -611,17 +610,16 @@ async function applyFieldCommand(
     type: (typeof issueEvents.$inferInsert)["type"],
     payload: Record<string, unknown>,
   ) => {
-    const inserted = await tx
-      .insert(issueEvents)
-      .values({
+    const inserted = await insertEvents(tx, [
+      {
         projectId: target.projectId,
         issueId: issue.id,
         actorId: target.actorId,
         type,
         payload,
         agentContext: target.agentContext,
-      })
-      .returning({ id: issueEvents.id });
+      },
+    ]);
     const id = inserted[0]?.id;
     if (id !== undefined) {
       target.events.push({
