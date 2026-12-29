@@ -4,7 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueEvents, issues } from "../src/db/project-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
 import { hideCommentsInTx } from "../src/services/comments.ts";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -846,6 +851,7 @@ describe("hidden comments", () => {
             .update(issueEvents)
             .set({ payload })
             .where(eq(issueEvents.id, event.id));
+          await settleInsights(t.ctx);
         }
         await expectOpenQuestions(number, 0);
 

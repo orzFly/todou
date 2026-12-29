@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -93,6 +93,7 @@ describe.skipIf(!PG_URL)("issue list cursors on real postgres", () => {
       await db.execute(
         sql`update issues set created_at = ${at}::timestamptz where project_id = ${projectId} and number = ${n}`,
       );
+      await settleInsights(t.ctx);
     }
   });
 
@@ -199,6 +200,7 @@ describe.skipIf(!PG_URL)("issue list sort=updated on real postgres", () => {
       await db.execute(
         sql`update issues set updated_at = ${at}::timestamptz where project_id = ${projectId} and number = ${n}`,
       );
+      await settleInsights(t.ctx);
     }
   });
 

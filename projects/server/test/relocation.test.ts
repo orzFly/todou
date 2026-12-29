@@ -12,6 +12,7 @@ import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -120,6 +121,7 @@ describe.each(PLACEMENTS)("relocation reads (%s placement)", (placement) => {
         ...(opts.idMap === undefined ? {} : { id_map: opts.idMap }),
       },
     });
+    await settleInsights(t.ctx);
 
     const system = t.ctx.router.system();
     const inserted = await system

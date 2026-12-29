@@ -1,4 +1,5 @@
 import type { TokenScope } from "@todou/shared";
+import { eq, inArray } from "drizzle-orm";
 import { type App, createApp } from "../src/app.ts";
 import {
   type AppContext,
@@ -6,8 +7,11 @@ import {
   type TestHooks,
 } from "../src/bootstrap.ts";
 import { type Config, loadConfig } from "../src/config.ts";
+import { issues } from "../src/db/project-schema.ts";
 import { DbRouter, type DbTestHooks } from "../src/db/router.ts";
-import { users } from "../src/db/system-schema.ts";
+import { projects, users } from "../src/db/system-schema.ts";
+import { routeInfoOf } from "../src/services/access.ts";
+import { settleCards } from "../src/services/insights-store/settle.ts";
 import { issueToken } from "../src/services/tokens.ts";
 import { testTmpDir } from "./setup.ts";
 
@@ -208,8 +212,70 @@ export type TestApp = {
   ctx: AppContext;
   /** POST /api/auth/login and return a Cookie header value. */
   login: () => Promise<string>;
+  /**
+   * Close the databases, once every card's rows for the insights have been
+   * compared with its history (T-1226): a write that forgot them fails here,
+   * in whichever file first makes it. A test that writes those tables itself
+   * calls `settleInsights` after, or says in `skipInsightsCheck` why not.
+   */
   cleanup: () => Promise<void>;
 };
+
+const unchecked = new WeakSet<AppContext>();
+/**
+ * The projects an app has written to. Real PostgreSQL holds other files' too,
+ * which are theirs to look after.
+ */
+const written = new WeakMap<AppContext, Set<number>>();
+
+/** Leave out the comparison `cleanup` makes. */
+export function skipInsightsCheck(t: TestApp, _reason: string): void {
+  unchecked.add(t.ctx);
+}
+
+/**
+ * Bring what the insights are counted from in line with rows a test wrote,
+ * changed or deleted itself. Returns the cards that were not.
+ */
+export async function settleInsights(
+  ctx: AppContext,
+  options: { reportOnly?: boolean } = {},
+): Promise<string[]> {
+  const wrong: string[] = [];
+  const all = await ctx.router
+    .system()
+    .select()
+    .from(projects)
+    .where(inArray(projects.id, [...(written.get(ctx) ?? [])]));
+  for (const project of all) {
+    const db = await ctx.router.forProject(routeInfoOf(project));
+    const rows = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(eq(issues.projectId, project.id));
+    if (rows.length === 0) continue;
+    const { corrected, busy } = await settleCards(
+      ctx,
+      db,
+      project.id,
+      rows.map((row) => row.id),
+      options,
+    );
+    for (const id of [...corrected, ...busy]) {
+      wrong.push(`${project.slug}: issue id ${id}`);
+    }
+  }
+  return wrong;
+}
+
+async function checkInsights(ctx: AppContext): Promise<void> {
+  const wrong = await settleInsights(ctx, { reportOnly: true });
+  if (wrong.length > 0) {
+    throw new Error(
+      `the insights' rows of ${wrong.length} card(s) do not match their history, so some write went past insights-store/write.ts: ${wrong.slice(0, 5).join(", ")}`,
+    );
+  }
+}
 
 export async function makeTestApp(
   placement: PlacementMode = "shared",
@@ -234,6 +300,13 @@ export async function makeTestApp(
     },
   });
   counters.set(ctx, slot);
+  const projectIds = new Set<number>();
+  written.set(ctx, projectIds);
+  const publish = ctx.bus.publish.bind(ctx.bus);
+  ctx.bus.publish = (projectId, event) => {
+    projectIds.add(projectId);
+    publish(projectId, event);
+  };
   const app = createApp(ctx);
   return {
     app,
@@ -247,7 +320,13 @@ export async function makeTestApp(
       if (!setCookie) throw new Error("login did not set a cookie");
       return setCookie.split(";")[0] as string;
     },
-    cleanup: () => ctx.router.close(),
+    cleanup: async () => {
+      try {
+        if (!unchecked.has(ctx)) await checkInsights(ctx);
+      } finally {
+        await ctx.router.close();
+      }
+    },
   };
 }
 

@@ -1,7 +1,12 @@
 import { PROJECT_NOT_FOUND } from "@todou/shared";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -96,6 +101,7 @@ describe.skipIf(!PG_URL)("bulk mark-as-read on real postgres", () => {
       await db.execute(
         sql`update comments set created_at = ${at}::timestamptz where id = ${id}`,
       );
+      await settleInsights(t.ctx);
     }
   }
 

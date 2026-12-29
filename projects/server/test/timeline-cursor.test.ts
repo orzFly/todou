@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -118,6 +118,7 @@ describe("timeline cursors across sub-millisecond rows", () => {
         );
       }
     }
+    await settleInsights(t.ctx);
     items = (await timeline("?limit=100")).items;
   });
 

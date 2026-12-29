@@ -22,10 +22,12 @@ import {
   getProjectActivityCalendar,
   getUserActivityCalendar,
 } from "../src/services/activity-calendar/index.ts";
+import { checkProject } from "../src/services/insights-store/upkeep.ts";
 import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -260,6 +262,7 @@ describe.each(PLACEMENTS)(
         payload: {},
         createdAt: at,
       });
+      await settleInsights(t.ctx);
     }
 
     // Mutate only after the real snapshot transaction has committed. In shared
@@ -506,7 +509,7 @@ describe.each(PLACEMENTS)(
       expectComplete(hidden);
     });
 
-    it("groups malformed known events after the snapshot without logging intentional exclusions or payloads", async () => {
+    it("groups malformed known events when they are checked, without logging intentional exclusions or payloads", async () => {
       const db = await t.ctx.router.forProject(a);
       const cards = await db
         .select()
@@ -587,22 +590,13 @@ describe.each(PLACEMENTS)(
           },
         ])
         .returning({ id: issueEvents.id });
-      let snapshotFinished = false;
-      const warningAfterSnapshot: boolean[] = [];
-      const barrier = afterSnapshot(async (projectId) => {
-        if (projectId === a.id) snapshotFinished = true;
-      });
-      const warned = vi.spyOn(console, "warn").mockImplementation(() => {
-        warningAfterSnapshot.push(snapshotFinished);
-      });
+      await settleInsights(t.ctx);
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
         for (const path of [
           projectPath(a.slug),
           userPath(subject.user.login),
         ]) {
-          snapshotFinished = false;
-          warningAfterSnapshot.length = 0;
-          warned.mockClear();
           const response = await get(path, { ...QUERY, day: diagnosticDay });
           const body = await calendar(response);
           expect(body.days.find((day) => day.date === diagnosticDay)).toEqual({
@@ -618,24 +612,25 @@ describe.each(PLACEMENTS)(
             has_more: false,
             next_cursor: null,
           });
-          expect(warned.mock.calls).toEqual([
-            [
-              "activity calendar: malformed event payloads",
-              {
-                project_id: a.id,
-                events: [
-                  { type: "opened", count: 2 },
-                  { type: "title_changed", count: 1 },
-                ],
-              },
-            ],
-          ]);
-          expect(warningAfterSnapshot).toEqual([true]);
-          expect(JSON.stringify(warned.mock.calls)).not.toContain(secret);
           expect(JSON.stringify(body)).not.toContain(secret);
         }
+        // Said once a check, and not each time somebody looks.
+        expect(warned).not.toHaveBeenCalled();
+        await checkProject(t.ctx, a);
+        expect(warned.mock.calls).toEqual([
+          [
+            "activity calendar: malformed event payloads",
+            {
+              project_id: a.id,
+              events: [
+                { type: "opened", count: 2 },
+                { type: "title_changed", count: 1 },
+              ],
+            },
+          ],
+        ]);
+        expect(JSON.stringify(warned.mock.calls)).not.toContain(secret);
       } finally {
-        barrier.mockRestore();
         warned.mockRestore();
         await db.delete(issueEvents).where(
           inArray(
@@ -643,6 +638,7 @@ describe.each(PLACEMENTS)(
             inserted.map((row) => row.id),
           ),
         );
+        await settleInsights(t.ctx);
       }
     });
 

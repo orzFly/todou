@@ -8,6 +8,7 @@ import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -273,6 +274,7 @@ describe.each(PLACEMENTS)("spec review rounds (%s placement)", (placement) => {
       })
       .returning();
     if (!event) throw new Error("fixture event missing");
+    await settleInsights(t.ctx);
     return event;
   }
 

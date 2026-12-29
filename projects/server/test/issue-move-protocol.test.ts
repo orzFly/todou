@@ -11,7 +11,7 @@ import { issueAddresses, issueMoves } from "../src/db/system-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
 import type { ActivityImportedMaxIds } from "../src/services/move/copy.ts";
 import { sweepMoves } from "../src/services/move/execute.ts";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -162,6 +162,8 @@ const expectPreservedAcrossSweeps = async (
     // the original event id, and the id map needed to finish recovery.
     expect(await movedInFor(db, projectId)).toStrictEqual(committed);
   }
+  // `addActivity` writes straight to the tables.
+  await settleInsights(t.ctx);
 };
 
 /**

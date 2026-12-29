@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -109,6 +109,7 @@ describe.skipIf(!PG_URL)("timeline cursors on real postgres", () => {
       await db.execute(
         sql`update comments set created_at = ${at}::timestamptz where id = ${created.id}`,
       );
+      await settleInsights(t.ctx);
     }
 
     items = (await timeline(1, "?limit=100")).items;

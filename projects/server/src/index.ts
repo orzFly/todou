@@ -25,6 +25,7 @@ import {
   startHousekeeping,
 } from "./services/housekeeping.ts";
 import { assignLegacyIdentities } from "./services/identities.ts";
+import { runInsightsUpkeep } from "./services/insights-store/upkeep.ts";
 import {
   copyMissing,
   DRAFT_GC_MIN_AGE_HOURS,
@@ -103,6 +104,7 @@ class ServeCommand extends ConfiguredCommand {
     // re-copy does. Starting the timer first would have the two racing.
     await runStartupChores(context);
     const backfill = runDimensionBackfill(context);
+    const insights = runInsightsUpkeep(context);
     const stopHousekeeping = startHousekeeping(context);
     const stopLoadLog = startLoadLog();
 
@@ -128,8 +130,8 @@ class ServeCommand extends ConfiguredCommand {
       process.once("SIGINT", beginShutdown);
       process.once("SIGTERM", beginShutdown);
     });
-    // It writes the batch it is on before it stops.
-    await backfill;
+    // Each writes the batch it is on before it stops.
+    await Promise.all([backfill, insights]);
     await context.router.close();
     return 0;
   }

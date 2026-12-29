@@ -4,19 +4,20 @@ import type {
   CoverageReason,
   Settings,
 } from "@todou/shared";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
 import {
   insightsSettings,
-  issueEvents,
+  issueHistories,
   issues,
   projectMeta,
+  type StoredPoint,
   statuses,
 } from "../db/project-schema.ts";
 import { DomainError } from "../errors.ts";
-import { requireCapability, routeInfoOf } from "./access.ts";
+import { type ProjectRow, requireCapability, routeInfoOf } from "./access.ts";
 import {
   calendarProvider,
   dateValue,
@@ -26,19 +27,11 @@ import {
 } from "./calendar.ts";
 import { aggregateInsights } from "./insights/aggregate.ts";
 import { buildBuckets } from "./insights/buckets.ts";
-import { type ReplayEvent, replayIssue } from "./insights/replay.ts";
 import { insightsSettingsResponse } from "./insights-settings.ts";
+import { readPoints } from "./insights-store/points.ts";
+import { turnsOf } from "./insights-store/turns.ts";
+import { ensureFilled } from "./insights-store/upkeep.ts";
 import { live } from "./trash.ts";
-
-const REPLAY_EVENT_TYPES = [
-  "opened",
-  "closed",
-  "reopened",
-  "status_changed",
-  "deleted",
-  "restored",
-  "moved_in",
-] as const;
 
 function validation(message: string, details?: unknown): DomainError {
   return new DomainError(400, "validation_failed", message, details);
@@ -69,14 +62,7 @@ type Snapshot = {
   projectCreatedAt: Date;
   settings: Settings;
   statusRows: Array<typeof statuses.$inferSelect>;
-  issueRows: Array<{ id: number; createdAt: Date; statusId: number }>;
-  eventRows: Array<{
-    id: number;
-    issueId: number;
-    type: typeof issueEvents.$inferSelect.type;
-    payload: unknown;
-    createdAt: Date;
-  }>;
+  cards: Array<ReturnType<typeof readPoints>>;
 };
 
 /** Per-call scheduling seam; never shared between requests or app instances. */
@@ -110,42 +96,18 @@ async function readSnapshot(
       .select({ createdAt: projectMeta.createdAt })
       .from(projectMeta)
       .where(eq(projectMeta.projectId, projectId));
-    const issueRows = await tx
-      .select({
-        id: issues.id,
-        createdAt: issues.createdAt,
-        statusId: issues.statusId,
-      })
-      .from(issues)
-      .where(and(eq(issues.projectId, projectId), live));
-    const eventRows = await tx
-      .select({
-        id: issueEvents.id,
-        issueId: issueEvents.issueId,
-        type: issueEvents.type,
-        payload: issueEvents.payload,
-        createdAt: issueEvents.createdAt,
-      })
-      .from(issueEvents)
-      .innerJoin(
-        issues,
-        and(
-          eq(issues.id, issueEvents.issueId),
-          eq(issues.projectId, projectId),
-          live,
-        ),
-      )
-      .where(
-        and(
-          eq(issueEvents.projectId, projectId),
-          inArray(issueEvents.type, [...REPLAY_EVENT_TYPES]),
-        ),
-      )
-      .orderBy(
-        asc(issueEvents.issueId),
-        asc(issueEvents.createdAt),
-        asc(issueEvents.id),
-      );
+    // All of them as one value: on PGlite a row costs more to hand over than
+    // to read.
+    const [stored] = rowsFrom(
+      await tx.execute(sql`
+      select coalesce(json_agg(json_build_array(${issues.id}, ${issueHistories.points})), '[]')::text as cards
+      from ${issues} left join ${issueHistories} on ${issueHistories.issueId} = ${issues.id}
+      where ${and(eq(issues.projectId, projectId), live)}
+    `),
+    );
+    const cards = JSON.parse(String(stored?.cards)) as Array<
+      [issueId: number, points: StoredPoint[] | null]
+    >;
     const meta = metaRows[0];
     if (!meta) throw new Error("project metadata is missing");
     return {
@@ -153,8 +115,9 @@ async function readSnapshot(
       projectCreatedAt: meta.createdAt,
       settings: insightsSettingsResponse(statusRows, savedRows[0]),
       statusRows,
-      issueRows,
-      eventRows,
+      cards: cards.map(([issueId, points]) =>
+        readPoints(issueId, points ?? []),
+      ),
     };
   });
 }
@@ -172,6 +135,21 @@ export async function getInsightsBurn(
     slug,
     "insights.read",
   );
+  await ensureFilled(ctx, project);
+  // The same for whoever may ask, so those waiting for one are given one.
+  return turnsOf(ctx).take(
+    actor.id,
+    () => burn(ctx, project, query, hooks),
+    hooks === undefined ? JSON.stringify([project.id, query]) : undefined,
+  );
+}
+
+async function burn(
+  ctx: AppContext,
+  project: ProjectRow,
+  query: BurnQuery,
+  hooks?: InsightsReadHooks,
+): Promise<BurnResponse> {
   const db = await ctx.router.forProject(routeInfoOf(project));
   const range = await resolveRange(db, query);
   const snapshot = await readSnapshot(db, project.id, hooks);
@@ -181,26 +159,9 @@ export async function getInsightsBurn(
     grain: query.grain,
     calendar: calendarProvider(db),
   });
-  const eventsByIssue = new Map<number, ReplayEvent[]>();
-  for (const event of snapshot.eventRows) {
-    const list = eventsByIssue.get(event.issueId) ?? [];
-    list.push({
-      id: event.id,
-      type: event.type,
-      createdAt: event.createdAt,
-      payload: event.payload,
-    });
-    eventsByIssue.set(event.issueId, list);
-  }
-  const replayed = snapshot.issueRows.map((issue) =>
-    replayIssue(
-      { id: issue.id, createdAt: issue.createdAt, statusId: issue.statusId },
-      eventsByIssue.get(issue.id) ?? [],
-    ),
-  );
   const aggregation = aggregateInsights({
     statuses: snapshot.settings.roles,
-    issues: replayed,
+    issues: snapshot.cards,
     buckets: bucketPlan.buckets,
     from: range.from,
     projectCreatedAt: snapshot.projectCreatedAt,
@@ -220,7 +181,7 @@ export async function getInsightsBurn(
     resolved_grain: bucketPlan.resolvedGrain,
     timezone: range.timezone,
     settings_version: snapshot.settings.version,
-    cohort: { mode: "current", count: snapshot.issueRows.length },
+    cohort: { mode: "current", count: snapshot.cards.length },
     history_coverage: {
       project_created_at: snapshot.projectCreatedAt.toISOString(),
       mode: "current_cohort",

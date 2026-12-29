@@ -72,6 +72,7 @@ import {
   measureImage,
   measureStored,
 } from "./image-dimensions.ts";
+import { insertEvents } from "./insights-store/write.ts";
 import { formerSlugsOf } from "./projects.ts";
 import { currentRefPrefix } from "./references.ts";
 import { aliasAddressesOf, aliasOf } from "./relocation.ts";
@@ -226,20 +227,22 @@ async function announceInTx(
   actorId: number,
   agentContext: AgentContext | null,
 ): Promise<void> {
-  await tx.insert(issueEvents).values({
-    projectId: attachment.projectId,
-    issueId,
-    actorId,
-    type: "attachment_added",
-    agentContext,
-    payload: {
-      attachment: {
-        id: attachment.id,
-        filename: attachment.filename,
-        size: attachment.size,
+  await insertEvents(tx, [
+    {
+      projectId: attachment.projectId,
+      issueId,
+      actorId,
+      type: "attachment_added",
+      agentContext,
+      payload: {
+        attachment: {
+          id: attachment.id,
+          filename: attachment.filename,
+          size: attachment.size,
+        },
       },
     },
-  });
+  ]);
   await tx
     .update(issues)
     .set({ updatedAt: new Date() })
@@ -1072,16 +1075,18 @@ export async function deleteAttachment(
       .returning({ id: attachments.id });
     if (gone.length === 0) return false;
     if (announced === null) return true;
-    await tx.insert(issueEvents).values({
-      projectId: project.id,
-      issueId: announced.id,
-      actorId: actor.id,
-      type: "attachment_deleted",
-      agentContext,
-      payload: {
-        attachment: { id: row.id, filename: row.filename, size: row.size },
+    await insertEvents(tx, [
+      {
+        projectId: project.id,
+        issueId: announced.id,
+        actorId: actor.id,
+        type: "attachment_deleted",
+        agentContext,
+        payload: {
+          attachment: { id: row.id, filename: row.filename, size: row.size },
+        },
       },
-    });
+    ]);
     await tx
       .update(issues)
       .set({ updatedAt: new Date() })

@@ -42,13 +42,17 @@ const DECLARED: Record<string, string> = {
   "services/user-issues.ts": "reads the status to render someone's card list",
   "services/unread-groups.ts":
     "reads the status to say what each group has unread",
-  "services/insights.ts": "reads each card's status to seed the burn replay",
   "services/insights/replay.ts":
     "walks a card's status history backwards; the field is that walk's " +
     "cursor, never a write",
   "services/insights/aggregate.ts":
     "`state.statusId` is the replay's own in-memory cursor as it steps " +
     "through the days, not the stored column",
+  "services/insights-store/write.ts":
+    "reads each card's status to replay its history from; the change of " +
+    "status is its caller's, which re-evaluates",
+  "services/insights-store/settle.ts":
+    "reads each card's status to replay its history from",
   "services/insights-settings.ts":
     "`statusId` here is a filter parameter over the project's own status " +
     "ids, deciding which ones the chart counts",

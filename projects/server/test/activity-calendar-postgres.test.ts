@@ -4,6 +4,7 @@ import type {
   ActivityCalendarResponse,
 } from "@todou/shared";
 import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -24,11 +25,13 @@ import {
   getUserActivityCalendar,
 } from "../src/services/activity-calendar/index.ts";
 import { rowsFrom } from "../src/services/calendar.ts";
+import { settleCards } from "../src/services/insights-store/settle.ts";
 import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
   type PlacementMode,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -299,6 +302,8 @@ for (const placement of PLACEMENTS) {
         day: string,
         extra: Partial<ActivityCalendarQuery> = {},
       ) {
+        // The cards and their evidence are written straight to the tables.
+        await settleInsights(t!.ctx);
         vi.useFakeTimers({ toFake: ["Date"] });
         vi.setSystemTime(new Date(NOW));
         try {
@@ -784,6 +789,10 @@ for (const placement of PLACEMENTS) {
                           );
                         }
                         await writer.query("COMMIT");
+                        await settleCards(t!.ctx, drizzle(writer), p.row.id, [
+                          target.id,
+                          inserted.id,
+                        ]);
                         committed = true;
                       } catch (error) {
                         await writer.query("ROLLBACK");
@@ -865,70 +874,62 @@ for (const placement of PLACEMENTS) {
         expect(countOn(response, day)?.count).toBe(2);
       });
 
-      it.each(["once", "twice"] as const)(
-        "rechecks a move token changed %s between prefetch and snapshot",
-        async (changes) => {
-          const p = fixtures[1]!;
-          const day = changes === "once" ? "2025-07-04" : "2025-07-05";
-          const c = await card(p, "move changes after system prefetch");
-          const evidenceAt = `${day}T12:00:00.123457Z`;
-          await evidence(p, c, evidenceAt, "revisions");
-          async function moveBoundary(finishedAt: string) {
-            const token = randomUUID();
-            await p.db.insert(issueEvents).values({
-              projectId: p.row.id,
-              issueId: c.id,
+      it("reads a card that is moved as its snapshot has it, without a second look", async () => {
+        const p = fixtures[1]!;
+        const day = "2025-07-04";
+        const c = await card(p, "moves as the calendar is read");
+        const evidenceAt = `${day}T12:00:00.123457Z`;
+        await evidence(p, c, evidenceAt, "revisions");
+        async function moveBoundary(finishedAt: string) {
+          const token = randomUUID();
+          await p.db.insert(issueEvents).values({
+            projectId: p.row.id,
+            issueId: c.id,
+            actorId: viewer.id,
+            type: "moved_in",
+            createdAt: timestamp(`${day}T12:00:00.123456Z`),
+            payload: { move_token: token, id_map: { comments: {} } },
+          });
+          await t!.ctx.router
+            .system()
+            .insert(issueMoves)
+            .values({
+              moveToken: token,
+              fromProjectId: fixtures[0]!.row.id,
+              fromNumber: c.number,
+              toProjectId: p.row.id,
+              toNumber: c.number,
               actorId: viewer.id,
-              type: "moved_in",
-              createdAt: timestamp(`${day}T12:00:00.123456Z`),
-              payload: { move_token: token, id_map: { comments: {} } },
+              state: "done",
+              movedAt: timestamp(`${day}T12:00:00.123456Z`),
+              finishedAt: timestamp(finishedAt),
             });
-            await t!.ctx.router
-              .system()
-              .insert(issueMoves)
-              .values({
-                moveToken: token,
-                fromProjectId: fixtures[0]!.row.id,
-                fromNumber: c.number,
-                toProjectId: p.row.id,
-                toNumber: c.number,
-                actorId: viewer.id,
-                state: "done",
-                movedAt: timestamp(`${day}T12:00:00.123456Z`),
-                finishedAt: timestamp(finishedAt),
-              });
-          }
-          await moveBoundary(`${day}T12:00:00.123456Z`);
-          expect((await calendar(p, day)).selection?.total).toBe(1);
-          const transaction = p.db.transaction.bind(p.db);
-          let attempts = 0;
-          // groupSnapshot has read moveHeads and prefetched system boundaries
-          // when it calls transaction. Commit the new head before BEGIN so the
-          // in-snapshot head check must detect the stale prefetched token.
-          const race = vi
-            .spyOn(p.db, "transaction")
-            .mockImplementation(async (callback, config) => {
-              attempts++;
-              if (attempts === 1 || changes === "twice")
-                await moveBoundary(evidenceAt);
-              return transaction(callback, config);
-            });
-          try {
-            if (changes === "twice") {
-              await expect(calendar(p, day)).rejects.toThrow(
-                "activity changed; restart the calendar",
-              );
-            } else {
-              const response = await calendar(p, day);
-              expect(response.selection?.items).toEqual([]);
-              expect(countOn(response, day)?.count).toBe(0);
+          await settleInsights(t!.ctx);
+        }
+        await moveBoundary(`${day}T12:00:00.123456Z`);
+        expect((await calendar(p, day)).selection?.total).toBe(1);
+        const transaction = p.db.transaction.bind(p.db);
+        let snapshots = 0;
+        let moves = 0;
+        const race = vi
+          .spyOn(p.db, "transaction")
+          .mockImplementation(async (callback, config) => {
+            if (config?.isolationLevel === "repeatable read") {
+              snapshots++;
+              // Its rows go with the move, so one snapshot has both or neither.
+              if (moves++ === 0) await moveBoundary(evidenceAt);
             }
-            expect(attempts).toBe(2);
-          } finally {
-            race.mockRestore();
-          }
-        },
-      );
+            return transaction(callback, config);
+          });
+        try {
+          const response = await calendar(p, day);
+          expect(response.selection?.items).toEqual([]);
+          expect(countOn(response, day)?.count).toBe(0);
+          expect(snapshots).toBe(1);
+        } finally {
+          race.mockRestore();
+        }
+      });
     },
   );
 }

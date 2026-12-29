@@ -2,7 +2,12 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comments, issueEvents } from "../src/db/project-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
-import { makeTestApp, PLACEMENTS, type TestApp } from "./helpers.ts";
+import {
+  makeTestApp,
+  PLACEMENTS,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -74,6 +79,7 @@ describe.each(PLACEMENTS)("reference anchoring (%s placement)", (placement) => {
         from_number: from.number,
       },
     });
+    await settleInsights(t.ctx);
   };
 
   const timelineOf = async (slug: string, number: number) =>
@@ -95,6 +101,10 @@ describe.each(PLACEMENTS)("reference anchoring (%s placement)", (placement) => {
   });
 
   afterAll(async () => {
+    // The moves claimed above have no record of when they ended. Only the check
+    // asks for one, and leaves out the edits made since, which their writers
+    // have counted.
+    await settleInsights(t.ctx);
     await t.cleanup();
   });
 
@@ -280,6 +290,7 @@ describe.each(PLACEMENTS)("reference anchoring (%s placement)", (placement) => {
         from_project_id: 99999,
       },
     });
+    await settleInsights(t.ctx);
 
     const target = await createIssue(B, "should stay unreferenced");
     await req(`/projects/${B}/issues/${moved.number}`, {

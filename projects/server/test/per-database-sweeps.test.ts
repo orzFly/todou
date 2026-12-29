@@ -10,6 +10,7 @@ import {
   makeTestApp,
   type PlacementMode,
   type StatementLog,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -440,6 +441,7 @@ describe("what repairBlocks still refuses", () => {
         .update(issues)
         .set({ statusId: foreign[0]?.id as number, deletedAt: new Date() })
         .where(and(eq(issues.projectId, a), eq(issues.number, blocker)));
+      await settleInsights(t.ctx);
 
       await repairBlocks(t.ctx);
       const edges = await system.select().from(issueBlocks);
@@ -527,6 +529,7 @@ describe("what repairBlocks still refuses", () => {
         .where(
           and(eq(issues.projectId, project.id), eq(issues.number, blockerC)),
         );
+      await settleInsights(t.ctx);
 
       const edges = await system.select().from(issueBlocks);
       expect(

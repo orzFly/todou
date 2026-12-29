@@ -16,7 +16,12 @@ import {
   mirrorPrefixGaps,
   syncRefPrefixMirror,
 } from "../src/services/reference-directory.ts";
-import { countStatements, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  countStatements,
+  makeTestApp,
+  skipInsightsCheck,
+  type TestApp,
+} from "./helpers.ts";
 
 const json = (cookie: string) => ({
   "content-type": "application/json",
@@ -203,6 +208,7 @@ describe("drainPendingMirrors", () => {
   });
 
   afterAll(async () => {
+    skipInsightsCheck(t, "one of its databases does not answer");
     await t.cleanup();
   });
 

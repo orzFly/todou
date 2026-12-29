@@ -23,6 +23,7 @@ import {
 } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
+import { microIso } from "../db/micro-iso.ts";
 import { issueAssignees, issues, statuses } from "../db/project-schema.ts";
 import { ValidationFailedError } from "../errors.ts";
 import {
@@ -42,7 +43,6 @@ import {
   unreadIssueState,
 } from "./reads.ts";
 import { currentRefPrefixes } from "./references.ts";
-import { microIso } from "./timeline.ts";
 import { live } from "./trash.ts";
 
 /** One project's slice of the merge, before the cut decides who survives. */

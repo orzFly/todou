@@ -5,11 +5,13 @@ import {
   type Status,
   withProgress,
 } from "@todou/shared";
-import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { eq, type SQL, sql } from "drizzle-orm";
 import type { UserRow } from "../../auth/pat.ts";
 import type { AppContext } from "../../bootstrap.ts";
 import type { Db } from "../../db/driver.ts";
-import { issueMoves, projects, users } from "../../db/system-schema.ts";
+import { microIso } from "../../db/micro-iso.ts";
+import { activityEvidence } from "../../db/project-schema.ts";
+import { projects, users } from "../../db/system-schema.ts";
 import { ConflictError } from "../../errors.ts";
 import {
   accessibleProjectRows,
@@ -19,48 +21,30 @@ import {
   routeInfoOf,
 } from "../access.ts";
 import { PREVIEW_SOURCE_CHARS, previewOf } from "../body-preview.ts";
-import { localDateBoundarySql, rowsFrom } from "../calendar.ts";
-import { authorHiddenCondition } from "../cross-references.ts";
+import { rowsFrom } from "../calendar.ts";
+import { turnsOf } from "../insights-store/turns.ts";
+import { ensureFilled, isFilled } from "../insights-store/upkeep.ts";
 import { currentPrefixes } from "../reference-directory.ts";
-import { microIso } from "../timeline.ts";
 import { resolveVisibleUser } from "../users.ts";
 import { type ActivityBucketPlan, buildActivityBuckets } from "./buckets.ts";
 import {
   activityCalendarScopeHash,
   paginateActivityCalendar,
 } from "./cursor.ts";
-import {
-  activityActorPredicate,
-  activityCommentEvidence,
-  activityEventPredicate,
-  activityMalformedEventPredicate,
-  activityRevisionEvidence,
-} from "./evidence.ts";
-import {
-  type ActivityEvidenceSource,
-  activityLegacyRevisionBoundaryPredicate,
-  activityLiveCandidatePredicate,
-  activityMembershipPredicate,
-} from "./membership.ts";
+import { activityLiveCandidatePredicate } from "./membership.ts";
 import { OneAtATime } from "./one-at-a-time.ts";
+
+/**
+ * A run of local days by its two instants. As values, not worked out in the
+ * statement: the planner would then take the year for a hundredth of itself,
+ * and be twice as long over it.
+ */
+type Window = Pick<ActivityBucketPlan, "timezone" | "from" | "to">;
 
 type Scope = { type: "project" | "user"; id: number };
 type Candidate = ActivityCard & { project_id: number };
-type MoveHead = {
-  issue_id: number;
-  project_id: number;
-  number: number;
-  event_id: number;
-  token: string | null;
-  legacy: boolean;
-};
-type LegacyMove = {
-  token: string;
-  project_id: number;
-  number: number | null;
-  state: string;
-  finished_at: string | null;
-};
+/** Whose calendar it is, for whom, and what that viewer may read. */
+type Person = { id: number; viewerId: number; readable: readonly number[] };
 
 function changed(): ConflictError {
   return new ConflictError("activity changed; restart the calendar", {
@@ -75,201 +59,36 @@ const idList = (ids: readonly number[]) =>
     sql`, `,
   );
 
-const latestMoves = (projectIds: readonly number[]) => sql`
-  select distinct on (issue_id) issue_id, id, payload
-  from issue_events where project_id in (${idList(projectIds)}) and type = 'moved_in'
-  order by issue_id, id desc`;
-
-/** Only move identities, read once before system prefetch and again in snapshot. */
-async function moveHeads(
-  db: Db,
-  projectIds: readonly number[],
-): Promise<MoveHead[]> {
-  return rowsFrom(
-    await db.execute(sql`
-    with latest_moves as (${latestMoves(projectIds)})
-    select i.id as issue_id, i.project_id, i.number, m.id as event_id,
-      m.payload ->> 'move_token' as token,
-      not (m.payload ? 'activity_imported_max_ids') as legacy
-    from issues i join latest_moves m on m.issue_id = i.id
-    where i.project_id in (${idList(projectIds)})
-      and ${activityLiveCandidatePredicate({ deletedAt: sql`i.deleted_at`, movedAt: sql`i.moved_at` })}
-    order by i.id
-  `),
-  ).map((row) => ({
-    issue_id: Number(row.issue_id),
-    project_id: Number(row.project_id),
-    number: Number(row.number),
-    event_id: Number(row.event_id),
-    token: typeof row.token === "string" ? row.token : null,
-    legacy: row.legacy === true,
-  }));
-}
-
-async function legacyMoves(
-  ctx: AppContext,
-  projectIds: readonly number[],
-  heads: MoveHead[],
-): Promise<LegacyMove[]> {
-  const tokens = heads
-    .filter((head) => head.legacy && head.token !== null)
-    .map((head) => head.token as string);
-  if (tokens.length === 0) return [];
-  // Never acquire the system handle while a project transaction is open:
-  // shared PGlite has one connection, so that would wait on its own snapshot.
-  const rows = await ctx.router
-    .system()
-    .select({
-      token: issueMoves.moveToken,
-      project_id: issueMoves.toProjectId,
-      number: issueMoves.toNumber,
-      state: issueMoves.state,
-      finished_at: microIso(issueMoves.finishedAt),
-    })
-    .from(issueMoves)
-    .where(
-      and(
-        inArray(issueMoves.toProjectId, [...projectIds]),
-        inArray(issueMoves.moveToken, tokens),
-        eq(issueMoves.state, "done"),
-      ),
-    );
-  return rows;
-}
-
 /** One definition feeds both SQL projections inside the same read snapshot. */
 function cardDayRelation(input: {
   projectIds: readonly number[];
-  actorId?: number;
-  authorHidden: SQL;
+  person?: Person;
   bornAt: string;
   cutoff: string;
-  plan: Pick<ActivityBucketPlan, "timezone" | "fromDate" | "toDate">;
-  moves: LegacyMove[];
+  plan: Window;
 }): SQL {
-  const { projectIds, actorId, authorHidden, bornAt, cutoff, plan, moves } =
-    input;
-  const membership = (
-    source: ActivityEvidenceSource,
-    id: SQL,
-    createdAt: SQL,
-  ) =>
-    activityMembershipPredicate({
-      source,
-      id,
-      createdAt,
-      issueCreatedAt: sql`i.created_at`,
-      latestMovedInId: sql`i.move_id`,
-      latestMovedInPayload: sql`i.move_payload`,
-      legacyRevisionFinishedAt: sql`i.legacy_finished_at`,
-    });
-  const comment = activityCommentEvidence({
-    id: sql`c.id`,
-    issueId: sql`c.issue_id`,
-    authorId: sql`c.author_id`,
-    createdAt: sql`c.created_at`,
-  });
-  const revisionColumns = {
-    id: sql`r.id`,
-    subjectType: sql`r.subject_type`,
-    subjectId: sql`r.subject_id`,
-    actorId: sql`r.actor_id`,
-    createdAt: sql`r.created_at`,
-  };
-  const bodyRevision = activityRevisionEvidence(revisionColumns, {
-    issueId: sql`i.id`,
-  });
-  const commentRevision = activityRevisionEvidence(revisionColumns, {
-    issueId: sql`i.id`,
-    commentId: sql`c.id`,
-  });
-  const verifiedLegacy = activityLegacyRevisionBoundaryPredicate(
-    {
-      moveToken: sql`lm.token`,
-      toProjectId: sql`lm.project_id`,
-      toNumber: sql`lm.number`,
-      state: sql`lm.state`,
-      finishedAt: sql`lm.finished_at`,
-    },
-    {
-      moveToken: sql`m.payload ->> 'move_token'`,
-      projectId: sql`i.project_id`,
-      number: sql`i.number`,
-    },
-  );
-  // The id list repeats a predicate the join already implies transitively. It
-  // is here to hand `revisions_subject_idx (project_id, subject_type,
-  // subject_id, id)` a constant leading column: measured on PGlite 17 over 48k
-  // revision rows with `enable_seqscan = off`, the join condition alone drops
-  // project_id out of the Index Cond (cost 4715, 33ms) while the list keeps it
-  // (cost 1694, 8.3ms). At default settings on a small table the two shapes
-  // tie, which is why no test asserts the plan.
-  const revisionsInGroup = sql`r.project_id = i.project_id
-        and r.project_id in (${idList(projectIds)})`;
+  const { projectIds, person, bornAt, cutoff, plan } = input;
+  // An event whose author the timeline keeps from this viewer cannot count as
+  // that author's here (T-1055), which is `authorHiddenCondition` for the one
+  // kind of evidence it is about. A project's own calendar names nobody.
+  const byPerson =
+    person === undefined
+      ? sql``
+      : sql`and e.actor_id = ${person.id}
+        and (e.other_project_id is null or e.actor_id = ${person.viewerId}
+          or e.other_project_id in (${idList(person.readable)}))`;
   return sql`
-    with latest_moves as (${latestMoves(projectIds)}),
-    legacy_moves as (
-      select * from jsonb_to_recordset(${JSON.stringify(moves)}::jsonb)
-      as lm(token text, project_id bigint, number bigint, state text, finished_at timestamptz)
-    ), live_candidates as (
-      select i.id, i.project_id, i.created_at, m.id as move_id, m.payload as move_payload,
-        lm.finished_at as legacy_finished_at
-      from issues i left join latest_moves m on m.issue_id = i.id
-      left join legacy_moves lm on ${verifiedLegacy}
-      where i.project_id in (${idList(projectIds)})
+    with activity_card_days as (
+      select timezone(${plan.timezone}, e.at)::date as date,
+        e.issue_id, max(e.at) as last_active_at
+      from ${activityEvidence} e
+      join issues i on i.id = e.issue_id and i.project_id = e.project_id
+      where e.project_id in (${idList(projectIds)})
         and ${activityLiveCandidatePredicate({ deletedAt: sql`i.deleted_at`, movedAt: sql`i.moved_at` })}
-    ), judged_events as materialized (
-      select i.id as issue_id, i.project_id, e.created_at as occurred_at, e.type, e.payload,
-        ${activityEventPredicate({ type: sql`e.type`, payload: sql`e.payload` })} as included
-      from live_candidates i join issue_events e on e.issue_id = i.id and e.project_id = i.project_id
-      where ${activityActorPredicate(sql`e.actor_id`, actorId)}
-        and not ${authorHidden}
-        and ${membership("events", sql`e.id`, sql`e.created_at`)}
-        and e.created_at >= ${localDateBoundarySql(sql`${plan.fromDate}`, plan.timezone, { earliest: true })}
-        and e.created_at < ${localDateBoundarySql(sql`${plan.toDate}`, plan.timezone, { earliest: true })}
-        and e.created_at >= ${bornAt}::timestamptz and e.created_at < ${cutoff}::timestamptz
-    ), event_candidates as (
-      -- What counts is well formed, so only the rest is looked over again:
-      -- the looking is most of what a calendar costs.
-      select issue_id, project_id, occurred_at, type, included,
-        case when included then false
-          else ${activityMalformedEventPredicate({ type: sql`type`, payload: sql`payload` })} end as malformed
-      from judged_events
-    ), activity_evidence as (
-      select issue_id, occurred_at from event_candidates where included
-      union all
-      select ${comment.issueId}, ${comment.occurredAt}
-      from live_candidates i join comments c on c.issue_id = i.id and c.project_id = i.project_id
-      where ${activityActorPredicate(comment.actorId, actorId)}
-        and ${membership("comments", sql`c.id`, sql`c.created_at`)}
-      union all
-      select ${bodyRevision.issueId}, ${bodyRevision.occurredAt}
-      from revisions r
-      join live_candidates i on r.subject_id = i.id
-      where ${revisionsInGroup}
-        and r.subject_type = 'issue_body'
-        and ${bodyRevision.predicate}
-        and ${activityActorPredicate(bodyRevision.actorId, actorId)}
-        and ${membership("revisions", sql`r.id`, sql`r.created_at`)}
-      union all
-      select ${commentRevision.issueId}, ${commentRevision.occurredAt}
-      from revisions r
-      join comments c on c.id = r.subject_id
-      join live_candidates i on c.issue_id = i.id
-      where c.project_id = i.project_id
-        and ${revisionsInGroup}
-        and r.subject_type = 'comment'
-        and ${commentRevision.predicate}
-        and ${activityActorPredicate(commentRevision.actorId, actorId)}
-        and ${membership("revisions", sql`r.id`, sql`r.created_at`)}
-    ), activity_card_days as (
-      select to_char(timezone(${plan.timezone}, occurred_at), 'YYYY-MM-DD') as date,
-        issue_id, max(occurred_at) as last_active_at
-      from activity_evidence
-      where occurred_at >= ${localDateBoundarySql(sql`${plan.fromDate}`, plan.timezone, { earliest: true })}
-        and occurred_at < ${localDateBoundarySql(sql`${plan.toDate}`, plan.timezone, { earliest: true })}
-        and occurred_at >= ${bornAt}::timestamptz and occurred_at < ${cutoff}::timestamptz
-      group by 1, issue_id
+        ${byPerson}
+        and e.at >= ${plan.from}::timestamptz and e.at < ${plan.to}::timestamptz
+        and e.at >= ${bornAt}::timestamptz and e.at < ${cutoff}::timestamptz
+      group by 1, e.issue_id
     )`;
 }
 
@@ -278,31 +97,22 @@ function cardDayRelation(input: {
  * either side of it, since a clock set back across midnight has an hour of the
  * day before after the day has begun.
  */
-function aroundDay(
-  plan: ActivityBucketPlan,
-  day: string,
-): Pick<ActivityBucketPlan, "timezone" | "fromDate" | "toDate"> {
-  const at = (days: number) =>
-    new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-  const from = at(-1);
-  const to = at(2);
+function aroundDay(plan: ActivityBucketPlan, day: string): Window {
+  const { timezone, buckets } = plan;
+  const at = buckets.findIndex((bucket) => bucket.date === day);
   return {
-    timezone: plan.timezone,
-    fromDate: from > plan.fromDate ? from : plan.fromDate,
-    toDate: to < plan.toDate ? to : plan.toDate,
+    timezone,
+    from: buckets[at - 1]?.start ?? plan.from,
+    to: buckets[at + 1]?.end ?? plan.to,
   };
 }
 
 async function groupSnapshot(
-  ctx: AppContext,
   db: Db,
   group: ProjectRow[],
   prefixes: Map<number, string | null>,
   input: {
-    actorId?: number;
-    authorHidden: SQL;
+    person?: Person;
     bornAt: string;
     cutoff: string;
     plan: ActivityBucketPlan;
@@ -315,60 +125,32 @@ async function groupSnapshot(
   const { plan } = input;
   const ids = group.map((project) => project.id);
   const byId = new Map(group.map((project) => [project.id, project]));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const heads = await moveHeads(db, ids);
-    const moves = await legacyMoves(ctx, ids, heads);
-    const result = await db.transaction(
-      async (tx) => {
-        const current = await moveHeads(tx, ids);
-        if (JSON.stringify(current) !== JSON.stringify(heads)) return null;
-        const relation = cardDayRelation({
-          ...input,
-          projectIds: ids,
-          moves,
-        });
-        // The event candidate scan supplies both activity and grouped malformed
-        // diagnostics. No second yearly scan, and no payload reaches JS/logs.
-        const aggregateRows = rowsFrom(
-          await tx.execute(sql`${relation}, annual_counts as (
+  return db.transaction(
+    async (tx) => {
+      const relation = cardDayRelation({ ...input, projectIds: ids });
+      const counts = rowsFrom(
+        await tx.execute(sql`${relation}, annual_counts as (
             select date, count(*) as count from activity_card_days group by date
           )
-          select 'day' as kind, date as key, null::bigint as project_id, count from annual_counts
-          union all
-          select 'malformed' as kind, type as key, project_id, count(*) as count
-          from event_candidates where malformed group by project_id, type
-          order by kind, project_id, key
+          select to_char(date, 'YYYY-MM-DD') as date, count from annual_counts
       `),
-        );
-        const counts = aggregateRows
-          .filter((row) => row.kind === "day")
-          .map((row) => ({ date: String(row.key), count: Number(row.count) }));
-        const diagnostics = aggregateRows
-          .filter((row) => row.kind === "malformed")
-          .map((row) => ({
-            project_id: Number(row.project_id),
-            type: String(row.key),
-            count: Number(row.count),
-          }));
-        if (
-          counts.some(
-            (row) => !Number.isSafeInteger(row.count) || row.count < 0,
-          )
-        )
-          throw new Error("activity count exceeds the response range");
-        // A new column goes on the end of this projection, never into its
-        // prefix: test/activity-calendar-postgres.test.ts matches the leading
-        // text to hang its snapshot barrier on the selection statement.
-        const selected =
-          input.day === undefined
-            ? []
-            : rowsFrom(
-                await tx.execute(sql`${cardDayRelation({
-                  ...input,
-                  plan: aroundDay(plan, input.day),
-                  projectIds: ids,
-                  moves,
-                })}
+      ).map((row) => ({ date: String(row.date), count: Number(row.count) }));
+      if (
+        counts.some((row) => !Number.isSafeInteger(row.count) || row.count < 0)
+      )
+        throw new Error("activity count exceeds the response range");
+      // A new column goes on the end of this projection, never into its
+      // prefix: test/activity-calendar-postgres.test.ts matches the leading
+      // text to hang its snapshot barrier on the selection statement.
+      const selected =
+        input.day === undefined
+          ? []
+          : rowsFrom(
+              await tx.execute(sql`${cardDayRelation({
+                ...input,
+                plan: aroundDay(plan, input.day),
+                projectIds: ids,
+              })}
         select d.issue_id, i.number, i.title,
           to_char(d.last_active_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as last_active_at,
           json_build_object('id', s.id, 'name', s.name, 'category', s.category,
@@ -380,81 +162,47 @@ async function groupSnapshot(
             from statuses o where o.project_id = i.project_id) as project_statuses
         from activity_card_days d join issues i on i.id = d.issue_id
         join statuses s on s.id = i.status_id and s.project_id = i.project_id
-        where d.date = ${input.day}
+        where d.date = ${input.day}::date
       `),
-              );
-        const cards = selected.map((row): Candidate => {
-          const projectId = Number(row.project_id);
-          const project = byId.get(projectId);
-          if (project === undefined)
-            throw new Error("activity card left its group");
-          const status = row.status as ActivityCard["status"];
-          const all = withProgress(
-            row.project_statuses as Array<
-              Pick<Status, "id" | "category" | "position">
-            >,
-          );
-          return {
-            project_id: projectId,
-            project: {
-              id: projectId,
-              slug: project.slug,
-              name: project.name,
-              issue_prefix: prefixes.get(projectId) ?? null,
-            },
-            issue_id: Number(row.issue_id),
-            number: Number(row.number),
-            title: String(row.title),
-            body_preview: previewOf(
-              String(row.title),
-              row.preview_source == null ? null : String(row.preview_source),
-            ),
-            status: {
-              ...status,
-              progress: all.find((s) => s.id === status.id)?.progress,
-            },
-            last_active_at: String(row.last_active_at),
-            url: `/projects/${encodeURIComponent(project.slug)}/issues/${Number(row.number)}`,
-          };
-        });
-        return { counts, cards, diagnostics };
-      },
-      { isolationLevel: "repeatable read", accessMode: "read only" },
-    );
-    if (result !== null) {
-      for (const id of ids) {
-        const events = result.diagnostics.filter(
-          (row) => row.project_id === id,
+            );
+      const cards = selected.map((row): Candidate => {
+        const projectId = Number(row.project_id);
+        const project = byId.get(projectId);
+        if (project === undefined)
+          throw new Error("activity card left its group");
+        const status = row.status as ActivityCard["status"];
+        const all = withProgress(
+          row.project_statuses as Array<
+            Pick<Status, "id" | "category" | "position">
+          >,
         );
-        if (events.length > 0)
-          console.warn("activity calendar: malformed event payloads", {
-            project_id: id,
-            events: events.map(({ type, count }) => ({ type, count })),
-          });
-      }
-      const missing = heads.filter(
-        (head) =>
-          head.legacy &&
-          !moves.some(
-            (move) =>
-              move.token === head.token &&
-              move.project_id === head.project_id &&
-              move.number === head.number &&
-              move.finished_at !== null,
+        return {
+          project_id: projectId,
+          project: {
+            id: projectId,
+            slug: project.slug,
+            name: project.name,
+            issue_prefix: prefixes.get(projectId) ?? null,
+          },
+          issue_id: Number(row.issue_id),
+          number: Number(row.number),
+          title: String(row.title),
+          body_preview: previewOf(
+            String(row.title),
+            row.preview_source == null ? null : String(row.preview_source),
           ),
-      );
-      for (const id of ids) {
-        const count = missing.filter((head) => head.project_id === id).length;
-        if (count > 0)
-          console.warn(
-            "activity calendar: unavailable legacy revision boundaries",
-            { project_id: id, count },
-          );
-      }
-      return result;
-    }
-  }
-  throw changed();
+          status: {
+            ...status,
+            progress: all.find((s) => s.id === status.id)?.progress,
+          },
+          last_active_at: String(row.last_active_at),
+          url: `/projects/${encodeURIComponent(project.slug)}/issues/${Number(row.number)}`,
+        };
+      });
+      return { counts, cards };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 }
 
 async function authorizedScope(
@@ -474,18 +222,23 @@ async function authorizedScope(
   );
 }
 
+/** What has to be filled in before there is an answer (T-1226). */
+type Unfilled = { unfilled: ProjectRow[] };
+
 async function calendar(
   ctx: AppContext,
   viewer: UserRow,
   scope: Scope,
   query: ActivityCalendarQuery,
   cutoff: string,
-): Promise<ActivityCalendarResponse> {
+): Promise<ActivityCalendarResponse | Unfilled> {
   const readStartedAt = new Date().toISOString();
   for (let attempt = 0; attempt < 2; attempt++) {
     if (scope.type === "user")
       await resolveVisibleUser(ctx, viewer, String(scope.id));
     const readable = await authorizedScope(ctx, viewer, scope);
+    const unfilled = readable.filter((project) => !isFilled(ctx, project));
+    if (unfilled.length > 0) return { unfilled };
     const ids = readable.map((project) => project.id);
     const system = ctx.router.system();
     const bornRows =
@@ -513,18 +266,12 @@ async function calendar(
       ids.length > 0
         ? await currentPrefixes(system, ids)
         : new Map<number, string | null>();
-    // An event whose author the timeline keeps from this viewer cannot count
-    // as that author's here (T-1055). A project's own calendar names nobody.
     // `readable` leaves a card-scoped project out, so nothing in one counts
     // as readable, which is the stricter of the two answers.
-    const authorHidden =
+    const person =
       scope.type === "user"
-        ? authorHiddenCondition({ ids: new Set(ids) }, viewer.id, {
-            type: sql`e.type`,
-            payload: sql`e.payload`,
-            actorId: sql`e.actor_id`,
-          })
-        : sql`false`;
+        ? { id: scope.id, viewerId: viewer.id, readable: ids }
+        : undefined;
     const counts = new Map<string, number>();
     const cards: Candidate[] = [];
     // Settle every group before surfacing the first failure. `perDatabase`
@@ -539,9 +286,8 @@ async function calendar(
         try {
           return {
             ok: true as const,
-            value: await groupSnapshot(ctx, db, group, prefixes, {
-              actorId: scope.type === "user" ? scope.id : undefined,
-              authorHidden,
+            value: await groupSnapshot(db, group, prefixes, {
+              person,
               bornAt,
               cutoff,
               plan,
@@ -618,10 +364,13 @@ async function calendar(
   throw changed();
 }
 
-const runs = new WeakMap<AppContext, OneAtATime<ActivityCalendarResponse>>();
+const runs = new WeakMap<
+  AppContext,
+  OneAtATime<ActivityCalendarResponse | Unfilled>
+>();
 
 /** The calendar as of when its run starts, which may be after another's. */
-function nextCalendar(
+async function nextCalendar(
   ctx: AppContext,
   viewer: UserRow,
   scope: Scope,
@@ -633,9 +382,17 @@ function nextCalendar(
     runs.set(ctx, shared);
   }
   // The whole account, since what it may read is decided from this very row.
-  return shared.run(JSON.stringify([viewer, scope, query]), () =>
-    calendar(ctx, viewer, scope, query, new Date().toISOString()),
-  );
+  const key = JSON.stringify([viewer, scope, query]);
+  for (;;) {
+    const answer = await shared.run(key, () =>
+      turnsOf(ctx).take(viewer.id, () =>
+        calendar(ctx, viewer, scope, query, new Date().toISOString()),
+      ),
+    );
+    if (!("unfilled" in answer)) return answer;
+    // Not while it is this account's turn: a large project takes seconds.
+    for (const project of answer.unfilled) await ensureFilled(ctx, project);
+  }
 }
 
 export async function getProjectActivityCalendar(

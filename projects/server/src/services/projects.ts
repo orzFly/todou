@@ -13,11 +13,13 @@ import { uniqueViolation } from "../auth/provision.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
 import {
+  activityEvidence,
   attachments,
   autolinks,
   comments,
   insightsSettings,
   issueEvents,
+  issueHistories,
   issueMentions,
   issueMetadata,
   issueMutes,
@@ -46,6 +48,7 @@ import {
   routeInfoOf,
 } from "./access.ts";
 import { announceBlockChanges, reevaluateProjectBlocks } from "./blocks.ts";
+import { INSIGHTS_VERSION } from "./insights-store/version.ts";
 import { markPendingMirror } from "./pending-mirror.ts";
 import { assertMayCreateProject } from "./project-creation.ts";
 import { mirrorRefFormat } from "./reference-directory.ts";
@@ -67,6 +70,8 @@ export const PROJECT_OWNED_TABLES = [
   issues,
   comments,
   issueEvents,
+  activityEvidence,
+  issueHistories,
   issueMetadata,
   issueReads,
   issueMutes,
@@ -235,6 +240,8 @@ async function seedProject(
     .values({
       projectId: row.id,
       blockClearStatusId: seeded.find((s) => s.name === clearName)?.id ?? null,
+      // Nothing to fill in: every card to come is written with its rows.
+      insightsVersion: INSIGHTS_VERSION,
     })
     .onConflictDoNothing();
   // Anchored at the registry row's own createdAt, not now(): the history

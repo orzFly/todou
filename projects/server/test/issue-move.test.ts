@@ -1,5 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { microIso } from "../src/db/micro-iso.ts";
 import {
   attachments,
   comments,
@@ -11,11 +12,11 @@ import {
   specVersions,
 } from "../src/db/project-schema.ts";
 import { routeInfoOf } from "../src/services/access.ts";
-import { microIso } from "../src/services/timeline.ts";
 import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -276,6 +277,7 @@ describe.each(PLACEMENTS)("issue move (%s placement)", (placement) => {
     expect(comment).toBeDefined();
     expect(event).toBeDefined();
     expect(edits).toHaveLength(2);
+    await settleInsights(t.ctx);
     return {
       events: [event!.id],
       comments: [comment!.id],
@@ -495,6 +497,7 @@ describe.each(PLACEMENTS)("issue move (%s placement)", (placement) => {
         .update(issueEvents)
         .set({ createdAt: new Date(Date.UTC(2025, 0, 10 - index)) })
         .where(eq(issueEvents.id, eventId));
+      await settleInsights(t.ctx);
       if (verdict === "request_changes")
         await personal(A, source.number, false, false);
     }
@@ -704,6 +707,7 @@ describe.each(PLACEMENTS)("issue move (%s placement)", (placement) => {
           actorId: authorId,
           body: "prior body without comments",
         });
+        await settleInsights(t.ctx);
       }
       const result = await moved(A, source.number, B);
       const copied = await history(idB, B, result.moved_to.number);
@@ -720,6 +724,7 @@ describe.each(PLACEMENTS)("issue move (%s placement)", (placement) => {
           subjectId: copied.issueId,
           body: "prior body without comments",
         });
+        await settleInsights(t.ctx);
       }
       expect(boundary).toStrictEqual({
         v: 1,
@@ -1220,6 +1225,7 @@ describe.each(PLACEMENTS)("issue move (%s placement)", (placement) => {
       .update(issueEvents)
       .set({ payload: legacyPayload })
       .where(eq(issueEvents.id, answer.id));
+    await settleInsights(t.ctx);
     const original = await history(idA, A, source.number);
     const before = await json(
       await req(

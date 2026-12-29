@@ -1,6 +1,11 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -83,6 +88,7 @@ describe.skipIf(!PG_URL)("unread comment counts on real postgres", () => {
       await db.execute(
         sql`update comments set created_at = ${at}::timestamptz where id = ${id}`,
       );
+      await settleInsights(t.ctx);
     }
 
     // Read position at the millisecond boundary — a JS Date can't say finer.
@@ -123,6 +129,7 @@ describe.skipIf(!PG_URL)("unread comment counts on real postgres", () => {
       .execute(
         sql`update issues set created_at = '2026-04-04T10:00:01.000700Z'::timestamptz where id = ${id}`,
       );
+    await settleInsights(t.ctx);
 
     const read = await t.app.request(
       `/api/projects/${slug}/issues/${number}/read`,

@@ -18,7 +18,7 @@ export type AggregateBucket = {
 
 export type AggregateInput = {
   statuses: RoleEntry[];
-  issues: ReplayedIssue[];
+  issues: Pick<ReplayedIssue, "issueId" | "points">[];
   buckets: AggregateBucket[];
   from: Date;
   projectCreatedAt: Date;
@@ -28,6 +28,14 @@ type State = {
   present: boolean;
   statusId: number | null;
   reason?: CoverageReason;
+  /** Where this card's first point stands among all cards'. */
+  order: number;
+};
+/** The cards there are at one instant, carried from each point to the next. */
+type Stock = {
+  byStatus: Map<number, number>;
+  /** The ones whose status cannot be told. */
+  unknown: Set<State>;
 };
 type MutableFlow = {
   [K in Exclude<keyof Flow, "closed_by_status">]: number;
@@ -40,7 +48,7 @@ type MutableFlow = {
   reasons: Set<CoverageReason>;
 };
 
-type TimedPoint = ReplayPoint & { issueId: number };
+type TimedPoint = { point: ReplayPoint; issueId: number; at: number };
 
 const FLOW_KEYS = [
   "completed",
@@ -271,41 +279,53 @@ function finishFlow(flow: MutableFlow, statuses: RoleEntry[]): Flow {
   };
 }
 
-function stockOf(
-  states: Map<number, State>,
-  statuses: RoleEntry[],
-): StockSnapshot {
-  const statusById = new Map(
-    statuses.map((status) => [status.status_id, status]),
-  );
-  const counts = new Map(statuses.map((status) => [status.status_id, 0]));
+/** Put a card in the stock, or take out what `add` put in before it changed. */
+function count(
+  stock: Stock,
+  state: State,
+  statusById: Map<number, RoleEntry>,
+  add: 1 | -1,
+): void {
+  if (!state.present) return;
+  const { statusId } = state;
+  if (statusId !== null && statusById.has(statusId)) {
+    stock.byStatus.set(statusId, (stock.byStatus.get(statusId) ?? 0) + add);
+  } else if (add === 1) stock.unknown.add(state);
+  else stock.unknown.delete(state);
+}
+
+function snapshotOf(stock: Stock, statuses: RoleEntry[]): StockSnapshot {
   let remaining = 0;
   let scope = 0;
   let open = 0;
-  let unknown = 0;
-  for (const state of states.values()) {
-    if (!state.present) continue;
-    const status =
-      state.statusId === null ? undefined : statusById.get(state.statusId);
-    if (status === undefined) {
-      unknown += 1;
-      continue;
-    }
-    counts.set(status.status_id, (counts.get(status.status_id) ?? 0) + 1);
-    if (status.role === "remaining") remaining += 1;
-    if (status.role !== "excluded") scope += 1;
-    if (status.category === "open") open += 1;
-  }
+  const unknown = stock.unknown.size;
+  const by_status = statuses.map((status) => {
+    const count = stock.byStatus.get(status.status_id) ?? 0;
+    if (status.role === "remaining") remaining += count;
+    if (status.role !== "excluded") scope += count;
+    if (status.category === "open") open += count;
+    return { status_id: status.status_id, count };
+  });
   return {
     remaining: measured(remaining, unknown),
     scope: measured(scope, unknown),
     open_total: measured(open, unknown),
-    by_status: statuses.map((status) => ({
-      status_id: status.status_id,
-      count: counts.get(status.status_id) ?? 0,
-    })),
+    by_status,
     unknown_cards: unknown,
   };
+}
+
+/** Why the status of each such card is unknown, the first card's reason first. */
+function stockReasons(
+  stock: Stock,
+  statusById: Map<number, RoleEntry>,
+): CoverageReason[] {
+  const firsts = new Map<CoverageReason, number>();
+  for (const state of stock.unknown) {
+    const reason = unknownStateReason(state, statusById);
+    firsts.set(reason, Math.min(firsts.get(reason) ?? Infinity, state.order));
+  }
+  return [...firsts].sort((a, b) => a[1] - b[1]).map(([reason]) => reason);
 }
 
 function unknownStateReason(
@@ -319,7 +339,7 @@ function unknownStateReason(
 }
 
 function applyPoint(
-  point: TimedPoint,
+  { point, issueId }: TimedPoint,
   state: State,
   statusById: Map<number, RoleEntry>,
   flow?: MutableFlow,
@@ -396,7 +416,7 @@ function applyPoint(
         ? undefined
         : statusById.get(point.afterStatusId);
     if (!point.known || from === undefined || to === undefined) {
-      markUnknown(flow, TRANSITION_UNKNOWN_KEYS, point.issueId);
+      markUnknown(flow, TRANSITION_UNKNOWN_KEYS, issueId);
       const missingDefinition =
         (point.beforeStatusId !== null &&
           !statusById.has(point.beforeStatusId)) ||
@@ -420,7 +440,7 @@ function applyPoint(
         );
       }
     } else {
-      classifyTransition(flow, point.issueId, from, to);
+      classifyTransition(flow, issueId, from, to);
     }
   }
   state.statusId = point.afterStatusId;
@@ -450,27 +470,38 @@ export function aggregateInsights(input: AggregateInput): {
     input.statuses.map((status) => [status.status_id, status]),
   );
   const states = new Map<number, State>();
-  const points: TimedPoint[] = input.issues
-    .flatMap((issue) =>
-      issue.points.map((point) => ({ ...point, issueId: issue.issueId })),
-    )
-    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.id - b.id);
+  const stock: Stock = { byStatus: new Map(), unknown: new Set() };
+  const points: TimedPoint[] = [];
+  for (const { issueId, points: own } of input.issues) {
+    for (const point of own) {
+      points.push({ point, issueId, at: point.at.getTime() });
+    }
+  }
+  points.sort((a, b) => a.at - b.at || a.point.id - b.point.id);
   const reasons = new Set<CoverageReason>();
   let cursor = 0;
-  while (cursor < points.length && points[cursor].at < input.from) {
-    const point = points[cursor];
-    const state = states.get(point.issueId) ?? {
-      present: false,
-      statusId: null,
-    };
-    applyPoint(point, state, statusById);
-    states.set(point.issueId, state);
-    cursor += 1;
-  }
+  /** Take in the points before `until`; `flow` is told of those since `since`. */
+  const advance = (until: Date, flow?: MutableFlow, since?: Date) => {
+    const end = until.getTime();
+    const start = since?.getTime() ?? end;
+    for (; cursor < points.length; cursor++) {
+      const timed = points[cursor] as TimedPoint;
+      if (timed.at >= end) return;
+      let state = states.get(timed.issueId);
+      if (state === undefined) {
+        state = { present: false, statusId: null, order: states.size };
+        states.set(timed.issueId, state);
+      }
+      count(stock, state, statusById, -1);
+      applyPoint(timed, state, statusById, timed.at < start ? undefined : flow);
+      count(stock, state, statusById, 1);
+    }
+  };
+  advance(input.from);
   const opening =
     input.from < input.projectCreatedAt
       ? null
-      : stockOf(states, input.statuses);
+      : snapshotOf(stock, input.statuses);
   const buckets: Bucket[] = [];
 
   for (const boundary of input.buckets) {
@@ -488,29 +519,12 @@ export function aggregateInsights(input: AggregateInput): {
       continue;
     }
     const flow = emptyFlow();
-    while (cursor < points.length && points[cursor].at < boundary.end) {
-      const point = points[cursor];
-      const state = states.get(point.issueId) ?? {
-        present: false,
-        statusId: null,
-      };
-      applyPoint(
-        point,
-        state,
-        statusById,
-        point.at >= boundary.start ? flow : undefined,
-      );
-      states.set(point.issueId, state);
-      cursor += 1;
-    }
-    const stock = stockOf(states, input.statuses);
-    const bucketReasons = new Set<CoverageReason>(flow.reasons);
-    for (const state of states.values()) {
-      if (!state.present) continue;
-      if (state.statusId === null || !statusById.has(state.statusId)) {
-        bucketReasons.add(unknownStateReason(state, statusById));
-      }
-    }
+    advance(boundary.end, flow, boundary.start);
+    const snapshot = snapshotOf(stock, input.statuses);
+    const bucketReasons = new Set<CoverageReason>([
+      ...flow.reasons,
+      ...stockReasons(stock, statusById),
+    ]);
     const finishedFlow = finishFlow(flow, input.statuses);
     for (const reason of bucketReasons) reasons.add(reason);
     buckets.push({
@@ -518,9 +532,9 @@ export function aggregateInsights(input: AggregateInput): {
       end: boundary.end.toISOString(),
       partial: boundary.partial || boundary.start < input.projectCreatedAt,
       current: boundary.current,
-      quality: qualityOf(stock, finishedFlow),
+      quality: qualityOf(snapshot, finishedFlow),
       reasons: [...bucketReasons],
-      stock,
+      stock: snapshot,
       flow: finishedFlow,
     });
   }

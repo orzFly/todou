@@ -1,30 +1,12 @@
-import { PGlite } from "@electric-sql/pglite";
-import { type SQL, sql } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  activityActorPredicate,
-  activityCommentEvidence,
-  activityEventPredicate,
-  activityMalformedEventPredicate,
-  activityRevisionEvidence,
+  authorKeptTo,
+  countsAsActivity,
+  judgeActivity,
 } from "../src/services/activity-calendar/evidence.ts";
 
-let db: PGlite;
-const dialect = new PgDialect();
-beforeAll(async () => {
-  db = new PGlite();
-  await db.waitReady;
-});
-afterAll(async () => {
-  await db?.close();
-});
-
-async function evaluate(predicate: SQL): Promise<boolean> {
-  const query = dialect.sqlToQuery(sql`SELECT ${predicate} AS allowed`);
-  const result = await db.query<{ allowed: boolean }>(query.sql, query.params);
-  return result.rows[0].allowed;
-}
+/** As the database hands a payload back. */
+const stored = (payload: unknown) => JSON.parse(JSON.stringify(payload));
 
 const answer = {
   key: "q1",
@@ -364,16 +346,9 @@ const cases: [string, string, unknown, boolean][] = [
   ["null payload", "opened", null, false],
 ];
 
-describe("activity evidence SQL", () => {
-  it.each(cases)("%s", async (_name, type, payload, expected) => {
-    expect(
-      await evaluate(
-        activityEventPredicate({
-          type: sql`${type}::text`,
-          payload: sql`${JSON.stringify(payload)}::jsonb`,
-        }),
-      ),
-    ).toBe(expected);
+describe("what counts as activity", () => {
+  it.each(cases)("%s", (_name, type, payload, expected) => {
+    expect(countsAsActivity(type, stored(payload))).toBe(expected);
   });
 
   it.each([
@@ -442,84 +417,64 @@ describe("activity evidence SQL", () => {
     ],
   ] as [string, string, unknown, boolean][])(
     "diagnostics distinguish %s",
-    async (_name, type, payload, expected) => {
-      expect(
-        await evaluate(
-          activityMalformedEventPredicate({
-            type: sql`${type}::text`,
-            payload: sql`${JSON.stringify(payload)}::jsonb`,
-          }),
-        ),
-      ).toBe(expected);
-    },
-  );
-
-  it("uses creator for comments and editor for revisions, never a machine owner", async () => {
-    const comment = activityCommentEvidence({
-      id: sql`10`,
-      issueId: sql`7`,
-      authorId: sql`21`,
-      createdAt: sql`'2026-09-01T00:00:00.000001Z'::timestamptz`,
-    });
-    const revision = activityRevisionEvidence(
-      {
-        id: sql`40`,
-        subjectType: sql`'comment'`,
-        subjectId: sql`10`,
-        actorId: sql`22`,
-        createdAt: sql`'2026-09-02T00:00:00.000002Z'::timestamptz`,
-      },
-      { issueId: sql`7`, commentId: comment.id },
-    );
-    expect(await evaluate(activityActorPredicate(comment.actorId, 21))).toBe(
-      true,
-    );
-    expect(await evaluate(activityActorPredicate(comment.actorId, 22))).toBe(
-      false,
-    );
-    expect(await evaluate(activityActorPredicate(revision.actorId, 22))).toBe(
-      true,
-    );
-    expect(await evaluate(activityActorPredicate(revision.actorId, 21))).toBe(
-      false,
-    );
-    expect(await evaluate(activityActorPredicate(revision.actorId, 23))).toBe(
-      false,
-    );
-    expect(await evaluate(activityActorPredicate(revision.actorId))).toBe(true);
-    expect(await evaluate(revision.predicate)).toBe(true);
-    expect(
-      await evaluate(sql`${revision.occurredAt} > ${comment.occurredAt}`),
-    ).toBe(true);
-  });
-
-  it.each([
-    ["issue_body", 7, undefined, true],
-    ["issue_body", 8, undefined, false],
-    ["comment", 10, 10, true],
-    ["comment", 10, 11, false],
-    ["comment", 10, undefined, false],
-    ["future_subject", 7, 10, false],
-  ] as const)(
-    "maps %s/%s with extant comment %s",
-    async (subjectType, subjectId, commentId, expected) => {
-      const revision = activityRevisionEvidence(
-        {
-          id: sql`40`,
-          subjectType: sql`${subjectType}::text`,
-          subjectId: sql`${subjectId}::bigint`,
-          actorId: sql`22`,
-          createdAt: sql`now()`,
-        },
-        {
-          issueId: sql`7`,
-          commentId:
-            commentId === undefined ? undefined : sql`${commentId}::bigint`,
-        },
-      );
-      expect(await evaluate(sql`COALESCE(${revision.predicate}, false)`)).toBe(
+    (_name, type, payload, expected) => {
+      expect(judgeActivity(type, stored(payload)) === "malformed").toBe(
         expected,
       );
     },
   );
+
+  // Each kind's own rule, well formed and not, so that no kind can lose its
+  // rule and still pass.
+  it.each([
+    ["opened", {}, { status: to }],
+    ["closed", { from, to }, { from, to: { id: 2 } }],
+    ["reopened", { from: to, to: from }, { from: to }],
+    ["status_changed", { from, to }, { from: 1, to }],
+    ["title_changed", { from: "a", to: "b" }, { from: "a", to: 2 }],
+    ["label_added", { label: { id: 1 } }, { label: { id: 1, color: 2 } }],
+    ["label_removed", { label: { id: 1 } }, { label: { id: 1, name: "" } }],
+    ["assigned", { user: { id: 1, login: "a" } }, { user: { login: "a" } }],
+    ["unassigned", { user: { id: 1, login: "a" } }, { user: null }],
+    [
+      "attachment_added",
+      { attachment: { id: 1, filename: "a", size: 0 } },
+      { attachment: { id: 1, filename: "a", size: 0.5 } },
+    ],
+    [
+      "question_answered",
+      { comment_id: 1, answers: [answer], via: "answer" },
+      { comment_id: 0, answers: [answer], via: "answer" },
+    ],
+    [
+      "spec_pushed",
+      { version: 1, message: "", added: ["a"], changed: [], removed: [] },
+      { version: 1, message: "", added: ["a"], changed: [2], removed: [] },
+    ],
+    [
+      "spec_review",
+      { version: 1, verdict: "comment", comment_id: 3, annotation_count: 1 },
+      { version: 1, verdict: "comment", annotation_count: 1 },
+    ],
+    [
+      "spec_comments_resolved",
+      { comment_ids: [1] },
+      { comment_ids: [1], paths: [1] },
+    ],
+    ["block_added", edge, { ...edge, edge_id: 0 }],
+    ["block_removed", edge, { ...edge, other_project_id: 1.5 }],
+  ])("takes a %s and refuses a broken one", (type, right, wrong) => {
+    expect(judgeActivity(type, stored(right))).toBe("counts");
+    expect(judgeActivity(type, stored(wrong))).toBe("malformed");
+  });
+
+  it.each([
+    ["the other end's edge", "block_removed", edge, 3],
+    ["this end's", "block_removed", { ...edge, from_here: true }, null],
+    ["not marked as this end's", "block_removed", { ...edge, from_here: 0 }, 3],
+    ["an edge declared", "block_added", edge, null],
+    ["anything else", "opened", { other_project_id: 3 }, null],
+  ])("keeps the author of %s to its readers", (_name, type, payload, kept) => {
+    expect(authorKeptTo(type, stored(payload))).toBe(kept);
+  });
 });

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (res: Response): Promise<any> => res.json() as Promise<any>;
@@ -83,6 +83,8 @@ describe.skipIf(!PG_URL)("project search on real postgres", () => {
              (select author_id from issues where project_id = ${projectId} limit 1)
       from generate_series(1, ${CORPUS_ROWS}) as g
     `);
+
+    await settleInsights(t.ctx);
     await db.execute(sql`analyze issues`);
   });
 

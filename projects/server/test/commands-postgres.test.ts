@@ -1,6 +1,11 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addUserWithToken, makeTestApp, type TestApp } from "./helpers.ts";
+import {
+  addUserWithToken,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
 const json = (response: Response): Promise<any> => response.json();
@@ -86,5 +91,7 @@ describe.skipIf(!PG_URL)("commands beside another write (T-1120)", () => {
     const after = await get(`/issues/${card.number}`);
     expect(after.labels.map((l: { id: number }) => l.id)).toEqual([labelId]);
     expect(after.status.id).toBe(next.id);
+    // The change of status was written by hand, without its event.
+    await settleInsights(t.ctx);
   });
 });

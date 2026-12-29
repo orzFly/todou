@@ -3,10 +3,10 @@ import { type SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  type ActivityEvidenceSource,
-  activityLegacyRevisionBoundaryPredicate,
+  type ActivitySource,
   activityLiveCandidatePredicate,
-  activityMembershipPredicate,
+  legacyFinishedAt,
+  membership,
 } from "../src/services/activity-calendar/membership.ts";
 
 let db: PGlite;
@@ -36,35 +36,35 @@ const legacy = {
 };
 
 type Case = {
-  source: ActivityEvidenceSource;
+  source: ActivitySource;
   id: number;
   payload?: unknown;
   latestId?: number | null;
   at?: string;
   finishedAt?: string | null;
 };
-function membership(c: Case): SQL {
-  return activityMembershipPredicate({
-    source: c.source,
-    id: sql`${c.id}::bigint`,
-    createdAt: timestamp(c.at ?? sameMicrosecond),
-    issueCreatedAt: timestamp(issueCreatedAt),
-    latestMovedInId: sql`${c.latestId === undefined ? 100 : c.latestId}::bigint`,
-    latestMovedInPayload: sql`${JSON.stringify(c.payload === undefined ? moved : c.payload)}::jsonb`,
-    legacyRevisionFinishedAt: timestamp(c.finishedAt ?? null),
-  });
+function belongs(c: Case): boolean {
+  const latestId = c.latestId === undefined ? 100 : c.latestId;
+  const payload = JSON.parse(
+    JSON.stringify(c.payload === undefined ? moved : c.payload),
+  );
+  return membership({
+    createdAt: issueCreatedAt,
+    movedIn: latestId === null ? null : { id: latestId, payload },
+    finishedAt: c.finishedAt ?? null,
+  })(c.source, c.id, c.at ?? sameMicrosecond);
 }
 
 const cases: [string, Case, boolean][] = [
   [
     "native creation belongs",
-    { source: "events", id: 1, latestId: null, at: issueCreatedAt },
+    { source: "event", id: 1, latestId: null, at: issueCreatedAt },
     true,
   ],
   [
     "native pre-creation record excluded",
     {
-      source: "comments",
+      source: "comment",
       id: 1,
       latestId: null,
       at: "2026-01-01T00:00:00.000000Z",
@@ -73,38 +73,38 @@ const cases: [string, Case, boolean][] = [
   ],
   [
     "native revision needs no move boundary",
-    { source: "revisions", id: 1, latestId: null },
+    { source: "revision", id: 1, latestId: null },
     true,
   ],
-  ["imported event at same microsecond", { source: "events", id: 90 }, false],
+  ["imported event at same microsecond", { source: "event", id: 90 }, false],
   [
     "moved_in id floor despite lower event watermark",
-    { source: "events", id: 99 },
+    { source: "event", id: 99 },
     false,
   ],
-  ["boundary event excluded", { source: "events", id: 100 }, false],
-  ["new event at same microsecond", { source: "events", id: 101 }, true],
+  ["boundary event excluded", { source: "event", id: 100 }, false],
+  ["new event at same microsecond", { source: "event", id: 101 }, true],
   [
     "imported comment at same microsecond",
-    { source: "comments", id: 30 },
+    { source: "comment", id: 30 },
     false,
   ],
-  ["new comment at same microsecond", { source: "comments", id: 31 }, true],
+  ["new comment at same microsecond", { source: "comment", id: 31 }, true],
   [
     "imported revision at same microsecond",
-    { source: "revisions", id: 50 },
+    { source: "revision", id: 50 },
     false,
   ],
-  ["new revision at same microsecond", { source: "revisions", id: 51 }, true],
+  ["new revision at same microsecond", { source: "revision", id: 51 }, true],
   [
     "copy timestamp later than planned move remains imported",
-    { source: "events", id: 80, at: "2026-09-02T00:00:00.000001Z" },
+    { source: "event", id: 80, at: "2026-09-02T00:00:00.000001Z" },
     false,
   ],
   [
     "higher event watermark wins",
     {
-      source: "events",
+      source: "event",
       id: 110,
       payload: { activity_imported_max_ids: { ...manifest, events: 120 } },
     },
@@ -113,7 +113,7 @@ const cases: [string, Case, boolean][] = [
   [
     "event after higher watermark",
     {
-      source: "events",
+      source: "event",
       id: 121,
       payload: { activity_imported_max_ids: { ...manifest, events: 120 } },
     },
@@ -122,7 +122,7 @@ const cases: [string, Case, boolean][] = [
   [
     "null event max still uses recent move id",
     {
-      source: "events",
+      source: "event",
       id: 99,
       payload: { activity_imported_max_ids: { ...manifest, events: null } },
     },
@@ -131,7 +131,7 @@ const cases: [string, Case, boolean][] = [
   [
     "null event max permits post-move event",
     {
-      source: "events",
+      source: "event",
       id: 101,
       payload: { activity_imported_max_ids: { ...manifest, events: null } },
     },
@@ -140,7 +140,7 @@ const cases: [string, Case, boolean][] = [
   [
     "null comment max certifies no imports",
     {
-      source: "comments",
+      source: "comment",
       id: 1,
       payload: { activity_imported_max_ids: { ...manifest, comments: null } },
     },
@@ -149,7 +149,7 @@ const cases: [string, Case, boolean][] = [
   [
     "null revision max needs no finished timestamp",
     {
-      source: "revisions",
+      source: "revision",
       id: 1,
       payload: { activity_imported_max_ids: { ...manifest, revisions: null } },
     },
@@ -158,7 +158,7 @@ const cases: [string, Case, boolean][] = [
   [
     "missing source field is not null",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: {
         activity_imported_max_ids: { v: 1, events: null, revisions: null },
@@ -169,7 +169,7 @@ const cases: [string, Case, boolean][] = [
   [
     "missing sibling source invalidates manifest",
     {
-      source: "events",
+      source: "event",
       id: 101,
       payload: {
         activity_imported_max_ids: { v: 1, events: null, comments: null },
@@ -179,13 +179,13 @@ const cases: [string, Case, boolean][] = [
   ],
   [
     "present null manifest is not legacy",
-    { source: "events", id: 101, payload: { activity_imported_max_ids: null } },
+    { source: "event", id: 101, payload: { activity_imported_max_ids: null } },
     false,
   ],
   [
     "future manifest excluded",
     {
-      source: "events",
+      source: "event",
       id: 101,
       payload: { activity_imported_max_ids: { ...manifest, v: 2 } },
     },
@@ -194,7 +194,7 @@ const cases: [string, Case, boolean][] = [
   [
     "string max cannot be coerced",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { activity_imported_max_ids: { ...manifest, comments: "30" } },
     },
@@ -203,7 +203,7 @@ const cases: [string, Case, boolean][] = [
   [
     "fractional max excluded",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { activity_imported_max_ids: { ...manifest, comments: 30.5 } },
     },
@@ -212,7 +212,7 @@ const cases: [string, Case, boolean][] = [
   [
     "negative max excluded",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { activity_imported_max_ids: { ...manifest, comments: -1 } },
     },
@@ -221,7 +221,7 @@ const cases: [string, Case, boolean][] = [
   [
     "zero max excluded: empty imports use null",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { activity_imported_max_ids: { ...manifest, comments: 0 } },
     },
@@ -230,7 +230,7 @@ const cases: [string, Case, boolean][] = [
   [
     "unsafe max excluded",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: {
         activity_imported_max_ids: { ...manifest, comments: 9007199254740992 },
@@ -240,59 +240,59 @@ const cases: [string, Case, boolean][] = [
   ],
   [
     "nonobject move payload excluded",
-    { source: "events", id: 101, payload: [] },
+    { source: "event", id: 101, payload: [] },
     false,
   ],
   [
     "null move payload excluded",
-    { source: "events", id: 101, payload: null },
+    { source: "event", id: 101, payload: null },
     false,
   ],
-  ["legacy event import", { source: "events", id: 99, payload: legacy }, false],
+  ["legacy event import", { source: "event", id: 99, payload: legacy }, false],
   [
     "legacy new event same microsecond",
-    { source: "events", id: 101, payload: legacy },
+    { source: "event", id: 101, payload: legacy },
     true,
   ],
   [
     "legacy comment target maximum",
-    { source: "comments", id: 30, payload: legacy },
+    { source: "comment", id: 30, payload: legacy },
     false,
   ],
   [
     "legacy comment after target maximum",
-    { source: "comments", id: 31, payload: legacy },
+    { source: "comment", id: 31, payload: legacy },
     true,
   ],
   [
     "legacy empty map certifies no imports",
-    { source: "comments", id: 1, payload: { id_map: { comments: {} } } },
+    { source: "comment", id: 1, payload: { id_map: { comments: {} } } },
     true,
   ],
   [
     "legacy absent map excluded",
-    { source: "comments", id: 31, payload: {} },
+    { source: "comment", id: 31, payload: {} },
     false,
   ],
   [
     "legacy absent comment map excluded",
-    { source: "comments", id: 31, payload: { id_map: {} } },
+    { source: "comment", id: 31, payload: { id_map: {} } },
     false,
   ],
   [
     "legacy null map excluded",
-    { source: "comments", id: 31, payload: { id_map: { comments: null } } },
+    { source: "comment", id: 31, payload: { id_map: { comments: null } } },
     false,
   ],
   [
     "legacy array map excluded safely",
-    { source: "comments", id: 31, payload: { id_map: { comments: [] } } },
+    { source: "comment", id: 31, payload: { id_map: { comments: [] } } },
     false,
   ],
   [
     "legacy string target excluded safely",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { id_map: { comments: { "8": "20" } } },
     },
@@ -301,7 +301,7 @@ const cases: [string, Case, boolean][] = [
   [
     "legacy invalid source key excluded",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { id_map: { comments: { bad: 20 } } },
     },
@@ -310,7 +310,7 @@ const cases: [string, Case, boolean][] = [
   [
     "legacy mixed good and bad targets excluded",
     {
-      source: "comments",
+      source: "comment",
       id: 31,
       payload: { id_map: { comments: { "8": 20, "9": {} } } },
     },
@@ -318,13 +318,13 @@ const cases: [string, Case, boolean][] = [
   ],
   [
     "legacy revision missing system boundary",
-    { source: "revisions", id: 51, payload: legacy },
+    { source: "revision", id: 51, payload: legacy },
     false,
   ],
   [
     "legacy revision strictly before done",
     {
-      source: "revisions",
+      source: "revision",
       id: 51,
       payload: legacy,
       at: "2026-09-01T12:00:00.123455Z",
@@ -335,7 +335,7 @@ const cases: [string, Case, boolean][] = [
   [
     "legacy revision exactly at done excluded",
     {
-      source: "revisions",
+      source: "revision",
       id: 51,
       payload: legacy,
       finishedAt: sameMicrosecond,
@@ -345,7 +345,7 @@ const cases: [string, Case, boolean][] = [
   [
     "legacy revision one microsecond after done",
     {
-      source: "revisions",
+      source: "revision",
       id: 51,
       payload: legacy,
       at: "2026-09-01T12:00:00.123457Z",
@@ -355,15 +355,15 @@ const cases: [string, Case, boolean][] = [
   ],
   [
     "latest move replaces earlier segment",
-    { source: "events", id: 101, latestId: 200 },
+    { source: "event", id: 101, latestId: 200 },
     false,
   ],
-  ["new latest segment", { source: "events", id: 201, latestId: 200 }, true],
+  ["new latest segment", { source: "event", id: 201, latestId: 200 }, true],
 ];
 
-describe("activity membership SQL", () => {
-  it.each(cases)("%s", async (_name, fixture, expected) => {
-    expect(await evaluate(membership(fixture))).toBe(expected);
+describe("which project a row happened in", () => {
+  it.each(cases)("%s", (_name, fixture, expected) => {
+    expect(belongs(fixture)).toBe(expected);
   });
 
   it.each([
@@ -400,20 +400,14 @@ describe("activity membership SQL", () => {
     ['{"id_map":{"comments":{"9000":30.0}}}', 31, true],
   ] as const)(
     "accepts integral JSON numeric scale: %s at %s",
-    async (rawPayload, id, expected) => {
-      // Preserve the JSON numeric scale; JSON.stringify(30.0) would erase it.
+    (rawPayload, id, expected) => {
       expect(
-        await evaluate(
-          activityMembershipPredicate({
-            source: "comments",
-            id: sql`${id}::bigint`,
-            createdAt: timestamp(sameMicrosecond),
-            issueCreatedAt: timestamp(issueCreatedAt),
-            latestMovedInId: sql`100::bigint`,
-            latestMovedInPayload: sql`${rawPayload}::jsonb`,
-            legacyRevisionFinishedAt: sql`NULL::timestamptz`,
-          }),
-        ),
+        membership({
+          createdAt: issueCreatedAt,
+          // Preserve the JSON numeric scale; JSON.stringify(30.0) would erase it.
+          movedIn: { id: 100, payload: JSON.parse(rawPayload) },
+          finishedAt: null,
+        })("comment", id, sameMicrosecond),
       ).toBe(expected);
     },
   );
@@ -428,47 +422,31 @@ describe("activity membership SQL", () => {
     ["move-old", 2, 7, "done", null, false],
   ] as const)(
     "verifies legacy record %s/%s/%s/%s/%s",
-    async (token, project, number, state, finished, expected) => {
+    (token, projectId, number, state, finishedAt, expected) => {
       expect(
-        await evaluate(
-          activityLegacyRevisionBoundaryPredicate(
-            {
-              moveToken: sql`${token}::text`,
-              toProjectId: sql`${project}::bigint`,
-              toNumber: sql`${number}::bigint`,
-              state: sql`${state}::text`,
-              finishedAt: timestamp(finished),
-            },
-            { moveToken: sql`'move-old'`, projectId: sql`2`, number: sql`7` },
-          ),
-        ),
-      ).toBe(expected);
+        legacyFinishedAt([{ token, projectId, number, state, finishedAt }], {
+          projectId: 2,
+          number: 7,
+          movedIn: { id: 100, payload: legacy },
+        }),
+      ).toBe(expected ? sameMicrosecond : null);
     },
   );
 
-  it("uses the greatest moved_in id even when timestamps run backwards", async () => {
-    const predicate = activityMembershipPredicate({
-      source: "events",
-      id: sql`candidate.id`,
-      createdAt: sql`candidate.created_at`,
-      issueCreatedAt: timestamp(issueCreatedAt),
-      latestMovedInId: sql`latest.id`,
-      latestMovedInPayload: sql`latest.payload`,
-      legacyRevisionFinishedAt: sql`NULL::timestamptz`,
-    });
-    const query = dialect.sqlToQuery(sql`
-      WITH moves(id, created_at, payload) AS (VALUES
-        (100, '2026-09-02T00:00:00Z'::timestamptz, '{}'::jsonb),
-        (200, '2026-09-01T00:00:00Z'::timestamptz, '{}'::jsonb)
-      ), latest AS (SELECT * FROM moves ORDER BY id DESC LIMIT 1),
-      candidate(id, created_at) AS (VALUES
-        (150, '2026-09-03T00:00:00Z'::timestamptz),
-        (201, '2026-09-01T00:00:00Z'::timestamptz)
-      )
-      SELECT candidate.id FROM candidate CROSS JOIN latest
-      WHERE ${predicate} ORDER BY candidate.id
-    `);
-    const result = await db.query<{ id: number }>(query.sql, query.params);
-    expect(result.rows.map((row) => row.id)).toEqual([201]);
+  it("asks no record about a move that says what it copied", () => {
+    const record = {
+      token: "move-one",
+      projectId: 2,
+      number: 7,
+      state: "done",
+      finishedAt: sameMicrosecond,
+    };
+    expect(
+      legacyFinishedAt([record], {
+        projectId: 2,
+        number: 7,
+        movedIn: { id: 100, payload: moved },
+      }),
+    ).toBeNull();
   });
 });

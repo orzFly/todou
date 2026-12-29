@@ -22,6 +22,7 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import { comments, issueEvents, issues } from "../db/project-schema.ts";
 import {
   ConflictError,
@@ -32,6 +33,7 @@ import {
 import { projectForRead, requireCapability, routeInfoOf } from "./access.ts";
 import { loadReferenceInputs } from "./cross-references.ts";
 import { encodeTimelineCursor } from "./cursor.ts";
+import { insertEvents } from "./insights-store/write.ts";
 import {
   contentResolver,
   owedTogether,
@@ -40,7 +42,6 @@ import {
   recordCrossReferences,
   recordLocalReferences,
 } from "./resolve-pass.ts";
-import { microIso } from "./timeline.ts";
 import {
   assertIssueReadable,
   assertIssueWritable,
@@ -331,17 +332,16 @@ export async function submitAnswers(
         `comment ${commentId} was already answered at ${existing.row.createdAt.toISOString()} — answers cannot be changed`,
       );
     }
-    const inserted = await tx
-      .insert(issueEvents)
-      .values({
+    const inserted = await insertEvents(tx, [
+      {
         projectId: project.id,
         issueId: issue.id,
         actorId: actor.id,
         type: "question_answered",
         payload: { comment_id: commentId, answers, via: "answer" },
         agentContext,
-      })
-      .returning();
+      },
+    ]);
     const event = inserted[0];
     if (!event) throw new Error("event insert returned no row");
     await tx
@@ -494,17 +494,16 @@ export async function withdrawQuestions(
           `comment ${commentId} was already answered at ${existing.row.createdAt.toISOString()} — answered questions cannot be withdrawn`,
         );
       }
-      const [event] = await tx
-        .insert(issueEvents)
-        .values({
+      const [event] = await insertEvents(tx, [
+        {
           projectId: project.id,
           issueId: issue.id,
           actorId: actor.id,
           type: "question_withdrawn",
           payload: { comment_id: commentId, reason: input.reason ?? null },
           agentContext,
-        })
-        .returning({ id: issueEvents.id, ts: microIso(issueEvents.createdAt) });
+        },
+      ]);
       if (!event) throw new Error("event insert returned no row");
       await tx
         .update(issues)

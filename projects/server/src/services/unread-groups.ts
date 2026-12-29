@@ -21,6 +21,7 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
+import { microIso } from "../db/micro-iso.ts";
 import {
   comments,
   issueEvents,
@@ -46,7 +47,6 @@ import {
   frontierJoin,
   unreadIssueState,
 } from "./reads.ts";
-import { microIso } from "./timeline.ts";
 
 /**
  * What a group of cards has unread, and reading all of it (T-1140): a status

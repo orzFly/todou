@@ -7,7 +7,6 @@ import {
   notInArray,
   or,
   type SQL,
-  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -180,7 +179,8 @@ export function endVisible(
  * - An edge is declared only by somebody with a role in both projects, so
  *   `block_added` names its author to every reader of either card.
  *
- * `authorHiddenCondition` is this same rule in SQL.
+ * `authorHiddenCondition` is this same rule in SQL. The activity calendar goes
+ * by it as well, from what `authorKeptTo` kept of the event.
  */
 export function authorHidden(
   event: { event_type: string; payload: Record<string, unknown> },
@@ -213,12 +213,6 @@ export function authorHidden(
 export function authorHiddenCondition(
   visible: Pick<VisibleProjects, "ids" | "cardScoped">,
   viewerId: number,
-  /** The columns of `issue_events`, under the alias the query gives it. */
-  event: { type: SQLWrapper; payload: SQLWrapper; actorId: SQLWrapper } = {
-    type: issueEvents.type,
-    payload: issueEvents.payload,
-    actorId: issueEvents.actorId,
-  },
 ): SQL {
   const ids = [...visible.ids];
   const readable = (projectId: SQL, number: SQL): SQL =>
@@ -231,18 +225,18 @@ export function authorHiddenCondition(
       ),
     ) as SQL;
   const blocker = readable(
-    sql`(${event.payload} ->> 'blocker_project_id')::bigint`,
-    sql`(${event.payload} ->> 'blocker_number')::bigint`,
+    sql`(${issueEvents.payload} ->> 'blocker_project_id')::bigint`,
+    sql`(${issueEvents.payload} ->> 'blocker_number')::bigint`,
   );
   const other = readable(
-    sql`(${event.payload} ->> 'other_project_id')::bigint`,
-    sql`(${event.payload} ->> 'other_number')::bigint`,
+    sql`(${issueEvents.payload} ->> 'other_project_id')::bigint`,
+    sql`(${issueEvents.payload} ->> 'other_number')::bigint`,
   );
-  return sql`(${event.actorId} <> ${viewerId}::bigint and case
-    when ${event.type} in ('block_cleared', 'block_reblocked')
+  return sql`(${issueEvents.actorId} <> ${viewerId}::bigint and case
+    when ${issueEvents.type} in ('block_cleared', 'block_reblocked')
       then not coalesce(${blocker}, false)
-    when ${event.type} = 'block_removed'
-        and ${event.payload} ->> 'from_here' is distinct from 'true'
+    when ${issueEvents.type} = 'block_removed'
+        and ${issueEvents.payload} ->> 'from_here' is distinct from 'true'
       then not coalesce(${other}, false)
     else false end)`;
 }

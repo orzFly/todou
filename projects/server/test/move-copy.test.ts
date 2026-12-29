@@ -2,11 +2,14 @@ import { and, eq, is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db/driver.ts";
+import { microIso } from "../src/db/micro-iso.ts";
 import * as projectSchema from "../src/db/project-schema.ts";
 import {
+  activityEvidence,
   attachments,
   comments,
   issueEvents,
+  issueHistories,
   issueReads,
   issues,
   pendingUploads,
@@ -22,8 +25,7 @@ import {
   ISSUE_CHILD_TABLES,
   remapPayload,
 } from "../src/services/move/copy.ts";
-import { microIso } from "../src/services/timeline.ts";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { makeTestApp, skipInsightsCheck, type TestApp } from "./helpers.ts";
 import { PNG } from "./image-fixtures.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: test-side response poking
@@ -180,6 +182,10 @@ describe("copyIssueTree", () => {
   });
 
   afterAll(async () => {
+    skipInsightsCheck(
+      t,
+      "copies and clears cards without the `moved_in` that settles them",
+    );
     await t.cleanup();
   });
 
@@ -407,7 +413,20 @@ describe("copyIssueTree", () => {
   });
 
   it("leaves nothing under the source but its pending uploads once the children are cleared", async () => {
+    const stored = () =>
+      Promise.all([
+        db
+          .select()
+          .from(activityEvidence)
+          .where(eq(activityEvidence.issueId, issue.id)),
+        db
+          .select()
+          .from(issueHistories)
+          .where(eq(issueHistories.issueId, issue.id)),
+      ]);
+    for (const rows of await stored()) expect(rows).not.toHaveLength(0);
     await clearIssueChildren(db, issue.id);
+    for (const rows of await stored()) expect(rows).toHaveLength(0);
 
     // The one exception: a ticket outlives the move, and its row is what
     // the reaper finds the upload key by (T-671).
@@ -449,10 +468,12 @@ describe("copyIssueTree", () => {
     // Both halves read this list; a table added to the schema and forgotten
     // here leaves rows under a tombstone permanently.
     expect(ISSUE_CHILD_TABLES.map((entry) => entry.name).sort()).toEqual([
+      "activity_evidence",
       "attachments",
       "comments",
       "issue_assignees",
       "issue_events",
+      "issue_histories",
       "issue_labels",
       "issue_mentions",
       "issue_metadata",
@@ -466,6 +487,8 @@ describe("copyIssueTree", () => {
     expect(
       ISSUE_CHILD_TABLES.filter((entry) => !entry.copied).map((e) => e.name),
     ).toEqual([
+      "activity_evidence",
+      "issue_histories",
       "issue_reads",
       "issue_mutes",
       "issue_mentions",

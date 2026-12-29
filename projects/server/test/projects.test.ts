@@ -6,6 +6,7 @@ import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -484,6 +485,7 @@ describe.each(PLACEMENTS)("projects domain (%s placement)", (placement) => {
       statusId: created.id,
       authorId: 1,
     });
+    await settleInsights(t.ctx);
     const blocked = await t.app.request(
       `/api/projects/${s}/statuses/${created.id}`,
       { method: "DELETE", headers: { cookie } },

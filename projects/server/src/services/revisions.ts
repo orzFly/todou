@@ -1,10 +1,8 @@
 import {
-  type AgentContext,
   cardScoped,
   type Revision,
   type RevisionPage,
   type RevisionQuery,
-  type UserRef,
 } from "@todou/shared";
 import { and, desc, eq } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
@@ -19,44 +17,6 @@ import { getProjectUserRefs } from "./users.ts";
 
 export type RevisionSubjectType =
   (typeof revisions.$inferSelect)["subjectType"];
-
-/**
- * Record one content-changing edit: the caller has already established
- * that the new text differs and passes the superseded (pre-edit) body.
- * Runs on the caller's transaction so the snapshot and the content update
- * commit together.
- */
-export async function recordRevision(
-  db: Db,
-  input: {
-    projectId: number;
-    subjectType: RevisionSubjectType;
-    subjectId: number;
-    body: string;
-    actorId: number;
-    agentContext: AgentContext | null;
-  },
-): Promise<void> {
-  await db.insert(revisions).values(input);
-}
-
-/** Revisions have no FK to their subject; owning services cascade by hand. */
-export async function deleteRevisionsFor(
-  db: Db,
-  projectId: number,
-  subjectType: RevisionSubjectType,
-  subjectId: number,
-): Promise<void> {
-  await db
-    .delete(revisions)
-    .where(
-      and(
-        eq(revisions.projectId, projectId),
-        eq(revisions.subjectType, subjectType),
-        eq(revisions.subjectId, subjectId),
-      ),
-    );
-}
 
 /**
  * Newest-first edit list with both sides paired: each stored row is the
