@@ -1,12 +1,38 @@
 import { Button } from "@orz/ui/components/button";
-import { SelectionAction } from "@orz/ui/components/selection-action";
+import {
+  SelectionAction,
+  type TextSelection,
+} from "@orz/ui/components/selection-action";
 import { TextQuoteIcon } from "lucide-react";
 import {
   type QuoteRegion,
   useQuoteReply,
 } from "@/components/timeline/quote-reply.tsx";
-import { quotedMarkdown } from "@/lib/quote-cut.ts";
+import { quotedMarkdown, type SourceSpan } from "@/lib/quote-cut.ts";
 import { holds, spanBetween } from "@/lib/quote-selection.ts";
+
+/** By the start of each selection, which is the same object while it stands. */
+const spans = new WeakMap<object, SourceSpan | null>();
+
+/**
+ * Which part of the entry is selected, worked out once, as soon as it is. A
+ * code block may be drawn anew before the press, and an end that was in it is
+ * nowhere then; and a selection is drawn again at every frame of a scroll.
+ */
+function spanOf({ start, end, value }: TextSelection<QuoteRegion>) {
+  let span = spans.get(start);
+  if (span === undefined) {
+    const body = value.element();
+    // An action's region is its whole row, so a selection that reaches the
+    // name beside the sentence is turned away here.
+    span =
+      body !== null && holds(body, start.node) && holds(body, end.node)
+        ? spanBetween(body, value.body, { start, end })
+        : null;
+    spans.set(start, span);
+  }
+  return span;
+}
 
 /**
  * The floating Quote reply (T-723): select text inside one entry's body and
@@ -18,20 +44,15 @@ export function SelectionQuote() {
   if (!available) return null;
   return (
     <SelectionAction<QuoteRegion>>
-      {({ start, end, value, dismiss }) => {
-        // An action's region is its whole row, so a selection that reaches
-        // the name beside the sentence is turned away here.
-        const body = value.element();
-        if (body === null || !holds(body, start.node) || !holds(body, end.node))
-          return null;
+      {(selection) => {
+        const { value, dismiss } = selection;
+        const span = spanOf(selection);
+        if (span === null) return null;
         return (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
-              // Worked out on the press alone: this is drawn again at every
-              // frame of a scroll.
-              const span = spanBetween(body, value.body, { start, end });
               // First: it drops the selection, which is the comment box's
               // caret by the time the quote is in it.
               dismiss();

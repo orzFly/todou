@@ -5,6 +5,7 @@ import { QUOTE_HOST } from "../src/components/issue/entry-actions-menu.tsx";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import { quotedMarkdown } from "../src/lib/quote-cut.ts";
 import {
+  keepToParagraph,
   type SelectionEnds,
   selectedSpan,
   spanBetween,
@@ -264,7 +265,7 @@ describe("lines of a code block, which are in a shadow root", () => {
   const body = "Before.\n\n> ```ts\n> const a = 1;\n>   b();\n> ```";
   const container = (rows: string) => {
     const at = drawn(
-      `<p data-source-span="0-7">Before.</p><blockquote data-source-span="9-${body.length}"><div data-loc="3-6" data-loc-content-start="4"><span>a title</span><diffs-container></diffs-container></div></blockquote>`,
+      `<p data-source-span="0-7">Before.</p><blockquote data-source-span="9-${body.length}"><div data-loc="3-6" data-loc-content-start="4"><span style="user-select: none">a title</span><diffs-container></diffs-container></div></blockquote>`,
     );
     const host = at.querySelector("diffs-container") as HTMLElement;
     host.attachShadow({ mode: "open" }).innerHTML = rows;
@@ -312,6 +313,48 @@ describe("lines of a code block, which are in a shadow root", () => {
       end: { node: textIn(root, "span + span"), offset: 3 },
     });
     expect(quotedMarkdown(body, span)).toBe("> ```ts\n> a = 1;\n>   b\n> ```");
+  });
+
+  describe("after three clicks on the paragraph before them", () => {
+    /** The paragraph, the block and one more, and WebKit's selection of it. */
+    const clicked = (to: { block: string; offset: number }) => {
+      const { root, at } = container(ROWS);
+      at.firstElementChild?.insertAdjacentHTML(
+        "beforeend",
+        "<p id=next>After it.</p>",
+      );
+      const first = at.querySelector("p")?.firstChild as Text;
+      const end = at.querySelector(to.block) as Element;
+      getSelection()?.setBaseAndExtent(first, 0, end, to.offset);
+      return { root, at, first };
+    };
+
+    it("are left out of the selection", () => {
+      const { at, first } = clicked({ block: "#next", offset: 0 });
+      expect(selectedSpan(at, body)).not.toEqual({ from: 0, to: 7 });
+      keepToParagraph(at);
+      const range = getSelection()?.getRangeAt(0);
+      expect(range?.endContainer).toBe(first);
+      expect(range?.endOffset).toBe("Before.".length);
+      expect(selectedSpan(at, body)).toEqual({ from: 0, to: 7 });
+    });
+
+    it("stay in one that goes on after them", () => {
+      const { at } = clicked({ block: "#next", offset: 1 });
+      const before = getSelection()?.getRangeAt(0).cloneRange();
+      keepToParagraph(at);
+      const range = getSelection()?.getRangeAt(0);
+      expect(range?.endContainer).toBe(before?.endContainer);
+      expect(range?.endOffset).toBe(1);
+    });
+
+    it("leave a selection with none of them alone", () => {
+      const { at, first } = clicked({ block: "p", offset: 1 });
+      keepToParagraph(at);
+      const range = getSelection()?.getRangeAt(0);
+      expect(range?.startContainer).toBe(first);
+      expect(range?.endContainer).toBe(at.querySelector("p"));
+    });
   });
 
   it("say nothing in a patch, whose rows are numbered by its files", () => {

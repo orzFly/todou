@@ -55,6 +55,8 @@ const BODY = `First 中文段落 with **bold words here** and \`some code\` in i
 
 After {card} comes [notes.txt]({note}) and then more.
 
+Before the code.
+
 \`\`\`ts title="x.ts"
 const alpha = 1;
   const beta = 2;
@@ -182,6 +184,20 @@ function middleOf(selector, words, shows = false) {
   if (shows) found.scrollIntoView({ block: "center" });
   const { x, y, width, height } = found.getBoundingClientRect();
   return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** Selects the paragraph before the code, to the first letter of `what`. */
+function selectTo(what) {
+  const body = document.querySelector(".todou-comment .orz-markdown");
+  const from = [...body.querySelectorAll("p")].find((p) =>
+    p.textContent.startsWith("Before the code"),
+  );
+  const { shadowRoot } = body.querySelector("diffs-container");
+  const to = {
+    code: shadowRoot.querySelector("[data-line] span"),
+    table: body.querySelector("th"),
+  }[what];
+  getSelection().setBaseAndExtent(from.firstChild, 0, to.firstChild, 0);
 }
 
 const composer = () =>
@@ -333,6 +349,7 @@ const CASES = [
       },
       { first: "one item", clicks: 3, wanted: "- one item" },
       // What is after each of these opens with a frame of its own.
+      { first: "Before the code", clicks: 3, wanted: "Before the code." },
       { first: "Before a file", clicks: 3, wanted: "Before a file." },
       { first: "Before a picture", clicks: 3, wanted: "Before a picture." },
       { first: "inside words", clicks: 3, wanted: "inside words" },
@@ -387,7 +404,8 @@ const CASES = [
       {
         first: "then more",
         last: "const",
-        wanted: 'then more.\n\n```ts title="x.ts"\nconst\n```',
+        wanted:
+          'then more.\n\nBefore the code.\n\n```ts title="x.ts"\nconst\n```',
       },
       {
         first: "beta",
@@ -413,6 +431,68 @@ const CASES = [
         module: SELECTION,
         from: 'typeof selection.getComposedRanges !== "function"',
         to: "true",
+      },
+    },
+  },
+  {
+    // A block that takes its colours, or its rows, while something ends in it.
+    name: "a-block-drawn-anew",
+    run: async (page) => {
+      await linesAreDrawn(page);
+      await evaluate(page, selectTo, "code");
+      await until(
+        page,
+        "the bar",
+        middleOf,
+        "[data-selection-action] button",
+        "Quote reply",
+      );
+      await evaluate(page, () => {
+        const { shadowRoot } = document.querySelector(
+          ".todou-comment diffs-container",
+        );
+        for (const row of shadowRoot.querySelectorAll("[data-line]"))
+          row.replaceWith(row.cloneNode(true));
+      });
+      const got = await byBar(page);
+      return { ok: got === quoteOf("Before the code."), saw: { got } };
+    },
+    faults: {
+      "worked-out-on-the-press": {
+        module: "src/components/timeline/selection-quote.tsx",
+        from: "quotedMarkdown(value.body, span)",
+        to: "quotedMarkdown(value.body, spanBetween(value.element(), value.body, selection))",
+      },
+    },
+  },
+  {
+    // What WebKit selects by them: up to the next words that are in no shadow
+    // root. It is put there, as this is not WebKit; the click is told of alone.
+    name: "three-clicks-as-in-webkit",
+    run: async (page) => {
+      await linesAreDrawn(page);
+      await evaluate(page, selectTo, "table");
+      await evaluate(page, () => {
+        getSelection().anchorNode.parentElement.dispatchEvent(
+          new MouseEvent("click", { detail: 3, bubbles: true }),
+        );
+      });
+      await sleep(200);
+      const words = await evaluate(page, () => {
+        const { focusNode, focusOffset } = getSelection();
+        return focusNode.data?.slice(0, focusOffset);
+      });
+      const got = await byBar(page);
+      return {
+        ok: words === "Before the code." && got === quoteOf(words),
+        saw: { words, got },
+      };
+    },
+    faults: {
+      "left-as-it-is": {
+        module: "src/components/timeline/quote-reply.tsx",
+        from: "detail === 3",
+        to: "false",
       },
     },
   },

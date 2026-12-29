@@ -507,6 +507,38 @@ export function spanBetween(
   };
 }
 
+/**
+ * Puts the end of three clicks on a paragraph back where the paragraph ends.
+ * WebKit goes from there to the next one it knows of, and the lines of a code
+ * block, in a shadow root, are none to it: the block after the paragraph is
+ * selected as well, and shown to be.
+ */
+export function keepToParagraph(container: Element): void {
+  const ends = selectionEnds(container);
+  if (ends === null || ends.end.node.getRootNode() instanceof ShadowRoot) {
+    return;
+  }
+  const leaves = leavesIn(container, ends).filter(
+    (leaf) => !isUnselectable(leaf, container),
+  );
+  const isInCode = ({ node }: Leaf) => node.getRootNode() instanceof ShadowRoot;
+  const code = leaves.findIndex(isInCode);
+  const last = leaves[code - 1];
+  // With words after the block as well it was dragged over, and is meant.
+  if (last === undefined || !leaves.slice(code).every(isInCode)) return;
+  const end = document.createRange();
+  if (last.node instanceof Text) end.setEnd(last.node, last.to);
+  else end.setEndAfter(last.node);
+  window
+    .getSelection()
+    ?.setBaseAndExtent(
+      ends.start.node,
+      ends.start.offset,
+      end.endContainer,
+      end.endOffset,
+    );
+}
+
 /** `spanBetween` for what is selected on the page now. */
 export function selectedSpan(
   container: Element,

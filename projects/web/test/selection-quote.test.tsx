@@ -130,6 +130,35 @@ describe("floating Quote reply (T-723)", () => {
     expect(onQuote).toHaveBeenCalledWith("pha *be*");
   });
 
+  it("quotes what was selected once its text is drawn anew", async () => {
+    const { view, onQuote } = mount();
+    const first = await rendered(view, "first");
+    const host = document.createElement("span");
+    first.querySelector("p[data-loc]")?.append(host);
+    host.attachShadow({ mode: "open" }).innerHTML = "<i>x</i>";
+    const inside = host.shadowRoot?.querySelector("i")?.firstChild as Text;
+    const alpha = textOf(first, "p[data-loc]");
+    select(alpha, 0, alpha, 5);
+    // As a browser tells of an end in there, which happy-dom has no word for.
+    const selections = Object.getPrototypeOf(window.getSelection());
+    selections.getComposedRanges = () => [
+      {
+        startContainer: alpha,
+        startOffset: 0,
+        endContainer: inside,
+        endOffset: 0,
+        collapsed: false,
+      },
+    ];
+    const button = await view.findByRole("button", { name: "Quote reply" });
+
+    // As a code block is, in a shadow root that nobody hears a change of.
+    (host.shadowRoot as ShadowRoot).innerHTML = "<b>x</b>";
+    fireEvent.click(button);
+    Reflect.deleteProperty(selections, "getComposedRanges");
+    expect(onQuote).toHaveBeenCalledWith("Alpha *beta* gamma.");
+  });
+
   it("has let go of the selection before the box has its caret (T-1286)", async () => {
     const { view, onQuote } = mount();
     const alpha = textOf(await rendered(view, "first"), "p[data-loc]");
