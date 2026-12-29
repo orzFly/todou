@@ -184,6 +184,9 @@ describe("adding a person (T-674)", () => {
 
     press("Done");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button("Add person")),
+    );
     expect(document.documentElement.outerHTML).not.toContain(TOKEN);
     expect(document.documentElement.outerHTML).not.toContain("invite/");
 

@@ -431,6 +431,7 @@ function LinkMade({ token, onDone }: { token: string; onDone: () => void }) {
       <div className="grid min-w-0 gap-2">
         <div className="flex items-center gap-2">
           <Input
+            {...VERBATIM_FIELD}
             readOnly
             value={url}
             aria-label="Invite link"
