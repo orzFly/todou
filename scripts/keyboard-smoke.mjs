@@ -1517,6 +1517,12 @@ CASES.push({
   },
 });
 
+/** Has orz's `isTouchWebKit` take the browser for Safari on an iPhone. */
+const AS_IPHONE = `{
+  const supports = CSS.supports.bind(CSS);
+  CSS.supports = (...asked) =>
+    asked[0] === "-webkit-touch-callout" ? asked[1] === "none" : supports(...asked);
+}`;
 /**
  * An iPhone's Safari as it gives a field the focus: whether the page is to be
  * scrolled for it is noted once, by the first focus it is told of in 26, and in
@@ -1525,10 +1531,7 @@ CASES.push({
  * told between the field's `focus` and its `focusin`. The keyboard comes 200ms
  * later, and the page with it.
  */
-const safariFocuses = (version) => `{
-  const supports = CSS.supports.bind(CSS);
-  CSS.supports = (...asked) =>
-    asked[0] === "-webkit-touch-callout" ? asked[1] === "none" : supports(...asked);
+const safariFocuses = (version) => `${AS_IPHONE}{
   const isField = (el) => el?.matches?.("input, textarea, [contenteditable]") === true;
   let noted = null;
   let isStill = false;
@@ -1923,7 +1926,9 @@ CASES.push(
 /**
  * What a menu's filter finds is under it in the little that a keyboard leaves
  * of a phone held sideways, and the ground of the sheet they are in goes on
- * down to the keys (T-1255, T-1257). Luna Desk holds the filter itself.
+ * down to the keys (T-1255, T-1257). Luna Desk holds the filter itself. On an
+ * iPhone orz keeps the line that is typed clear of the edge of what scrolls
+ * round it, and so took such a sheet back from what was found (T-1288).
  */
 /** Safari keeps a page clear of an iPhone's corners, and a wider one floats its menus. */
 const BETWEEN_CORNERS = { ...SIDEWAYS, width: 750 };
@@ -1933,7 +1938,7 @@ for (const theme of ["default", "luna-desk"])
     path: () => HOME,
     viewport: BETWEEN_CORNERS,
     touch: true,
-    script: `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))})`,
+    script: `${AS_IPHONE}localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))})`,
     ready: 'button[aria-label="Theme"]',
     run: async (page) => {
       const filter = ".orz-dropdown-menu-filter-input";
@@ -1998,6 +2003,9 @@ for (const theme of ["default", "luna-desk"])
       ...(theme === "luna-desk" && {
         "filter-goes-by": {
           css: ".orz-dropdown-menu-filter-box{position:relative!important}",
+        },
+        "scrolls-with-room-as-well": {
+          css: ".orz-popover-content{overflow:auto!important}",
         },
         "page-shows-below": {
           css: "[data-radix-popper-content-wrapper]::after{content:none!important}",

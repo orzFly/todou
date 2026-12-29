@@ -7,7 +7,6 @@
   .orz-tooltip-content,
   .orz-select-content {
     --orz-background: var(--paper);
-    overflow: auto;
     background: var(--paper);
     border-top: 1px solid var(--face-edge);
     border-radius: 0;
@@ -19,7 +18,9 @@
   /* A phone's sheet has a line along its top alone. Its other edges are the
      screen's, where orz's base has borders nobody sees, as wide as the
      screen's own insets: with a line there instead the last row lay under the
-     home bar (T-1284). */
+     home bar (T-1284). Nor does it scroll but where orz has it do so: as the
+     focus came to a sheet's filter, held at its top, an iPhone took the sheet
+     back to where the filter lies, over the rows it had been scrolled to. */
   :is(
     .orz-dropdown-menu-content,
     .orz-dropdown-menu-sub-content,
@@ -28,6 +29,7 @@
     .orz-tooltip-content,
     .orz-select-content
   ):where(:not([data-form="sheet"])) {
+    overflow: auto;
     border: 1px solid var(--face-edge);
   }
   .orz-dropdown-menu-content,
