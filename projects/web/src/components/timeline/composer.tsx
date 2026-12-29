@@ -1361,13 +1361,13 @@ export function Composer({
           />
         </div>
         <form
-          className="flex flex-col"
+          className="flex flex-col in-data-[low-window=line]:flex-row in-data-[low-window=line]:items-center"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
-          <div className="todou-composer-field">
+          <div className="todou-composer-field min-w-0 in-data-[low-window=line]:flex-1">
             {/* One row in both states, so the editor keeps its place in the
             tree, and its document, when the ⚡ comes and goes. */}
             <div

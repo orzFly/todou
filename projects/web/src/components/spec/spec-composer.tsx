@@ -82,6 +82,7 @@ export function SpecComposer({
       ref={hostRef}
       data-testid="spec-composer"
       {...focusBack("spec-comment")}
+      data-vv-follow=""
       data-makes-room=""
       className="todou-spec-composer sticky bottom-0 z-20 has-[.cm-tooltip-autocomplete]:z-45"
     >
@@ -113,11 +114,11 @@ export function SpecComposer({
             )}
           </div>
         )}
-        <CardContent className="todou-spec-composer-body">
+        <CardContent className="todou-spec-composer-body in-data-[low-window=line]:flex in-data-[low-window=line]:items-center">
           <MarkdownEditor
             autoFocus
             ariaLabel="Spec comment"
-            className="todou-spec-composer-input"
+            className="todou-spec-composer-input min-w-0 in-data-[low-window=line]:flex-1"
             initialValue={body}
             ownerManagedDirty={ownedBody !== undefined}
             onChange={(value) => {
@@ -136,7 +137,7 @@ export function SpecComposer({
             }}
           />
           <div className="todou-spec-composer-actions flex items-center">
-            <span className="todou-note todou-note--size-xs">
+            <span className="todou-note todou-note--size-xs in-data-[low-window=line]:hidden">
               ⌘↵ to {editing ? "update" : "save"} · esc to cancel
             </span>
             <span className="ml-auto" />

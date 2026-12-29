@@ -45,6 +45,9 @@
     .todou-spec-composer-input {
       @apply min-h-16;
     }
+    [data-low-window="line"] .todou-spec-composer-body {
+      @apply gap-2 space-y-0;
+    }
     /* As the reply box of a card's page (`composer.css`). */
     [data-low-window] .todou-spec-composer-input {
       max-height: calc(
@@ -54,6 +57,15 @@
         var(--orz-spacing-lip)
       );
       @apply min-h-0;
+    }
+    [data-low-window="line"] .todou-spec-composer-input {
+      max-height: max(
+        --spacing(8),
+        var(--low-window) -
+        --spacing(2) -
+        2 *
+        var(--orz-spacing-lip)
+      );
     }
   }
 }

@@ -87,6 +87,19 @@
         var(--orz-spacing-lip)
       );
     }
+    /* One line, with the buttons beside it (T-1279). */
+    [data-low-window="line"] .todou-composer {
+      --composer-most: max(
+        --spacing(8),
+        var(--low-window) -
+        --spacing(2) -
+        2 *
+        var(--orz-spacing-lip)
+      );
+    }
+    [data-low-window="line"] .todou-composer-actions {
+      @apply pt-0 pl-2;
+    }
     [data-low-window]
       :not([data-collapsed])
       > .todou-composer

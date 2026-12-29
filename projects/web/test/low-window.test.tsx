@@ -102,8 +102,17 @@ describe("a window left low by the keyboard (T-1232)", () => {
     const left = () =>
       screen.getByTestId("shell").style.getPropertyValue("--low-window");
     expect(left()).toBe("126px");
+    const says = () =>
+      screen.getByTestId("shell").getAttribute("data-low-window");
     leave(115);
     expect(left()).toBe("115px");
+    expect(says()).toBe("");
+    // With Safari's own bars out: the buttons go beside the line.
+    leave(50);
+    expect(left()).toBe("50px");
+    expect(says()).toBe("line");
+    leave(115);
+    expect(says()).toBe("");
 
     leave(402);
     expect(low()).toBe(false);

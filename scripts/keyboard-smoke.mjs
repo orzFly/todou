@@ -1042,6 +1042,8 @@ CASES.push(
 
 /** Of the 390px, by an iPhone's keyboard (T-1232). */
 const SIDEWAYS_LEFT = 115;
+/** And while Safari's own bars are out as well (T-1279). */
+const BARS_OUT_LEFT = 50;
 /** A finger on the middle of `selector`, brought into view first. */
 async function tap(page, selector) {
   const at = await evaluate(
@@ -1131,7 +1133,16 @@ const BARS_STAY = {
 };
 const SIDEWAYS = { ...PHONE, width: 844, height: 390 };
 /** `open` brings the editor up; `docked`: it is pinned to the window's foot. */
-const typedSideways = ({ name, path, editor, open, docked, tall }) => ({
+const typedSideways = ({
+  name,
+  path,
+  editor,
+  open,
+  docked,
+  left = SIDEWAYS_LEFT,
+  tall,
+  under,
+}) => ({
   name: `typed-in-sight-${name}`,
   path,
   viewport: SIDEWAYS,
@@ -1152,7 +1163,7 @@ const typedSideways = ({ name, path, editor, open, docked, tall }) => ({
     }
     await tap(page, editor);
     await sleep(400);
-    await keyboard(page, SIDEWAYS, SIDEWAYS_LEFT, docked);
+    await keyboard(page, SIDEWAYS, left, docked);
     const lines = [];
     const look = async () => {
       await sleep(150);
@@ -1179,6 +1190,7 @@ const typedSideways = ({ name, path, editor, open, docked, tall }) => ({
   faults: {
     "bars-stay": BARS_STAY,
     ...(tall && { "as-high-as-the-draft": { css: tall } }),
+    ...(under && { "buttons-under-the-line": { css: under } }),
   },
 });
 CASES.push(
@@ -1196,6 +1208,23 @@ CASES.push(
     editor: "[aria-label='Spec comment']",
     docked: true,
     tall: ".todou-spec-composer-input{max-height:none!important}",
+  }),
+  typedSideways({
+    name: "comment-with-the-bars-out",
+    path: (at) => `${HOME}/issues/${at.long}`,
+    editor: "[aria-label='Write a comment']",
+    docked: true,
+    left: BARS_OUT_LEFT,
+    under: ".todou-composer > form{flex-direction:column!important}",
+  }),
+  typedSideways({
+    name: "spec-comment-with-the-bars-out",
+    path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+    open: '[data-focus-home="spec-comment"]:not(:disabled)',
+    editor: "[aria-label='Spec comment']",
+    docked: true,
+    left: BARS_OUT_LEFT,
+    under: ".todou-spec-composer-body{display:block!important}",
   }),
   typedSideways({
     name: "description",
@@ -1217,7 +1246,7 @@ CASES.push(
 );
 
 /** Held upright, and on a tablet, there is room for them all. */
-const LOW_THOUGH_IT_IS_NOT = `addEventListener("focusin",()=>document.querySelector(".todou-page").setAttribute("data-low-window",""))`;
+const LOW_THOUGH_IT_IS_NOT = `Object.defineProperty(visualViewport,"scale",{get:()=>0.3})`;
 for (const [name, viewport, left, fault] of [
   ["a-phone-upright", PHONE, 377, LOW_THOUGH_IT_IS_NOT],
   [

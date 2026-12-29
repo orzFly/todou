@@ -15,11 +15,14 @@ import { type RefObject, useEffect } from "react";
  * What is pinned says so by `data-makes-room`, and with `"gone"` that it is a
  * copy of something on the page, or a button for later, and is not drawn at
  * all meanwhile; the rules are in `styles.css`. A sheet asks `[data-low-window]`
- * and reads what is left of the window from `--low-window`.
+ * and reads what is left of the window from `--low-window`. Its value is `"line"`
+ * where a box has its buttons beside its one line, there being no room under it.
  */
 
 /** The bars and a box with a line or two in it do not fit into less. */
 const LOW = 200;
+/** Nor do a line and the buttons under it into less than this: Safari's own bars, while they are out, leave 50 to 62px (T-1279). */
+const LINE = 100;
 /** Of a screen's shorter side: more than a phone's, less than a tablet's. */
 const PHONE = 600;
 /** Safari says that the keyboard is gone 420ms after the field has lost the focus. */
@@ -47,11 +50,15 @@ export function useLowWindow(
     let lingering = 0;
 
     const set = (field: Element | null, height: number) => {
-      if (field === null) page.style.removeProperty("--low-window");
-      else page.style.setProperty("--low-window", `${height}px`);
+      if (field === null) {
+        page.style.removeProperty("--low-window");
+        page.removeAttribute("data-low-window");
+      } else {
+        page.style.setProperty("--low-window", `${height}px`);
+        page.setAttribute("data-low-window", height < LINE ? "line" : "");
+      }
       if (field === typedIn) return;
       typedIn = field;
-      page.toggleAttribute("data-low-window", field !== null);
       bar?.removeAttribute("data-typed-in");
       bar = field?.closest("[data-makes-room]") ?? null;
       bar?.setAttribute("data-typed-in", "");

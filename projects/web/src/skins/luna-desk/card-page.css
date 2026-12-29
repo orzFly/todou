@@ -1041,6 +1041,12 @@
     border-top: 1px solid var(--face-edge);
     background: linear-gradient(180deg, var(--face-lite), var(--face));
   }
+  /* beside the one line instead of under it */
+  [data-low-window="line"] .todou-composer .todou-composer-actions {
+    align-self: stretch;
+    border-top: 0;
+    border-left: 1px solid var(--face-edge);
+  }
   .todou-composer .todou-composer-field {
     padding: 0;
   }
