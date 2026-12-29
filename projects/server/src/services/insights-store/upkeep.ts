@@ -131,6 +131,11 @@ async function fill(ctx: AppContext, project: ProjectRow): Promise<void> {
   }
 }
 
+/** Whether this process knows a project's insights can be read. */
+export function isFilled(ctx: AppContext, project: { id: number }): boolean {
+  return stateOf(ctx).filled.has(project.id);
+}
+
 /**
  * Return once the project's insights can be read. After an upgrade that is once
  * its old cards have been filled in, which this then does itself, one fill to a
@@ -147,10 +152,11 @@ export async function ensureFilled(
     run = (async () => {
       const db = await ctx.router.forProject(routeInfoOf(project));
       const version = await versionOf(db, project.id);
-      // A project without the row is being created or deleted; whatever reads
-      // it says so.
-      if (version === null) return;
-      if (version !== INSIGHTS_VERSION) await fill(ctx, project);
+      // Without the row it is being created, and then has nothing to fill in, or
+      // deleted.
+      if (version !== null && version !== INSIGHTS_VERSION) {
+        await fill(ctx, project);
+      }
       filled.add(project.id);
     })().finally(() => filling.delete(project.id));
     filling.set(project.id, run);

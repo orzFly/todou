@@ -15,7 +15,8 @@ import {
 } from "../src/db/project-schema.ts";
 import { registerErrorHandler } from "../src/error-handler.ts";
 import { insightsRoutes } from "../src/routes/insights.ts";
-import { makeTestApp, type TestApp } from "./helpers.ts";
+import { settleCards } from "../src/services/insights-store/settle.ts";
+import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
 
 const PG_URL = process.env.TODOU_TEST_POSTGRES_URL;
 const json = (response: Response): Promise<unknown> => response.json();
@@ -111,6 +112,8 @@ describe.skipIf(!PG_URL)("insights on PostgreSQL", () => {
   }
 
   async function burn(path: string, query: URLSearchParams) {
+    // Their cards and events are written straight to the tables.
+    await settleInsights(t.ctx);
     const response = await t.app.request(`${path}?${query}`, {
       headers: { cookie },
     });
@@ -153,7 +156,7 @@ describe.skipIf(!PG_URL)("insights on PostgreSQL", () => {
         insightsRoutes({
           afterFirstRead: async () => {
             hookCalls += 1;
-            await writer.transaction(async (tx) => {
+            const addedId = await writer.transaction(async (tx) => {
               await tx
                 .update(statuses)
                 .set({ color: "#123456" })
@@ -207,7 +210,12 @@ describe.skipIf(!PG_URL)("insights on PostgreSQL", () => {
                 createdAt: added.createdAt,
                 payload: {},
               });
+              return added.id;
             });
+            await settleCards(t.ctx, writer, f.project.id, [
+              f.issue.id,
+              addedId,
+            ]);
           },
         }),
       );

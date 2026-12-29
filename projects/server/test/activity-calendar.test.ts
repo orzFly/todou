@@ -16,6 +16,7 @@ import {
   addUserWithToken,
   makeTestApp,
   PLACEMENTS,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -216,12 +217,15 @@ describe.each(PLACEMENTS)(
         }
       }
       const result = await action();
+      // The writers have kept their rows; those follow the new time by hand.
+      expect(await settleInsights(t.ctx, { reportOnly: true })).toEqual([]);
       for (const { project, table, id } of marks) {
         await project.db
           .update(table)
           .set({ createdAt: sql`${stamp}::timestamptz` })
           .where(and(eq(table.projectId, project.id), gt(table.id, id)));
       }
+      await settleInsights(t.ctx);
       return result;
     }
 
@@ -445,6 +449,7 @@ describe.each(PLACEMENTS)(
             .where(eq(table.projectId, project.id));
         }
       }
+      await settleInsights(t.ctx);
 
       await at("2026-09-18T01:00:00.000000Z", () =>
         say(cards.A, `${SECRET}: first #${cards.E.number}`),
@@ -547,6 +552,7 @@ describe.each(PLACEMENTS)(
             );
         }
       }
+      await settleInsights(t.ctx);
       await at("2026-09-18T12:00:00.000000Z", () =>
         hide(cards.K, [kQuestion, kAnnotation]),
       );
@@ -831,6 +837,7 @@ describe.each(PLACEMENTS)(
             .set({ createdAt: new Date(BORN) })
             .where(eq(issues.projectId, project.id));
         }
+        await settleInsights(t.ctx);
         const selectedAt = "2026-09-18T10:00:00.123456Z";
         const leftComment = await at(
           selectedAt,
@@ -863,6 +870,7 @@ describe.each(PLACEMENTS)(
             )
             .returning({ id: comments.id });
           expect(changed).toEqual([{ id: commentId }]);
+          await settleInsights(t.ctx);
         }
         function cursorOf(body: ActivityCalendarResponse) {
           const raw = body.selection?.next_cursor;
@@ -1045,6 +1053,7 @@ describe.each(PLACEMENTS)(
         .update(issues)
         .set({ createdAt: new Date(BORN) })
         .where(eq(issues.projectId, W.id));
+      await settleInsights(t.ctx);
       const oldComment = await at(
         BASE,
         () => say(commentCard, `${SECRET} #${bodyCard.number}`, bob.headers),
@@ -1324,6 +1333,7 @@ describe.each(PLACEMENTS)(
         .update(issues)
         .set({ createdAt: new Date(BORN) })
         .where(eq(issues.projectId, T.id));
+      await settleInsights(t.ctx);
       // November must be in the past. Freeze only this scenario's cutoff later;
       // writer timestamps remain explicitly controlled, not wall-clock guesses.
       vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
@@ -1542,6 +1552,7 @@ describe.each(PLACEMENTS)(
           .update(issueEvents)
           .set({ createdAt: sql`${stamp}::timestamptz` })
           .where(eq(issueEvents.id, arrival.id));
+        await settleInsights(t.ctx);
         return {
           card: { id: row.id, number: row.number, project: destination },
           arrival,
@@ -1559,6 +1570,7 @@ describe.each(PLACEMENTS)(
           .update(issues)
           .set({ createdAt: new Date(BORN) })
           .where(eq(issues.id, source.id));
+        await settleInsights(t.ctx);
         await at(sameInstant, async () => {
           await patch(source, {
             title: `hidden move ${kind} revised`,
@@ -1733,6 +1745,7 @@ describe.each(PLACEMENTS)(
         .update(issues)
         .set({ createdAt: new Date(BORN) })
         .where(eq(issues.id, legacySource.id));
+      await settleInsights(t.ctx);
       await at("2026-09-16T01:00:00.000000Z", async () => {
         await patch(legacySource, {
           title: "legacy source event",
@@ -1774,6 +1787,7 @@ describe.each(PLACEMENTS)(
         )
         .returning({ id: issueMoves.id });
       expect(completed).toHaveLength(1);
+      await settleInsights(t.ctx);
       await exhaust(projectPath(P), [], legacyDay);
       await exhaust(personPath(alice), [], legacyDay);
       await at(
@@ -1803,6 +1817,7 @@ describe.each(PLACEMENTS)(
         .update(issueMoves)
         .set({ finishedAt: null })
         .where(eq(issueMoves.moveToken, legacyPayload.move_token));
+      await settleInsights(t.ctx);
       await exhaust(projectPath(P), [], legacyDay);
       await exhaust(personPath(alice), [], legacyDay);
       // Missing legacy completion suppresses revisions, while independently
@@ -1825,6 +1840,7 @@ describe.each(PLACEMENTS)(
         .update(issueEvents)
         .set({ payload: sql`${issueEvents.payload} - 'id_map'` })
         .where(eq(issueEvents.id, legacy.arrival.id));
+      await settleInsights(t.ctx);
       await exhaust(personPath(bob), [], legacyDay);
       await exhaust(personPath(alice), [legacy.card], legacyDay);
     }, 120_000);

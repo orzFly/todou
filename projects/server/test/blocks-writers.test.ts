@@ -42,7 +42,6 @@ const DECLARED: Record<string, string> = {
   "services/user-issues.ts": "reads the status to render someone's card list",
   "services/unread-groups.ts":
     "reads the status to say what each group has unread",
-  "services/insights.ts": "reads each card's status to seed the burn replay",
   "services/insights/replay.ts":
     "walks a card's status history backwards; the field is that walk's " +
     "cursor, never a write",

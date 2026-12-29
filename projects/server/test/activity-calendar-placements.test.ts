@@ -9,6 +9,7 @@ import {
   countStatements,
   makeTestApp,
   type PlacementMode,
+  settleInsights,
   type TestApp,
 } from "./helpers.ts";
 
@@ -29,15 +30,11 @@ const WINDOW = "from=2024-01-01&to=2025-01-01&tz=UTC";
 const BIRTH = new Date("2020-01-01T00:00:00.000Z");
 
 /**
- * moveHeads outside the snapshot, moveHeads re-read inside it, the aggregate
- * and the day selection: the four statements one database answers a folded
- * calendar read with, whatever the number of projects in it. `set transaction`
- * is transaction control and is counted apart from `total`. `legacyMoves` is
- * not in here either — a project created by this fixture has no legacy move
- * token, so that query short-circuits before it is sent, and it would go to
- * the system url rather than the group's.
+ * The aggregate and the day selection: the two statements one database answers
+ * a folded calendar read with, whatever the number of projects in it. `set
+ * transaction` is transaction control and is counted apart from `total`.
  */
-const PER_DATABASE = 4;
+const PER_DATABASE = 2;
 
 type Account = Awaited<ReturnType<typeof addUserWithToken>>;
 type ProjectRows = Awaited<ReturnType<typeof accessibleProjectRows>>;
@@ -120,6 +117,7 @@ async function seed(
       });
     }
   }
+  await settleInsights(t.ctx);
   return { t, bob, rows };
 }
 
@@ -222,7 +220,7 @@ describe("/api/users/{ref}/activity statement count", () => {
     expect([small.urlKeys, big.urlKeys]).toEqual([1, 1]);
   }, 120_000);
 
-  it("dedicated-bucketed: four statements per database at N=4 and at N=8", async () => {
+  it("dedicated-bucketed: two statements per database at N=4 and at N=8", async () => {
     const small = await measure("dedicated-bucketed", 4, "calc-bk4");
     const big = await measure("dedicated-bucketed", 8, "calc-bk8");
 

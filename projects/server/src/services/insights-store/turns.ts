@@ -1,4 +1,5 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
+import type { AppContext } from "../../bootstrap.ts";
 
 type Read = {
   /** Starts it, unless another account's place in the line already has. */
@@ -81,4 +82,16 @@ export class Turns {
     }
     this.#serving = false;
   }
+}
+
+const all = new WeakMap<AppContext, Turns>();
+
+/** The one line of a server, for the charts and the calendars alike. */
+export function turnsOf(ctx: AppContext): Turns {
+  let turns = all.get(ctx);
+  if (turns === undefined) {
+    turns = new Turns();
+    all.set(ctx, turns);
+  }
+  return turns;
 }

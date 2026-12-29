@@ -92,7 +92,9 @@ function leavesEvidence(after: string): boolean {
   return (
     given.includes("{") &&
     !given.includes("...") &&
-    !/(?<![.\w])(id|projectId|issueId|authorId|createdAt)\s*(:|,|\})/.test(given)
+    !/(?<![.\w])(id|projectId|issueId|authorId|createdAt)\s*(:|,|\})/.test(
+      given,
+    )
   );
 }
 
