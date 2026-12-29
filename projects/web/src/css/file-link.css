@@ -1,11 +1,13 @@
 @layer components {
   @layer context {
-    /* A file named in a text, and the download at its end (T-1214): orz's
-       `AttachmentLink`, in the inks and on the ground of the reference to a
-       card that may stand beside it (`rich-chip.css`). Its three tones are
-       what orz grounds it with, under the pointer, held, and for the half
-       that is pressed. */
-    .orz-link-chip-group {
+    /* A file named in a text (T-1214): orz's `AttachmentLink`, in the inks and
+       on the ground of the reference to a card that may stand beside it
+       (`rich-chip.css`). One that a press opens has its download at its end,
+       and orz draws one ground for the two, on a group round them; one that a
+       press saves is alone, on a ground of its own. The three tones are what
+       orz grounds either with, under the pointer, held, and for the half that
+       is pressed. */
+    :is(.orz-link-chip-group, .orz-attachment-link) {
       --orz-color-tone-2: var(--rich-chip-ground);
       --orz-color-tone-3: var(--rich-chip-held);
       --orz-color-tone-1: color-mix(
@@ -44,13 +46,22 @@
          of it back: in a table's cell, no wider than its words, every name lost
          its last letters (UI-740). */
       max-width: calc(100% + 0.44em);
+    }
+    .orz-link-chip-group > .orz-attachment-link {
       @media (hover: none) {
         max-width: calc(100% - 24px + 0.34em);
       }
     }
+    /* Alone, it has no group to read the line's height from: the words are set
+       as high as the line, and their own box is the ground. */
+    .orz-attachment-link:not(.orz-link-chip-group > .orz-attachment-link) {
+      --orz-link-chip-reach: 0px;
+      @apply my-0 py-0;
+      line-height: inherit;
+    }
     .orz-attachment-link .orz-link-chip-icon {
       @apply size-[0.92em] opacity-100;
-      margin-top: 0.14em;
+      margin-top: calc(0.14em + (1lh - 1.2em) / 2);
       margin-inline-end: 0.22em;
     }
   }

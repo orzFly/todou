@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * A file named in a text (T-1214): words in the link's blue, a ground that
- * comes up under them once they are pointed at, and at their end a download.
+ * comes up under them once they are pointed at, and at their end a download,
+ * where a press on them opens the file.
  *
  *   words-alone   At rest it is drawn as the reference beside it is: no
  *                 ground, edge or line, the same blue, as heavy as the text.
@@ -11,6 +12,9 @@
  *   lined         Where the system draws in its own colours, and no ground, a
  *                 line comes up round both in its place.
  *   opens         A press on the words opens the file, and saves nothing.
+ *   saved-by-name One no viewer draws has no icon: a press on its words saves
+ *                 it. Its ground is that of the others, and a line where the
+ *                 system draws in its own colours.
  *   saves         A press on the icon saves the file from its `/download`
  *                 address, a page that would run as much as a text, and opens
  *                 nothing.
@@ -19,7 +23,7 @@
  *   copied        A sentence dragged over, copied and pasted is the sentence.
  *   by-finger     The icon is in the line from the start, 24px wide, on the
  *                 line of the name's end at every width of a phone, and a tap
- *                 on it saves the file.
+ *                 on it saves the file, as one on a name without an icon does.
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -37,6 +41,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { rewriteModules } from "./lib/rewrite-modules.mjs";
 
 const NAME = "attachment-link-smoke";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -71,6 +76,8 @@ const FINGER = pointer(2, 1);
 /** The one sentence without a reference, so that all of it is copied. */
 const SENTENCE =
   "Read guide.md, then the raw logs; the page itself is demo.html.";
+/** Two more names of files that a press opens, for a phone to break lines at. */
+const NAMED = ["what was written of it afterwards", "a page of its own"];
 /** How long the ground takes to come up, and some. */
 const SHOWN_MS = 500;
 
@@ -85,7 +92,9 @@ function install() {
       (a) => a.textContent === name,
     );
   const icon = (name) =>
-    link(name).parentElement.querySelector(".orz-link-chip-action");
+    link(name)
+      .closest(".orz-link-chip-group")
+      ?.querySelector(".orz-link-chip-action") ?? null;
   const box = (el) => {
     const { x, y, width, height } = el.getBoundingClientRect();
     return { x, y, width, height };
@@ -292,6 +301,75 @@ async function opens(page) {
   return { ok: saw.open && saw.saved.length === 0, saw };
 }
 
+async function savedByName(page) {
+  const name = "the raw logs";
+  const before = await evaluate(page, () => window.smoke.words());
+  const at = middle(await boxOf(page, "link", name));
+  const ground = (selector, n) => {
+    const el =
+      selector === null
+        ? window.smoke.link(n)
+        : document.querySelector(selector);
+    const style = getComputedStyle(el);
+    // The one that reaches past the words, and not the halo under it.
+    const past = [...style.boxShadow.matchAll(/([\d.]+)px(?=,|$)/g)][0]?.[1];
+    return {
+      high: window.smoke.box(el).height + 2 * Number(past ?? 0),
+      colour: style.backgroundColor,
+      line:
+        style.outlineStyle === "none"
+          ? 0
+          : Number.parseFloat(style.outlineWidth),
+    };
+  };
+  const pointedAt = async (selector, n) => {
+    const box = selector
+      ? await evaluate(
+          page,
+          (s) => window.smoke.box(document.querySelector(s)),
+          selector,
+        )
+      : await boxOf(page, "link", n);
+    await mouse(page, "mouseMoved", middle(box));
+    await sleep(SHOWN_MS);
+    return await evaluate(page, ground, selector, n);
+  };
+  const file = await pointedAt(null, name);
+  const moved = await evaluate(
+    page,
+    (was) =>
+      Math.max(
+        ...window.smoke
+          .words()
+          .map(([x, y], i) =>
+            Math.max(Math.abs(x - was[i]?.[0]), Math.abs(y - was[i]?.[1])),
+          ),
+      ),
+    before,
+  );
+  const reference = await pointedAt("a[data-ref-chip]", null);
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "forced-colors", value: "active" }],
+  });
+  const { line } = await pointedAt(null, name);
+  await page.send("Emulation.setEmulatedMedia", { features: [] });
+  const icon = await evaluate(page, (n) => window.smoke.icon(n) !== null, name);
+  await press(page, at);
+  const after = await came(page);
+  return {
+    ok:
+      !icon &&
+      moved < 0.02 &&
+      file.colour === reference.colour &&
+      Math.abs(file.high - reference.high) < 1.5 &&
+      line >= 1 &&
+      !after.open &&
+      after.saved.length === 1 &&
+      after.saved[0].endsWith("/download/logs.tar.gz"),
+    saw: { icon, moved, file, reference, line, ...after },
+  };
+}
+
 async function saves(page) {
   const saw = [];
   for (const name of ["guide.md", "demo.html"]) {
@@ -410,7 +488,7 @@ async function copyOnce(page) {
 
 async function byFinger(page) {
   const seen = [];
-  for (let width = 300; width <= 430; width += 10) {
+  for (let width = 300; width <= 430; width += 4) {
     await page.send("Emulation.setDeviceMetricsOverride", {
       width,
       height: 844,
@@ -419,20 +497,23 @@ async function byFinger(page) {
     });
     await sleep(60);
     seen.push(
-      ...(await evaluate(page, () =>
-        ["guide.md", "the raw logs", "demo.html"].flatMap((name) => {
-          const { link, icon, box, wide } = window.smoke;
-          const at = box(icon(name));
-          const end = [...link(name).getClientRects()].at(-1);
-          const shown = getComputedStyle(icon(name)).opacity === "1";
-          const beside =
-            Math.abs(at.y + at.height / 2 - (end.top + end.height / 2)) < 6 &&
-            at.x >= end.right - 6 &&
-            at.x < end.right + 8;
-          return shown && beside && at.width >= 24 && wide() <= innerWidth
-            ? []
-            : [{ width: innerWidth, name, shown, beside, at, wide: wide() }];
-        }),
+      ...(await evaluate(
+        page,
+        (named) =>
+          ["guide.md", "demo.html", ...named].flatMap((name) => {
+            const { link, icon, box, wide } = window.smoke;
+            const at = box(icon(name));
+            const end = [...link(name).getClientRects()].at(-1);
+            const shown = getComputedStyle(icon(name)).opacity === "1";
+            const beside =
+              Math.abs(at.y + at.height / 2 - (end.top + end.height / 2)) < 6 &&
+              at.x >= end.right - 6 &&
+              at.x < end.right + 8;
+            return shown && beside && at.width >= 24 && wide() <= innerWidth
+              ? []
+              : [{ width: innerWidth, name, shown, beside, at, wide: wide() }];
+          }),
+        NAMED,
       )),
     );
   }
@@ -443,23 +524,40 @@ async function byFinger(page) {
     mobile: true,
   });
   await sleep(200);
-  const { x, y } = middle(await boxOf(page, "icon", "guide.md"));
-  await page.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y }],
-  });
-  await page.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  const after = await came(page);
+  const tapped = [];
+  for (const [what, name] of [
+    ["icon", "guide.md"],
+    ["link", "the raw logs"],
+  ]) {
+    const { x, y } = middle(await boxOf(page, what, name));
+    await page.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    await page.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    tapped.push(await came(page));
+    page.saved.length = 0;
+  }
+  const alone = await evaluate(
+    page,
+    () => window.smoke.icon("the raw logs") === null,
+  );
   return {
-    ok: seen.length === 0 && after.saved.length === 1 && !after.open,
-    saw: { wrong: seen.slice(0, 3), of: seen.length, ...after },
+    ok:
+      seen.length === 0 &&
+      alone &&
+      tapped.every(({ open, saved }) => saved.length === 1 && !open),
+    saw: { wrong: seen.slice(0, 3), of: seen.length, alone, tapped },
   };
 }
 
-/** `[check, places, faults]`; a fault is a stylesheet that breaks it. */
+/**
+ * `[check, places, faults]`; a fault is a stylesheet that breaks it, or an edit
+ * of one of the app's modules.
+ */
 const CHECKS = [
   [
     "words-alone",
@@ -500,6 +598,23 @@ const CHECKS = [
     {
       "no-press-taken":
         ".orz-attachment-link { pointer-events: none !important }",
+    },
+  ],
+  [
+    "saved-by-name",
+    savedByName,
+    ["desk", "dark", "luna"],
+    {
+      "an-icon-of-its-own": {
+        module: "src/components/shared/markdown-view.tsx",
+        from: 'displayOf(file, "viewer") !== null',
+        to: "true",
+      },
+      "a-ground-of-its-own":
+        ".orz-attachment-link { --orz-color-tone-2: rgb(0 0 0 / 8%) !important }",
+      "a-taller-one":
+        ".orz-attachment-link { --orz-link-chip-reach: 4px !important }",
+      "no-line": ".orz-attachment-link { outline: none !important }",
     },
   ],
   [
@@ -584,7 +699,7 @@ async function seed(stack) {
   const logs = await upload("logs.tar.gz", "application/gzip", "x");
   const page = await upload("demo.html", "text/html", "<h1>Demo</h1>");
   await send("PATCH", `/projects/files/issues/${number}`, {
-    body: `Read [guide.md](${guide}), then [the raw logs](${logs}); the page itself is [demo.html](${page}).\n\nIt waits for FIL-${other}, which a second line of words follows.`,
+    body: `Read [guide.md](${guide}), then [the raw logs](${logs}); the page itself is [demo.html](${page}).\n\nIt waits for FIL-${other}, which a second line of words follows.\n\nThen come [${NAMED[0]}](${guide}), all of it, and [${NAMED[1]}](${page}).`,
   });
   return { cookie, path: `/projects/files/issues/${number}` };
 }
@@ -606,6 +721,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
         theme &&
           `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme: "default", mode: "light", ...theme } }))})`,
         fault &&
+          !fault.module &&
           `addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent=${JSON.stringify(fault)};document.head.append(s)})`,
       ].filter(Boolean),
     });
@@ -618,6 +734,9 @@ async function once(browser, stack, fixture, test, fault, picture) {
       behavior: "deny",
       browserContextId: context.browserContextId,
     });
+    // A copy for each page: whether it was found is written on it.
+    const edits = fault?.module ? [{ ...fault }] : [];
+    if (edits.length > 0) await rewriteModules(page, edits);
     try {
       await page.navigate(`${stack.webUrl}${fixture.path}`);
       const drawn = (skin) =>
@@ -638,6 +757,8 @@ async function once(browser, stack, fixture, test, fault, picture) {
         last = now;
         if (Date.now() > end) throw new Error("the page was never drawn");
       }
+      if (edits.some(({ applied }) => !applied))
+        throw new Error("the fault was not injected");
       return await test.run(page);
     } finally {
       if (picture !== undefined) {

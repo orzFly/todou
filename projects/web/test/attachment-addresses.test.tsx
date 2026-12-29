@@ -102,6 +102,11 @@ const FILES = [
   file(5, "x.zip", "application/zip"),
   file(6, "m.eml", "message/rfc822"),
   file(7, "n.txt", "text/plain"),
+  file(9, "p.pdf", "application/pdf"),
+  // As the CLI stored every file once: no renderer frames it, and a tab saves it.
+  file(10, "old.pdf", "application/octet-stream"),
+  file(11, "page.html", "text/html"),
+  file(12, "logs.tar.gz", "application/gzip"),
 ];
 
 /** The bytes any address of a file answers with, by the file's name. */
@@ -133,6 +138,8 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = input instanceof Request ? input.url : String(input);
       const path = new URL(url, "http://localhost").pathname;
+      // The card's list, where a test has it still on its way.
+      if (path.endsWith("/attachments")) return new Promise<never>(() => {});
       if (!path.includes("/attachments/")) {
         return new Response("", { status: 404 });
       }
@@ -153,7 +160,12 @@ afterEach(() => {
 
 function mount(
   markdown: string,
-  { onCard = true, deleted = [] as DeletedAttachment[] } = {},
+  {
+    onCard = true,
+    deleted = [] as DeletedAttachment[],
+    /** Whether the card's list has come. */
+    listed = true,
+  } = {},
 ) {
   const client = testQueryClient();
   client.setQueryData(referenceDirectoryQuery.queryKey, DIRECTORY);
@@ -167,7 +179,7 @@ function mount(
     } satisfies Project,
   ]);
   client.setQueryData(referenceConfigQuery("a").queryKey, config);
-  client.setQueryData(attachmentsQuery("a", 7).queryKey, FILES);
+  if (listed) client.setQueryData(attachmentsQuery("a", 7).queryKey, FILES);
   client.setQueryData(deletedAttachmentsQuery("a", 7).queryKey, deleted);
   client.setQueryData(versionQuery.queryKey, { version: "test" });
 
@@ -342,18 +354,62 @@ describe("the download at the end of a file's link (T-1214)", () => {
     screen.findByRole("link", { name: `Download ${name}` });
 
   it.each([
-    [1, "a.png", "view"],
-    [5, "x.zip", "download"],
-    [7, "n.txt", "view"],
-  ])("%i, %s: the name goes to /%3$s, the icon saves it", async (...file) => {
-    const [id, name, opens] = file;
+    [1, "a.png"],
+    [7, "n.txt"],
+    [9, "p.pdf"],
+  ])("%i, %s: the name goes to /view, the icon saves it", async (id, name) => {
     mount(`See [the file](${at(id, "view", name)}), and more.`);
     const save = await saveOf(name);
     expect(href(save)).toBe(at(id, "download", name));
     expect(save.getAttribute("download")).toBe(name);
     expect(href(await linkNamed(document, "the file"))).toBe(
-      at(id, opens, name),
+      at(id, "view", name),
     );
+  });
+
+  // What a press on the name does is orz's to decide, and whether the icon is
+  // there is ours: the two have to say the same of every file.
+  it.each(FILES.map(({ id, filename }) => [id, filename] as const))(
+    "%i, %s: it is there if a press on the name opens the file, and only then",
+    async (id, name) => {
+      mount(`See [the file](${at(id, "download", name)}), and more.`);
+      const link = await linkNamed(document, "the file");
+      const saves = document.querySelector("a[download]") !== null;
+      let left = true;
+      window.addEventListener(
+        "click",
+        (event) => {
+          left = !event.defaultPrevented;
+          event.preventDefault();
+        },
+        { once: true },
+      );
+      fireEvent.click(link);
+      expect(saves).toBe(!left);
+      if (saves) await screen.findByRole("dialog");
+      else expect(href(link)).toBe(at(id, "download", name));
+    },
+  );
+
+  it("is there for some of them and not for others", async () => {
+    mount(FILES.map((f) => `- [${f.filename}](${f.url})`).join("\n"));
+    await saveOf("n.txt");
+    const without = FILES.map((f) => f.filename).filter(
+      (name) => !screen.queryByRole("link", { name: `Download ${name}` }),
+    );
+    expect(without).toEqual(["x.zip", "old.pdf", "logs.tar.gz"]);
+  });
+
+  it("goes by the name until the card's list has come, so that no word is moved by it", async () => {
+    mount(
+      ["a.png", "p.pdf", "page.html", "n.txt", "x.zip"]
+        .map((name, i) => `- [${name}](${at(i + 20, "download", name)})`)
+        .join("\n"),
+      { listed: false },
+    );
+    await saveOf("a.png");
+    for (const name of ["p.pdf", "page.html", "n.txt"]) await saveOf(name);
+    expect(document.querySelectorAll("a[download]")).toHaveLength(4);
   });
 
   it("opens nothing, where the name opens the viewer", async () => {
@@ -366,9 +422,12 @@ describe("the download at the end of a file's link (T-1214)", () => {
     await screen.findByRole("dialog");
   });
 
-  it("is there for an embed that is drawn as a link", async () => {
+  it("is not beside an embed that is drawn as a link, and saved by it", async () => {
     mount(`![x.zip](${at(5, "download", "x.zip")})`);
-    expect(href(await saveOf("x.zip"))).toBe(at(5, "download", "x.zip"));
+    expect(href(await linkNamed(document, "x.zip"))).toBe(
+      at(5, "download", "x.zip"),
+    );
+    expect(document.querySelector("a[download]")).toBeNull();
   });
 
   it("is not there for a file that was deleted", async () => {

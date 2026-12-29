@@ -1,4 +1,4 @@
-import { isTextEmbed } from "@orz/ui-content";
+import { isTextEmbed, useContentDisplayOf } from "@orz/ui-content";
 import {
   AttachmentLinkDownload,
   type FileSource,
@@ -18,6 +18,8 @@ import {
   type ComponentType,
   createContext,
   memo,
+  type ReactNode,
+  useCallback,
   useContext,
   useMemo,
 } from "react";
@@ -29,7 +31,10 @@ import {
   referenceConfigQuery,
   referenceDirectoryQuery,
 } from "@/api/references.ts";
-import { useAttachmentResolver } from "@/components/issue/attachment-markdown.tsx";
+import {
+  useAttachmentResolver,
+  viewHrefOf,
+} from "@/components/issue/attachment-markdown.tsx";
 import {
   IMAGE_GATE,
   IMAGE_GATE_PARAGRAPHS,
@@ -268,8 +273,25 @@ function plainAttachments(resolver: FileResolver | null): MarkdownPlugin {
   };
 }
 
-/** At a file's link: its name opens it, and this saves it (T-1214). */
-const downloadOf = (file: FileSource) => <AttachmentLinkDownload file={file} />;
+/**
+ * What stands at the end of a file's name in a text: its download, where a
+ * press on the name opens the file. A name that only saves it has nothing
+ * beside it, so that a reader knows which of the two a press will do (T-1214).
+ *
+ * Opened by the viewer, or by the browser at its address, which is all there
+ * is while the card's list is on its way: what has the icon in the end has it
+ * from the start, and no word is moved by it.
+ */
+function useDownloadBesideOpen(): (file: FileSource) => ReactNode {
+  const displayOf = useContentDisplayOf();
+  return useCallback(
+    (file) =>
+      displayOf(file, "viewer") !== null || viewHrefOf(file) !== undefined ? (
+        <AttachmentLinkDownload file={file} />
+      ) : null,
+    [displayOf],
+  );
+}
 
 const EXTERNAL_LINKS = externalLinks();
 
@@ -308,17 +330,19 @@ export const MarkdownView = memo(function MarkdownView({
           },
     [refRemark],
   );
-  // Each call makes new wrappers, so these follow the resolver alone.
+  const action = useDownloadBesideOpen();
+  // Each call makes new wrappers, so these follow the resolver, and the
+  // app's renderers, which stay what they are.
   const files = useMemo<MarkdownPlugin[]>(
     () =>
       resolver === null
         ? [OFF_CARD_IMAGES]
         : [
             imagePairs(resolver),
-            markdownEmbeds({ ...resolver, action: downloadOf }),
-            attachmentLinks({ ...resolver, action: downloadOf }),
+            markdownEmbeds({ ...resolver, action }),
+            attachmentLinks({ ...resolver, action }),
           ],
-    [resolver],
+    [resolver, action],
   );
   const plain = useMemo(() => plainAttachments(resolver), [resolver]);
   const plugins = useMemo(
