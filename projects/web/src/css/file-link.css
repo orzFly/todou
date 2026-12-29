@@ -42,15 +42,6 @@
     .orz-attachment-link {
       color: var(--rich-chip-words);
       font-weight: inherit;
-      /* orz cuts it at the whole of the line, though its margins take 0.44em
-         of it back: in a table's cell, no wider than its words, every name lost
-         its last letters (UI-740). */
-      max-width: calc(100% + 0.44em);
-    }
-    .orz-link-chip-group > .orz-attachment-link {
-      @media (hover: none) {
-        max-width: calc(100% - 24px + 0.34em);
-      }
     }
     /* Alone, it has no group to read the line's height from: the words are set
        as high as the line, and their own box is the ground. */
