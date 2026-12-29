@@ -22,6 +22,8 @@
  * viewport says what it would, or the window is that low. Nor does the search in
  * the header move the page as a phone's keyboard comes for it, or as it goes,
  * and the box for a comment on a spec stands on that keyboard, not behind it.
+ * The page stays where it is behind that box and a card's own, by the rule that
+ * Safari itself goes by.
  * What a tap opens to be typed in has the focus from that very tap, without
  * which an iPhone leaves its keyboard down.
  *
@@ -1406,6 +1408,183 @@ CASES.push({
     },
   },
 });
+
+/**
+ * An iPhone's Safari as it gives a field the focus: whether the page is to be
+ * scrolled for it is noted once, by the first focus it is told of in 26, and in
+ * 27 by the last before it draws, with the ones that a selection set in an
+ * editor gives (WebKit's `_elementDidFocus`, `setFocusedElementIfNeeded`). It is
+ * told between the field's `focus` and its `focusin`. The keyboard comes 200ms
+ * later, and the page with it.
+ */
+const safariFocuses = (version) => `{
+  const supports = CSS.supports.bind(CSS);
+  CSS.supports = (...asked) =>
+    asked[0] === "-webkit-touch-callout" ? asked[1] === "none" : supports(...asked);
+  const isField = (el) => el?.matches?.("input, textarea, [contenteditable]") === true;
+  let noted = null;
+  let isStill = false;
+  const tell = (field, still) => {
+    if (noted?.field === field) {
+      if (${version} === 27 && !noted.isDrawn) noted.still = still;
+      return;
+    }
+    const own = (noted = { field, still, isDrawn: false });
+    requestAnimationFrame(() => { own.isDrawn = true; });
+    setTimeout(() => {
+      if (noted !== own) return;
+      const { top, height } = field.getBoundingClientRect();
+      window.__told = own.still ? "stay" : "scroll";
+      if (!own.still)
+        scrollBy({ top: top - (${UPRIGHT_LEFT} - height) / 2, behavior: "instant" });
+    }, 200);
+  };
+  const focus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (how) {
+    const still = how?.preventScroll === true;
+    if (document.activeElement === this) return isField(this) && tell(this, still);
+    const was = isStill;
+    isStill = still;
+    focus.call(this, how);
+    isStill = was;
+  };
+  for (const name of ["collapse", "extend", "addRange", "setBaseAndExtent"]) {
+    const set = Selection.prototype[name];
+    Selection.prototype[name] = function (...given) {
+      set.apply(this, given);
+      const field = document.activeElement;
+      if (field?.isContentEditable && field.contains(this.focusNode)) tell(field, false);
+    };
+  }
+  addEventListener("focusin", ({ target }) => { if (isField(target)) tell(target, isStill); }, true);
+  addEventListener("focusout", () => { noted = null; }, true);
+}`;
+/**
+ * A field in a bar that rides the keyboard has the focus, and the page behind it
+ * is where it was: while the keyboard is up, with the line that is typed over
+ * it, and once it has gone (UI-762). `open`: what a finger brings it up by, once
+ * the words in the middle of `picked` are selected, if that is given.
+ */
+const pageStays = ({
+  name,
+  path,
+  picked,
+  open,
+  ready = open,
+  field,
+  box,
+  marked,
+}) =>
+  [26, 27].map((version) => ({
+    name: `page-stays-for-the-${name}-in-${version}`,
+    path,
+    viewport: PHONE,
+    touch: true,
+    script: safariFocuses(version),
+    ready,
+    run: async (page) => {
+      await downTo(page, 900);
+      const from = await evaluate(page, () => Math.round(scrollY));
+      if (picked !== undefined) {
+        await evaluate(
+          page,
+          (picked) =>
+            getSelection().selectAllChildren(
+              [...document.querySelectorAll(picked)].find(
+                (el) => el.getBoundingClientRect().top > innerHeight / 2,
+              ),
+            ),
+          picked,
+        );
+        await until(
+          page,
+          (open) => document.querySelector(open) !== null,
+          open,
+          open,
+        );
+        await sleep(300);
+      }
+      const at = await evaluate(
+        page,
+        (open) => {
+          const { left, width, top, height } = document
+            .querySelector(open)
+            .getBoundingClientRect();
+          return { x: left + width / 2, y: top + height / 2 };
+        },
+        open,
+      );
+      await touch(page, at);
+      await until(
+        page,
+        (field) => document.activeElement.ariaLabel === field,
+        field,
+        field,
+      );
+      // It has made up its mind before the keyboard says that it is there.
+      await sleep(300);
+      await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+      await page.send("Input.insertText", { text: "One word" });
+      await sleep(150);
+      const { seen } = await evaluate(page, typedLine);
+      const up = await evaluate(
+        page,
+        (box) => [
+          window.__told,
+          Math.round(scrollY),
+          Math.round(
+            document.querySelector(box).getBoundingClientRect().bottom,
+          ),
+        ],
+        box,
+      );
+      await evaluate(page, () => document.activeElement.blur());
+      await keyboard(page, PHONE, undefined, true);
+      const after = await evaluate(page, () => Math.round(scrollY));
+      return {
+        ok:
+          up[0] === "stay" &&
+          up[1] === from &&
+          up[2] <= UPRIGHT_LEFT &&
+          seen &&
+          after === from,
+        saw: { from, up, seen, after },
+      };
+    },
+    faults: {
+      // 26 goes by the first focus, for which CodeMirror itself says to stay.
+      ...(version === 27 && {
+        "as-in-any-other-browser": {
+          script: `CSS.supports = ((supports) => (...asked) => asked[0] !== "-webkit-touch-callout" && supports(...asked))(CSS.supports)`,
+        },
+      }),
+      "not-said-to-ride-it": {
+        module: marked,
+        from: '"data-vv-follow": ""',
+        to: '"data-vv-stays": ""',
+      },
+    },
+  }));
+CASES.push(
+  ...pageStays({
+    name: "comment",
+    path: (at) => `${HOME}/issues/${at.long}`,
+    open: "[data-composer-opener]",
+    field: "Write a comment",
+    box: ".todou-issue-dock",
+    marked: "src/pages/issue-detail.tsx",
+  }),
+  ...pageStays({
+    name: "spec-comment",
+    path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+    picked: "[data-loc] p, p[data-loc]",
+    open: "[data-selection-action] button",
+    ready: "[data-loc]",
+    field: "Spec comment",
+    box: ".todou-spec-composer",
+    marked: "src/components/spec/spec-composer.tsx",
+  }),
+);
 
 /**
  * An iPhone's keyboard, as `__keys`: it comes for a focus that a tap gives
