@@ -202,6 +202,17 @@ describe("AnnotatedMarkdown floating button (T-60 root cause B)", () => {
   });
 });
 
+describe("the button beside a selection (T-1277)", () => {
+  it("has no ground of its own in the box that floats", async () => {
+    const { button } = await stageSelection("Alpha beta.\n", (container) => {
+      const node = container.querySelector("p[data-loc]")?.firstChild;
+      if (!node) throw new Error("no paragraph");
+      return { node, from: 0, to: 5 };
+    });
+    expect(partOf(button, "button").variant).toBe("ghost");
+  });
+});
+
 // T-142: a selection that stops inside a line anchors to the columns it
 // actually covers, instead of claiming the whole block.
 describe("AnnotatedMarkdown column anchors (T-142)", () => {

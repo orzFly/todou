@@ -123,6 +123,15 @@ describe("floating Quote reply (T-723)", () => {
     );
   });
 
+  it("has no ground of its own in the box that floats (T-1277)", async () => {
+    const { view } = mount();
+    const alpha = textOf(await rendered(view, "first"), "p[data-loc]");
+    select(alpha, 0, alpha, 5);
+
+    const button = await view.findByRole("button", { name: "Quote reply" });
+    expect(partOf(button, "button").variant).toBe("ghost");
+  });
+
   it("stays away when the selection runs into the next entry", async () => {
     const { view } = mount();
     const first = await rendered(view, "first");

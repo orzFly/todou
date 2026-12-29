@@ -1,7 +1,6 @@
-import { Button } from "@orz/ui/components/button";
 import { SelectionAction } from "@orz/ui/components/selection-action";
-import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { TextQuoteIcon } from "lucide-react";
+import { SelectionButton } from "@/components/shared/selection-button.tsx";
 import {
   type QuoteRegion,
   useQuoteReply,
@@ -15,7 +14,6 @@ import { sourceRangeOf } from "@/lib/quote-selection.ts";
  */
 export function SelectionQuote() {
   const { available, quote } = useQuoteReply();
-  const pointerFine = useMediaQuery(POINTER_FINE);
   if (!available) return null;
   return (
     <SelectionAction<QuoteRegion>>
@@ -28,16 +26,15 @@ export function SelectionQuote() {
           lines === null ? "" : sourceLines(value.body, lines.start, lines.end);
         if (markdown === "") return null;
         return (
-          <Button
-            size={pointerFine ? "sm" : "lg"}
+          <SelectionButton
             onClick={() => {
               quote(markdown);
               dismiss();
             }}
           >
-            <TextQuoteIcon className="size-3.5" />
+            <TextQuoteIcon />
             Quote reply
-          </Button>
+          </SelectionButton>
         );
       }}
     </SelectionAction>

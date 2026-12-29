@@ -1331,6 +1331,14 @@
     display: flex;
     gap: 6px;
   }
+  .orz-selection-action:not(.orz-pane) {
+    --orz-background: var(--paper);
+    padding: 2px;
+    border: 1px solid var(--b-edge);
+    border-radius: 3px;
+    background: var(--paper);
+    box-shadow: var(--drop);
+  }
   .orz-pane.orz-selection-action {
     --orz-background: var(--bar);
     padding: 8px;

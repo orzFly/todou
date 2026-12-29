@@ -85,7 +85,17 @@ beforeAll(async () => {
   const orz = ["@orz/ui/css/all.css"];
   looks.set("the default look", await todouLook({ orz }));
   for (const skin of skins) {
-    looks.set(skin, await todouLook({ orz, extra: skinSheet(skin) }));
+    // Of a look that the skin turns off a page has only what lays it out, and
+    // no ground of orz's stands in for one that the skin forgot (T-1277).
+    const kept = orzSheets
+      .filter(
+        ({ file, path }) =>
+          file.endsWith(".base.css") ||
+          (existsSync(path.replace(/\.css$/, ".base.css")) &&
+            !LUNA_LOOKS.some((of) => file === `${of}.css`)),
+      )
+      .map(({ kit, file }) => `@orz/${kit}/css/${file}`);
+    looks.set(skin, await todouLook({ orz: kept, extra: skinSheet(skin) }));
   }
 });
 
@@ -160,6 +170,10 @@ const PINNED: Record<string, { html: string; ground: string }> = {
   },
   "orz's selection action": {
     html: `<div class="${PANE} orz-selection-action"></div>`,
+    ground: ".orz-selection-action",
+  },
+  "orz's selection action, floating": {
+    html: `<div class="orz-selection-action"></div>`,
     ground: ".orz-selection-action",
   },
   "orz's sheet": {

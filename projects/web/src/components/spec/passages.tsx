@@ -10,7 +10,6 @@ import {
   SelectionActionProvider,
   useSelectionRegion,
 } from "@orz/ui/components/selection-action";
-import { POINTER_FINE, useMediaQuery } from "@orz/ui/hooks/use-media-query";
 import { MessageSquarePlusIcon } from "lucide-react";
 import {
   createContext,
@@ -26,6 +25,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { SelectionButton } from "@/components/shared/selection-button.tsx";
 import { VERBATIM_FIELD } from "@/lib/composed-input.ts";
 import { type PierreLines, sourcePassages } from "@/lib/source-passages.ts";
 import {
@@ -95,12 +95,11 @@ export function PassageButton({
   label: string;
   onClick: () => void;
 }) {
-  const pointerFine = useMediaQuery(POINTER_FINE);
   return (
-    <Button size={pointerFine ? "sm" : "lg"} onClick={onClick}>
+    <SelectionButton onClick={onClick}>
       <MessageSquarePlusIcon />
       Comment {label}
-    </Button>
+    </SelectionButton>
   );
 }
 
