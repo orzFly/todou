@@ -106,6 +106,13 @@ export const CAPABILITIES = [
   { id: "member.set_own_agent", minRole: "reader", enforce: "gate" },
   { id: "member.remove_own_agent", minRole: "reader", enforce: "gate" },
 
+  // A link brings in whoever presses Join, so making one is `member.set` by
+  // another way (T-674). Two entries because a list of them is a read, which
+  // an admin's agent may make, while making and revoking is a person's alone:
+  // `requireAuthScope` on those routes, a gate no role can lift.
+  { id: "invite.list", minRole: "admin", enforce: "gate" },
+  { id: "invite.manage", minRole: "admin", enforce: "gate" },
+
   // Denying an agent access is a reader's to do (T-280): the requirement is
   // that anyone who can see the project can turn its access links off, and a
   // denial grants nothing — an admin may still add that agent by hand.
