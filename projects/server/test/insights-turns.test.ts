@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Turns } from "../src/services/insights-store/turns.ts";
 
-/** Long enough for the next read to begin, others having been let in. */
-const settle = async () => {
-  for (let i = 0; i < 40; i++) await new Promise((done) => setImmediate(done));
-};
+const nextTurn = () => new Promise((done) => setImmediate(done));
 
 /** Reads a test ends by hand, in the order they were begun. */
 function reads() {
@@ -22,9 +19,13 @@ function reads() {
         else resolve(name);
       });
     });
+  /** Once it has begun, which others being let in between two puts off. */
   const end = async (name: string, fail?: Error) => {
+    for (let i = 0; !ends.has(name); i++) {
+      if (i > 1000) throw new Error(`${name} was never begun`);
+      await nextTurn();
+    }
     ends.get(name)?.(fail);
-    await settle();
   };
   return { began, read, end, most: () => most };
 }
@@ -38,7 +39,7 @@ describe("insights are read by turns (T-1226)", () => {
     const turns = new Turns();
     const { began, read, end, most } = reads();
     const all = [1, 2, 3, 4].map((n) => turns.take(ALICE, read(`alice ${n}`)));
-    await settle();
+    await nextTurn();
     expect(began).toEqual(["alice 1"]);
     all.push(turns.take(BOB, read("bob 1")), turns.take(BOB, read("bob 2")));
     all.push(turns.take(CAROL, read("carol 1")));
@@ -63,7 +64,7 @@ describe("insights are read by turns (T-1226)", () => {
     // A request asks the database several things, one after the other.
     void (async () => {
       for (let step = 0; step < 8; step++) {
-        await new Promise((done) => setImmediate(done));
+        await nextTurn();
       }
       seen.push("somebody's request");
     })();
