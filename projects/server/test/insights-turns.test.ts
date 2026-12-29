@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Turns } from "../src/services/insights-store/turns.ts";
 
+/** Long enough for the next read to begin, others having been let in. */
 const settle = async () => {
-  for (let i = 0; i < 3; i++) await new Promise((done) => setImmediate(done));
+  for (let i = 0; i < 40; i++) await new Promise((done) => setImmediate(done));
 };
 
 /** Reads a test ends by hand, in the order they were begun. */
@@ -56,10 +57,16 @@ describe("insights are read by turns (T-1226)", () => {
     expect(await Promise.all(all)).toHaveLength(7);
   });
 
-  it("lets the thread go between two", async () => {
+  it("lets the thread go between two, long enough for a whole request", async () => {
     const turns = new Turns();
     const seen: string[] = [];
-    setImmediate(() => seen.push("somebody's request"));
+    // A request asks the database several things, one after the other.
+    void (async () => {
+      for (let step = 0; step < 8; step++) {
+        await new Promise((done) => setImmediate(done));
+      }
+      seen.push("somebody's request");
+    })();
     const quick = (name: string) => async () => {
       seen.push(name);
     };

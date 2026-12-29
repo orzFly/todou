@@ -1,5 +1,5 @@
-import { setImmediate as nextTurn } from "node:timers/promises";
 import type { AppContext } from "../../bootstrap.ts";
+import { letOthersIn } from "./let-others-in.ts";
 
 type Read = {
   /** Starts it, unless another account's place in the line already has. */
@@ -52,7 +52,7 @@ export class Turns {
         } catch (cause) {
           fail(cause);
         }
-        await nextTurn();
+        await letOthersIn();
       },
     };
     if (key !== undefined) this.#unbegun.set(key, { read, answer: promise });

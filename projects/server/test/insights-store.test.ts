@@ -408,7 +408,7 @@ describe("what the insights are counted from (T-1226)", () => {
       await busy(30);
       const written = await everything();
       await forget(home);
-      // Of its two batches the first is written, and then the process dies.
+      // Of its three batches the first is written, and then the process dies.
       const transaction = home.db.transaction.bind(home.db);
       const died = vi
         .spyOn(home.db, "transaction")
@@ -420,7 +420,7 @@ describe("what the insights are counted from (T-1226)", () => {
       expect(died).toHaveBeenCalledTimes(2);
       died.mockRestore();
       const { histories } = await everything();
-      expect(histories).toHaveLength(25);
+      expect(histories).toHaveLength(10);
       expect(await versionOf(home)).toBe(0);
       // Some of what was written is gone as well, and some says otherwise.
       await home.db.delete(issueHistories).where(sql`issue_id % 2 = 0`);

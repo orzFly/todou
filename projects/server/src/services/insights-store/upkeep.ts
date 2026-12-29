@@ -1,7 +1,4 @@
-import {
-  setTimeout as delay,
-  setImmediate as nextTurn,
-} from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { asc, eq, sql } from "drizzle-orm";
 import type { AppContext } from "../../bootstrap.ts";
 import type { Db } from "../../db/driver.ts";
@@ -13,6 +10,7 @@ import {
 } from "../../db/project-schema.ts";
 import { projects } from "../../db/system-schema.ts";
 import { type ProjectRow, routeInfoOf } from "../access.ts";
+import { letOthersIn } from "./let-others-in.ts";
 import { type Settled, settleCards } from "./settle.ts";
 import { INSIGHTS_VERSION } from "./version.ts";
 
@@ -109,9 +107,7 @@ async function versionOf(db: Db, projectId: number): Promise<number | null> {
 
 async function fill(ctx: AppContext, project: ProjectRow): Promise<void> {
   const began = performance.now();
-  const { corrected } = await overCards(ctx, project, async () => {
-    await nextTurn();
-  });
+  const { corrected } = await overCards(ctx, project, letOthersIn);
   const db = await ctx.router.forProject(routeInfoOf(project));
   // Last, so that a fill cut short is taken up by the next one, for which what
   // is there already is nothing to do.
