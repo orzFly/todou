@@ -1879,22 +1879,6 @@ const IPHONE_KEYS = `{
     if (!isField(relatedTarget)) window.__keys = false;
   }, true);
 }`;
-/**
- * Safari and the keyboard as they come for an editor in the page: both in one
- * step, 200 to 450ms after the tap. `__centered`: where that puts its top.
- */
-const SAFARI_CENTERS = `addEventListener("focusin", ({ target }) => {
-  if (!target.closest("[data-focus-back]")) return;
-  setTimeout(() => {
-    // The one React draws first in development, and at once again.
-    if (!target.isConnected) return;
-    const { top, height } = target.getBoundingClientRect();
-    scrollBy({ top: top - (${UPRIGHT_LEFT} - height) / 2, behavior: "instant" });
-    window.__centered = Math.round(target.getBoundingClientRect().top);
-    Object.defineProperty(visualViewport, "height", { configurable: true, get: () => ${UPRIGHT_LEFT} });
-    visualViewport.dispatchEvent(new Event("resize"));
-  }, 300);
-}, true);`;
 /** Runs in the page: the box's lines, a bar before the one the caret is on. */
 const linesWithCaret = () => {
   const { anchorNode: node } = getSelection();
@@ -1909,8 +1893,7 @@ const linesWithCaret = () => {
  * `taps`, in turn, on what is called that, and `field` is typed in at once.
  * `selected`: some of the comment's words are, first. `quotes`: the caret is on
  * a line of its own under the quote, over the keyboard, and the page has not
- * moved. `isLong`: Safari scrolls the first line of the field out of sight as
- * the keyboard comes, and it is back in sight.
+ * moved.
  */
 const typedAtOnce = ({
   name,
@@ -1919,14 +1902,13 @@ const typedAtOnce = ({
   taps,
   field,
   quotes = false,
-  isLong = false,
   faults,
 }) => ({
   name: `keyboard-comes-with-the-tap-${name}`,
   path: (at) => `${HOME}/issues/${at[on]}`,
   viewport: PHONE,
   touch: true,
-  script: isLong ? IPHONE_KEYS + SAFARI_CENTERS : IPHONE_KEYS,
+  script: IPHONE_KEYS,
   ready: ".todou-entry-time[aria-haspopup]",
   run: async (page) => {
     await sleep(900);
@@ -1961,14 +1943,6 @@ const typedAtOnce = ({
     // The menu is gone by then, and has not taken the focus back.
     await sleep(700);
     const saw = await evaluate(page, look, field);
-    if (isLong) {
-      const { line, seen } = await evaluate(page, typedLine);
-      const centered = await evaluate(page, () => window.__centered);
-      return {
-        ok: saw.keys && saw.typing && centered < 0 && seen,
-        saw: { ...saw, centered, line, seen },
-      };
-    }
     if (!quotes) return { ok: saw.keys && saw.typing, saw };
     const lines = await evaluate(page, linesWithCaret);
     const isUnder = lines === "> The answer is here.\n\n|";
@@ -1982,6 +1956,7 @@ const typedAtOnce = ({
   faults,
 });
 const ENTRY_MENU = "src/components/issue/entry-actions-menu.tsx";
+const COMMENT = "src/components/timeline/comment-item.tsx";
 const ACTIONS = /^Comment actions/;
 const COMMENT_BOX = "[aria-label='Write a comment']";
 CASES.push(
@@ -2023,23 +1998,9 @@ CASES.push(
     field: "[aria-label='Edit comment']",
     faults: {
       "a-frame-later": {
-        module: ENTRY_MENU,
-        from: "flushSync(edit.open)",
-        to: "requestAnimationFrame(edit.open)",
-      },
-    },
-  }),
-  typedAtOnce({
-    name: "edit-long-comment",
-    on: "told",
-    taps: [ACTIONS, /^Edit$/],
-    field: "[aria-label='Edit comment']",
-    isLong: true,
-    faults: {
-      "where-safari-leaves-it": {
-        module: ENTRY_MENU,
-        from: "keepStartInSight();",
-        to: "",
+        module: COMMENT,
+        from: "flushSync(toggleEditor)",
+        to: "requestAnimationFrame(toggleEditor)",
       },
     },
   }),
@@ -2065,6 +2026,219 @@ CASES.push(
         module: ENTRY_MENU,
         from: 'raiseKeyboard("Title")',
         to: "undefined",
+      },
+    },
+  }),
+);
+
+/**
+ * An iPhone of `release` as the keyboard comes for an editor in the page and
+ * leaves `left` of the window. For a focus given without a scroll the page
+ * stays, and Safari 26 goes by the first it is given, 27 by the last before it
+ * draws, a selection set in the editor being one more, with a scroll. Else the
+ * middle of the editor goes to the middle of what is left, 100ms after the
+ * keyboard is there (T-1236, UI-762). CodeMirror goes by what browser it is in.
+ * `__steps`: where the page has been since the tap.
+ */
+const iphoneOpens = (release, left) => `{
+  const says = (name, value) => Object.defineProperty(navigator, name, { get: () => value });
+  says("vendor", "Apple Computer, Inc.");
+  says("userAgent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${release}.0 Mobile/15E148 Safari/604.1");
+  let field = null;
+  let told = [];
+  const isEditor = (el) => el?.closest?.("[data-focus-back]") != null;
+  const { focus } = HTMLElement.prototype;
+  HTMLElement.prototype.focus = function (how) {
+    focus.call(this, how);
+    if (isEditor(this) && document.activeElement === this) told.push(how?.preventScroll === true);
+  };
+  for (const name of ["collapse", "extend", "setBaseAndExtent", "addRange"]) {
+    const set = Selection.prototype[name];
+    Selection.prototype[name] = function (...where) {
+      set.apply(this, where);
+      if (isEditor(document.activeElement)) told.push(false);
+    };
+  }
+  const y = () => Math.round(scrollY);
+  addEventListener("click", ({ target }) => {
+    const isEdit = /^Edit$/.test(target.closest("[role=menuitem]")?.innerText.trim());
+    if (!isEdit && target.closest("[aria-label='edit comment']") === null) return;
+    window.__steps = [y()];
+    told = [];
+    addEventListener("scroll", () => {
+      if (window.__steps.at(-1) !== y()) window.__steps.push(y());
+    });
+    requestAnimationFrame(() => {
+      const stays = ${release} === 26 ? told[0] : told.at(-1);
+      // The site's header follows the page only for a moment after a touch, and
+      // a phone is quicker than this page is in development.
+      for (const type of ["touchstart", "touchend"]) dispatchEvent(new Event(type));
+      setTimeout(() => {
+        Object.defineProperty(visualViewport, "height", { configurable: true, get: () => ${left} });
+        visualViewport.dispatchEvent(new Event("resize"));
+        if (stays) return;
+        setTimeout(() => {
+          const { top, height } = document.activeElement.getBoundingClientRect();
+          scrollBy({ top: top - (${left} - height) / 2, behavior: "instant" });
+        }, 100);
+      }, 200);
+    });
+  }, true);
+}`;
+/** Over the keys and the bar on them, with Safari's own bars in. */
+const IPHONE_LEFT = 376;
+/** Runs in the page: scrolls it, as a reader does, to have the comment there. */
+const toTheAnswer = (at) => {
+  const words = [...document.querySelectorAll("p")].find((p) =>
+    /the answer/i.test(p.textContent),
+  );
+  dispatchEvent(new WheelEvent("wheel"));
+  const { top } = words.getBoundingClientRect();
+  scrollBy({ top: top - at, behavior: "instant" });
+};
+/** Runs in the page: how far down the head of a run and its fade come. */
+const underTheHead = () => {
+  const heads = document.querySelectorAll(
+    "[data-standing]:not([data-stand-in]) .todou-timeline-run-strip",
+  );
+  const { bottom, height } = [...heads].at(-1)?.getBoundingClientRect() ?? {};
+  // In a low window it has let go, and is somewhere up the page.
+  return height > 0 && bottom > 0 ? Math.round(bottom) + 16 : 0;
+};
+/**
+ * A comment that is edited from its menu, or by the pencil that is there on a
+ * wider screen, low down in the window or right under the card's title: its
+ * first line is in sight once the keyboard is up, and the page has gone there in
+ * `steps`.
+ * `draft`: a comment not sent yet is in the box, which stands over the page.
+ */
+const editedInSight = ({
+  name,
+  on = "told",
+  viewport = PHONE,
+  left = IPHONE_LEFT,
+  release = 27,
+  isUnderTitle = false,
+  hasPencil = false,
+  steps = 1,
+  draft,
+  faults,
+}) => ({
+  name: `edited-in-sight-${name}`,
+  path: (at) => `${HOME}/issues/${at[on]}`,
+  viewport,
+  touch: true,
+  script: iphoneOpens(release, left),
+  ready: hasPencil
+    ? "[aria-label='edit comment']"
+    : "[aria-label='Comment actions'], .todou-entry-time[aria-haspopup]",
+  run: async (page) => {
+    await sleep(900);
+    await evaluate(page, () => dispatchEvent(new WheelEvent("wheel")));
+    if (draft) {
+      await tap(page, COMMENT_BOX);
+      await sleep(300);
+      await page.send("Input.insertText", { text: draft });
+      await evaluate(page, () => document.activeElement.blur());
+      await sleep(600);
+    }
+    await evaluate(page, toTheAnswer, 0.75 * viewport.height + 300);
+    await sleep(500);
+    // Down to it: the site's header is off the window by then.
+    await evaluate(page, toTheAnswer, 0.75 * viewport.height);
+    await sleep(700);
+    if (!hasPencil) {
+      await pressOn(page, ACTIONS, "touch");
+      await sleep(500);
+    }
+    // As far up as it goes under a finger that scrolls: what opens is not seen.
+    if (isUnderTitle) await evaluate(page, toTheAnswer, 30);
+    await sleep(500);
+    await pressOn(page, hasPencil ? /^edit comment$/ : /^Edit$/, "touch");
+    await sleep(2000);
+    const { line, seen } = await evaluate(page, typedLine);
+    const places = await evaluate(page, () => window.__steps);
+    const head = await evaluate(page, underTheHead);
+    return {
+      ok: seen && line >= head && places.length <= steps + 1,
+      saw: { line, head, seen, places },
+    };
+  },
+  faults,
+});
+const HELPER = "src/lib/on-screen-keyboard.ts";
+const NOT_PLACED = {
+  module: HELPER,
+  from: "if (at >= start - 1 && at <= last) return;",
+  to: "return;",
+};
+CASES.push(
+  editedInSight({
+    name: "26",
+    release: 26,
+    faults: {
+      "where-it-was": NOT_PLACED,
+      "told-too-late": {
+        module: HELPER,
+        from: 'document.addEventListener("focus", first, true);',
+        to: "",
+      },
+    },
+  }),
+  editedInSight({
+    name: "27",
+    faults: {
+      "where-it-was": NOT_PLACED,
+      "told-too-early": {
+        module: HELPER,
+        from: "queueMicrotask(",
+        to: "void (",
+      },
+    },
+  }),
+  editedInSight({
+    name: "from-under-the-title",
+    isUnderTitle: true,
+    faults: {
+      "no-room-for-the-header": {
+        module: HELPER,
+        from: "? headerHidden() : 0",
+        to: "? 0 : 0",
+      },
+    },
+  }),
+  editedInSight({
+    name: "over-a-tall-draft",
+    on: "answered",
+    draft: "/me looks for it",
+    faults: { "where-it-was": NOT_PLACED },
+  }),
+  editedInSight({
+    name: "sideways",
+    viewport: SIDEWAYS,
+    left: BARS_OUT_LEFT,
+    // What is pinned lets go of the page once the keyboard is up.
+    steps: 2,
+    faults: {
+      "as-if-the-bars-stayed": {
+        module: HELPER,
+        from: "const areAway =",
+        to: "const areAway = false &&",
+      },
+    },
+  }),
+  editedInSight({
+    name: "sideways-by-the-pencil",
+    on: "named",
+    viewport: SIDEWAYS,
+    left: BARS_OUT_LEFT,
+    hasPencil: true,
+    steps: 2,
+    faults: {
+      "opened-and-no-more": {
+        module: COMMENT,
+        from: "openInSight(() =>",
+        to: "((open) => open())(() =>",
       },
     },
   }),
@@ -2985,13 +3159,23 @@ async function seed(stack) {
   const answered = await issue("A card with an answer", paragraphs);
   const acted = await issue("A card somebody looks into", paragraphs);
   const told = await issue("A card with a long answer", paragraphs);
+  const ids = [];
   for (const [number, comment] of [
     [answered, { body: "The answer is here." }],
     [answered, { body: paragraphs }],
-    [told, { body: `The answer is long.\n\n${paragraphs}` }],
+    [told, { body: `The answer is this.${"\n\nAnd more of it.".repeat(5)}` }],
+    [told, { body: paragraphs }],
     [acted, { body: "looks for the answer", kind: "action" }],
   ])
-    await call("POST", `/projects/${SLUG}/issues/${number}/comments`, comment);
+    ids.push(
+      (
+        await call(
+          "POST",
+          `/projects/${SLUG}/issues/${number}/comments`,
+          comment,
+        )
+      ).id,
+    );
   const bare = await issue("A card with nothing on it");
   for (let i = 1; i <= 8; i++) await issue(`A card to name, ${i}`);
   await call("POST", `/projects/${SLUG}/labels`, { name: "taken" });
@@ -3004,7 +3188,19 @@ async function seed(stack) {
   });
   return {
     cookie,
-    at: { long, spec, drawn, linked, noted, answered, acted, told, bare },
+    at: {
+      long,
+      spec,
+      drawn,
+      linked,
+      noted,
+      answered,
+      acted,
+      told,
+      // Shows its buttons to a finger as well, being what the address names.
+      named: `${told}#comment-${ids[2]}`,
+      bare,
+    },
   };
 }
 

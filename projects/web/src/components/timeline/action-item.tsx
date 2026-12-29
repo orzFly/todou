@@ -39,6 +39,7 @@ import { useQuoteRow } from "@/components/timeline/quote-reply.tsx";
 import { RunTime, useRunPlace } from "@/components/timeline/timeline-run.tsx";
 import { inlineActionSource } from "@/lib/action-text.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
+import { openInSight } from "@/lib/on-screen-keyboard.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import {
   TIMELINE_ROW_NARROW,
@@ -77,17 +78,18 @@ export function ActionItem({
   const mayEdit = canEditComment(viewer, comment.author.id);
   const mayHide = canHideComment(viewer) && !isHidden(comment);
   const mayUnhide = canHideComment(viewer) && isHidden(comment);
-  const openEditor = () => {
-    flushSync(() => {
-      setDraft(comment.body);
-      setEditing(true);
+  const openEditor = () =>
+    openInSight(() => {
+      flushSync(() => {
+        setDraft(comment.body);
+        setEditing(true);
+      });
+      const input = editInput.current;
+      if (input === null) return;
+      input.focus();
+      // An input's caret lands at the end; a textarea's at the start.
+      input.setSelectionRange(input.value.length, input.value.length);
     });
-    const input = editInput.current;
-    if (input === null) return;
-    input.focus();
-    // An input's caret lands at the end; a textarea's at the start.
-    input.setSelectionRange(input.value.length, input.value.length);
-  };
   // The editor was opened from inside a menu that has since closed, so
   // without this the focus would fall to the document.
   const closeEditor = () => {

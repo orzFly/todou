@@ -41,6 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { attachmentsQuery } from "@/api/attachments.ts";
 import {
   issueQuery,
@@ -166,6 +167,7 @@ import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
 import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { usePageInsets } from "@/lib/low-window.ts";
+import { openInSight } from "@/lib/on-screen-keyboard.ts";
 import { useShellHeader } from "@/lib/shell-header.ts";
 import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { useAnsweredSave } from "@/lib/use-answered-save.ts";
@@ -963,7 +965,7 @@ export function BodyBlock({
 
   /** The menu's Edit opens and never closes: it is not the pencil's toggle. */
   function openEditor() {
-    if (!editing) toggleEditor();
+    if (!editing) openInSight(() => flushSync(toggleEditor));
   }
 
   async function handleSave() {
@@ -1055,7 +1057,7 @@ export function BodyBlock({
                       size="icon-sm"
                       variant="ghost"
                       aria-label="edit body"
-                      onClick={toggleEditor}
+                      onClick={editing ? toggleEditor : openEditor}
                       {...focusHome("description")}
                     >
                       <PencilIcon />

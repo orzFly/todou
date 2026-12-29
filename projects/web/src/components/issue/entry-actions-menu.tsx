@@ -51,11 +51,7 @@ import { ProjectRow } from "@/components/shared/project-row.tsx";
 import { useQuoteReply } from "@/components/timeline/quote-reply.tsx";
 import { TAILWIND_SM_UP } from "@/lib/breakpoints.ts";
 import { focusHome } from "@/lib/focus-keeper.ts";
-import {
-  keepStartInSight,
-  raiseKeyboard,
-  typesOnScreen,
-} from "@/lib/on-screen-keyboard.ts";
+import { raiseKeyboard, typesOnScreen } from "@/lib/on-screen-keyboard.ts";
 import { matchProject } from "@/lib/project-match.ts";
 import { sourceLines } from "@/lib/quote-markdown.ts";
 import { selectedSourceRange } from "@/lib/quote-selection.ts";
@@ -187,8 +183,8 @@ export function EntryActionsMenu({
   /**
    * The header's pencil, repeated here for narrow screens, where the header
    * hides it to keep the author and the time on one line (T-696). Omit it
-   * for a reader who may not edit. `open` draws the editor, whose own
-   * `autoFocus` takes the focus. `always` for an entry with no pencil in
+   * for a reader who may not edit. `open` draws the editor and gives it the
+   * focus, all of it at once. `always` for an entry with no pencil in
    * sight to repeat: in a run it comes out only under a pointer (T-1161).
    * `name` is what the editor says it is to give the focus back to.
    */
@@ -312,12 +308,7 @@ export function EntryActionsMenu({
         {edit && (
           <DropdownMenuItem
             className={edit.always ? undefined : "sm:hidden"}
-            onSelect={() =>
-              leaveFor(() => {
-                flushSync(edit.open);
-                keepStartInSight();
-              })
-            }
+            onSelect={() => leaveFor(edit.open)}
           >
             <PencilIcon />
             Edit

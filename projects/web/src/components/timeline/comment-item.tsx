@@ -8,6 +8,7 @@ import { can, canOver, isAction, isHidden } from "@todou/shared";
 import { clsx } from "clsx";
 import { EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { memo, type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { api } from "@/api/queries.ts";
 import { invalidateSearchRefQueries } from "@/api/search-refs.ts";
@@ -56,6 +57,7 @@ import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
+import { openInSight } from "@/lib/on-screen-keyboard.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { type RefusedSave, useRefusedSave } from "@/lib/use-refused-save.tsx";
@@ -346,7 +348,7 @@ function PlainCommentItem({
 
   /** The menu's Edit opens and never closes: it is not the pencil's toggle. */
   function openEditor() {
-    if (!editing) toggleEditor();
+    if (!editing) openInSight(() => flushSync(toggleEditor));
   }
 
   async function handleSave() {
@@ -411,7 +413,7 @@ function PlainCommentItem({
       size="icon-sm"
       variant="ghost"
       aria-label="edit comment"
-      onClick={toggleEditor}
+      onClick={editing ? toggleEditor : openEditor}
       {...focusHome(editorName)}
     >
       <PencilIcon />

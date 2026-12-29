@@ -1,6 +1,10 @@
 import { usableViewport } from "@orz/ui/hooks/scroll-insets";
 import { POINTER_FINE } from "@orz/ui/hooks/use-media-query";
-import { VIEWPORT_CHROME_EVENT } from "@orz/ui/hooks/viewport-chrome";
+import {
+  headerHidden,
+  VIEWPORT_CHROME_EVENT,
+  viewportStrips,
+} from "@orz/ui/hooks/viewport-chrome";
 
 /** By then the page is not coming, or not soon: the keyboard goes again. */
 const WAIT_MS = 5000;
@@ -33,30 +37,89 @@ export function raiseKeyboard(name: string): void {
   field.focus({ preventScroll: true });
 }
 
-/** Longer than an iPhone's keyboard takes: 485ms were seen. */
-const COMING_MS = 1000;
+/** The first line of a field, with the padding over it. */
+const FIRST_LINE = 40;
+/** How much of the window a phone's keyboard leaves at the least. */
+const LEAST_LEFT = 0.45;
 
 /**
- * For an editor that a tap has opened, with the focus in it and the caret at its
- * start. As the keyboard comes, Safari scrolls the page until the middle of the
- * editor is halfway up what is left. The start of a long one is then out of
- * sight, or under what is pinned over the page, which Safari knows nothing of:
- * it is brought back once that has happened, unless the reader has moved on.
+ * For a tap that opens a field in the page to be typed in at once; called from
+ * inside the tap. `open` draws the field and gives it the focus. Its first line
+ * is where the keyboard does not reach, clear of what is pinned over the page.
+ *
+ * Safari is not left to scroll for it. It puts the middle of the field in the
+ * middle of what is left, which can be under what is pinned. And it does not
+ * scroll at all for an editor low down in the window: from Safari 26 on,
+ * CodeMirror lets a focus scroll the page and then puts the page back, which
+ * undoes what Safari does for the keyboard as well (T-1286).
  */
-export function keepStartInSight(): void {
-  const editor = document.activeElement;
-  if (editor === null || !typesOnScreen()) return;
-  const coming = new AbortController();
-  const { signal } = coming;
+export function openInSight(open: () => void): void {
+  if (!typesOnScreen()) {
+    open();
+    return;
+  }
+  // Told so at the first focus and at the last: Safari 26 goes by the one, 27
+  // by the other, and an editor sets its selection in between, which gives the
+  // focus again without.
+  const stay = (field: EventTarget | null) =>
+    field instanceof HTMLElement && field.focus({ preventScroll: true });
+  const first = ({ target }: FocusEvent) => stay(target);
+  document.addEventListener("focus", first, true);
+  open();
+  document.removeEventListener("focus", first, true);
+  const field = document.activeElement;
+  if (field === null || field === document.body) return;
+  queueMicrotask(() => {
+    if (document.activeElement === field) stay(field);
+  });
+  keepStartInSight(field);
+}
+
+/** Now, as the keyboard comes, and until the reader does something. */
+function keepStartInSight(field: Element): void {
+  const untouched = new AbortController();
+  const { signal } = untouched;
+  const stop = () => untouched.abort();
+
   const look = () => {
-    const margin = Number.parseFloat(getComputedStyle(editor).scrollMarginTop);
-    const { top } = editor.getBoundingClientRect();
-    if (top < usableViewport().top + (margin || 0) - 1)
-      editor.scrollIntoView({ block: "start", behavior: "instant" });
+    if (!field.isConnected) {
+      stop();
+      return;
+    }
+    const { layout, shown } = viewportStrips();
+    const whole = layout.foot - layout.top;
+    const isUp = shown.foot - shown.top < whole - 1;
+    // Nothing is pinned over the page then (`useLowWindow`).
+    const areAway = document.querySelector("[data-bars-away]") !== null;
+    const { scrollMarginTop } = getComputedStyle(field);
+    const { top, height } = usableViewport();
+    const covered = isUp ? 0 : whole * (1 - LEAST_LEFT);
+    const last = top + height - covered - FIRST_LINE;
+    const start = top + (areAway ? 0 : Number.parseFloat(scrollMarginTop) || 0);
+    const at = field.getBoundingClientRect().top;
+    if (at >= start - 1 && at <= last) return;
+    // The site's header comes back over the page as that goes up. With no room
+    // left for it at once, it would take a second step.
+    const header = at < start && !areAway ? headerHidden() : 0;
+    const to = start + header <= last ? start + header : start;
+    // Not by `scrollBy`: an iPhone adds that on to wherever Safari has taken the
+    // page by the time it gets there.
+    if (Math.abs(at - to) >= 1)
+      window.scrollTo({ top: window.scrollY + at - to, behavior: "instant" });
   };
-  const stop = () => coming.abort();
+
+  look();
   window.addEventListener(VIEWPORT_CHROME_EVENT, look, { signal });
-  for (const type of ["pointerdown", "keydown", "beforeinput", "focusout"])
-    document.addEventListener(type, stop, { capture: true, signal });
-  setTimeout(stop, COMING_MS);
+  for (const type of [
+    "pointerdown",
+    "wheel",
+    "keydown",
+    "beforeinput",
+    "focusout",
+  ])
+    document.addEventListener(type, stop, {
+      capture: true,
+      passive: true,
+      signal,
+    });
 }
