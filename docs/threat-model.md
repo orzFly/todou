@@ -86,6 +86,7 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 | `/api/branding/{image}` | The logo an instance admin gave the instance, as a PNG; 404 while there is none |
 | `/api/cli`, `/api/cli/{name}` | The CLI downloads, where `http.cli_dist_dir` is set |
 | `/api/openapi.json` | The API document |
+| `/api/invites/preview` | For an invite link that still works: the project's name, the display name of the person who made the link, and the role it gives. The token in the link is the credential. Every link that does not work gets the 404 of one that never existed. |
 | `/api/batch` | Several of the entries above in one request; each one is authenticated separately |
 | Static files | The web client's shell and assets. The shell carries the name an instance admin gave the instance and the addresses of its logos, where there are any. Its Content-Security-Policy names the addresses the client loads from: those above, the image proxy's origin, and the storage bucket where browsers fetch files from it directly |
 | The user content domain, where `http.usercontent_origin` is set | For a host name that todou signed: a page that links to the card the name belongs to, and a redirect from a file's address to todou. Neither looks the card up, and the name itself already carries the project and the card number. A file's content needs the domain's own session. |
@@ -95,7 +96,8 @@ Without a credential, a visitor reaches the entries in this table and nothing el
   caller that reaches the backend port without passing a trusted proxy is anonymous too.
 - An anonymous visitor learns nothing about this instance beyond its version, the addresses named in
   the table above, how to sign in, and the name and logos an instance admin gave it. They cannot
-  learn whether an account, a project or a card exists, or how many accounts there are.
+  learn whether an account, a project or a card exists, or how many accounts there are. Whoever
+  holds an invite link that still works also learns what the table says of it.
 - An anonymous visitor changes no lasting state. What they can leave behind is a CLI login request,
   which expires in 15 minutes and is rate-limited per address, and the temporary state of a sign-in
   in progress.
@@ -121,6 +123,8 @@ Without a credential, a visitor reaches the entries in this table and nothing el
 - A project admin adds an account to their project by its exact login, without asking it, and from
   then on the two share a project. The answer tells them whether that login exists. By id they add
   only an account they can already see, and any other id is answered like one that nobody has.
+- A person who joins by an invite link does so by hand, signed in, on todou's own page. From then on
+  they share a project with its members. Opening the link tells nobody and uses nothing up.
 - An account's inbox, read marks, mutes, preferences and token list are its own. No other member
   reads them.
 - A leak is anything a caller can tell apart from response bodies and status codes.
@@ -150,8 +154,8 @@ token:
   the role of its owner's membership does not. The order of the roles does not settle this: a guest
   opens cards and a reader does not, so a reader's agent is never a guest. An owner who is an
   instance admin is no exception: what they reach as one does not count.
-- It cannot create credentials. It cannot issue a token, create an agent, approve a CLI login or
-  change a sign-in.
+- It cannot create credentials. It cannot issue a token, create an agent, approve a CLI login, make
+  or revoke an invite link, or change a sign-in. It cannot join a project by an invite link either.
 - It stops when its token is revoked, when it is deactivated, and when its owner is
   deactivated.
 - Its writes show the agent as their author, never a person.
@@ -255,6 +259,22 @@ These hold against anyone below instance admin, the anonymous visitor included:
 - An account is matched to a sign-in by provider and subject. A matching username or email address
   never joins two accounts.
 - todou stores no passwords.
+
+#### Invite links
+
+- A link gives one thing: membership of one project, in a role below admin, to a signed-in person
+  who presses Join. It signs nobody in and creates no account. The admission settings and
+  `auto_create` hold for whoever carries one as they do for anybody else.
+- It is shown once, to the person who made it. What is stored is its hash and its first six
+  characters, by which a project's admins tell its links apart.
+- It expires within 30 days. Any admin of the project can revoke it, and that holds from the next
+  request.
+- A link for one person lets one person in, however many try at the same time.
+- It works only while the person who made it is an active account that is an admin of the project or
+  of the instance.
+- An account removed from a project cannot come back by a link that was there when it was removed.
+- It never changes the role of an account that is already in the project.
+- `single` mode makes no links, so a deployment that leaves it has none from that time.
 
 ### Network and configuration
 
@@ -382,6 +402,11 @@ Credentials and accounts:
   where it left on v0.6.8 or earlier. Later versions end every session on the first start outside
   `single` mode. The rest is the operator's to end, with the command that
   [deploy.md](deploy.md#tokens-issued-in-single-mode) describes.
+- Who joins by a link that still works. A link lets in whoever holds it: passed on, leaked or sent
+  to the wrong person, it works, and shows the names it shows, until it is used up, expires or is
+  revoked. Someone who was removed and comes back with another account is the same case.
+- An invite link in a browser's history and in the reverse proxy's access log. Its token is part of
+  the address of its page.
 
 The CLI:
 
