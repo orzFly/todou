@@ -84,7 +84,10 @@ export function SpecComposer({
       {...focusBack("spec-comment")}
       data-vv-follow=""
       data-makes-room=""
-      className="todou-spec-composer sticky bottom-0 z-20 has-[.cm-tooltip-autocomplete]:z-45"
+      // Over a phone's keyboard, as a card's comment box is: it was behind it
+      // wherever Safari had not scrolled the page for it (T-1236).
+      style={{ bottom: "var(--orz-vv-bottom, 0px)" }}
+      className="todou-spec-composer sticky z-20 has-[.cm-tooltip-autocomplete]:z-45"
     >
       <Card className="todou-spec-composer-card">
         <CardHeader className="todou-spec-composer-anchor flex-nowrap">

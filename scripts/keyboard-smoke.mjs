@@ -20,7 +20,8 @@
  * that an on-screen keyboard leaves of the window, and what a menu's filter
  * finds is seen there with it; no headless browser raises one, so the visual
  * viewport says what it would, or the window is that low. Nor does the search in
- * the header move the page as a phone's keyboard comes for it, or as it goes.
+ * the header move the page as a phone's keyboard comes for it, or as it goes,
+ * and the box for a comment on a spec stands on that keyboard, not behind it.
  * What a tap opens to be typed in has the focus from that very tap, without
  * which an iPhone leaves its keyboard down.
  *
@@ -1361,6 +1362,47 @@ CASES.push({
       module: "src/components/search-toggle.tsx",
       from: "focus({ preventScroll: true })",
       to: "focus()",
+    },
+  },
+});
+
+CASES.push({
+  // Without Safari's scroll, which had brought it over the keyboard.
+  name: "spec-comment-over-the-keyboard",
+  path: (at) => `${HOME}/issues/${at.drawn}/spec?v=1&file=design.md`,
+  viewport: PHONE,
+  touch: true,
+  ready: '[data-focus-home="spec-comment"]:not(:disabled)',
+  run: async (page) => {
+    await downTo(page, 900);
+    await evaluate(page, () =>
+      document
+        .querySelector('[data-focus-home="spec-comment"]:not(:disabled)')
+        .click(),
+    );
+    await until(
+      page,
+      () => document.activeElement.ariaLabel === "Spec comment",
+      "the box",
+    );
+    await keyboard(page, PHONE, UPRIGHT_LEFT, true, false);
+    const box = () => {
+      const { top, bottom } = document
+        .querySelector(".todou-spec-composer")
+        .getBoundingClientRect();
+      return [Math.round(top), Math.round(bottom)];
+    };
+    const over = await evaluate(page, box);
+    await keyboard(page, PHONE, undefined, true);
+    const after = await evaluate(page, box);
+    return {
+      ok: over[0] > 0 && over[1] === UPRIGHT_LEFT && after[1] === PHONE.height,
+      saw: { over, after },
+    };
+  },
+  faults: {
+    "at-the-window's-foot": {
+      css: ".todou-spec-composer{bottom:0!important}",
     },
   },
 });

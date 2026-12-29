@@ -82,11 +82,6 @@ html:has([data-chromeless]) {
         padding-bottom: 0;
     }
 }
-/* Pinned to the window's own foot otherwise, some of which is then under the
-   bar that Safari has over its keyboard (T-1279). */
-[data-low-window] .todou-spec-composer[data-typed-in] {
-    bottom: var(--orz-vv-bottom, 0px);
-}
 /* Typed in, it stays, and has no header over it any more. */
 [data-low-window] .todou-search-bar[data-typed-in] {
     top: var(--orz-vv-top, 0px) !important;
