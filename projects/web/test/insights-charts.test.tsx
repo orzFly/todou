@@ -23,6 +23,7 @@ import {
   CHART_WIDTH,
   chartFontUnits,
   countScale,
+  lineCountScale,
   PLOT_BOTTOM,
   PLOT_LEFT,
   PLOT_RIGHT,
@@ -1011,7 +1012,7 @@ describe("insights charts", () => {
       />,
     );
     const x = timeScale(data.buckets);
-    const y = burnScale(30).y;
+    const y = lineCountScale([20, 28, 30], PLOT_TOP, PLOT_BOTTOM).y;
     const from = x(Date.parse(middle.start));
     const to = x(Date.parse(middle.end));
     const d = (series: string) =>
@@ -1289,6 +1290,75 @@ describe("insights charts", () => {
       expect(scale.y(max)).toBe(PLOT_TOP);
     },
   );
+
+  // Each pair is the lowest and the highest value drawn.
+  it.each([
+    ["a month of a large project", [780, 1250], [750, 1000, 1250]],
+    ["a week of one", [1217, 1252], [1210, 1220, 1230, 1240, 1250, 1260]],
+    ["a lowest value on a gridline", [1200, 1250], [1175, 1200, 1225, 1250]],
+    ["the first span off 0", [501, 1250], [500, 750, 1000, 1250]],
+    [
+      "a window where nothing moved",
+      [1250, 1250],
+      [1248, 1249, 1250, 1251, 1252],
+    ],
+    ["one card in the window", [1249, 1250], [1247, 1248, 1249, 1250, 1251]],
+  ])(
+    "starts a line axis just under the lowest value: %s",
+    (_, values, ticks) => {
+      const scale = lineCountScale(values, PLOT_TOP, PLOT_BOTTOM);
+      expect(scale.ticks).toEqual(ticks);
+      expect(scale.y(ticks[0]!)).toBe(PLOT_BOTTOM);
+      expect(scale.y(ticks.at(-1)!)).toBe(PLOT_TOP);
+      // Only a 0 may lie on the floor, so no value here does.
+      for (const value of values)
+        expect(scale.y(value)).toBeLessThan(PLOT_BOTTOM);
+    },
+  );
+
+  it.each([
+    ["a project from its first day", [0, 1250], [0, 250, 500, 750, 1000, 1250]],
+    ["a floor one gridline up", [500, 1250], [0, 250, 500, 750, 1000, 1250]],
+    ["a project of one card", [1, 1], [0, 1]],
+    ["a project of five cards", [4, 5], [0, 1, 2, 3, 4, 5]],
+    ["no value known", [], [0, 1]],
+  ])("keeps a line axis on 0: %s", (_, values, ticks) => {
+    expect(lineCountScale(values, PLOT_TOP, PLOT_BOTTOM).ticks).toEqual(ticks);
+  });
+
+  it("fits the burn chart's axis to its lines, and leaves the stacked chart's on 0", () => {
+    const data = response();
+    data.buckets.forEach((bucket, index) => {
+      const scope = [850, 980, 1250][index]!;
+      bucket.stock!.scope = exact(scope);
+      bucket.stock!.remaining = exact([70, 30, 25][index]!);
+      bucket.stock!.open_total = exact(900);
+      bucket.stock!.by_status = [{ status_id: 1, count: 900 }];
+    });
+    // A day the server lost says nothing about how low the lines go.
+    data.buckets[1]!.stock!.remaining = unknown(0, 30);
+    const { container } = render(<SharedSelection data={data} />);
+    const ticks = (axis: string) =>
+      [...container.querySelectorAll(`[data-axis="${axis}"] > g > text`)].map(
+        (text) => Number(text.textContent),
+      );
+    expect(ticks("count")).toEqual([750, 1000, 1250]);
+    expect(ticks("Open")[0]).toBe(0);
+    const y = (value: number) =>
+      PLOT_BOTTOM - ((value - 750) / 500) * (PLOT_BOTTOM - PLOT_TOP);
+    const x = timeScale(data.buckets);
+    expect(
+      container.querySelector('[data-series="scope"]')!.getAttribute("d"),
+    ).toBe(stepPath(data.buckets, [850, null, 1250], x, y));
+    expect(
+      container.querySelector('[data-series="completed"]')!.getAttribute("d"),
+    ).toBe(stepPath(data.buckets, [780, null, 1225], x, y));
+    expect(
+      container
+        .querySelector('[data-series="completed-point"]')!
+        .getAttribute("cy"),
+    ).toBe(String(y(780)));
+  });
 
   it.each(["empty", "zero", "one", "all unknown", "not applicable"])(
     "renders finite geometry for %s data",

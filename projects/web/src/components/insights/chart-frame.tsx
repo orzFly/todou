@@ -256,12 +256,19 @@ export interface CountScale {
   y: (value: number) => number;
 }
 
+// How many whole steps lie under every value. The lowest value never rests on a
+// bottom gridline above 0, so a line lying on the axis' floor always reads 0.
+function stepsBelow(min: number, step: number): number {
+  return min > 0 ? Math.ceil(min / step) - 1 : 0;
+}
+
 // Card and transition counts use whole-number ticks, even for small ranges.
-// `intervals` is the preferred tick count, not a fixed one: the ceiling is the
-// least wasteful nice multiple that still covers `max`, so an axis follows its
-// data instead of rounding a maximum of 45 up to a fixed four steps of 20.
-function niceStep(target: number, intervals: number): number {
-  const exponent = Math.floor(Math.log10(target / intervals));
+// `intervals` is the preferred tick count, not a fixed one: the axis runs to the
+// least wasteful nice multiples that still hold `min` and `max`, so it follows
+// its data instead of rounding a maximum of 45 up to a fixed four steps of 20.
+function niceStep(min: number, max: number, intervals: number): number {
+  const span = Math.max(1, max - min);
+  const exponent = Math.floor(Math.log10(span / intervals));
   const candidates = new Set<number>();
   for (let power = exponent - 1; power <= exponent + 2; power++) {
     for (const multiplier of [1, 2, 2.5, 5]) {
@@ -269,12 +276,12 @@ function niceStep(target: number, intervals: number): number {
       if (Number.isSafeInteger(step) && step > 0) candidates.add(step);
     }
   }
-  let step = Math.ceil(target / intervals);
+  let step = Math.ceil(span / intervals);
   let best: { waste: number; distance: number } | null = null;
   for (const candidate of candidates) {
-    const count = Math.ceil(target / candidate);
+    const count = Math.ceil(max / candidate) - stepsBelow(min, candidate);
     if (count > intervals + 1) continue;
-    const waste = candidate * count - target;
+    const waste = candidate * count - span;
     const distance = Math.abs(count - intervals);
     if (
       best &&
@@ -288,16 +295,22 @@ function niceStep(target: number, intervals: number): number {
   return step;
 }
 
+/** An axis whose gridlines are the multiples of `step` from `first` to `last`. */
 function scaleFrom(
   step: number,
-  count: number,
+  first: number,
+  last: number,
   top: number,
   bottom: number,
 ): CountScale {
-  const ceiling = step * count;
+  const floor = step * first;
+  const height = step * (last - first);
   return {
-    ticks: Array.from({ length: count + 1 }, (_, index) => index * step),
-    y: (value: number) => bottom - (value / ceiling) * (bottom - top),
+    ticks: Array.from(
+      { length: last - first + 1 },
+      (_, index) => (first + index) * step,
+    ),
+    y: (value: number) => bottom - ((value - floor) / height) * (bottom - top),
   };
 }
 
@@ -308,8 +321,43 @@ export function countScale(
   intervals = 4,
 ): CountScale {
   const target = Math.max(1, Math.ceil(max));
-  const step = niceStep(target, intervals);
-  return scaleFrom(step, Math.ceil(target / step), top, bottom);
+  const step = niceStep(0, target, intervals);
+  return scaleFrom(step, 0, Math.ceil(target / step), top, bottom);
+}
+
+/**
+ * A count axis for lines, which are read for how they move: it starts just
+ * under the lowest value, so a project's first thousand cards do not press this
+ * month's into the top of the plot. A bar or a stacked area is read by its
+ * height and needs `countScale`, which stands it on 0.
+ */
+export function lineCountScale(
+  values: readonly number[],
+  top: number,
+  bottom: number,
+  intervals = 4,
+): CountScale {
+  const max = Math.max(0, ...values);
+  const min = Math.min(max, ...values);
+  const fromZero = countScale(max, top, bottom, intervals);
+  // A gridline a card already: there is nothing to bring closer.
+  if (fromZero.ticks[1] === 1) return fromZero;
+  const step = niceStep(min, max, intervals);
+  const first = stepsBelow(min, step);
+  // A floor one gridline up would save that one interval, and be taken for 0.
+  if (first <= 1) return fromZero;
+  const last = Math.ceil(max / step);
+  // A step is at least one card, so a window where nearly nothing moved leaves
+  // intervals over. They go round the lines, which stay clear of both edges
+  // rather than stretch one card over the whole plot.
+  const spare = Math.max(0, step === 1 ? intervals - (last - first) : 0);
+  return scaleFrom(
+    step,
+    first - Math.floor(spare / 2),
+    last + Math.ceil(spare / 2),
+    top,
+    bottom,
+  );
 }
 
 export function ChartYAxis({

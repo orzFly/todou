@@ -6,8 +6,8 @@ import {
   type ChartReadout,
   ChartYAxis,
   chartValue,
-  countScale,
   type InsightsBucketProps,
+  lineCountScale,
   PLOT_BOTTOM,
   PLOT_TOP,
   stepPath,
@@ -59,8 +59,8 @@ export function BurnChart(props: InsightsBucketProps) {
   const values = buckets.map(burnValues);
   const scope = values.map((value) => value?.scope ?? null);
   const completed = values.map((value) => value?.completed ?? null);
-  const scale = countScale(
-    Math.max(0, ...scope.map((value) => value ?? 0)),
+  const scale = lineCountScale(
+    [...scope, ...completed].filter((value) => value !== null),
     PLOT_TOP,
     PLOT_BOTTOM,
   );
