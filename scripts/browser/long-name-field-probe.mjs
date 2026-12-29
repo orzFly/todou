@@ -85,8 +85,11 @@ export async function probeLongNameField(options = {}) {
         faultTarget = parent;
       }
     }
-    if (faultTarget) faultTarget.style.gridTemplateColumns = "none";
-    else coverageErrors.push(`${field}-fault-not-applied`);
+    if (faultTarget) {
+      faultTarget.style.gridTemplateColumns = "none";
+      // In a dialog orz keeps such a column no wider than the dialog (UI-759).
+      faultTarget.style.gridAutoColumns = "auto";
+    } else coverageErrors.push(`${field}-fault-not-applied`);
   }
   await new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(resolve)),
