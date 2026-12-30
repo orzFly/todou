@@ -51,6 +51,11 @@
       @apply rounded-full;
     }
 
+    /* The role an invite gives, which nobody here can change. */
+    .todou-grant-access-as {
+      @apply px-2 text-title font-semibold text-foreground max-sm:text-ui;
+    }
+
     /* From one face to the other, a little short of both. */
     .todou-grant-access-way {
       width: calc(
@@ -128,7 +133,8 @@
   @layer context {
     /* The title of the card, under the pair it is about, and nearer to the
        words about it than to anything else. */
-    .todou-auth-page--kind-grant .todou-auth-page-title {
+    :is(.todou-auth-page--kind-grant, .todou-auth-page--kind-invite)
+      .todou-auth-page-title {
       @apply text-heading-3 leading-6 max-sm:text-prose;
     }
     .todou-grant-access-note {

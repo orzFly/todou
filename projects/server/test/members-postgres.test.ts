@@ -29,7 +29,20 @@ describe.skipIf(!PG_URL)("membership writes serialize on the project", () => {
   const tag = `mempg-${Date.now().toString(36)}`;
 
   beforeAll(async () => {
-    t = await makeTestApp("shared", { systemUrl: PG_URL });
+    t = await makeTestApp("shared", {
+      systemUrl: PG_URL,
+      publicOrigin: "https://todou.example",
+      // single mode makes no invite links. Nobody signs in here, so nothing
+      // has to answer at the issuer's address.
+      extraToml: [
+        "[auth]",
+        'mode = "oidc"',
+        "[auth.oidc]",
+        'issuer = "http://127.0.0.1:1"',
+        'client_id = "todou"',
+        'client_secret = "todou-secret"',
+      ].join("\n"),
+    });
   });
 
   afterAll(async () => {
@@ -423,5 +436,87 @@ describe.skipIf(!PG_URL)("membership writes serialize on the project", () => {
     await release();
     expect((await write).status).toBe(409);
     expect(await p.members()).toEqual([p.alice.user.id]);
+  });
+
+  const post = (
+    path: string,
+    headers: Record<string, string>,
+    body: unknown,
+  ): Promise<Response> =>
+    Promise.resolve(
+      t.app.request(`/api${path}`, {
+        method: "POST",
+        headers: sending(headers),
+        body: JSON.stringify(body),
+      }),
+    );
+
+  /** A project of alice's, and how she makes a link into it (T-674). */
+  async function inviting(name: string) {
+    const alice = await addUserWithToken(t.ctx, `${tag}-${name}-alice`, {
+      scopes: ["auth"],
+    });
+    const slug = `${tag}-${name}`;
+    const created = await post("/projects", alice.headers, {
+      slug,
+      name: slug,
+    });
+    expect(created.status).toBe(201);
+    return {
+      slug,
+      projectId: (await json(created)).id as number,
+      make: () =>
+        post(`/projects/${slug}/invites`, alice.headers, {
+          role: "reader",
+          single_use: true,
+          expires_in_days: 7,
+        }),
+    };
+  }
+
+  it("lets one of two people in who press Join on a link for one together", async () => {
+    const p = await inviting("race");
+    const { token } = await json(await p.make());
+    const [bob, carol] = [
+      await addUserWithToken(t.ctx, `${tag}-race-bob`),
+      await addUserWithToken(t.ctx, `${tag}-race-carol`),
+    ];
+    // Both are past everything that is asked ahead of the lock, and wait for
+    // it: what is asked under it decides alone.
+    const { release } = await holding(lockProject(p.projectId));
+    let answered = 0;
+    const joins = [bob, carol].map((who) =>
+      post("/invites/join", who.headers, { token }).then((res) => {
+        answered++;
+        return res.status;
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(answered).toBe(0);
+
+    await release();
+    expect((await Promise.all(joins)).sort()).toEqual([200, 404]);
+    const members = await t.ctx.router
+      .system()
+      .select({ userId: projectMembers.userId })
+      .from(projectMembers)
+      .where(eq(projectMembers.projectId, p.projectId));
+    // The one who made the project, and one more.
+    expect(members).toHaveLength(2);
+  });
+
+  it("makes no link while a removal is under way, which would not have seen it", async () => {
+    const p = await inviting("remove");
+    // As `writeMembership` holds it while it closes the links that are there.
+    const { release } = await holding(lockProject(p.projectId));
+    let answered = false;
+    const made = p.make().then((res) => {
+      answered = true;
+      return res.status;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(answered).toBe(false);
+    await release();
+    expect(await made).toBe(201);
   });
 });

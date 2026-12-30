@@ -37,6 +37,7 @@ export * from "./schemas/cursor-envelope.ts";
 export * from "./schemas/external-image.ts";
 export * from "./schemas/inbox.ts";
 export * from "./schemas/insights.ts";
+export * from "./schemas/invite.ts";
 export * from "./schemas/issue.ts";
 export * from "./schemas/macro.ts";
 export * from "./schemas/metadata.ts";

@@ -14,7 +14,7 @@ function scopeDescription(scope: TokenScope): string {
     case "agents:create":
       return "Create the agent you name, owned by you, if no account has that login yet.";
     case "auth":
-      return "Manage your tokens and your agents' tokens, and approve CLI logins. Revoking this token does not revoke the ones it generated.";
+      return "Manage your tokens and your agents' tokens, approve CLI logins, and make and revoke invite links. Revoking this token does not revoke the ones it generated.";
     default:
       return "";
   }

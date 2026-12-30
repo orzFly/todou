@@ -19,9 +19,11 @@ import { clsx } from "clsx";
  * greyed, with `ceilingSuffix` after its name, never a `title` a phone cannot
  * show.
  */
-export function RolePicker({
+export function RolePicker<R extends MemberRole = MemberRole>({
+  id,
   value,
   onValueChange,
+  roles = MEMBER_ROLES as readonly MemberRole[] as readonly R[],
   ceiling,
   ceilingSuffix,
   disabled,
@@ -29,8 +31,12 @@ export function RolePicker({
   className,
   "aria-label": label,
 }: {
-  value: MemberRole;
-  onValueChange: (role: MemberRole) => void;
+  /** For the `Label` beside it, where it has one. */
+  id?: string;
+  value: R;
+  onValueChange: (role: R) => void;
+  /** What there is to pick from: every role, but for an invite link. */
+  roles?: readonly R[];
   /** Only the roles this one covers are on offer; none means every role is. */
   ceiling?: MemberRole;
   /**
@@ -50,9 +56,10 @@ export function RolePicker({
     <Select
       value={value}
       disabled={disabled}
-      onValueChange={(next) => onValueChange(next as MemberRole)}
+      onValueChange={(next) => onValueChange(next as R)}
     >
       <SelectTrigger
+        id={id}
         size={size}
         className={clsx("w-28", className)}
         aria-label={label}
@@ -62,7 +69,7 @@ export function RolePicker({
         <SelectValue>{value}</SelectValue>
       </SelectTrigger>
       <SelectContent>
-        {MEMBER_ROLES.map((role) => {
+        {roles.map((role) => {
           const refused =
             ceiling !== undefined &&
             ceilingRank !== undefined &&

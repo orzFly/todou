@@ -1,0 +1,9 @@
+@layer components {
+  @layer default {
+    /* A picker row's height without its inset: the avatar starts on the
+       field's own left edge, not 8px in from it. */
+    .todou-add-person-dialog-found {
+      @apply min-h-7.5 gap-2 py-1 text-ui;
+    }
+  }
+}

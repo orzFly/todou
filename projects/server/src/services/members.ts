@@ -5,11 +5,17 @@ import type {
   MemberRole,
 } from "@todou/shared";
 import { MEMBER_ROLES, roleCovers } from "@todou/shared";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { UserRow } from "../auth/pat.ts";
 import type { AppContext } from "../bootstrap.ts";
 import type { Db } from "../db/driver.ts";
-import { projectMembers, projects, users } from "../db/system-schema.ts";
+import {
+  projectInvites,
+  projectInviteUses,
+  projectMembers,
+  projects,
+  users,
+} from "../db/system-schema.ts";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.ts";
 import { type ProjectRow, requireCapability } from "./access.ts";
 import { canSeeUser, getProjectUserRefs } from "./users.ts";
@@ -317,6 +323,25 @@ export async function addMemberByLogin(
 }
 
 /**
+ * A person entering by an invite link (T-674). `check` decides whether they
+ * may and records that they did; see `writeMembership` for when it runs.
+ */
+export async function joinAsMember(
+  ctx: AppContext,
+  project: ProjectRow,
+  userId: number,
+  role: MemberRole,
+  check: (tx: Db) => Promise<void>,
+): Promise<void> {
+  await writeMembership(
+    ctx,
+    project,
+    [{ userId, role, kind: "human", target: true }],
+    check,
+  );
+}
+
+/**
  * The row the request named, and a refusal when the request itself is out of
  * bounds. Refuses rather than adjusting — a role quietly replaced by another
  * is the hardest kind of API behaviour to account for afterwards, and the web
@@ -527,11 +552,16 @@ async function userById(system: Db, id: number): Promise<UserRow | null> {
  * `for update`, and creating a project takes it `for no key update`. None of
  * them goes on to wait for the row of a project that already exists. A new
  * lock site has to keep that order.
+ *
+ * `check` is a caller's own condition on the write. It runs under the lock and
+ * in the same transaction, ahead of every change: what it throws leaves
+ * nothing written, and what it reads stays true until the write has landed.
  */
 async function writeMembership(
   ctx: AppContext,
   project: ProjectRow,
   effects: Effect[],
+  check?: (tx: Db) => Promise<void>,
 ): Promise<void> {
   const system = ctx.router.system();
   let settled = effects;
@@ -541,6 +571,7 @@ async function writeMembership(
       .from(projects)
       .where(eq(projects.id, project.id))
       .for("update");
+    await check?.(tx);
     settled = [
       ...(await raiseOwner(tx, project.id, effects)),
       ...(await expandCollateral(tx, project.id, effects)),
@@ -557,6 +588,9 @@ async function writeMembership(
               eq(projectMembers.userId, effect.userId),
             ),
           );
+        if (effect.kind === "human") {
+          await closeInvitesTo(tx, project.id, effect.userId);
+        }
         continue;
       }
       if (effect.target !== true && effect.raised !== true) {
@@ -612,6 +646,35 @@ async function writeMembership(
       action: effect.role === null ? "deleted" : "updated",
     });
   }
+}
+
+/**
+ * No way back in by a link that is there now (T-674): whoever holds one would
+ * undo the removal with a click. Every link that may still work gets the row,
+ * one whose maker has just lost their role included, since it works again once
+ * they have it back. A row that says when they joined is left as it is, and
+ * keeps them out as well.
+ */
+async function closeInvitesTo(
+  tx: Db,
+  projectId: number,
+  userId: number,
+): Promise<void> {
+  const open = await tx
+    .select({ inviteId: projectInvites.id })
+    .from(projectInvites)
+    .where(
+      and(
+        eq(projectInvites.projectId, projectId),
+        isNull(projectInvites.revokedAt),
+        gt(projectInvites.expiresAt, new Date()),
+      ),
+    );
+  if (open.length === 0) return;
+  await tx
+    .insert(projectInviteUses)
+    .values(open.map(({ inviteId }) => ({ inviteId, userId })))
+    .onConflictDoNothing();
 }
 
 /**

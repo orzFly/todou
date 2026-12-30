@@ -225,7 +225,7 @@ export const DISPLAY_ROWS: readonly DisplayRow[] = [
     group: "Administer",
     label:
       "Add and remove members, and change their role — anyone's but your own",
-    caps: ["member.set", "member.remove"],
+    caps: ["member.set", "member.remove", "invite.list", "invite.manage"],
   },
   { group: "Administer", label: "Manage statuses", caps: ["status.manage"] },
   {

@@ -71,7 +71,7 @@ export class ScopeRequiredError extends DomainError {
     super(
       403,
       "scope_required",
-      "this token lacks the auth scope, which managing credentials needs: tokens, CLI logins, sign-ins and instance admin",
+      "this token lacks the auth scope, which managing credentials needs: tokens, CLI logins, sign-ins, invite links and instance admin",
       { scope },
     );
   }

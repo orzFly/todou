@@ -57,6 +57,12 @@ import type {
   ExternalImageUrlsInput,
   IdentityList,
   InboxPage,
+  Invite,
+  InviteCreated,
+  InviteCreateInput,
+  InviteJoined,
+  InviteOpened,
+  InvitePreview,
   Issue,
   IssueBulkInput,
   IssueBulkResult,
@@ -995,6 +1001,24 @@ export class TodouClient {
     });
   removeMember = (slug: string, userId: number) =>
     this.request<void>("DELETE", apiPath`/projects/${slug}/members/${userId}`);
+
+  listInvites = (slug: string) =>
+    this.request<Invite[]>("GET", apiPath`/projects/${slug}/invites`);
+  createInvite = (slug: string, input: InviteCreateInput) =>
+    this.request<InviteCreated>("POST", apiPath`/projects/${slug}/invites`, {
+      json: input,
+    });
+  revokeInvite = (slug: string, id: number) =>
+    this.request<void>("DELETE", apiPath`/projects/${slug}/invites/${id}`);
+  /** The one of the three that answers a caller who is not signed in. */
+  previewInvite = (token: string) =>
+    this.request<InvitePreview>("POST", "/invites/preview", {
+      json: { token },
+    });
+  openInvite = (token: string) =>
+    this.request<InviteOpened>("POST", "/invites/open", { json: { token } });
+  joinByInvite = (token: string) =>
+    this.request<InviteJoined>("POST", "/invites/join", { json: { token } });
 
   listAccessDenials = (slug: string) =>
     this.request<AccessDenial[]>(

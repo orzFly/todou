@@ -406,12 +406,6 @@ const RETURNS = {
     presses: [/^edit status Todo$/, /^Cancel$/],
     back: /^edit status Todo$/,
   },
-  // Its button is across from the title, and gone while the form is there.
-  "person-cancel": {
-    path: () => `${HOME}/settings/members`,
-    presses: [/^Add person$/, /^Cancel$/],
-    back: /^Add person$/,
-  },
   // The button that is pressed is gone with the question it answered (T-1225).
   // Undone at the end, so that each run finds it as the first did: the question
   // is back, and the focus is on the button that answered it.

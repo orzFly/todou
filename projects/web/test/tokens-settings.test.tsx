@@ -547,7 +547,7 @@ describe("token scopes (T-693)", () => {
 
 describe("the auth scope and editing a token's scopes (T-640)", () => {
   const AUTH_GRANTS =
-    "Manage your tokens and your agents' tokens, and approve CLI logins. Revoking this token does not revoke the ones it generated.";
+    "Manage your tokens and your agents' tokens, approve CLI logins, and make and revoke invite links. Revoking this token does not revoke the ones it generated.";
   const box = (scope: ReturnType<typeof within>, name: string) =>
     scope.getByRole("checkbox", { name: new RegExp(`^${name}$`) });
   const ticked = (element: Element) =>

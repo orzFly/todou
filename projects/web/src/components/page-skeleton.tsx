@@ -1767,6 +1767,61 @@ export function GrantCardSkeleton() {
   );
 }
 
+/**
+ * The card of an invite (T-674), as it is for somebody who can join by it. The
+ * page has no shell and draws this itself, so it is no kind of its own.
+ */
+export function InviteCardSkeleton() {
+  const [you, project] = GRANT_SIDES.map((side) => (
+    <div
+      key={side}
+      className={clsx(
+        "todou-grant-access-side row-start-1 flex min-w-0 flex-col items-center",
+        side === "agent" ? "col-start-1" : "col-start-2",
+      )}
+      data-loading=""
+    >
+      <Skeleton className="todou-grant-access-face" />
+      <div
+        className="todou-grant-access-names flex flex-col items-center self-stretch"
+        data-loading=""
+      >
+        <Skeleton className="h-5 w-24 max-w-full sm:h-5.5" />
+      </div>
+    </div>
+  ));
+  return (
+    <Waits>
+      <Card
+        className="w-full"
+        data-loading=""
+        data-testid="invite-card-skeleton"
+      >
+        <CardContent
+          className="todou-auth-page-body flex flex-col"
+          data-loading=""
+        >
+          <div
+            className="todou-grant-access-pair grid grid-cols-2"
+            data-loading=""
+            data-way="role"
+          >
+            {you}
+            {project}
+          </div>
+          <div
+            className="todou-auth-page-head flex flex-col items-center"
+            data-loading=""
+          >
+            <Skeleton className="h-6 w-56 max-w-full" />
+          </div>
+          <Skeleton className="h-10 w-full" />
+        </CardContent>
+      </Card>
+    </Waits>
+  );
+}
+
 const CLI_AUTH_WARNING = ["w-full", "w-11/12", "w-full", "w-1/2"];
 
 /**

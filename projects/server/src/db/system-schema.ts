@@ -1,4 +1,4 @@
-import { MEMBER_ROLES, TOKEN_SCOPES } from "@todou/shared";
+import { INVITE_ROLES, MEMBER_ROLES, TOKEN_SCOPES } from "@todou/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -601,6 +601,59 @@ export const projectMembers = pgTable(
     primaryKey({ columns: [t.projectId, t.userId] }),
     index("project_members_user_id_idx").on(t.userId),
   ],
+);
+
+/**
+ * Links that bring a signed-in person into a project (T-674). The token is
+ * kept as a hash, as `tokens` keeps its own; `prefix` is its first six
+ * characters, by which an admin tells one link from another.
+ *
+ * Whether a link still works is asked anew at each use, `created_by` being
+ * part of the question (`services/invites.ts`), so nothing here is written
+ * when the person who made it loses their role.
+ */
+export const projectInvites = pgTable(
+  "project_invites",
+  {
+    id: id(),
+    projectId: bigint("project_id", { mode: "number" })
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    prefix: text("prefix").notNull(),
+    role: text("role", { enum: INVITE_ROLES }).notNull(),
+    singleUse: boolean("single_use").notNull(),
+    createdBy: bigint("created_by", { mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("project_invites_token_hash_idx").on(t.tokenHash),
+    index("project_invites_project_id_idx").on(t.projectId),
+  ],
+);
+
+/**
+ * Who a link has nothing more to give (T-674). `joined_at` is when they
+ * joined by it. It is null for a person removed from the project while the
+ * link was there: `writeMembership` writes that row, and it is what stops
+ * them from coming back by a link they still hold.
+ */
+export const projectInviteUses = pgTable(
+  "project_invite_uses",
+  {
+    inviteId: bigint("invite_id", { mode: "number" })
+      .notNull()
+      .references(() => projectInvites.id, { onDelete: "cascade" }),
+    userId: bigint("user_id", { mode: "number" })
+      .notNull()
+      .references(() => users.id),
+    joinedAt: timestamp("joined_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.inviteId, t.userId] })],
 );
 
 /**

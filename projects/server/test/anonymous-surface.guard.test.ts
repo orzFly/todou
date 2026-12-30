@@ -29,6 +29,7 @@ const ANONYMOUS = [
   "GET /api/branding/:image",
   "GET /api/cli",
   "GET /api/cli/:name",
+  "POST /api/invites/preview",
   "POST /api/batch",
   "GET /api/openapi.json",
   // The web client, and the middleware that runs ahead of everything.

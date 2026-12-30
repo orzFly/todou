@@ -95,7 +95,8 @@ describe("document title", () => {
     const onFallback = pageRouteIds.filter(
       (id) => titleFor(id, ctx) === SITE_NAME,
     );
-    expect(onFallback).toEqual([]);
+    // An invite has a case of its own, which says no more than this (T-674).
+    expect(onFallback).toEqual(["/invite/$token"]);
   });
 
   // A part interpolated as-is reads "undefined" while it loads, and one given

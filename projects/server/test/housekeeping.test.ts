@@ -3,10 +3,18 @@ import { hashToken } from "../src/auth/pat.ts";
 import type { AppContext } from "../src/bootstrap.ts";
 import type { Db } from "../src/db/driver.ts";
 import type { DbRouter } from "../src/db/router.ts";
-import { sessions, tokens, users } from "../src/db/system-schema.ts";
+import {
+  projectInvites,
+  projectInviteUses,
+  projects,
+  sessions,
+  tokens,
+  users,
+} from "../src/db/system-schema.ts";
 import {
   startHousekeeping,
   sweepAuthRows,
+  sweepInvites,
 } from "../src/services/housekeeping.ts";
 import { makeRouter } from "./helpers.ts";
 
@@ -103,6 +111,50 @@ describe("sweepAuthRows", () => {
     await addToken({ name: "doubly-dead", expiresAt: past, revokedAt: past });
     const swept = await sweepAuthRows(db, now);
     expect(swept.tokens).toBe(1);
+  });
+});
+
+describe("sweepInvites (T-674)", () => {
+  it("purges links 30 days after they ended, however they did", async () => {
+    const now = new Date();
+    const ago = (days: number) => new Date(now.getTime() - days * 24 * HOUR_MS);
+    const [project] = await db
+      .insert(projects)
+      .values({ slug: "swept", name: "Swept" })
+      .returning({ id: projects.id });
+    const add = async (at: { expiresAt: Date; revokedAt?: Date }) => {
+      const [row] = await db
+        .insert(projectInvites)
+        .values({
+          projectId: project?.id as number,
+          tokenHash: uniqueHash("invite"),
+          prefix: "abc123",
+          role: "reader",
+          singleUse: true,
+          createdBy: userId,
+          ...at,
+        })
+        .returning({ id: projectInvites.id });
+      const inviteId = row?.id as number;
+      await db
+        .insert(projectInviteUses)
+        .values({ inviteId, userId, joinedAt: now });
+      return inviteId;
+    };
+    await add({ expiresAt: ago(31) });
+    await add({ expiresAt: ago(-5), revokedAt: ago(31) });
+    const kept = [
+      await add({ expiresAt: ago(29) }),
+      await add({ expiresAt: ago(-5), revokedAt: ago(29) }),
+      await add({ expiresAt: ago(-5) }),
+    ];
+
+    expect(await sweepInvites(db, now)).toBe(2);
+    const left = await db.select().from(projectInvites);
+    expect(left.map((row) => row.id).sort()).toEqual(kept);
+    const uses = await db.select().from(projectInviteUses);
+    expect(uses.map((row) => row.inviteId).sort()).toEqual(kept);
+    expect(await sweepInvites(db, now)).toBe(0);
   });
 });
 

@@ -168,7 +168,7 @@ describe("Add person's preview of the account a login names (T-677)", () => {
     client.setQueryData(meQuery.queryKey, ME);
     renderWithProviders(<MembersSection slug="todou" />, client);
     fireEvent.click(await screen.findByRole("button", { name: "Add person" }));
-    return screen.getByLabelText("login to add");
+    return screen.getByLabelText("Login");
   }
 
   it("shows the account once the typed login settles", async () => {

@@ -1067,6 +1067,12 @@ any account is looked up or created. Two things it does not reach:
   settings before the first sign-in, and make sure your own account
   passes them.
 
+Invite links do not change who gets in. A project admin can hand one to
+somebody without an account, and that person still has to pass the
+settings above and, with `auto_create` off, needs an account first. The
+link's token is part of the address of its page, so the reverse proxy's
+access log holds it; a link expires within 30 days.
+
 #### Who can create projects
 
 Every account can create projects until an instance admin chooses

@@ -228,6 +228,8 @@ const DECLARED: Readonly<Record<string, string>> = {
     "Router query dictionary: the fixed search.tab property is matched against local INBOX_TABS and falls back to all before tab dispatch or label selection. The search object itself is not an enum label mapping.",
   "projects/web/src/pages/login.tsx :: mapping search #1":
     "Router query dictionary: LoginPage reads fixed redirect/error/subject properties. safeRedirect accepts only same-site paths; error and subject are string-checked, and oidcErrorText has an explicit unknown-code default. The dictionary is not an enum label map.",
+  "projects/web/src/pages/invite.tsx :: switch read.data.kind #1":
+    "Closed client producer: readInvite, in the same file, builds every Reading from local literals; which one comes from an HTTP status or from which of the answer's two fields is null, never from a field naming a kind.",
 };
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));

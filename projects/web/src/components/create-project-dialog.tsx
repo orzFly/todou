@@ -22,6 +22,7 @@ import {
   useComposedInput,
   VERBATIM_FIELD,
 } from "@/lib/composed-input.ts";
+import { slugify } from "@/lib/slugify.ts";
 
 const FIELDS = ["name", "slug", "description", "ref_prefix"] as const;
 type Field = (typeof FIELDS)[number];
@@ -55,12 +56,6 @@ function createErrors(error: Error): Errors {
   if (Object.keys(fields).length === 0) return { fields, form: error.message };
   return rest.length > 0 ? { fields, form: rest.join(" ") } : { fields };
 }
-
-const slugify = (value: string) =>
-  value
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-|-$/g, "");
 
 /**
  * The New project dialog, opened by its page's address: `/?new=1` on home

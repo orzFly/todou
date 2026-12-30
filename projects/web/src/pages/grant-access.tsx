@@ -19,7 +19,7 @@ import {
   type UserRef,
 } from "@todou/shared";
 import { clsx } from "clsx";
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   accessDenialsQuery,
@@ -37,10 +37,14 @@ import {
   PageSkeleton,
 } from "@/components/page-skeleton.tsx";
 import { RolePicker } from "@/components/settings/role-picker.tsx";
+import {
+  AccessNames,
+  AccessPair,
+  AccessSlot,
+} from "@/components/shared/access-pair.tsx";
 import { ActionFailure } from "@/components/shared/action-failure.tsx";
 import { ProjectIcon } from "@/components/shared/project-icon.tsx";
 import { ProjectRow } from "@/components/shared/project-row.tsx";
-import { RolePermissionsDialog } from "@/components/shared/role-permissions-table.tsx";
 import {
   displayNameOf,
   UserAvatar,
@@ -598,30 +602,32 @@ export function GrantAccessCard({
   return (
     <Card>
       <CardContent className="todou-auth-page-body flex flex-col">
-        <div
-          className="todou-grant-access-pair grid grid-cols-2"
-          data-way={said.mark ?? (said.as === undefined ? "open" : "role")}
-        >
-          <AgentSide
-            subject={subject}
-            agents={agents}
-            linked={linked}
-            busy={busy}
-            onPick={(id) =>
-              change(() =>
-                setPickedAgent(id === userIdOf(linked) ? undefined : id),
-              )
-            }
-          />
-          <Way mark={said.mark} as={said.as} />
-          <ProjectSide
-            place={place}
-            projects={projects}
-            directory={directory}
-            busy={busy}
-            onPick={(to) => change(() => setPickedSlug(to))}
-          />
-        </div>
+        <AccessPair
+          mark={said.mark}
+          as={said.as}
+          who={
+            <AgentSide
+              subject={subject}
+              agents={agents}
+              linked={linked}
+              busy={busy}
+              onPick={(id) =>
+                change(() =>
+                  setPickedAgent(id === userIdOf(linked) ? undefined : id),
+                )
+              }
+            />
+          }
+          to={
+            <ProjectSide
+              place={place}
+              projects={projects}
+              directory={directory}
+              busy={busy}
+              onPick={(to) => change(() => setPickedSlug(to))}
+            />
+          }
+        />
         {reason === null ? null : (
           <Frame inset className="todou-auth-page-reason">
             <GroupHeading>Reason given by the CLI · not verified</GroupHeading>
@@ -701,61 +707,6 @@ function WhomToAsk({ name, admins }: { name: string; admins: UserRef[] }) {
   );
 }
 
-const SIDE =
-  "todou-grant-access-side row-start-1 flex min-w-0 flex-col items-center";
-const NAMES =
-  "todou-grant-access-names flex flex-col items-center self-stretch";
-
-/** As long as its room: what does not fit is cut at the end without a point. */
-function Arrow({ point }: { point: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 240 20"
-      preserveAspectRatio={point ? "xMaxYMid slice" : "xMinYMid slice"}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      className="todou-grant-access-arrow flex-1"
-      aria-hidden="true"
-    >
-      <path d={point ? "M0 10H239M233 4l6 6-6 6" : "M0 10H240"} />
-    </svg>
-  );
-}
-
-/**
- * The way from the agent to the project: an arrow, with the role it goes over
- * as set into it (T-1225), and the answer's mark in its place once there is
- * one. In the first row with the two faces, over the room between them.
- */
-function Way({ mark, as }: { mark?: "done" | "no"; as?: ReactNode }) {
-  return (
-    <div
-      className="todou-grant-access-way col-span-full row-start-1 flex flex-col items-center justify-self-center"
-      data-mark={mark}
-    >
-      <div className="todou-grant-access-road flex items-center justify-center self-stretch">
-        {mark === "done" ? (
-          <CheckIcon aria-hidden />
-        ) : mark === "no" ? (
-          <XIcon aria-hidden />
-        ) : as === undefined ? (
-          <Arrow point />
-        ) : (
-          <>
-            <Arrow point={false} />
-            {as}
-            <Arrow point />
-          </>
-        )}
-      </div>
-      {mark === undefined && as !== undefined ? (
-        <RolePermissionsDialog />
-      ) : null}
-    </div>
-  );
-}
-
 /** What a side is changed with, or filled with where it is empty. */
 function PickButton({
   chosen,
@@ -818,19 +769,14 @@ function AgentSide({
   const id = userIdOf(subject);
   const nobodyElse = users.every((user) => user.id === id);
   return (
-    <div className={clsx(SIDE, "col-start-1")}>
+    <>
       {subject === null || subject.kind === "unseen" ? (
         <>
-          <span
-            className="todou-grant-access-slot todou-grant-access-slot--of-agent grid place-items-center"
-            aria-hidden
-          >
-            {subject === null ? null : "?"}
-          </span>
+          <AccessSlot of="account">{subject === null ? null : "?"}</AccessSlot>
           {subject?.login === undefined ? null : (
-            <span className={NAMES}>
+            <AccessNames>
               <span className="todou-grant-access-raw">@{subject.login}</span>
-            </span>
+            </AccessNames>
           )}
         </>
       ) : (
@@ -840,7 +786,7 @@ function AgentSide({
             className="todou-grant-access-face"
             aria-hidden
           />
-          <span className={NAMES}>
+          <AccessNames>
             <span className="todou-grant-access-name">
               {displayNameOf(subject.user)}
             </span>
@@ -854,7 +800,7 @@ function AgentSide({
                   : "your agent"}
               </span>
             )}
-          </span>
+          </AccessNames>
         </>
       )}
       {active.length === 0 && subject === null ? (
@@ -878,7 +824,7 @@ function AgentSide({
           }
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -935,19 +881,14 @@ function ProjectSide({
       : [{ id: candidate.slug, project: candidate, prefix, match }];
   });
   return (
-    <div className={clsx(SIDE, "col-start-2")}>
+    <>
       {project === undefined ? (
         <>
-          <span
-            className="todou-grant-access-slot grid place-items-center"
-            aria-hidden
-          >
-            {place === null ? null : "?"}
-          </span>
+          <AccessSlot of="project">{place === null ? null : "?"}</AccessSlot>
           {place === null || place.kind === "project" ? null : (
-            <span className={NAMES}>
+            <AccessNames>
               <span className="todou-grant-access-raw">{place.raw}</span>
-            </span>
+            </AccessNames>
           )}
         </>
       ) : (
@@ -957,10 +898,10 @@ function ProjectSide({
             directory={directory}
             className="todou-grant-access-face"
           />
-          <span className={NAMES}>
+          <AccessNames>
             <span className="todou-grant-access-name">{project.name}</span>
             <span className="todou-grant-access-raw">{project.slug}</span>
-          </span>
+          </AccessNames>
         </>
       )}
       {candidates.every(
@@ -992,7 +933,7 @@ function ProjectSide({
           <PickButton chosen={place !== null} noun="project" busy={busy} />
         </FilterMenu>
       )}
-    </div>
+    </>
   );
 }
 

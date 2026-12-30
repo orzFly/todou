@@ -96,6 +96,31 @@ export function pages({ 0: { statuses, me } }) {
       },
     ],
   };
+  const DAY = 24 * 60 * 60 * 1000;
+  const invite = (id, prefix, role, days, more) => ({
+    id,
+    prefix,
+    role,
+    single_use: true,
+    joined: 0,
+    created_by: bob,
+    created_at: "2026-10-22T10:00:00.000Z",
+    expires_at: new Date(Date.now() + days * DAY).toISOString(),
+    ...more,
+  });
+  /** There are none in single mode, which these pages are served in. */
+  const signIn = {
+    url: /^\/auth\/mode$/,
+    json: { mode: "oidc", providers: [{ id: "oidc", label: "Home SSO" }] },
+  };
+  const invites = {
+    url: /^\/projects\/alpha\/invites$/,
+    json: [
+      invite(3, "k3Vx9Q", "reporter", 7),
+      invite(2, "Zt81bN", "reader", 23, { single_use: false, joined: 3 }),
+      invite(1, "pW0eRf", "writer", 1),
+    ],
+  };
   const button = (click) => ({ click, among: "button" });
   const page = (name, path, routes = [], ...acts) => ({
     name: `u6-${name}`,
@@ -182,6 +207,40 @@ export function pages({ 0: { statuses, me } }) {
       button(/^add person$/i),
       { type: "claude-agent" },
       { press: "Enter" },
+    ),
+    page("members-invites", "/members", [invites]),
+    page(
+      "add-by-link",
+      "/members",
+      [signIn],
+      button(/^add person$/i),
+      button(/^with a link$/i),
+    ),
+    page(
+      "link-made",
+      "/members",
+      [
+        signIn,
+        {
+          url: /^\/version$/,
+          change: (read) => ({
+            ...read,
+            public_origin: "https://todou.example",
+          }),
+        },
+        {
+          method: "POST",
+          url: /^\/projects\/alpha\/invites$/,
+          status: 201,
+          json: {
+            ...invite(4, "k3Vx9Q", "reporter", 7),
+            token: "k3Vx9QmT2bWc8LrY5nHs7PdFz4JuGa1E",
+          },
+        },
+      ],
+      button(/^add person$/i),
+      button(/^with a link$/i),
+      button(/^create link$/i),
     ),
     page("roles", "/members", [], button(/^what can each role do/i)),
 

@@ -251,6 +251,17 @@ export const accessDenialsQuery = (slug: string) =>
   });
 
 /**
+ * The invite links into a project that still work (T-674). Any member change
+ * may end one or use it up, so the change feed reads it again with those.
+ */
+export const invitesQuery = (slug: string) =>
+  queryOptions({
+    queryKey: ["invites", slug],
+    queryFn: () => api.listInvites(slug),
+    staleTime: METADATA_STALE_MS,
+  });
+
+/**
  * Whether the viewer holds a capability here, answered by the same catalog
  * the server gates on. Hiding is cosmetic — the server decides either way —
  * but an affordance that 403s on click is worse than no affordance.

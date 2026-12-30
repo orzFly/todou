@@ -448,10 +448,10 @@
   /* ---- signing in, and letting something in ---- */
   /* Before anybody is in there is no desk yet: the blue it stands on, between
      two dark bands, and one sheet on it. */
-  html:has(.todou-auth-page--kind-sign-in) {
+  html:has(:is(.todou-auth-page--kind-sign-in, .todou-auth-page--kind-invite)) {
     --todou-page-gutter: auto;
   }
-  .todou-auth-page--kind-sign-in {
+  :is(.todou-auth-page--kind-sign-in, .todou-auth-page--kind-invite) {
     --band: 76px;
     background:
       linear-gradient(90deg, transparent, var(--pick) 45%, transparent) 0
@@ -468,7 +468,7 @@
         var(--pane-end) 60%
       );
   }
-  .todou-auth-page--kind-sign-in .orz-card {
+  :is(.todou-auth-page--kind-sign-in, .todou-auth-page--kind-invite) .orz-card {
     border: 1px solid var(--b-edge);
     border-radius: 3px;
     box-shadow: 3px 4px 10px color-mix(in oklab, var(--b-edge) 60%, transparent);
@@ -502,13 +502,22 @@
   }
   /* The question an agent's access is stands under the two it is about; as a
      window's caption it is over them. */
-  .todou-auth-page--kind-grant .todou-auth-page-head {
+  :is(.todou-auth-page--kind-grant, .todou-auth-page--kind-invite)
+  .todou-auth-page-head {
     order: -1;
   }
   @media (width >= 40rem) {
-    .todou-auth-page--kind-grant .todou-auth-page-body {
+    :is(.todou-auth-page--kind-grant, .todou-auth-page--kind-invite)
+      .todou-auth-page-body {
       padding-inline: 24px;
     }
+  }
+  /* A button that says a name in full. */
+  .orz-button:is(.todou-auth-page-act, .todou-grant-access-add) {
+    height: auto;
+    min-height: 34px;
+    padding-block: 6px;
+    white-space: normal;
   }
   .todou-grant-access-role {
     height: 36px;
