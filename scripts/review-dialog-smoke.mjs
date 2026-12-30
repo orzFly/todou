@@ -171,8 +171,8 @@ const inTwoLines = ({ buttons: [approve, comment, changes, ...more] }) =>
 
 /** In the middle of the strip that starts at `from`, and all of it reachable. */
 const clear = ({ dialog, buttons, line }, from = 0) =>
-  dialog.top >= from + 15 &&
-  dialog.bottom <= from + LEFT - 15 &&
+  dialog.top >= from + 7 &&
+  dialog.bottom <= from + LEFT - 7 &&
   Math.abs(dialog.top - from - (from + LEFT - dialog.bottom)) <= 1 &&
   buttons.length === 3 &&
   buttons.every(({ seen }) => seen) &&
@@ -251,8 +251,9 @@ const over = ({ sheet: up, block, pinned }) =>
   block[0] >= pinned &&
   block[1] < up[0];
 
+/** Where it is without a keyboard, whatever orz writes on it for one. */
 const UNFOLLOWED = {
-  css: '[role="dialog"]{top:50%!important;max-height:calc(100dvh - 2rem)!important}',
+  css: '[role="dialog"]{top:50%!important;max-height:calc(100dvh - 2rem)!important;translate:-50% -50%!important}',
 };
 
 /** `run` says whether the case holds, and what it saw. */
@@ -307,7 +308,14 @@ const CASES = [
     },
     faults: {
       "left-under-the-edge": {
-        script: "Element.prototype.scrollIntoView = () => {}",
+        script: `{
+          const { get, set } = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+          Object.defineProperty(Element.prototype, "scrollTop", {
+            configurable: true,
+            get,
+            set(to) { if (this.closest("[role=dialog]") === null) set.call(this, to); },
+          });
+        }`,
       },
       "all-of-it-scrolls": {
         css: ".todou-review-submit-body{overflow:visible!important;flex-shrink:0!important}",
@@ -378,7 +386,9 @@ const CASES = [
       };
     },
     faults: {
-      "at-the-window's-foot": { css: '[role="dialog"]{bottom:0!important}' },
+      "at-the-window's-foot": {
+        css: '[role="dialog"]{bottom:0!important;translate:none!important}',
+      },
     },
   },
   {

@@ -7,7 +7,6 @@ import {
   DialogTitle,
 } from "@orz/ui/components/dialog";
 import { List, ListItem } from "@orz/ui/components/list";
-import { VIEWPORT_CHROME_EVENT } from "@orz/ui/hooks/viewport-chrome";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatAnchorRange,
@@ -15,7 +14,7 @@ import {
   type SpecReviewVerdict,
   TodouError,
 } from "@todou/shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { api } from "@/api/queries.ts";
 import {
   invalidateSpecState,
@@ -127,18 +126,6 @@ export function ReviewSubmitDialog({
     null,
   );
   const editor = useRef<MarkdownEditorHandle>(null);
-  const field = useRef<HTMLDivElement | null>(null);
-  // An on-screen keyboard takes its room from the dialog, and so from the part
-  // that scrolls: the box it came up for would be left under that part's edge.
-  useEffect(() => {
-    if (!open) return;
-    const keepInView = () => {
-      if (field.current?.contains(document.activeElement))
-        field.current.scrollIntoView({ block: "nearest" });
-    };
-    window.addEventListener(VIEWPORT_CHROME_EVENT, keepInView);
-    return () => window.removeEventListener(VIEWPORT_CHROME_EVENT, keepInView);
-  }, [open]);
   const refused = useRefusedSave({
     fields: ["body"],
     form: open ? currentVersion : null,
@@ -288,11 +275,7 @@ export function ReviewSubmitDialog({
       }}
     >
       <DialogContent
-        // In the middle of what an on-screen keyboard leaves of the window
-        // (T-1191): both values are zero without one, where this is where orz
-        // puts a dialog and how high it lets it be.
-        data-vv-follow=""
-        className="top-[calc(50%+(var(--orz-vv-top,0px)-var(--orz-vv-bottom,0px))/2)] max-h-[calc(100dvh-2rem-var(--orz-vv-top,0px)-var(--orz-vv-bottom,0px))] sm:max-w-lg"
+        className="sm:max-w-lg"
         onEscapeKeyDown={(event) => {
           if (editor.current?.dismissCompletion() === true) {
             event.preventDefault();
@@ -355,12 +338,7 @@ export function ReviewSubmitDialog({
                 : `${plural(drafts.length, "draft comment")} will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
           </p>
 
-          <div
-            ref={(el) => {
-              field.current = el;
-              summaryBox(el);
-            }}
-          >
+          <div ref={summaryBox}>
             <MarkdownEditor
               ref={editor}
               ariaLabel="Review summary"

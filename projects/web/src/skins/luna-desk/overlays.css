@@ -767,7 +767,6 @@
     --orz-background: var(--face);
     --orz-bar-edge-top: var(--b);
     gap: 0;
-    border: 0 solid var(--b);
     border-radius: 0;
     background: var(--face);
     box-shadow: 3px 4px 10px color-mix(in oklab, var(--ink) 45%, transparent);
@@ -775,18 +774,23 @@
     line-height: 18px;
     color: var(--ink);
   }
+  /* The edges it is drawn with and no others: by the rest orz keeps it clear of
+     a notch, a home bar and an on-screen keyboard (UI-777). */
   .orz-sheet-content--side-left {
-    border-right-width: 3px;
+    border-right: 3px solid var(--b);
   }
   .orz-sheet-content--side-right {
-    border-left-width: 3px;
+    border-left: 3px solid var(--b);
   }
   .orz-sheet-content--side-bottom {
-    border-width: 0 3px;
+    /* its ground where it runs on behind an on-screen keyboard */
+    --orz-popover: var(--face);
+    border-inline: 3px solid var(--b);
     border-radius: 8px 8px 0 0;
   }
   .orz-sheet-content--side-top {
-    border-width: 0 3px 3px;
+    border-inline: 3px solid var(--b);
+    border-bottom: 3px solid var(--b);
   }
   .orz-sheet-header {
     display: flex;

@@ -1,5 +1,4 @@
 import { formatTimestamp } from "@orz/ui/components/timestamp";
-import { VIEWPORT_CHROME_EVENT } from "@orz/ui/hooks/viewport-chrome";
 import { CodeBlock } from "@orz/ui-code";
 import {
   parseSourceLoc,
@@ -1174,33 +1173,6 @@ describe("ReviewSubmitDialog: responsive controls (T-443)", () => {
       }
     },
   );
-
-  // What the keyboard leaves, and where the buttons are then, is
-  // `scripts/review-dialog-smoke.mjs`'s to measure (T-1191).
-  it("brings the summary back into sight as a keyboard takes the room, and only it", async () => {
-    reviewViewport(390);
-    stubFetch();
-    const { view } = mount([DRAFT]);
-    const shown = vi
-      .spyOn(Element.prototype, "scrollIntoView")
-      .mockImplementation(() => {});
-    const box = await screen.findByLabelText("Review summary");
-    const resized = () =>
-      act(() => {
-        window.dispatchEvent(new Event(VIEWPORT_CHROME_EVENT));
-      });
-    reviewButton("Approve").focus();
-    resized();
-    expect(shown).not.toHaveBeenCalled();
-    box.focus();
-    resized();
-    expect(shown).toHaveBeenCalledTimes(1);
-    expect(shown.mock.contexts[0]).toSatisfy((el: Element) => el.contains(box));
-    view.unmount();
-    resized();
-    expect(shown).toHaveBeenCalledTimes(1);
-    shown.mockRestore();
-  });
 
   it("sends one POST when desktop buttons re-enter in the same tick", async () => {
     reviewViewport(640);

@@ -72,10 +72,9 @@ export function CommentsSheet({
         side="bottom"
         aria-describedby={undefined}
         onFocusOutside={stayUnderDialog}
-        // Over an on-screen keyboard, as the review's dialog is (T-1191), and
-        // never so high that the block has no room over it.
-        data-vv-follow=""
-        className="bottom-[var(--orz-vv-bottom,0px)] max-h-[min(24rem,(100dvh-var(--orz-vv-bottom,0px))*0.55)]"
+        // Never so high that the block has no room over it, with an on-screen
+        // keyboard under it too.
+        className="max-h-[min(24rem,(100dvh-var(--orz-overlay-bottom,0px))*0.55)]"
       >
         <StandsOver open={open} block={block} foot={foot} />
         <SheetHeader>
