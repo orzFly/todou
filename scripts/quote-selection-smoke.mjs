@@ -38,7 +38,7 @@ const SLUG = "quote";
 const DESK = { width: 1280, height: 1000 };
 const PHONE = { width: 390, height: 844, mobile: true };
 
-/** `{card}` is another card's reference, `{note}` and `{pic}` files of this one's. */
+/** `{card}` is another card, `{note}` and `{pic}` files of this one, `{me}` a login. */
 const BODY = `First 中文段落 with **bold words here** and \`some code\` in it.
 
 - one item
@@ -74,6 +74,8 @@ Before a file.
 Before a picture.
 
 ![a picture]({pic})
+
+Then @{me} says so at last.
 
 <details open><summary>Fold title</summary>
 
@@ -360,6 +362,32 @@ const CASES = [
         module: SELECTION,
         from: "!node.matches(ICONS)",
         to: "true",
+      },
+    },
+  },
+  {
+    // Chromium ends three clicks at a title nobody can select, at a file's
+    // download and at a person's initials, on either side of them (T-1302).
+    name: "picked-whole-past-what-is-not-words",
+    run: picks(
+      [
+        ["After", (at) => `After ${at.ref} comes ${at.file} and then more.`],
+        ["comes", (at) => `After ${at.ref} comes ${at.file} and then more.`],
+        ["and then", (at) => `After ${at.ref} comes ${at.file} and then more.`],
+        ["Then", (at) => `Then ${at.mention} says so at last.`],
+        ["at last", (at) => `Then ${at.mention} says so at last.`],
+      ].map(([first, wanted]) => ({ first, clicks: 3, wanted })),
+    ),
+    faults: {
+      "as-the-browser-ends-it": {
+        module: "src/components/shared/markdown-view.tsx",
+        from: "detail >= 3",
+        to: "false",
+      },
+      "any-box-ends-it": {
+        module: "src/lib/whole-paragraph.ts",
+        from: "if (isApart) return NodeFilter.FILTER_REJECT;",
+        to: "",
       },
     },
   },
@@ -768,6 +796,7 @@ async function seed(stack) {
     return text === "" ? null : JSON.parse(text);
   };
   await send("POST", "/auth/login");
+  const me = await send("GET", "/me");
   await send("POST", "/projects", { slug: SLUG, name: "Q", description: "" });
   const issues = `/projects/${SLUG}/issues`;
   const other = await send("POST", issues, {
@@ -792,6 +821,7 @@ async function seed(stack) {
   );
   const comment = await send("POST", `${issues}/${card.number}/comments`, {
     body: BODY.replace("{card}", `#${other.number}`)
+      .replace("{me}", me.login)
       .replaceAll("{note}", note)
       .replaceAll("{pic}", pic),
   });
@@ -800,12 +830,21 @@ async function seed(stack) {
   });
   const { body } = comment;
   const [ref] = /\[#\d+\]\([^)]+\)/.exec(body) ?? [];
-  const [, kept] = /\[notes\.txt\]\(([^)]+)\)/.exec(body) ?? [];
-  if (ref === undefined || kept === undefined)
-    throw new Error(`no reference or no file in ${body}`);
+  const [file, kept] = /\[notes\.txt\]\(([^)]+)\)/.exec(body) ?? [];
+  const [mention] = /\[@[^\]]+\]\([^)]+\)/.exec(body) ?? [];
+  if ([ref, file, mention].includes(undefined))
+    throw new Error(`no reference, no file or no mention in ${body}`);
   return {
     cookie,
-    at: { card: card.number, comment: comment.id, body, ref, note: kept },
+    at: {
+      card: card.number,
+      comment: comment.id,
+      body,
+      ref,
+      file,
+      note: kept,
+      mention,
+    },
   };
 }
 

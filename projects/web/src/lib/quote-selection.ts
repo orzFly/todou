@@ -80,7 +80,7 @@ function composedRange(
  * range is no guide where a code block is about, whose lines are in a shadow
  * root: Chrome tells of one collapsed beside it, and WebKit of none.
  */
-function selectionEnds(container: Element): SelectionEnds | null {
+export function selectionEnds(container: Element): SelectionEnds | null {
   const selection = window.getSelection();
   if (selection === null) return null;
   const range =
@@ -114,7 +114,7 @@ function sideOf(
 }
 
 /** Whether a reader cannot select it, though a selection may run over it. */
-function isUnselectable(leaf: Leaf, container: Element): boolean {
+export function isUnselectable(leaf: Leaf, container: Element): boolean {
   for (let at = parentOf(leaf.node); at !== null; at = parentOf(at)) {
     if (!(at instanceof Element)) continue;
     const { userSelect, webkitUserSelect } = getComputedStyle(at);
@@ -126,7 +126,10 @@ function isUnselectable(leaf: Leaf, container: Element): boolean {
 }
 
 /** What of `container` is between the ends and is not blank, in order. */
-function leavesIn(container: Element, { start, end }: SelectionEnds): Leaf[] {
+export function leavesIn(
+  container: Element,
+  { start, end }: SelectionEnds,
+): Leaf[] {
   let inside = false;
   if (!holds(container, start.node)) {
     if (sideOf(container, start) === "after") return [];
