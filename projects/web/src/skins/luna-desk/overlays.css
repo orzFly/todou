@@ -618,6 +618,11 @@
     height: 11px;
     background: var(--info);
   }
+  /* on one line over a phone's keyboard it would lie on what is typed */
+  [data-one-line] [data-content]::before,
+  [data-one-line] [data-content]::after {
+    content: none;
+  }
   .orz-sonner-icon {
     width: 16px;
     height: 16px;

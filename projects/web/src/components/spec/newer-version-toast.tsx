@@ -76,6 +76,10 @@ export function useNewerVersionToast({
  * The newer version as its push left it: who, the message, when — the message
  * being the one thing about it the old version's page cannot show, and often
  * enough to decide whether to go. `action` is the way there.
+ *
+ * Where a phone held sideways has its keyboard up, orz's Toaster has its
+ * toasts be one line (`data-one-line`): the message and when are read out
+ * there and not drawn (T-1306).
  */
 export function NewerVersionCard({
   version,
@@ -96,11 +100,15 @@ export function NewerVersionCard({
     if (!toast || !list || onCover === undefined) return;
     // Its own height and how far off the foot the list stands, never where it
     // is drawn: it is still on its way up.
-    const measure = () =>
+    const measure = () => {
+      // A page that lost and got back that much with a keyboard would move
+      // under the reader at its foot.
+      if (toast.hasAttribute("data-one-line")) return;
       onCover(
         toast.offsetHeight +
           (Number.parseFloat(getComputedStyle(list).bottom) || 0),
       );
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -108,8 +116,11 @@ export function NewerVersionCard({
     return () => observer.disconnect();
   }, [onCover]);
   return (
-    <div ref={card} className="todou-newer-version-card grid w-full">
-      <div className="todou-newer-version-head flex min-w-0 items-center">
+    <div
+      ref={card}
+      className="todou-newer-version-card grid w-full in-data-[one-line]:flex in-data-[one-line]:items-center"
+    >
+      <div className="todou-newer-version-head flex min-w-0 items-center in-data-[one-line]:contents">
         <p className="todou-newer-version-title min-w-0 flex-1 truncate">
           <UserChip
             user={version.author}
@@ -127,20 +138,22 @@ export function NewerVersionCard({
           variant="ghost"
           aria-label="Close"
           onClick={onClose}
-          className="-my-0.5 -mr-1 shrink-0 touch:-my-1.5 touch:-mr-2"
+          className="-my-0.5 -mr-1 shrink-0 touch:-my-1.5 touch:-mr-2 in-data-[one-line]:order-1"
         >
           <XIcon />
         </Button>
       </div>
-      <div className="todou-newer-version-body grid">
+      <div className="todou-newer-version-body grid in-data-[one-line]:contents">
         {version.message !== null && (
-          <p className="line-clamp-2 wrap-anywhere">{version.message}</p>
+          <p className="line-clamp-2 wrap-anywhere in-data-[one-line]:sr-only">
+            {version.message}
+          </p>
         )}
-        <div className="todou-newer-version-foot flex flex-wrap items-center justify-between">
+        <div className="todou-newer-version-foot flex flex-wrap items-center justify-between in-data-[one-line]:contents">
           {action}
           <Timestamp
             value={version.created_at}
-            className="todou-newer-version-time"
+            className="todou-newer-version-time in-data-[one-line]:sr-only"
           />
         </div>
       </div>

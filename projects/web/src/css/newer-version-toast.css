@@ -3,6 +3,11 @@
     .todou-newer-version-card {
       @apply gap-2 px-3.5 pt-3 pb-3.5 text-ui;
     }
+    /* As high as orz's own toasts are there, its buttons too. */
+    [data-one-line] .todou-newer-version-card {
+      --orz-spacing-field-touch: 1.625rem;
+      @apply h-8.5 py-0 pl-3;
+    }
     .todou-newer-version-head {
       @apply gap-2;
     }

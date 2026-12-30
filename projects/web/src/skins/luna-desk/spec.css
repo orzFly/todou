@@ -364,6 +364,10 @@
     font-size: 13px;
     line-height: 18px;
   }
+  [data-one-line] .todou-newer-version-card {
+    gap: 8px;
+    padding: 0 14px 0 10px;
+  }
   .todou-newer-version-name {
     font-size: 13px;
     font-weight: 700;

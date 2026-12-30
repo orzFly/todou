@@ -364,13 +364,18 @@ const CASES = [
     },
   },
   // The finder hangs over the toolbar, in the 43px above it. Its button was cut
-  // off there, and a finger on it reached that toolbar (T-1301).
+  // off there, and a finger on it reached that toolbar (T-1301). Of a version
+  // that has a newer one the notice of that lay over both, and what is in the
+  // notice was out of reach itself (T-1306).
   ...["default", "luna-desk"].flatMap((theme) =>
-    [SIDEWAYS_LEFT, 90].map((left) => ({
-      name: `the-finder's-button-in-${theme}-with-${left}px-left`,
-      // Not of a version that has a newer one: the notice of that lies over all
-      // there is to see of so low a window.
-      search: "?file=design.md",
+    [
+      [SIDEWAYS_LEFT, false],
+      [90, false],
+      [SIDEWAYS_LEFT, true],
+      [90, true],
+    ].map(([left, isOld]) => ({
+      name: `the-finder's-button-in-${theme}-with-${left}px-left${isOld ? "-of-an-old-version" : ""}`,
+      search: isOld ? rendered : "?file=design.md",
       ready: DOCUMENT,
       viewport: SIDEWAYS,
       touch: true,
@@ -390,12 +395,24 @@ const CASES = [
               isHit: el.contains(document.elementFromPoint(x, y)),
               isWhole:
                 bottom <=
-                el.closest("[role=dialog]").getBoundingClientRect().bottom,
+                (el.closest("[role=dialog]")?.getBoundingClientRect().bottom ??
+                  bottom),
               x,
               y,
             };
           };
-          return { field: box(field), button: box(button) };
+          const notice = document.querySelector("[data-sonner-toast]");
+          return {
+            field: box(field),
+            button: box(button),
+            notice: [
+              ...(notice?.querySelectorAll("a[href*='v='], button") ?? []),
+            ].map(box),
+            // Not drawn on one line, and read out still.
+            says: [...(notice?.querySelectorAll("p") ?? [])].some(
+              (p) => p.innerText === "Says new" && p.checkVisibility(),
+            ),
+          };
         });
         await touch(page, saw.button);
         await sleep(600);
@@ -406,14 +423,35 @@ const CASES = [
         const isIn = ({ at, isHit, isWhole }) =>
           isHit && isWhole && at[1] >= 0 && at[3] <= left;
         return {
-          ok: isIn(saw.field) && isIn(saw.button) && has === "Spec comment",
-          saw: { field: saw.field.at, button: saw.button.at, has },
+          ok:
+            isIn(saw.field) &&
+            isIn(saw.button) &&
+            has === "Spec comment" &&
+            saw.notice.length === (isOld ? 2 : 0) &&
+            saw.notice.every(isIn) &&
+            saw.says === isOld,
+          saw: {
+            field: saw.field.at,
+            button: saw.button.at,
+            has,
+            notice: saw.notice.map(({ at }) => at),
+            says: saw.says,
+          },
         };
       },
       faults: {
+        // With the strip over its trigger for all its room, as before UI-784.
         "under-the-field": {
-          css: ".todou-passage-finder-form{display:block!important}.todou-passage-finder-foot{padding-top:8px!important}",
+          css: ".todou-passage-finder-form{display:block!important}.todou-passage-finder-foot{padding-top:8px!important}[role=dialog]:has(.todou-passage-finder-form){max-height:43px!important}",
         },
+        ...(isOld && {
+          "a-message-not-read-out": {
+            css: ".todou-newer-version-body>p{display:none!important}",
+          },
+          "a-notice-of-more-lines": {
+            css: ".todou-newer-version-card{display:grid!important;height:114px!important}.todou-newer-version-head{display:flex!important}",
+          },
+        }),
       },
     })),
   ),
@@ -742,6 +780,7 @@ async function seed(stack) {
     ).join("\n\n");
   const push = (word) =>
     call("POST", `/projects/${SLUG}/issues/${number}/spec/push`, {
+      message: `Says ${word}`,
       files: [
         {
           path: "design.md",
