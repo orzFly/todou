@@ -297,6 +297,33 @@ const LATE_AFTER_A_SCROLL = `{
 const SIDEWAYS = { ...PHONE, width: 750, height: 338 };
 const SIDEWAYS_LEFT = 106;
 
+/** "Comment on…" from the ⋯ of a page scrolled down, by a finger, sideways. */
+async function findSideways(page) {
+  await evaluate(page, () => {
+    dispatchEvent(new WheelEvent("wheel"));
+    scrollTo(0, 1500);
+  });
+  await sleep(400);
+  await pressOn(page, "More actions", "touch");
+  await sleep(400);
+  await evaluate(page, () =>
+    [...document.querySelectorAll("[role=menuitem]")]
+      .at(-1)
+      .scrollIntoView({ block: "nearest" }),
+  );
+  await pressOn(page, "Comment on…", "touch");
+  await sleep(400);
+  await evaluate(
+    page,
+    (left) => {
+      Object.defineProperty(visualViewport, "height", { get: () => left });
+      visualViewport.dispatchEvent(new Event("resize"));
+    },
+    SIDEWAYS_LEFT,
+  );
+  await sleep(400);
+}
+
 /** `run` says whether the case holds, and what it saw. */
 const CASES = [
   ...FROM_THE_MENU,
@@ -308,29 +335,7 @@ const CASES = [
     touch: true,
     script: LATE_AFTER_A_SCROLL,
     run: async (page) => {
-      await evaluate(page, () => {
-        dispatchEvent(new WheelEvent("wheel"));
-        scrollTo(0, 1500);
-      });
-      await sleep(400);
-      await pressOn(page, "More actions", "touch");
-      await sleep(400);
-      await evaluate(page, () =>
-        [...document.querySelectorAll("[role=menuitem]")]
-          .at(-1)
-          .scrollIntoView({ block: "nearest" }),
-      );
-      await pressOn(page, "Comment on…", "touch");
-      await sleep(400);
-      await evaluate(
-        page,
-        (left) => {
-          Object.defineProperty(visualViewport, "height", { get: () => left });
-          visualViewport.dispatchEvent(new Event("resize"));
-        },
-        SIDEWAYS_LEFT,
-      );
-      await sleep(400);
+      await findSideways(page);
       const look = () => ({
         y: Math.round(scrollY),
         field: Math.round(
@@ -349,10 +354,12 @@ const CASES = [
       };
     },
     faults: {
+      // orz has each thing a popover hangs from answer for itself (UI-780).
       "as-safari-says": {
-        module: "src/lib/pinned-anchor.ts",
-        from: "y - late",
-        to: "y",
+        script: `${LATE_AFTER_A_SCROLL}Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+          get: () => Element.prototype.getBoundingClientRect,
+          set: () => {},
+        });`,
       },
     },
   },
