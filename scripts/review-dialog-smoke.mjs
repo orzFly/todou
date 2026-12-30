@@ -5,7 +5,9 @@
  * Ending the review (T-1191): Approve has a line of its own over the other two,
  * and with an on-screen keyboard up the dialog stands in what is left of the
  * window, its buttons in sight and the summary being written with them. From
- * `sm` up the four stand in one row, as they did.
+ * `sm` up the four stand in one row, as they did. A toast that comes in
+ * meanwhile lies on none of the buttons, nor on the line being written
+ * (T-1307).
  *
  * Reading the comments on a block (T-1178): they come up from the window's
  * foot, and the block stands over them, wherever it was, the last of the page
@@ -16,7 +18,8 @@
  * simulator (T-585).
  *
  * Every case runs once as the page is, and once more for each fault, which
- * takes away what keeps it and has to turn it red.
+ * takes away what keeps it, in a style, a script or one of the app's modules,
+ * and has to turn it red.
  *
  * Usage: node scripts/review-dialog-smoke.mjs [--only <regex>] [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -30,6 +33,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { evaluate, startBrowser } from "./lib/browser-cdp.mjs";
 import { createBrowserStack } from "./lib/browser-stack.mjs";
+import { rewriteModules } from "./lib/rewrite-modules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { values: args } = parseArgs({
@@ -41,6 +45,7 @@ const { values: args } = parseArgs({
 });
 
 const SLUG = "review";
+const REVIEW = "src/components/spec/review-submit.tsx";
 const phone = (width) => ({
   width,
   height: 714,
@@ -84,13 +89,13 @@ async function open(page) {
 }
 
 /** Writes in the summary, and only then brings the keyboard up. */
-async function write(page, { from = 0 } = {}) {
+async function write(page, { from = 0, text = "The order is right." } = {}) {
   await evaluate(page, () =>
     document
       .querySelector('[role="dialog"] .cm-content')
       .focus({ preventScroll: true }),
   );
-  await page.send("Input.insertText", { text: "The order is right." });
+  await page.send("Input.insertText", { text });
   await keyboard(page, from);
 }
 
@@ -147,6 +152,34 @@ const look = (page) =>
       line: { ...at, seen: over !== null && line.contains(over) },
     };
   });
+
+/** Raises a toast of the app's own, and says where it is once it is at rest. */
+async function toast(page) {
+  await evaluate(page, async () => {
+    // At the address the app has it from, and so with the app's own toasts.
+    const { toastFailure } = await import("/src/lib/failure-toast.ts");
+    toastFailure("Couldn't move the issue", new Error("It has moved since."));
+  });
+  await until(
+    page,
+    async () => {
+      const top = () =>
+        document.querySelector("[data-sonner-toast]")?.getBoundingClientRect()
+          .top;
+      const was = top();
+      for (let i = 0; i < 15; i++)
+        await new Promise((r) => requestAnimationFrame(r));
+      return was !== undefined && top() === was;
+    },
+    "a toast at rest",
+  );
+  return evaluate(page, () => {
+    const { top, bottom } = document
+      .querySelector("[data-sonner-toast]")
+      .getBoundingClientRect();
+    return [Math.round(top), Math.round(bottom)];
+  });
+}
 
 const brief = ({ dialog, buttons, line }) => ({
   dialog: [dialog.top, dialog.bottom].map(Math.round),
@@ -322,6 +355,37 @@ const CASES = [
       },
     },
   },
+  // The comments with it leave room over the box; a long summary fills all
+  // there is between the title and the buttons.
+  ...[
+    ["with-comments", { drafts: 8 }, undefined],
+    ["with-a-long-summary", {}, "And one more thing.\n".repeat(20)],
+  ].map(([what, more, text]) => ({
+    name: `clear-of-a-toast-${what}`,
+    viewport: phone(390),
+    ...more,
+    run: async (page) => {
+      await write(page, { text });
+      const at = await toast(page);
+      const saw = await look(page);
+      return {
+        ok: at[0] >= 0 && inTwoLines(saw) && clear(saw),
+        saw: { toast: at, ...brief(saw) },
+      };
+    },
+    faults: {
+      "buttons-nobody-tells-of": {
+        module: REVIEW,
+        from: "useKeepClear(actions);",
+        to: "",
+      },
+      "a-box-nobody-tells-of": {
+        module: REVIEW,
+        from: "useKeepClear(written);",
+        to: "",
+      },
+    },
+  })),
   ...[
     ["low-in-the-window", 20, 600],
     ["at-the-page's-end", PARAGRAPHS, undefined],
@@ -517,6 +581,7 @@ async function once(browser, stack, fixture, test, fault, picture) {
           : []),
       ],
     });
+    if (fault?.module) await rewriteModules(page, [fault]);
     if (test.viewport.mobile)
       await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -528,7 +593,10 @@ async function once(browser, stack, fixture, test, fault, picture) {
         `${stack.webUrl}/projects/${SLUG}/issues/${card}/spec`,
       );
       await (test.begin ?? open)(page);
-      return await test.run(page);
+      const answer = await test.run(page);
+      if (fault?.module && !fault.applied)
+        throw new Error(`${fault.module} has no ${fault.from}`);
+      return answer;
     } finally {
       if (picture !== undefined) {
         const { data } = await page.send("Page.captureScreenshot", {

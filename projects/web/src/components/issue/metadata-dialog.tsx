@@ -13,6 +13,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@orz/ui/components/tabs";
+import { useKeepClear } from "@orz/ui/lib/toast-clearance";
 import { useDirtySource } from "@orz/ui/lib/unsaved-guard";
 import type { CodeEditorHandle } from "@orz/ui-codemirror/components/code-editor";
 import { jsonSupport } from "@orz/ui-codemirror/extensions/json";
@@ -138,6 +139,10 @@ export function MetadataDialog({
   const entries = metadata.data?.entries ?? [];
   const groups = groupMetadata(entries);
   const [tab, setTab] = useState<TabName>("browse");
+  // All of it: each tab has buttons of its own, at its end or among its rows,
+  // and none of them stands in a `DialogFooter`, which the toasts know of.
+  const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  useKeepClear(dialog);
   /** One draft, two spellings: open on leaving Browse, closed on returning. */
   const [session, setSession] = useState<EditSession | null>(null);
   /** Bumped on Discard so the panel remounts and re-reads its initial text. */
@@ -472,6 +477,7 @@ export function MetadataDialog({
       }}
     >
       <DialogContent
+        ref={setDialog}
         className="max-h-[85vh] overflow-y-auto sm:max-w-3xl"
         aria-describedby={undefined}
         onCloseAutoFocus={(event) => {

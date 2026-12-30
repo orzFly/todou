@@ -12,7 +12,8 @@
  * comment back in its box, there after a reload as well. A page read
  * half way stays where it is as Tab goes along what is pinned to it, an overlay
  * hands the focus back as it begins to close, and no toast lies on the box a
- * comment is written in, nor anything on what that box suggests, which keeps
+ * comment is written in or on a button of the metadata's dialog, nor anything
+ * on what that box suggests, which keeps
  * off the bars at the window's top where there is room under them, and the box
  * is clear of the bar along the foot of a phone held sideways, with nothing of
  * the cards that go by behind it coming out at its sides. What is typed
@@ -779,6 +780,77 @@ for (const [name, viewport] of [
     },
   });
 }
+
+/**
+ * The toast that says what was saved stands off the dialog it was saved in,
+ * whose own buttons are at its foot (T-1307).
+ */
+CASES.push({
+  name: "toast-off-the-metadata",
+  path: (at) => `${HOME}/issues/${at.noted}`,
+  // So low that the dialog's foot is where the toasts are.
+  viewport: { ...DESK, height: 480 },
+  ready: '[aria-label="Edit metadata"]',
+  run: async (page) => {
+    await sleep(600);
+    await pressOn(page, /^Edit metadata$/, "key");
+    await pressOn(page, /^Bulk$/, "mouse");
+    await until(
+      page,
+      () => {
+        const box = document.querySelector("[role=dialog] .cm-content");
+        box?.focus();
+        return box !== null && box === document.activeElement;
+      },
+      "the editor",
+    );
+    // Another one each time: the runs share the card.
+    await page.send("Input.insertText", {
+      text: `demo/at-${Date.now()} = 1\n`,
+    });
+    await pressOn(page, /^Save$/, "mouse");
+    await until(
+      page,
+      () => document.querySelector("[data-sonner-toast]") !== null,
+      "a toast",
+    );
+    await sleep(900);
+    const saw = await evaluate(page, () => {
+      const box = (el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return [left, top, right, bottom].map(Math.round);
+      };
+      const dialog = document.querySelector("[role=dialog]");
+      const toast = document.querySelector("[data-sonner-toast]");
+      return {
+        says: toast.textContent,
+        toast: box(toast),
+        dialog: box(dialog),
+        buttons: [...dialog.querySelectorAll("button")]
+          .filter((one) => /^(Discard|Save)$/.test(one.innerText.trim()))
+          .map((one) => box(one)),
+      };
+    });
+    const [left, top, right, bottom] = saw.toast;
+    const isOn = (box) =>
+      left < box[2] && right > box[0] && top < box[3] && bottom > box[1];
+    return {
+      ok:
+        /^Saved 1 entry/.test(saw.says) &&
+        top >= 0 &&
+        saw.buttons.length === 2 &&
+        !saw.buttons.some(isOn),
+      saw,
+    };
+  },
+  faults: {
+    "a-dialog-nobody-tells-of": {
+      module: "src/components/issue/metadata-dialog.tsx",
+      from: "useKeepClear(dialog);",
+      to: "",
+    },
+  },
+});
 
 /**
  * Nothing of the page is over what the box suggests for a `#`: not the page's

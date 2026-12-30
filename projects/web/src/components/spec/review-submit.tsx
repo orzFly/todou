@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from "@orz/ui/components/dialog";
 import { List, ListItem } from "@orz/ui/components/list";
+import { useKeepClear } from "@orz/ui/lib/toast-clearance";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   formatAnchorRange,
@@ -266,6 +267,13 @@ export function ReviewSubmitDialog({
   };
 
   const summaryBox = refused.box("body");
+  // The buttons are in no `DialogFooter`, which the toasts know of by itself.
+  // The box is kept clear with them: on a phone with its keyboard up, a toast
+  // over the buttons is on the line being written.
+  const [written, setWritten] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  useKeepClear(written);
+  useKeepClear(actions);
 
   return (
     <Dialog
@@ -338,29 +346,34 @@ export function ReviewSubmitDialog({
                 : `${plural(drafts.length, "draft comment")} will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
           </p>
 
-          <div ref={summaryBox}>
-            <MarkdownEditor
-              ref={editor}
-              ariaLabel="Review summary"
-              className="todou-review-submit-input max-h-48"
-              initialValue={summary}
-              ownerManagedDirty={controlledSummary !== undefined}
-              onChange={(value) => {
-                setLocalSummary(value);
-                onSummaryChange?.(value);
-                refused.edited("body");
-              }}
-              placeholder="Summary (markdown, optional)"
-              extensions={refCompletion}
-            />
-            {refused.errorLine("body", "mt-1.5")}
+          <div ref={setWritten}>
+            <div ref={summaryBox}>
+              <MarkdownEditor
+                ref={editor}
+                ariaLabel="Review summary"
+                className="todou-review-submit-input max-h-48"
+                initialValue={summary}
+                ownerManagedDirty={controlledSummary !== undefined}
+                onChange={(value) => {
+                  setLocalSummary(value);
+                  onSummaryChange?.(value);
+                  refused.edited("body");
+                }}
+                placeholder="Summary (markdown, optional)"
+                extensions={refCompletion}
+              />
+              {refused.errorLine("body", "mt-1.5")}
+            </div>
           </div>
         </DialogBody>
         {refused.failures}
 
         {/* On a phone Approve has a line of its own, over the other two
             (T-1191): each is sent as it is pressed. */}
-        <div className="todou-review-submit-actions grid min-w-0 grid-cols-2 sm:flex sm:justify-end">
+        <div
+          ref={setActions}
+          className="todou-review-submit-actions grid min-w-0 grid-cols-2 sm:flex sm:justify-end"
+        >
           <Button
             variant="outline"
             className="hidden sm:inline-flex"
