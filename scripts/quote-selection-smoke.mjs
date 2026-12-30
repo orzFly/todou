@@ -118,7 +118,7 @@ const mouse = (page, type, at, clickCount = 1) =>
   page.send("Input.dispatchMouseEvent", {
     type,
     ...at,
-    button: type === "mouseMoved" ? "none" : "left",
+    button: "left",
     buttons: type === "mouseReleased" ? 0 : 1,
     clickCount,
   });
@@ -126,31 +126,50 @@ const mouse = (page, type, at, clickCount = 1) =>
 async function drag(page, from, to) {
   await mouse(page, "mousePressed", from);
   for (const part of [0.3, 0.7, 1]) {
-    await page.send("Input.dispatchMouseEvent", {
-      type: "mouseMoved",
+    await mouse(page, "mouseMoved", {
       x: from.x + (to.x - from.x) * part,
       y: from.y + (to.y - from.y) * part,
-      button: "left",
-      buttons: 1,
     });
     await sleep(20);
   }
   await mouse(page, "mouseReleased", to);
 }
 
+/** Until the page has been drawn twice, which is late on a busy machine. */
+const drawn = (page) =>
+  evaluate(
+    page,
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
+
+/** What `read` tells, once it is the same after the page was drawn anew. */
+async function atRest(page, what, read) {
+  let was = null;
+  for (const end = Date.now() + 4_000; Date.now() < end; ) {
+    const is = await read();
+    if (is && JSON.stringify(is) === was) return is;
+    was = is && JSON.stringify(is);
+    await drawn(page);
+    await sleep(80);
+  }
+  throw new Error(`never ${was ? "at rest" : "there"}: ${what}`);
+}
+
+const pageAtRest = (page) =>
+  atRest(page, "the page", () =>
+    evaluate(page, () => [scrollY, document.documentElement.scrollHeight]),
+  );
+
 /** Where the two are, once the page has scrolled to them and stands still. */
 async function placesOf(page, first, last) {
   await evaluate(page, placeOf, last, "end", true);
-  for (let was = "", n = 0; n < 40; n++) {
-    await sleep(80);
-    const places = [
-      await evaluate(page, placeOf, first, "start"),
-      await evaluate(page, placeOf, last, "end"),
-    ];
-    if (JSON.stringify(places) === was) return places;
-    was = JSON.stringify(places);
-  }
-  throw new Error(`"${last}" never stood still`);
+  return atRest(page, `"${last}"`, async () => [
+    await evaluate(page, placeOf, first, "start"),
+    await evaluate(page, placeOf, last, "end"),
+  ]);
 }
 
 /** From the start of `first` to the end of `last`; `backwards` the other way. */
@@ -180,7 +199,7 @@ function middleOf(selector, words, shows = false) {
   const found = [...document.querySelectorAll(selector)].find(
     (el) =>
       (words === null || el.textContent.trim() === words) &&
-      el.checkVisibility(),
+      el.checkVisibility({ visibilityProperty: true }),
   );
   if (found === undefined) return null;
   if (shows) found.scrollIntoView({ block: "center" });
@@ -207,8 +226,15 @@ const composer = () =>
   document.querySelector(".todou-composer .cm-content")?.cmView?.view ??
   null;
 
-/** What is in the comment box, which is emptied for the next. */
+/** What comes to the comment box, "" for nothing; emptied for the next. */
 async function taken(page) {
+  await until(
+    page,
+    "anything in the comment box",
+    (find) =>
+      new Function(`return (${find})()`)()?.state.doc.length > 0 || null,
+    composer.toString(),
+  ).catch(() => {});
   return evaluate(
     page,
     (find) => {
@@ -233,7 +259,14 @@ async function linesAreDrawn(page) {
       .querySelector(".todou-comment diffs-container")
       ?.shadowRoot?.querySelector("[data-line] span[style*='--diffs-token']"),
   );
-  await sleep(300);
+  await atRest(page, "the code block", () =>
+    evaluate(
+      page,
+      () =>
+        document.querySelector(".todou-comment diffs-container").shadowRoot
+          .innerHTML,
+    ),
+  );
 }
 
 const lines = (...all) => all.join("\n");
@@ -244,41 +277,62 @@ const quoteOf = (markdown) =>
     .map((line) => (line === "" ? ">" : `> ${line}`))
     .join("\n")}\n\n`;
 
+const BAR = "[data-selection-action] button";
+/** Where the bar's button is, once it is in sight and stands still. */
+const barOf = (page) =>
+  atRest(page, "the bar", () => evaluate(page, middleOf, BAR, "Quote reply"));
+
 async function byBar(page) {
-  const at = await until(
-    page,
-    "the bar",
-    middleOf,
-    "[data-selection-action] button",
-    "Quote reply",
-  );
-  await sleep(120);
-  await click(
-    page,
-    (await evaluate(page, middleOf, "[data-selection-action] button", null)) ??
-      at,
-  );
-  await sleep(120);
+  await click(page, await barOf(page));
   return taken(page);
 }
+
+const itemOf = (page) =>
+  atRest(page, "the menu", () =>
+    evaluate(page, middleOf, "[role=menuitem]", "Quote reply"),
+  );
 
 async function openMenu(page) {
   const button = ".todou-comment [aria-label^='Comment actions']";
   await until(page, "the menu's button", middleOf, button, null, true);
-  await sleep(80);
-  await click(page, await evaluate(page, middleOf, button, null));
-  await until(page, "the menu", middleOf, "[role=menuitem]", "Quote reply");
-  await sleep(200);
+  await click(
+    page,
+    await atRest(page, "the menu's button", () =>
+      evaluate(page, middleOf, button, null),
+    ),
+  );
+  return itemOf(page);
 }
 
 async function byMenu(page) {
-  await openMenu(page);
-  await click(
-    page,
-    await evaluate(page, middleOf, "[role=menuitem]", "Quote reply"),
-  );
-  await sleep(200);
+  await click(page, await openMenu(page));
   return taken(page);
+}
+
+/** Lets go of what is selected, and has the bar go with it. */
+async function letGo(page) {
+  await evaluate(page, () => getSelection().removeAllRanges());
+  await until(
+    page,
+    "the bar gone",
+    (bar) => document.querySelector(bar) === null,
+    BAR,
+  );
+}
+
+/** Another's comment, higher than the window, once the page has it. */
+async function aLongComment(page, at, words) {
+  await at.post(Array(40).fill(words).join("\n\n"));
+  await until(
+    page,
+    "the new comment",
+    (words) =>
+      [...document.querySelectorAll(".todou-comment p")].some(
+        (p) => p.textContent === words,
+      ),
+    words,
+  );
+  await pageAtRest(page);
 }
 
 /** Every pick, up to the first of which something else is quoted. */
@@ -289,12 +343,10 @@ const picks = (all) => async (page, at) => {
       const [place] = await placesOf(page, pick.first, pick.first);
       await click(page, { ...place, x: place.x + 6 }, pick.clicks);
     } else await dragOver(page, pick);
-    await sleep(80);
     const got = await how(page).catch((error) => String(error.message));
     const want = quoteOf(typeof wanted === "function" ? wanted(at) : wanted);
     if (got !== want) return { ok: false, saw: { got, want } };
-    await evaluate(page, () => getSelection().removeAllRanges());
-    await sleep(60);
+    await letGo(page);
   }
   return { ok: true, saw: all.length };
 };
@@ -305,6 +357,11 @@ const SPANS = {
   to: "rehypePlugins: [rehypeSourceLines]",
 };
 const SELECTION = "src/lib/quote-selection.ts";
+const GOES_DOWN = {
+  module: "src/components/timeline/timeline.tsx",
+  from: "if (hasWordsSelected()) {",
+  to: "if (false) {",
+};
 
 const CASES = [
   {
@@ -468,13 +525,7 @@ const CASES = [
     run: async (page) => {
       await linesAreDrawn(page);
       await evaluate(page, selectTo, "code");
-      await until(
-        page,
-        "the bar",
-        middleOf,
-        "[data-selection-action] button",
-        "Quote reply",
-      );
+      await barOf(page);
       await evaluate(page, () => {
         const { shadowRoot } = document.querySelector(
           ".todou-comment diffs-container",
@@ -505,7 +556,6 @@ const CASES = [
           new MouseEvent("click", { detail: 3, bubbles: true }),
         );
       });
-      await sleep(200);
       const words = await evaluate(page, () => {
         const { focusNode, focusOffset } = getSelection();
         return focusNode.data?.slice(0, focusOffset);
@@ -559,19 +609,7 @@ const CASES = [
     run: async (page) => {
       await dragOver(page, { first: "words here", last: "comes" });
       const words = await evaluate(page, () => String(getSelection()));
-      await until(
-        page,
-        "the bar",
-        middleOf,
-        "[data-selection-action] button",
-        "Quote reply",
-      );
-      await sleep(120);
-      await click(
-        page,
-        await evaluate(page, middleOf, "[data-selection-action] button", null),
-      );
-      await sleep(150);
+      await click(page, await barOf(page));
       const before = await evaluate(
         page,
         () => document.querySelectorAll(".todou-comment").length,
@@ -579,12 +617,8 @@ const CASES = [
       await page.send("Input.insertText", { text: "Yes." });
       await click(
         page,
-        await until(
-          page,
-          "Comment",
-          middleOf,
-          ".todou-composer button",
-          "Comment",
+        await atRest(page, "Comment", () =>
+          evaluate(page, middleOf, ".todou-composer button", "Comment"),
         ),
       );
       const shown = await until(
@@ -626,7 +660,7 @@ const CASES = [
         return { x: x + 30, y: y + height / 2 };
       });
       await drag(page, from, to);
-      await sleep(400);
+      await drawn(page);
       const bar = await evaluate(
         page,
         () => document.querySelector("[data-selection-action]") !== null,
@@ -639,6 +673,100 @@ const CASES = [
         module: SELECTION,
         from: "const leaves = leavesIn(container, ends);",
         to: "const leaves = holds(container, ends.end.node) ? leavesIn(container, ends) : [];",
+      },
+    },
+  },
+  {
+    // Something new at the end of the card, which the page goes down to for a
+    // reader who is there: not with the words they are about to quote (T-1309).
+    name: "a-comment-comes-to-the-selection",
+    run: async (page, at) => {
+      await dragOver(page, { first: "last words" });
+      await barOf(page);
+      const place = () => evaluate(page, placeOf, "last words", "start");
+      const was = await place();
+      await aLongComment(page, at, "A long one.");
+      const is = await place();
+      const hasPill = await evaluate(
+        page,
+        middleOf,
+        ".todou-timeline-new-messages",
+        "New messages",
+      );
+      const got = await byBar(page).catch(({ message }) => message);
+      // They are not at its end any more, so the next moves nothing either.
+      const left = await atRest(page, "the words", place);
+      await aLongComment(page, at, "Another long one.");
+      const after = await place();
+      return {
+        ok:
+          is.y === was.y &&
+          hasPill !== null &&
+          got === quoteOf("last words") &&
+          after.y === left.y,
+        saw: { was, is, hasPill, got, left, after },
+      };
+    },
+    faults: { "goes-down-to-it": GOES_DOWN },
+  },
+  {
+    name: "a-comment-comes-under-the-drag",
+    run: async (page, at) => {
+      const [from, to] = await placesOf(page, "last words", "last words");
+      const middle = { ...from, x: (from.x + to.x) / 2 };
+      await mouse(page, "mousePressed", from);
+      await mouse(page, "mouseMoved", middle);
+      await aLongComment(page, at, "A long one.");
+      await mouse(page, "mouseMoved", to);
+      await mouse(page, "mouseReleased", to);
+      const got = await byBar(page).catch(({ message }) => message);
+      return { ok: got === quoteOf("last words"), saw: { got } };
+    },
+    faults: { "goes-down-to-it": GOES_DOWN },
+  },
+  {
+    // The page still goes down for a reader who writes, a caret in a field and
+    // what is selected in one being no words of the page.
+    name: "a-comment-comes-to-a-writer",
+    run: async (page, at) => {
+      await evaluate(page, () => {
+        const field = document.createElement("input");
+        field.style.cssText = "position: fixed; top: 0; left: 0";
+        document.body.append(field);
+      });
+      const saw = [];
+      for (const box of [".todou-composer .cm-content", "body > input"]) {
+        // A press, as the page stays at its end by itself until there is one.
+        await click(
+          page,
+          await atRest(page, box, () => evaluate(page, middleOf, box, null)),
+        );
+        await page.send("Input.insertText", { text: "Words" });
+        await evaluate(
+          page,
+          (find) => {
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            if (document.activeElement.localName === "input") return;
+            const view = new Function(`return (${find})()`)();
+            view.dispatch({ selection: { anchor: 0, head: 5 } });
+          },
+          composer.toString(),
+        );
+        await aLongComment(page, at, `One for ${box}.`);
+        saw.push(
+          await evaluate(page, () => {
+            const { scrollHeight, clientHeight } = document.documentElement;
+            return Math.round(scrollHeight - clientHeight - scrollY);
+          }),
+        );
+      }
+      return { ok: saw.every((below) => below <= 1), saw };
+    },
+    faults: {
+      "a-field-is-of-the-page": {
+        module: SELECTION,
+        from: "textarea, [contenteditable=true]",
+        to: "textarea",
       },
     },
   },
@@ -731,43 +859,17 @@ const CASES = [
         });
       };
       await pick();
-      await until(
-        page,
-        "the bar",
-        middleOf,
-        "[data-selection-action] button",
-        "Quote reply",
-      );
-      await sleep(400);
-      await tap(
-        await evaluate(page, middleOf, "[data-selection-action] button", null),
-      );
-      await sleep(300);
+      await tap(await barOf(page));
       const bar = await taken(page);
       await evaluate(page, () => document.activeElement?.blur());
       await pick();
-      await sleep(500);
+      await barOf(page);
       await tap(
-        await evaluate(
-          page,
-          middleOf,
-          ".todou-comment .todou-entry-time",
-          null,
+        await atRest(page, "the comment's time", () =>
+          evaluate(page, middleOf, ".todou-comment .todou-entry-time", null),
         ),
       );
-      const item = await until(
-        page,
-        "the menu",
-        middleOf,
-        "[role=menuitem]",
-        "Quote reply",
-      );
-      await sleep(500);
-      await tap(
-        (await evaluate(page, middleOf, "[role=menuitem]", "Quote reply")) ??
-          item,
-      );
-      await sleep(400);
+      await tap(await itemOf(page));
       const menu = await taken(page);
       const wanted = quoteOf("**words here** and");
       return { ok: bar === wanted && menu === wanted, saw: { bar, menu } };
@@ -803,67 +905,68 @@ async function seed(stack) {
     title: "A card of another name",
     body: "",
   });
-  const card = await send("POST", issues, {
-    title: "What is quoted",
-    body: "Its own text.",
-  });
-  const upload = async (name, type, text) => {
-    const form = new FormData();
-    form.append("file", new File([text], name, { type }));
-    form.append("issue_number", String(card.number));
-    return (await send("POST", `/projects/${SLUG}/attachments`, form)).url;
-  };
-  const note = await upload("notes.txt", "text/plain", "one line\n");
-  const pic = await upload(
-    "p.svg",
-    "image/svg+xml",
-    '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"/>',
-  );
-  const comment = await send("POST", `${issues}/${card.number}/comments`, {
-    body: BODY.replace("{card}", `#${other.number}`)
-      .replace("{me}", me.login)
-      .replaceAll("{note}", note)
-      .replaceAll("{pic}", pic),
-  });
-  await send("POST", `${issues}/${card.number}/comments`, {
-    body: "The next comment.",
-  });
-  const { body } = comment;
-  const [ref] = /\[#\d+\]\([^)]+\)/.exec(body) ?? [];
-  const [file, kept] = /\[notes\.txt\]\(([^)]+)\)/.exec(body) ?? [];
-  const [mention] = /\[@[^\]]+\]\([^)]+\)/.exec(body) ?? [];
-  if ([ref, file, mention].includes(undefined))
-    throw new Error(`no reference, no file or no mention in ${body}`);
-  return {
-    cookie,
-    at: {
+  // One for each run: what a run writes on its card comes to every page that
+  // shows it, and those are in the middle of runs of their own.
+  const cardOf = async () => {
+    const card = await send("POST", issues, {
+      title: "What is quoted",
+      body: "Its own text.",
+    });
+    const upload = async (name, type, text) => {
+      const form = new FormData();
+      form.append("file", new File([text], name, { type }));
+      form.append("issue_number", String(card.number));
+      return (await send("POST", `/projects/${SLUG}/attachments`, form)).url;
+    };
+    const note = await upload("notes.txt", "text/plain", "one line\n");
+    const pic = await upload(
+      "p.svg",
+      "image/svg+xml",
+      '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"/>',
+    );
+    const post = (body) =>
+      send("POST", `${issues}/${card.number}/comments`, { body });
+    const { id, body } = await post(
+      BODY.replace("{card}", `#${other.number}`)
+        .replace("{me}", me.login)
+        .replaceAll("{note}", note)
+        .replaceAll("{pic}", pic),
+    );
+    await post("The next comment.");
+    const [ref] = /\[#\d+\]\([^)]+\)/.exec(body) ?? [];
+    const [file, kept] = /\[notes\.txt\]\(([^)]+)\)/.exec(body) ?? [];
+    const [mention] = /\[@[^\]]+\]\([^)]+\)/.exec(body) ?? [];
+    if ([ref, file, mention].includes(undefined))
+      throw new Error(`no reference, no file or no mention in ${body}`);
+    return {
       card: card.number,
-      comment: comment.id,
+      comment: id,
+      post,
       body,
       ref,
       file,
       note: kept,
       mention,
-    },
+    };
   };
+  return { cookie, cardOf };
 }
 
-async function once(browser, stack, fixture, test, fault) {
+async function once(browser, stack, { cookie, cardOf }, test, fault) {
+  const at = await cardOf();
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
       viewport: { deviceScaleFactor: 1, ...(test.place ?? DESK) },
       cookie: {
-        name: fixture.cookie.split("=")[0],
-        value: fixture.cookie.slice(fixture.cookie.indexOf("=") + 1),
+        name: cookie.split("=")[0],
+        value: cookie.slice(cookie.indexOf("=") + 1),
         url: stack.webUrl,
       },
     });
     const rewrites = fault === undefined ? [] : [{ ...fault }];
     if (fault !== undefined) await rewriteModules(page, rewrites);
-    await page.navigate(
-      `${stack.webUrl}/projects/${SLUG}/issues/${fixture.at.card}`,
-    );
+    await page.navigate(`${stack.webUrl}/projects/${SLUG}/issues/${at.card}`);
     for (const end = Date.now() + 30_000; ; await sleep(60)) {
       const isDrawn = await evaluate(page, () => {
         const body = document.querySelector(".todou-comment .orz-markdown");
@@ -879,10 +982,10 @@ async function once(browser, stack, fixture, test, fault) {
       if (isDrawn) break;
       if (Date.now() > end) throw new Error("the card was never drawn");
     }
-    await sleep(500);
+    await pageAtRest(page);
     if (rewrites.some(({ applied }) => !applied))
       throw new Error(`the fault is not in ${fault.module}`);
-    return await test.run(page, fixture.at, stack);
+    return await test.run(page, at, stack);
   } finally {
     await context.close();
   }

@@ -81,6 +81,7 @@ import { useRunHeads } from "@/components/timeline/use-run-heads.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
+import { hasWordsSelected } from "@/lib/quote-selection.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -581,7 +582,15 @@ export function Timeline({
     ) {
       // Where the last scroll left the reader, never measured here: the item
       // that just arrived has already pushed the end of the timeline down.
-      if (atBottomRef.current) {
+      if (hasWordsSelected()) {
+        // Followed, the words would go from under the mouse that is on them or
+        // on their Quote reply (T-1309). No scroll tells where that leaves the
+        // reader, and the item may be behind the composer.
+        const root = document.documentElement;
+        const below = root.scrollHeight - root.clientHeight - window.scrollY;
+        atBottomRef.current = endOnScreen(listRef.current) === true;
+        if (below > 1) setNewBelow(true);
+      } else if (atBottomRef.current) {
         // An anchor or a question still held is where the untouched reader
         // was sent, and following would yank them off it (T-520).
         if (!isHoldingTarget()) scrollToBottom();

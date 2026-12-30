@@ -196,6 +196,22 @@ export function leavesIn(
   return leaves;
 }
 
+/**
+ * Whether the reader has something of the page selected. What is typed in a
+ * field is not of the page, and a mere caret in one is told as a range with
+ * ends on either side of it.
+ */
+export function hasWordsSelected(): boolean {
+  const ends = selectionEnds(document.body);
+  return (
+    ends !== null &&
+    leavesIn(document.body, ends).some(
+      ({ node }) =>
+        node.parentElement?.closest("textarea, [contenteditable=true]") == null,
+    )
+  );
+}
+
 const bare = (text: string) => text.replace(/\s+/g, "");
 
 /** The letters of a node, and where in the source each is; no spaces. */

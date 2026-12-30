@@ -95,7 +95,7 @@ async function open({
     });
   }) as typeof fetch);
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  const state = { y: 0 };
+  const state = { y: 0, pushed: 0 };
   vi.spyOn(window, "innerHeight", "get").mockReturnValue(viewport);
   vi.spyOn(window, "scrollY", "get").mockImplementation(() => state.y);
   vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
@@ -104,7 +104,7 @@ async function open({
   vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(
     viewport,
   );
-  stubTimelineEnd(() => height - BELOW - state.y);
+  stubTimelineEnd(() => height - BELOW - state.y + state.pushed);
   let bottoms = 0;
   vi.spyOn(window, "scrollTo").mockImplementation((...args: unknown[]) => {
     // The largest offset there is, never `scrollHeight` itself: iOS takes
@@ -178,6 +178,10 @@ async function open({
     },
     reveals,
     bottoms: () => bottoms,
+    /** What arrives next is this high. */
+    pushesEnd: (by: number) => {
+      state.pushed = by;
+    },
     /** Where a reveal put the viewport, which is no gesture of the reader's. */
     revealedAt: (y: number) => {
       state.y = y;
@@ -371,5 +375,78 @@ describe("what the reader sends lands at the end, wherever they were (T-917)", (
     expect(
       page.view.queryByRole("button", { name: "New messages" }),
     ).toBeNull();
+  });
+});
+
+describe("nothing takes the page from under words that are selected (T-1309)", () => {
+  const select = (node: Node) =>
+    getSelection()?.selectAllChildren(node as Element);
+  const pill = (page: Awaited<ReturnType<typeof open>>) =>
+    page.view.queryByRole("button", { name: "New messages" });
+  afterEach(() => getSelection()?.removeAllRanges());
+
+  it("tells of a new item instead of going down to it", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(HEIGHT - VIEWPORT - 100);
+    select(page.view.getByText("body 103"));
+    await page.arrive(104);
+    resizePage();
+    expect(page.bottoms()).toBe(1);
+    expect(pill(page)).toBeTruthy();
+  });
+
+  it("follows again once they are let go of", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(HEIGHT - VIEWPORT - 100);
+    select(page.view.getByText("body 103"));
+    await page.arrive(104);
+    getSelection()?.removeAllRanges();
+    await page.arrive(105);
+    await waitFor(() => expect(page.bottoms()).toBe(2));
+  });
+
+  it("leaves a reader whom the new item put off the end where they are", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(HEIGHT - VIEWPORT);
+    select(page.view.getByText("body 103"));
+    page.pushesEnd(VIEWPORT);
+    await page.arrive(104);
+    getSelection()?.removeAllRanges();
+    await page.arrive(105);
+    expect(page.bottoms()).toBe(1);
+  });
+
+  it("says nothing on a card that is all on the screen", async () => {
+    const page = await open({ height: 700 });
+    select(page.view.getByText("body 103"));
+    await page.arrive(104);
+    expect(pill(page)).toBeNull();
+  });
+
+  it("follows for one who selects in what they write", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(HEIGHT - VIEWPORT);
+    const editor = document.body.appendChild(document.createElement("div"));
+    editor.setAttribute("contenteditable", "true");
+    editor.textContent = "a draft";
+    select(editor);
+    await page.arrive(104);
+    editor.remove();
+    await waitFor(() => expect(page.bottoms()).toBe(2));
+  });
+
+  it("goes down to what the reader sends all the same", async () => {
+    const page = await open();
+    await waitFor(() => expect(page.bottoms()).toBe(1));
+    page.readerAt(0);
+    select(page.view.getByText("body 103"));
+    await page.submit(true);
+    await page.view.findByText("mine 0");
+    await waitFor(() => expect(page.bottoms()).toBe(2));
+    expect(pill(page)).toBeNull();
   });
 });
