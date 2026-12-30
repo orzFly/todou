@@ -357,11 +357,88 @@ const SPANS = {
   to: "rehypePlugins: [rehypeSourceLines]",
 };
 const SELECTION = "src/lib/quote-selection.ts";
+const TIMELINE = "src/components/timeline/timeline.tsx";
+const IN_HAND = "src/lib/in-hand.ts";
 const GOES_DOWN = {
-  module: "src/components/timeline/timeline.tsx",
-  from: "if (hasWordsSelected()) {",
+  module: TIMELINE,
+  from: "if (inHand.current) {",
   to: "if (false) {",
 };
+
+async function toEnd(page) {
+  await evaluate(page, () =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  await pageAtRest(page);
+}
+
+/** The last comment's own menu, in sight. */
+const LAST = '.todou-timeline > :last-child [aria-label="Comment actions"]';
+async function lastMenu(page) {
+  await evaluate(
+    page,
+    (last) => document.querySelector(last).scrollIntoView({ block: "nearest" }),
+    LAST,
+  );
+  return atRest(page, "the last comment's menu", () =>
+    evaluate(page, middleOf, LAST, null),
+  );
+}
+
+/** Edits the last comment in its place, and says where that is done. */
+async function editLast(page) {
+  // In a run its pencil comes with the mouse, beside its menu.
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    ...(await lastMenu(page)),
+  });
+  await click(
+    page,
+    await atRest(page, "the pencil", () =>
+      evaluate(
+        page,
+        middleOf,
+        '.todou-timeline > :last-child [aria-label="edit comment"]',
+        null,
+      ),
+    ),
+  );
+  await until(
+    page,
+    "the editor",
+    () => document.activeElement.closest("[data-in-hand]") !== null,
+  );
+  await page.send("Input.insertText", { text: "Typed. " });
+  await pageAtRest(page);
+  return () =>
+    evaluate(page, () => {
+      const { top } = document
+        .querySelector("[data-in-hand]")
+        .getBoundingClientRect();
+      return Math.round(top);
+    });
+}
+
+/** How far the page is from its end, and what New messages lies on. */
+const foot = (page) =>
+  evaluate(page, () => {
+    const { scrollHeight, clientHeight } = document.documentElement;
+    const pill = document
+      .querySelector(".todou-timeline-new-messages")
+      ?.getBoundingClientRect();
+    const box = document
+      .querySelector("[data-in-hand]")
+      ?.getBoundingClientRect();
+    return {
+      below: Math.round(scrollHeight - clientHeight - scrollY),
+      hasPill: pill !== undefined,
+      isOnIt:
+        pill !== undefined &&
+        box !== undefined &&
+        pill.top < box.bottom &&
+        pill.bottom > box.top,
+    };
+  });
 
 const CASES = [
   {
@@ -723,6 +800,176 @@ const CASES = [
       return { ok: got === quoteOf("last words"), saw: { got } };
     },
     faults: { "goes-down-to-it": GOES_DOWN },
+  },
+  {
+    // Nor from under the hands of somebody who edits (T-1311); and what says
+    // that it is there does not lie on what they write.
+    name: "a-comment-comes-to-an-edit",
+    run: async (page, at) => {
+      const place = await editLast(page);
+      // Where New messages is to stand, but for this.
+      await toEnd(page);
+      const was = await place();
+      await aLongComment(page, at, "A long one.");
+      const saw = { was, is: await place(), ...(await foot(page)) };
+      return { ok: saw.is === was && saw.hasPill && !saw.isOnIt, saw };
+    },
+    faults: {
+      "goes-down-to-it": GOES_DOWN,
+      "lies-on-it": {
+        module: "src/components/timeline/new-messages.tsx",
+        from: "if (by !== 0)",
+        to: "if (false)",
+      },
+    },
+  },
+  {
+    // On a card that is all on the screen, what is above its timeline too.
+    name: "a-comment-comes-to-the-title",
+    place: { width: 1280, height: 2_600 },
+    run: async (page, at) => {
+      await click(
+        page,
+        await atRest(page, "the title's pencil", () =>
+          evaluate(page, middleOf, '[aria-label="edit title"]', null),
+        ),
+      );
+      await until(
+        page,
+        "the title's field",
+        () => document.activeElement.getAttribute("aria-label") === "Title",
+      );
+      await aLongComment(page, at, "A long one.");
+      await aLongComment(page, at, "Another long one.");
+      const saw = await evaluate(page, () => ({
+        y: scrollY,
+        top: Math.round(document.activeElement.getBoundingClientRect().top),
+      }));
+      const { below } = await foot(page);
+      return { ok: saw.y === 0 && saw.top > 0 && below > 1, saw };
+    },
+    faults: {
+      "the-timeline-alone": {
+        module: TIMELINE,
+        from: "page?.current ?? listRef.current",
+        to: "listRef.current",
+      },
+    },
+  },
+  {
+    // The editor is lower than the comment, so that the page comes up at its
+    // end, and the browser would have it down again. It has to be a long one:
+    // the editor is much too high until it has measured its lines.
+    name: "a-comment-comes-to-an-edit-that-made-the-page-shorter",
+    run: async (page, at) => {
+      const line = `Of a tall one, ${"which goes on for a while, ".repeat(3)}`;
+      const lines = [...Array(4).fill("# Tall"), ...Array(18).fill(line)];
+      await at.post(lines.join("\n"));
+      await until(
+        page,
+        "the tall one",
+        () => document.querySelectorAll(".todou-comment p br").length >= 17,
+      );
+      await toEnd(page);
+      const high = await evaluate(page, () => scrollY);
+      const place = await editLast(page);
+      const was = await place();
+      const low = await evaluate(page, () => scrollY);
+      await aLongComment(page, at, "A long one.");
+      const is = await place();
+      return { ok: low < high && is === was, saw: { high, low, was, is } };
+    },
+    faults: {
+      "the-browser-has-it-back": {
+        module: TIMELINE,
+        from: "if (isShorter",
+        to: "if (false",
+      },
+    },
+  },
+  {
+    // What is open or has the keyboard on it stays as well, and a button that
+    // only got the focus back does not keep the page.
+    name: "a-comment-comes-to-a-menu-and-the-keyboard",
+    run: async (page, at) => {
+      const press = async (key, code) => {
+        for (const type of ["keyDown", "keyUp"])
+          await page.send("Input.dispatchKeyEvent", {
+            type,
+            key,
+            code: key,
+            windowsVirtualKeyCode: code,
+            ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}),
+          });
+      };
+      const isOn = (last) => document.activeElement.matches(last);
+      const saw = {};
+      const comes = async (to) => {
+        await toEnd(page);
+        await aLongComment(page, at, `One for ${to}.`);
+        saw[to] = (await foot(page)).below > 1;
+      };
+      // By the keyboard alone, back from the comment box.
+      await click(
+        page,
+        await atRest(page, "the comment box", () =>
+          evaluate(page, middleOf, ".todou-composer .cm-content", null),
+        ),
+      );
+      await press("Escape", 27);
+      for (let n = 0; n < 12 && !(await evaluate(page, isOn, LAST)); n++) {
+        await page.send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Tab",
+          code: "Tab",
+          windowsVirtualKeyCode: 9,
+          modifiers: 8,
+        });
+        await drawn(page);
+      }
+      if (!(await evaluate(page, isOn, LAST)))
+        throw new Error("the keyboard never got there");
+      await comes("keyboard");
+      const onOneMore = async (words) => {
+        await at.post(words);
+        await until(
+          page,
+          words,
+          (words) =>
+            document
+              .querySelector(".todou-timeline > :last-child")
+              .textContent.includes(words),
+          words,
+        );
+        await click(page, await lastMenu(page));
+        await itemOf(page);
+      };
+      await onOneMore("A short one.");
+      await comes("menu");
+      await press("Escape", 27);
+      await onOneMore("Another short one.");
+      await press("Escape", 27);
+      await until(page, "the focus back", isOn, LAST);
+      await comes("nothing");
+      return { ok: saw.keyboard && saw.menu && !saw.nothing, saw };
+    },
+    faults: {
+      "the-keyboard-is-nowhere": {
+        module: IN_HAND,
+        from: "at === wentTo",
+        to: "false",
+      },
+      "a-menu-is-nothing": {
+        module: IN_HAND,
+        from: "if (hasWordsSelected()) return true;",
+        to: "return hasWordsSelected() || inHandOf(page).length > 0;",
+      },
+      "wherever-the-focus-is": {
+        module: IN_HAND,
+        from: "at === wentTo",
+        to: "true",
+      },
+    },
   },
   {
     // The page still goes down for a reader who writes, a caret in a field and

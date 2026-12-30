@@ -159,6 +159,7 @@ describe("an action on the timeline", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Edit action/ }));
     const input = view.getByLabelText("Edit action") as HTMLTextAreaElement;
     expect(input.value).toBe(ACTION.body);
+    expect(input.closest("[data-in-hand]")).not.toBeNull();
     // At once: an iPhone's keyboard comes for no focus given later (T-1286).
     expect(document.activeElement).toBe(input);
     expect(input.selectionStart).toBe(ACTION.body.length);

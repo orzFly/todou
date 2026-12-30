@@ -205,7 +205,7 @@ const PINNED_BY_A_SKIN: typeof PINNED = {
 
 /** Pinned, and nothing to read is on a ground of its own. */
 const GROUNDLESS: Record<string, string> = {
-  "components/timeline/timeline.tsx": "no height, and a button in it",
+  "components/timeline/new-messages.tsx": "no height, and a button in it",
   "components/issue/heading-control.tsx": "a button and nothing else",
   "todou-composer-opener-layer": "a button and nothing else",
   "todou-issue-return-row-edge": "no height, and a line in it",

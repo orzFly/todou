@@ -71,6 +71,7 @@ import { useTimelineSettlement } from "@/components/timeline/timeline-answers.ts
 import { dropDraft, questionsDraftKey, readDraft } from "@/lib/drafts.ts";
 import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
+import { IN_HAND } from "@/lib/in-hand.ts";
 import { wordUnfinished } from "@/lib/unfinished-word.ts";
 import { documentPip, useDocumentPip } from "@/lib/use-document-pip.ts";
 import { useKeptDraft } from "@/lib/use-kept-draft.ts";
@@ -689,6 +690,7 @@ function AnswerForm({
       }}
       intent="warning"
       className="todou-questions-card @container"
+      {...(answers === null ? {} : IN_HAND)}
     >
       <QuestionsLid
         action={

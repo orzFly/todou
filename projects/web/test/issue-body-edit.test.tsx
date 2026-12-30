@@ -104,6 +104,13 @@ describe("closing an edited body (T-805)", () => {
     );
   });
 
+  it("says that it is in hand, wherever the focus goes (T-1311)", async () => {
+    const view = await openEditor();
+    expect(
+      view.container.querySelector("[data-in-hand] .cm-content"),
+    ).not.toBeNull();
+  });
+
   discardGuardCases({
     open: openEditor,
     pencil: "edit body",

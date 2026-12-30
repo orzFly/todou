@@ -15,7 +15,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { inboxQuery } from "../src/api/inbox.ts";
 import { OpenQuestionsContext } from "../src/components/timeline/open-questions.tsx";
 import { QuestionsCard } from "../src/components/timeline/questions-card.tsx";
-import { questionsDraftKey, readDraft, writeDraft } from "../src/lib/drafts.ts";
+import {
+  dropDraft,
+  questionsDraftKey,
+  readDraft,
+  writeDraft,
+} from "../src/lib/drafts.ts";
 import { cmPressKey, cmSetValue } from "./cm.ts";
 import { FakeResizeObserver, resizePage } from "./fake-resize-observer.ts";
 import { partOf } from "./orz-part.ts";
@@ -999,6 +1004,16 @@ describe("QuestionsCard for a reader who may not answer (T-1092)", () => {
     expect(optionRow(back, "New entity").hasAttribute("data-selected")).toBe(
       true,
     );
+    // Begun, it is in the reader's hands, until nothing is picked or written.
+    const inHand = () => back.container.querySelector("[data-in-hand]");
+    expect(inHand()).not.toBeNull();
+    fireEvent.click(optionRow(back, "New entity"));
+    await waitFor(() => expect(inHand()?.textContent).toContain("half a"));
+    back.unmount();
+    dropDraft(questionsDraftKey(42));
+    const blank = renderFor(true);
+    await blank.findByText("Awaiting your answer");
+    expect(blank.container.querySelector("[data-in-hand]")).toBeNull();
   });
 
   it("shows the answer once there is one, as everybody sees it", async () => {

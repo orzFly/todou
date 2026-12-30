@@ -528,6 +528,10 @@ const CASES: Case[] = [
     ui: <TitleBlock slug="todou" issue={ISSUE} />,
     fill: async () => {
       await press("edit title");
+      // A new comment does not take the page away from it (T-1311).
+      expect(
+        screen.getByLabelText("Title").closest("[data-in-hand]"),
+      ).not.toBeNull();
       await type("Title", "Fix the potatoes");
     },
     submit: "save title",

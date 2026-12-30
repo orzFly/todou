@@ -1,4 +1,3 @@
-import { Button } from "@orz/ui/components/button";
 import { LoadFailure, RefreshFailure } from "@orz/ui/components/load-failure";
 import {
   formatTimestamp,
@@ -7,6 +6,7 @@ import {
 import {
   isHoldingTarget,
   landAtBottom,
+  releaseHold,
   useOwnHold,
 } from "@orz/ui/hooks/scroll-insets";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ import { useRouterState } from "@tanstack/react-router";
 import type { TimelineComment, TimelineItem } from "@todou/shared";
 import { enumValue, isAction, settlementsByComment } from "@todou/shared";
 import { clsx } from "clsx";
-import { ArrowDownIcon, MessagesSquareIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -54,6 +54,7 @@ import {
   type RenderUnit,
 } from "@/components/timeline/group-events.ts";
 import { HiddenBlock } from "@/components/timeline/hidden-block.tsx";
+import { NewMessages } from "@/components/timeline/new-messages.tsx";
 import { useRevealedRuns } from "@/components/timeline/revealed-runs.tsx";
 import {
   type Run,
@@ -80,8 +81,8 @@ import { useQuestionLanding } from "@/components/timeline/use-question-landing.t
 import { useRunHeads } from "@/components/timeline/use-run-heads.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
+import { hasInHand, inHandOf, useKeyboardPlace } from "@/lib/in-hand.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
-import { hasWordsSelected } from "@/lib/quote-selection.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
 import { useReadFailure } from "@/lib/use-read-failure.ts";
@@ -152,6 +153,17 @@ function endOnScreen(list: HTMLElement | null): boolean | null {
       );
 }
 
+/**
+ * Has the browser forget where it had the page before that got shorter. Given
+ * room again, Chromium takes the page back down to there, for as long as nothing
+ * has scrolled it since; so something does, there and back.
+ */
+function forgetPlace(): void {
+  if (!CSS.supports("overflow-anchor", "none")) return;
+  window.scrollBy(0, -1);
+  window.scrollBy(0, 1);
+}
+
 /** The key a unit renders under, and its identity across fills. */
 function unitKey(unit: RenderUnit): string {
   if (unit.kind === "item") return `${unit.item.type}-${unit.item.id}`;
@@ -166,6 +178,7 @@ export function Timeline({
   sent = 0,
   viewer = null,
   titleEdge,
+  page,
 }: {
   slug: string;
   issueNumber: number;
@@ -175,6 +188,8 @@ export function Timeline({
   viewer?: Viewer | null;
   /** Where the page fades out under the pinned title (`IssueReturnRow`). */
   titleEdge?: RefObject<HTMLElement | null>;
+  /** All of the card that goes by with the timeline, what is above it too. */
+  page?: RefObject<HTMLElement | null>;
 }) {
   // The page hands over a fresh object every render; held by value here so
   // the memoized comments see the same viewer from one fill to the next.
@@ -304,6 +319,7 @@ export function Timeline({
   // The card has landed: a transition opening it can draw it now (T-962).
   const reportLanded = useReportSettled("card");
   const listRef = useRef<HTMLDivElement>(null);
+  const around = useCallback(() => page?.current ?? listRef.current, [page]);
   // Returning to an entry the card was read on puts the reader back where
   // they left it (T-1005).
   const cardPlace = useCardPlace({
@@ -574,6 +590,17 @@ export function Timeline({
       ? `${lastItem.type}-${lastItem.id}`
       : null;
   const prevLastKey = useRef(lastKey);
+  const inHand = useRef(false);
+  useKeyboardPlace();
+  useLayoutEffect(() => {
+    if (prevLastKey.current === null || lastKey === prevLastKey.current) return;
+    const card = around();
+    inHand.current = card !== null && hasInHand(card);
+    // The card may be held at its end since it opened: to rest the mouse on a
+    // link is no input that lets it go. Here, before the hold is told that the
+    // page has grown.
+    if (inHand.current && !isHoldingTarget()) releaseHold();
+  }, [lastKey, around]);
   useEffect(() => {
     if (
       !questionLanding.ownsScroll &&
@@ -582,10 +609,10 @@ export function Timeline({
     ) {
       // Where the last scroll left the reader, never measured here: the item
       // that just arrived has already pushed the end of the timeline down.
-      if (hasWordsSelected()) {
-        // Followed, the words would go from under the mouse that is on them or
-        // on their Quote reply (T-1309). No scroll tells where that leaves the
-        // reader, and the item may be behind the composer.
+      if (inHand.current) {
+        // Followed, it would go from under their hands (T-1309, T-1311). No
+        // scroll tells where that leaves the reader, and the item may be
+        // behind the composer.
         const root = document.documentElement;
         const below = root.scrollHeight - root.clientHeight - window.scrollY;
         atBottomRef.current = endOnScreen(listRef.current) === true;
@@ -621,7 +648,19 @@ export function Timeline({
   // position. (Scroll-to-top no longer loads anything: the head is present
   // from the start, and the fold block is the only gap-filling affordance.)
   useEffect(() => {
+    let was = window.scrollY;
     const onScroll = () => {
+      const root = document.documentElement;
+      const at = window.scrollY;
+      // Further up, and yet as far down as it goes: an editor is often lower
+      // than the comment it stands in for. What came next took it from under
+      // the reader's hands without anybody following it (T-1311).
+      const isShorter =
+        at < was && root.scrollHeight - root.clientHeight - at < 1;
+      was = at;
+      const card = around();
+      if (isShorter && card !== null && inHandOf(card).length > 0)
+        forgetPlace();
       const atEnd = endOnScreen(listRef.current);
       if (atEnd === null) return;
       atBottomRef.current = atEnd;
@@ -629,7 +668,7 @@ export function Timeline({
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [around]);
 
   const onLoadMore = useCallback(() => {
     const blockTop =
@@ -914,18 +953,13 @@ export function Timeline({
           {cells}
         </div>
         {newBelow && (
-          <div className="sticky bottom-36 z-10 flex h-0 items-end justify-center">
-            <Button
-              size="sm"
-              className="todou-timeline-new-messages"
-              onClick={() => {
-                scrollToBottom();
-                setNewBelow(false);
-              }}
-            >
-              <ArrowDownIcon /> New messages
-            </Button>
-          </div>
+          <NewMessages
+            page={around}
+            onGo={() => {
+              scrollToBottom();
+              setNewBelow(false);
+            }}
+          />
         )}
       </div>
     </TimelineSettlementsProvider>

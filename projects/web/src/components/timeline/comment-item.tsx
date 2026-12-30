@@ -57,6 +57,7 @@ import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
+import { IN_HAND } from "@/lib/in-hand.ts";
 import { openInSight } from "@/lib/on-screen-keyboard.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import { wordUnfinished } from "@/lib/unfinished-word.ts";
@@ -593,6 +594,7 @@ function PlainCommentItem({
               ref={refused.box("body")}
               className="todou-comment-editor"
               {...focusBack(editorName)}
+              {...IN_HAND}
             >
               <MarkdownEditor
                 ref={editor}

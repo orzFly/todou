@@ -39,6 +39,7 @@ import { useQuoteRow } from "@/components/timeline/quote-reply.tsx";
 import { RunTime, useRunPlace } from "@/components/timeline/timeline-run.tsx";
 import { inlineActionSource } from "@/lib/action-text.ts";
 import { useCommentImages } from "@/lib/external-content.ts";
+import { IN_HAND } from "@/lib/in-hand.ts";
 import { openInSight } from "@/lib/on-screen-keyboard.ts";
 import { commentAnchor } from "@/lib/timeline-anchors.ts";
 import {
@@ -197,6 +198,7 @@ export function ActionItem({
           // it is edited, which a one-line input scrolling sideways is not.
           <form
             className="todou-action-item-editor mt-1 flex min-w-0 flex-col"
+            {...IN_HAND}
             onSubmit={(e) => {
               e.preventDefault();
               submitEdit();

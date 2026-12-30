@@ -165,6 +165,7 @@ import { useRefCompletion } from "@/lib/editor/ref-completion.ts";
 import { useIssueImages } from "@/lib/external-content.ts";
 import { toastFailure } from "@/lib/failure-toast.ts";
 import { focusBack, focusHome } from "@/lib/focus-keeper.ts";
+import { IN_HAND } from "@/lib/in-hand.ts";
 import { coversCollection, useCardCollection } from "@/lib/layout.ts";
 import { usePageInsets } from "@/lib/low-window.ts";
 import { openInSight } from "@/lib/on-screen-keyboard.ts";
@@ -221,6 +222,7 @@ function IssueDetail() {
   const rowRef = useRef<HTMLDivElement>(null);
   const titleEdge = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
   // The shell's header first: the insets count only what they are given.
   const header = useShellHeader();
   usePageInsets({ top: [header, rowRef], bottom: [composerRef] });
@@ -327,7 +329,7 @@ function IssueDetail() {
             entries live in and the Composer they write into. */}
           <QuoteReplyProvider>
             <OpenQuestionsContext.Provider value={openQuestions.value}>
-              <div className="min-w-0">
+              <div ref={columnRef} className="min-w-0">
                 {/* Reserves nothing: it overlays this column with a mirror of the
                 heading — and of the back control travelling with it — once the
                 real one has scrolled away. */}
@@ -455,6 +457,7 @@ function IssueDetail() {
                     sent={composer.sent}
                     viewer={viewer}
                     titleEdge={titleEdge}
+                    page={columnRef}
                   />
                   {/* Out of flow, so it adds no gap, yet it sits where the dock's
                   own slot begins. Above the dock rather than inside or below
@@ -804,6 +807,7 @@ export function TitleBlock({
     return (
       <form
         className="todou-issue-title-form relative flex items-center"
+        {...IN_HAND}
         onSubmit={(e) => {
           e.preventDefault();
           rename.mutate({ slug, number: issue.number, title });
@@ -1096,6 +1100,7 @@ export function BodyBlock({
               ref={refused.box("body")}
               className="todou-issue-description-editor"
               {...focusBack("description")}
+              {...IN_HAND}
             >
               <MarkdownEditor
                 ref={editor}
