@@ -81,7 +81,7 @@ import { useQuestionLanding } from "@/components/timeline/use-question-landing.t
 import { useRunHeads } from "@/components/timeline/use-run-heads.ts";
 import { useTimelineAnchor } from "@/components/timeline/use-timeline-anchor.ts";
 import { useReportSettled } from "@/lib/card-transition.ts";
-import { hasInHand, inHandOf, useKeyboardPlace } from "@/lib/in-hand.ts";
+import { hasInHand, useKeyboardPlace } from "@/lib/in-hand.ts";
 import { isQuestionLandingHash } from "@/lib/question-landing.ts";
 import { parseTimelineAnchor } from "@/lib/timeline-anchors.ts";
 import { useHeaderHeight } from "@/lib/use-header-height.ts";
@@ -153,17 +153,6 @@ function endOnScreen(list: HTMLElement | null): boolean | null {
       );
 }
 
-/**
- * Has the browser forget where it had the page before that got shorter. Given
- * room again, Chromium takes the page back down to there, for as long as nothing
- * has scrolled it since; so something does, there and back.
- */
-function forgetPlace(): void {
-  if (!CSS.supports("overflow-anchor", "none")) return;
-  window.scrollBy(0, -1);
-  window.scrollBy(0, 1);
-}
-
 /** The key a unit renders under, and its identity across fills. */
 function unitKey(unit: RenderUnit): string {
   if (unit.kind === "item") return `${unit.item.type}-${unit.item.id}`;
@@ -225,16 +214,11 @@ export function Timeline({
   const [newBelow, setNewBelow] = useState(false);
   const didInitialScroll = useRef(false);
   const blockRef = useRef<HTMLDivElement>(null);
-  // Chunk-insert compensation, captured at click time (T-30): the document
-  // height baseline plus the adaptive verdict — block in the upper half of
-  // the viewport means the reader came up from the tail, so the tail side
-  // stays glued; lower half means the head side is being read, and content
-  // above the seam is naturally stable without adjustment.
-  const chunkAdjust = useRef<{ base: number; compensate: boolean } | null>(
-    null,
-  );
-  const lastScrollHeight = useRef(0);
-  const prevAboveCount = useRef(0);
+  // Which side of the fold stays as a chunk comes in, settled at click time
+  // (T-30): block in the upper half of the viewport means the reader came up
+  // from the tail, so what is below this stays; null in the lower half, where
+  // the head side is being read, and is first in sight.
+  const seam = useRef<Element | null>(null);
 
   const { above, below } = mergeFolded(
     headEnabled ? (head.data?.pages ?? []) : [],
@@ -312,14 +296,23 @@ export function Timeline({
   // the last item fully visible above the composer. Held, because the images
   // above it are still arriving and push the end away (T-527).
   const keepHold = useOwnHold();
+  const listRef = useRef<HTMLDivElement>(null);
+  const around = useCallback(() => page?.current ?? listRef.current, [page]);
+  const atEnd = useCallback(() => endOnScreen(listRef.current) === true, []);
+  const { take, leave } = useKeepReading(
+    around,
+    listRef,
+    hasContent && !replace,
+    atEnd,
+    seam,
+  );
   const scrollToBottom = useCallback(() => {
+    leave();
     keepHold(landAtBottom());
-  }, [keepHold]);
+  }, [keepHold, leave]);
   const questionLanding = useQuestionLanding(slug, issueNumber);
   // The card has landed: a transition opening it can draw it now (T-962).
   const reportLanded = useReportSettled("card");
-  const listRef = useRef<HTMLDivElement>(null);
-  const around = useCallback(() => page?.current ?? listRef.current, [page]);
   // Returning to an entry the card was read on puts the reader back where
   // they left it (T-1005).
   const cardPlace = useCardPlace({
@@ -327,6 +320,7 @@ export function Timeline({
     issueNumber,
     listRef,
     onPlace: (place) => {
+      leave();
       // The scroll event the placement causes arrives only next frame, and a
       // comment arriving before it would otherwise follow the end from the
       // value a fresh card starts with.
@@ -416,9 +410,9 @@ export function Timeline({
             ? 1
             : Math.max(1, Math.floor(timeRemaining() / fillRate.current));
         const next = Math.max(0, fill.current.index - count);
-        // Put back in this task: the hold and `useKeepReading` catch up only
-        // next frame, and an input before then lets the hold go after the
-        // growth is laid out, with nothing left that measured the page before.
+        // Put back in this task: the hold catches up only next frame, and an
+        // input before then lets it go after the growth is laid out, with
+        // nothing left that measured the page before.
         const anchor = listRef.current && readingAnchor(listRef.current);
         const start = performance.now();
         flushSync(() =>
@@ -442,8 +436,6 @@ export function Timeline({
     }, 0);
     return () => clearTimeout(id);
   }, [fillIndex]);
-  useKeepReading(listRef, fillIndex > 0);
-  const atEnd = useCallback(() => endOnScreen(listRef.current) === true, []);
   usePlaceAcrossWidths(listRef, hasContent && !replace, atEnd);
   useRunHeads(listRef, titleEdge);
   const finishQuestionLanding = (error?: "unavailable" | "stalled") => {
@@ -464,9 +456,9 @@ export function Timeline({
         head.isFetchingNextPage,
       ready: timelineReady && !tail.isFetching && !head.isFetching,
       failed: tail.isError || head.isError,
-      // Anchor-driven expansion skips the compensation: the document stays
-      // anchored above the seam while chunks stream in, and the final
-      // scrollIntoView owns the viewport once the target renders.
+      // Not from a click, so with no seam: what is first in sight stays while
+      // chunks stream in, and the final scrollIntoView owns the viewport once
+      // the target renders.
       expand: () => head.fetchNextPage({ cancelRefetch: false }),
       hiddenRunHolding: (commentId) => {
         for (const unit of [...unitsAbove, ...unitsBelow]) {
@@ -556,27 +548,10 @@ export function Timeline({
     if (tail.isError) reportLanded();
   }, [tail.isError, reportLanded]);
 
-  // Insertions above the viewport must not shift what the reader sees.
+  // The chunk is in: what stays was settled before (`onLoadMore`). Only once
+  // the fetch settles, for its flip to fetching commits first.
   useLayoutEffect(() => {
-    const doc = document.documentElement;
-    // The head mounting under an already-positioned viewport (bottom or
-    // anchor) is a prepend — keep the tail side glued, unconditionally.
-    if (above.length > 0 && prevAboveCount.current === 0) {
-      const delta = doc.scrollHeight - lastScrollHeight.current;
-      if (delta > 0) window.scrollBy(0, delta);
-    }
-    // Chunk insert settled — apply the verdict captured at click time.
-    // Consume only once the fetch settles: the fetching-state flip commits
-    // first with an unchanged document, and consuming it there would leave
-    // the actual insert uncompensated.
-    if (chunkAdjust.current !== null && !head.isFetchingNextPage) {
-      const { base, compensate } = chunkAdjust.current;
-      chunkAdjust.current = null;
-      const delta = doc.scrollHeight - base;
-      if (compensate && delta > 0) window.scrollBy(0, delta);
-    }
-    prevAboveCount.current = above.length;
-    lastScrollHeight.current = doc.scrollHeight;
+    if (!head.isFetchingNextPage) seam.current = null;
   });
 
   // New items at the END while following the bottom → keep following.
@@ -599,8 +574,11 @@ export function Timeline({
     // The card may be held at its end since it opened: to rest the mouse on a
     // link is no input that lets it go. Here, before the hold is told that the
     // page has grown.
-    if (inHand.current && !isHoldingTarget()) releaseHold();
-  }, [lastKey, around]);
+    if (inHand.current && !isHoldingTarget()) {
+      releaseHold();
+      take();
+    }
+  }, [lastKey, around, take]);
   useEffect(() => {
     if (
       !questionLanding.ownsScroll &&
@@ -648,19 +626,7 @@ export function Timeline({
   // position. (Scroll-to-top no longer loads anything: the head is present
   // from the start, and the fold block is the only gap-filling affordance.)
   useEffect(() => {
-    let was = window.scrollY;
     const onScroll = () => {
-      const root = document.documentElement;
-      const at = window.scrollY;
-      // Further up, and yet as far down as it goes: an editor is often lower
-      // than the comment it stands in for. What came next took it from under
-      // the reader's hands without anybody following it (T-1311).
-      const isShorter =
-        at < was && root.scrollHeight - root.clientHeight - at < 1;
-      was = at;
-      const card = around();
-      if (isShorter && card !== null && inHandOf(card).length > 0)
-        forgetPlace();
       const atEnd = endOnScreen(listRef.current);
       if (atEnd === null) return;
       atBottomRef.current = atEnd;
@@ -668,20 +634,18 @@ export function Timeline({
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [around]);
+  }, []);
 
   const onLoadMore = useCallback(() => {
     const blockTop =
       blockRef.current?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    chunkAdjust.current = {
-      base: document.documentElement.scrollHeight,
-      compensate: blockTop < window.innerHeight / 2,
-    };
+    seam.current = blockTop < window.innerHeight / 2 ? blockRef.current : null;
+    take();
     // Successive clicks can outrun the isFetchingNextPage flip; without
     // this the second call cancels and re-issues the in-flight request
     // instead of piggybacking on it.
     head.fetchNextPage({ cancelRefetch: false });
-  }, [head.fetchNextPage]);
+  }, [head.fetchNextPage, take]);
 
   const renderItem = (item: TimelineItem, run: InRun, behind?: boolean) => {
     const type = enumValue(item.type, "timeline item type");
@@ -932,15 +896,12 @@ export function Timeline({
   }
 
   return (
-    // Native scroll anchoring would fight the manual insert compensation
-    // above, adjusting the viewport a second time for the same insertion. What
-    // it would do for a change of width is `usePlaceAcrossWidths`.
     <TimelineSettlementsProvider settlements={settlements}>
       <div>
         <div
           ref={listRef}
           // What a strip stands over lands clear of it.
-          className="todou-timeline relative grid grid-cols-[minmax(0,1fr)] [overflow-anchor:none] [&_[data-run-headed]_[id^=comment-]]:scroll-mt-15 [&_[data-run-headed]_[id^=event-]]:scroll-mt-15"
+          className="todou-timeline relative grid grid-cols-[minmax(0,1fr)] [&_[data-run-headed]_[id^=comment-]]:scroll-mt-15 [&_[data-run-headed]_[id^=event-]]:scroll-mt-15"
           style={
             {
               "--row-top": `${headerHeight}px`,

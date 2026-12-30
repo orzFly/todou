@@ -577,33 +577,6 @@ describe("nothing takes the page from under the reader's hands (T-1311)", () => 
     expect(page.bottoms()).toBe(1);
   });
 
-  it("has the browser forget a place that is gone, once an editor made the page shorter", async () => {
-    const page = await atTheEnd();
-    const by = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
-    const shorter = (to: number) => {
-      vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
-        to + VIEWPORT,
-      );
-      page.readerAt(to);
-    };
-    shorter(HEIGHT - VIEWPORT - 150);
-    expect(by).not.toHaveBeenCalled();
-    await editLast(page);
-    stands("[data-in-hand]");
-    shorter(HEIGHT - VIEWPORT - 200);
-    // There and back, for only a scroll does it.
-    expect(by.mock.calls).toEqual([
-      [0, -1],
-      [0, 1],
-    ]);
-    // What that scroll is told as, or it would go on for ever.
-    page.readerAt(HEIGHT - VIEWPORT - 200);
-    expect(by).toHaveBeenCalledTimes(2);
-    // Further up without being at the end is the reader's own scroll.
-    page.readerAt(HEIGHT - VIEWPORT - 300);
-    expect(by).toHaveBeenCalledTimes(2);
-  });
-
   it("has New messages keep off what is written, but for a keyboard's room", async () => {
     const page = await atTheEnd();
     await editLast(page);

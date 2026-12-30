@@ -45,7 +45,9 @@ export function RunTime({ at, place }: { at: string; place: RunPlace | null }) {
  * anew, with the edit that was open in it gone.
  *
  * Out of the flow, so that it takes no height of its own. Its area is the
- * run's all the same, which is what the strip is held in.
+ * run's all the same, which is what the strip is held in. That starts with the
+ * run, so the browser is not to anchor the page by it: with an entry of the run
+ * getting longer over the reader, its top stays where it was (T-1312).
  */
 export const RunHead = memo(function RunHead({
   author: { user, context },
@@ -67,7 +69,7 @@ export const RunHead = memo(function RunHead({
       {...{ [STAND_IN]: standIn ? "" : undefined }}
       // What it says is said in the card as well.
       aria-hidden={standIn || undefined}
-      className="todou-timeline-run absolute inset-x-0 top-(--run-rise) bottom-(--run-gap)"
+      className="todou-timeline-run absolute inset-x-0 top-(--run-rise) bottom-(--run-gap) [overflow-anchor:none]"
       style={{ gridRow: rows }}
     >
       <div

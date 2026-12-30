@@ -430,6 +430,107 @@ async function editLast(page) {
     });
 }
 
+const paragraphs = (name, count) =>
+  Array.from({ length: count }, (_, i) => `${name} ${i + 1}.`).join("\n\n");
+
+/** Where the paragraph that says `words` is; null while there is none. */
+const topOf = (page, words) =>
+  evaluate(
+    page,
+    (words) => {
+      const said = [...document.querySelectorAll(".todou-comment p")].find(
+        (p) => p.textContent === words,
+      );
+      return said ? Math.round(said.getBoundingClientRect().top) : null;
+    },
+    words,
+  );
+const isSaid = (page, words, is = true) =>
+  until(
+    page,
+    `${words} ${is ? "said" : "gone"}`,
+    (words, is) =>
+      [...document.querySelectorAll(".todou-comment p")].some(
+        (p) => p.textContent === words,
+      ) === is,
+    words,
+    is,
+  );
+
+/** Turns the wheel until `words` are `top` from the window's, or to the end. */
+async function wheelTo(page, words, top) {
+  for (let n = 0; n < 5; n++) {
+    const by = words === null ? 20_000 : (await topOf(page, words)) - top;
+    if (Math.abs(by) < 1) return;
+    await page.send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: 600,
+      y: 500,
+      deltaX: 0,
+      deltaY: by,
+    });
+    await drawn(page);
+    await pageAtRest(page);
+    if (words === null) return;
+  }
+}
+
+/** A comment with room for others to change over it, and a short last one. */
+async function aTalk(page, at) {
+  const { id } = await at.post(paragraphs("Between", 30));
+  await at.post("The last one.");
+  await isSaid(page, "The last one.");
+  await pageAtRest(page);
+  return id;
+}
+
+/** As the timeline was until T-1312. */
+const TOLD_NOT_TO = {
+  module: TIMELINE,
+  from: "todou-timeline relative",
+  to: "todou-timeline [overflow-anchor:none] relative",
+};
+
+/** How far `place` goes with each thing that others do to the first comment. */
+async function changesOver(page, at, place) {
+  const saw = {};
+  const after = async (what, words, is) => {
+    await isSaid(page, words, is);
+    await pageAtRest(page);
+    const now = await place();
+    saw[what] = now - was;
+    was = now;
+  };
+  let was = await place();
+  await at.edit(at.comment, paragraphs("Longer", 60));
+  await after("longer", "Longer 60.");
+  await at.edit(at.comment, "Longer no more.");
+  await after("shorter", "Longer no more.");
+  await at.remove(at.comment);
+  await after("gone", "Longer no more.", false);
+  return { ok: isStill(saw), saw };
+}
+
+/** The window goes by whole pixels, and what is in it is a fraction high. */
+const isStill = (moves) =>
+  Object.values(moves).every((by) => Math.abs(by) <= 1);
+
+const KEEPS = "src/components/timeline/use-keep-reading.ts";
+const NOTHING_KEEPS_IT = {
+  module: KEEPS,
+  from: "const by = movedBy(seen);",
+  to: "const by = 0;",
+};
+/** As Safari was before 27: the page is not anchored, and says so. */
+const DOES_NOT_ANCHOR = `{
+  const { supports } = CSS;
+  CSS.supports = (...asked) =>
+    asked[0] !== "overflow-anchor" && supports.apply(CSS, asked);
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync("html, html * { overflow-anchor: none !important }");
+  document.adoptedStyleSheets = [sheet];
+}`;
+
 /** How far the page is from its end, and what New messages lies on. */
 const foot = (page) =>
   evaluate(page, () => {
@@ -858,9 +959,11 @@ const CASES = [
   },
   {
     // The editor is lower than the comment, so that the page comes up at its
-    // end, and the browser would have it down again. It has to be a long one:
-    // the editor is much too high until it has measured its lines.
+    // end, and a browser with nothing of the timeline to anchor the page by
+    // would have it down again. It has to be a long one: the editor is much too
+    // high until it has measured its lines.
     name: "a-comment-comes-to-an-edit-that-made-the-page-shorter",
+    rewrite: NOTHING_KEEPS_IT,
     run: async (page, at) => {
       const line = `Of a tall one, ${"which goes on for a while, ".repeat(3)}`;
       const lines = [...Array(4).fill("# Tall"), ...Array(18).fill(line)];
@@ -879,13 +982,7 @@ const CASES = [
       const is = await place();
       return { ok: low < high && is === was, saw: { high, low, was, is } };
     },
-    faults: {
-      "the-browser-has-it-back": {
-        module: TIMELINE,
-        from: "if (isShorter",
-        to: "if (false",
-      },
-    },
+    faults: { "the-browser-has-it-back": TOLD_NOT_TO },
   },
   {
     // What is open or has the keyboard on it stays as well, and a button that
@@ -968,6 +1065,140 @@ const CASES = [
         module: IN_HAND,
         from: "at === wentTo",
         to: "true",
+      },
+    },
+  },
+  {
+    // Others change an earlier comment, and neither what is written nor what
+    // is read goes from where it is (T-1312).
+    name: "a-comment-over-an-edit-changes",
+    run: async (page, at) => {
+      const between = await aTalk(page, at);
+      const place = await editLast(page);
+      await toEnd(page);
+      const { saw } = await changesOver(page, at, place);
+      // One that is in sight over the editor, and first in the window.
+      const was = await place();
+      await at.edit(between, paragraphs("Between", 50));
+      await isSaid(page, "Between 50.");
+      await pageAtRest(page);
+      saw.inSight = (await place()) - was;
+      return { ok: isStill(saw), saw };
+    },
+    faults: { "nothing-more-is-done": NOTHING_KEEPS_IT },
+  },
+  {
+    name: "the-comment-that-is-read-changes",
+    run: async (page, at) => {
+      const between = await aTalk(page, at);
+      const saw = {};
+      const changes = async (to, last, words) => {
+        const was = await topOf(page, words);
+        await at.edit(between, to);
+        await isSaid(page, last);
+        await pageAtRest(page);
+        saw[last] = (await topOf(page, words)) - was;
+      };
+      // At the end, all that is in sight stays, and grows out at the top.
+      await wheelTo(page, null);
+      await changes(paragraphs("Between", 50), "Between 50.", "The last one.");
+      // Within it, by the paragraph, whatever came in before that.
+      await wheelTo(page, "Between 20.", 120);
+      await changes(
+        `${paragraphs("New", 8)}\n\n${paragraphs("Between", 50)}`,
+        "New 8.",
+        "Between 20.",
+      );
+      return { ok: isStill(saw), saw };
+    },
+    faults: {
+      "nothing-more-is-done": NOTHING_KEEPS_IT,
+      "by-the-element-alone": {
+        module: KEEPS,
+        from: "el.textContent === words",
+        to: "true",
+      },
+      "the-end-is-nowhere": {
+        module: KEEPS,
+        from: "const last = atEnd()",
+        to: "const last = false",
+      },
+    },
+  },
+  {
+    name: "a-comment-changes-where-the-browser-does-not-anchor",
+    script: DOES_NOT_ANCHOR,
+    run: async (page, at) => {
+      await aTalk(page, at);
+      await wheelTo(page, "Between 20.", 120);
+      return changesOver(page, at, () => topOf(page, "Between 20."));
+    },
+    faults: { "nothing-keeps-it": NOTHING_KEEPS_IT },
+  },
+  {
+    // Nor is it to be left to the timeline where a browser anchors the page:
+    // that does so while the reader is scrolling as well.
+    name: "a-comment-changes-and-the-browser-alone-sees-to-it",
+    rewrite: NOTHING_KEEPS_IT,
+    run: async (page, at) => {
+      await aTalk(page, at);
+      await wheelTo(page, "Between 20.", 120);
+      return changesOver(page, at, () => topOf(page, "Between 20."));
+    },
+    faults: {
+      "told-not-to": TOLD_NOT_TO,
+      "by-the-head-of-the-run": {
+        module: "src/components/timeline/timeline-run.tsx",
+        from: " [overflow-anchor:none]",
+        to: "",
+      },
+    },
+  },
+  {
+    // The older comments come in over the fold, and who came up to that from
+    // the end stays with what is below it (T-30).
+    name: "load-more-from-below",
+    // Without a mouse at work a page is never idle here, and that is when the
+    // comments are drawn.
+    script: "window.requestIdleCallback = undefined;",
+    run: async (page, at) => {
+      for (let n = 1; n <= 110; n++) await at.post(`Said ${n}.`);
+      await page.send("Page.reload");
+      await until(page, "the new page", () =>
+        document.body.textContent.includes("Said 110."),
+      );
+      const button = () =>
+        [...document.querySelectorAll("button")].find((el) =>
+          el.textContent.includes("Load more"),
+        );
+      await until(
+        page,
+        "the new page's fold",
+        (find) => {
+          const fold = new Function(`return (${find})()`)();
+          return fold && document.querySelector("[data-unfilled]") === null;
+        },
+        button.toString(),
+      );
+      await pageAtRest(page);
+      // The newest fifty are below it.
+      await wheelTo(page, "Said 61.", 300);
+      const was = await topOf(page, "Said 61.");
+      await evaluate(
+        page,
+        (find) => new Function(`return (${find})()`)().click(),
+        button.toString(),
+      );
+      await isSaid(page, "Said 60.");
+      await pageAtRest(page);
+      const is = await topOf(page, "Said 61.");
+      return { ok: isStill({ by: is - was }), saw: { was, is } };
+    },
+    faults: {
+      "with-what-is-above": {
+        module: TIMELINE,
+        from: "seam.current = blockTop",
+        to: "seam.current = 1e9 + blockTop",
       },
     },
   },
@@ -1171,8 +1402,10 @@ async function seed(stack) {
       "image/svg+xml",
       '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"/>',
     );
-    const post = (body) =>
-      send("POST", `${issues}/${card.number}/comments`, { body });
+    const comments = `${issues}/${card.number}/comments`;
+    const post = (body) => send("POST", comments, { body });
+    const edit = (id, body) => send("PATCH", `${comments}/${id}`, { body });
+    const remove = (id) => send("DELETE", `${comments}/${id}`);
     const { id, body } = await post(
       BODY.replace("{card}", `#${other.number}`)
         .replace("{me}", me.login)
@@ -1189,6 +1422,8 @@ async function seed(stack) {
       card: card.number,
       comment: id,
       post,
+      edit,
+      remove,
       body,
       ref,
       file,
@@ -1210,9 +1445,11 @@ async function once(browser, stack, { cookie, cardOf }, test, fault) {
         value: cookie.slice(cookie.indexOf("=") + 1),
         url: stack.webUrl,
       },
-      scripts: fault?.script ? [fault.script] : [],
+      scripts: [test.script, fault?.script].filter(Boolean),
     });
-    const rewrites = fault?.module ? [{ ...fault }] : [];
+    const rewrites = [test.rewrite, fault?.module && fault]
+      .filter(Boolean)
+      .map((rewrite) => ({ ...rewrite }));
     if (rewrites.length > 0) await rewriteModules(page, rewrites);
     await page.navigate(`${stack.webUrl}/projects/${SLUG}/issues/${at.card}`);
     for (const end = Date.now() + 30_000; ; await sleep(60)) {
@@ -1232,7 +1469,9 @@ async function once(browser, stack, { cookie, cardOf }, test, fault) {
     }
     await pageAtRest(page);
     if (rewrites.some(({ applied }) => !applied))
-      throw new Error(`the fault is not in ${fault.module}`);
+      throw new Error(
+        `not in ${rewrites.find(({ applied }) => !applied).module} any more`,
+      );
     return await test.run(page, at, stack);
   } finally {
     await context.close();

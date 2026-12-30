@@ -35,7 +35,7 @@ type Part = { el: Element } & (
 export type ReadingPlace = Part[];
 
 /** Whether it has words of its own, and so is folded into lines as one. */
-const isText = (el: Element) =>
+export const isText = (el: Element) =>
   [...el.childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim(),
   );
@@ -114,8 +114,7 @@ export function wayBack(place: ReadingPlace): number {
  * Keeps the reader on what they are reading while the timeline gets another
  * width (T-1243): a phone that folds open, a window pulled wider. Every comment
  * takes another number of lines then, and those over the reader moved them on
- * by a dozen of them. The browser would see to it, but the timeline has told it
- * not to (see `Timeline`).
+ * by a dozen of them.
  *
  * The place is the one the reader scrolled to, through as many widths as there
  * are until they scroll again, so the way back ends where it began. At the end

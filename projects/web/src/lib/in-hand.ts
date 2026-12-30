@@ -76,6 +76,24 @@ export function inHandOf(page: Element): Element[] {
   return held.filter(isInSight);
 }
 
+/** The menus and popovers that `page` has open, by what opened them. */
+const openersOf = (page: Element) =>
+  [...document.querySelectorAll(OPENER)].filter(
+    (el) => isOf(page, el) && isInSight(el),
+  );
+
+/**
+ * All of `page` that the reader has in hand and that stands somewhere in it,
+ * what has the focus first.
+ */
+export function heldOf(page: Element): Element[] {
+  const held = [...inHandOf(page).reverse(), ...openersOf(page)];
+  const from = hasWordsSelected() ? window.getSelection()?.anchorNode : null;
+  const words = from instanceof Element ? from : from?.parentElement;
+  if (words && isOf(page, words) && isInSight(words)) held.push(words);
+  return held;
+}
+
 /**
  * Whether the reader has something of `page` in hand, which would go from
  * under them if the page went by itself to what is new at its end: words they
@@ -84,11 +102,10 @@ export function inHandOf(page: Element): Element[] {
  */
 export function hasInHand(page: Element): boolean {
   if (hasWordsSelected()) return true;
-  const openers = [...document.querySelectorAll(OPENER)];
   return (
-    openers.some((el) => isOf(page, el) && isInSight(el)) ||
+    openersOf(page).length > 0 ||
     // A dialog has all of the page under it, and gives the focus back to it.
-    (openers.length === 0 && isOverlaid(document)) ||
+    (document.querySelector(OPENER) === null && isOverlaid(document)) ||
     document.querySelector(sel("orz-hover-card-content")) !== null ||
     inHandOf(page).length > 0
   );
