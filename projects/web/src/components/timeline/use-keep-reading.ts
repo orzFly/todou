@@ -138,7 +138,6 @@ function isStill(seen: Seen[] | null): boolean {
  *
  * What the reader does to the page themselves goes by the first line alone, as
  * the browser has it: what they pressed for is to be seen, wherever that comes.
- * And it is left as it is where it came with a scroll.
  *
  * Until their first input the page's hold has it, and again from `leave` on,
  * for one that is begun later. `take` is for a hold that was let go without an
@@ -208,12 +207,14 @@ export function useKeepReading(
         return;
       }
       if (seen === null) return;
-      if (sincePress() < PRESS_MS && window.scrollY !== y) {
-        seen = null;
-        return;
-      }
       const by = movedBy(seen);
       if (by !== null && !isStill(seen)) {
+        // It is where it was in the card, so the window was scrolled for them:
+        // to the line they write, as a phone's keyboard comes over it.
+        if (Math.abs(by + window.scrollY - y) < 1) {
+          seen = null;
+          return;
+        }
         window.scrollTo(0, Math.round(window.scrollY + by));
       }
       y = window.scrollY;

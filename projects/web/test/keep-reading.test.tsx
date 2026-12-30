@@ -254,7 +254,7 @@ describe("where the reader is, as the card changes above them (T-1312)", () => {
     window.dispatchEvent(new Event("wheel"));
     scrolled = to;
     window.dispatchEvent(new Event("scroll"));
-    await change({ E: words("E", 30) });
+    await change({ A: words("A", 20) });
     expect(scrolled).toBe(to);
   });
 
@@ -356,6 +356,25 @@ describe("what comes before the top of the window", () => {
     await change({ D: words("D", 26) });
     expect(editor.getBoundingClientRect().top).toBe(was);
     expect(at("D12")).toBe(-6 * LINE);
+  });
+
+  // What they write in stands still in the card, and something else of it got
+  // another height in the same frame.
+  it("is left where the window was scrolled to for it", async () => {
+    edited = ["E"];
+    draw();
+    await bring("D12", 0);
+    entries = { ...entries, F: words("F", 20) };
+    view.rerender(<Card />);
+    scrolled += 150;
+    const to = scrolled;
+    onResize?.();
+    expect(scrolled).toBe(to);
+    await tick(1000);
+    const editor = view.container.querySelector("textarea") as Element;
+    const was = editor.getBoundingClientRect().top;
+    await change({ D: words("D", 26) });
+    expect(editor.getBoundingClientRect().top).toBe(was);
   });
 
   it("is the field they went to", async () => {
