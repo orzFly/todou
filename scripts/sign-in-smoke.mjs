@@ -169,6 +169,10 @@ async function said(page, words, wait = 10_000) {
     const saw = await evaluate(page, () => ({
       heading: document.querySelector("h1")?.textContent ?? null,
       subject: document.querySelector("code")?.textContent ?? null,
+      explained:
+        document.body?.innerText.includes(
+          "Send this to your administrator.",
+        ) === true,
       unreached:
         document.body?.innerText.includes("Couldn't reach the todou server") ===
         true,
@@ -198,6 +202,7 @@ const BACK = /No open issues|Couldn't/;
 const refusedAs = (saw, heading, subject = null) =>
   saw.heading === heading &&
   saw.subject === subject &&
+  saw.explained === (subject !== null) &&
   !saw.unreached &&
   !saw.app;
 

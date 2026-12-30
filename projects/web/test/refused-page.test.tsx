@@ -72,6 +72,8 @@ const deactivated = () =>
   new TodouError(403, "account_disabled", 'account "user" is deactivated');
 
 const NO_ACCOUNT = "You do not have an account on todou";
+const PASS_IT_ON =
+  "Send this to your administrator. They need it to link you to an account.";
 const NO_ACCESS = "You do not have access to todou";
 const DEACTIVATED = "This account is deactivated";
 const UNREACHED = /Couldn't reach the todou server/;
@@ -126,7 +128,7 @@ describe("opening the app without being let in", () => {
       expect(document.querySelector("code")?.textContent ?? null).toBe(subject);
       // All of it: a word the server wrote has nowhere to be but here.
       expect(document.body.textContent).toBe(
-        `${title}${subject ?? ""}Try again`,
+        `${title}${subject === null ? "" : subject + PASS_IT_ON}Try again`,
       );
       // Every link up there leads to what this person may not read.
       expect(document.querySelector("header")).toBeNull();
@@ -273,6 +275,7 @@ it("is drawn as the login page's card is", async () => {
   await open(false);
   const title = await heading();
   const subject = document.querySelector("code") as HTMLElement;
+  const passItOn = screen.getByText(PASS_IT_ON);
   for (const media of [{}, { touch: true }, { dark: true }]) {
     expect(look.on(title, media)).toMatchObject(
       look.words("font-heading text-title font-semibold", media),
@@ -284,5 +287,8 @@ it("is drawn as the login page's card is", async () => {
       ),
       ...NO_BORDER,
     });
+    expect(look.on(passItOn, media)).toMatchObject(
+      look.words("text-ui-sm text-muted-foreground", media),
+    );
   }
 });

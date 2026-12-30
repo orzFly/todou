@@ -49,9 +49,15 @@ export function RefusedPage({
               {refusalTitle(refused.reason, site)}
             </h1>
             {refused.subject !== undefined && (
-              <code className="todou-auth-page-subject block w-full break-all">
-                {refused.subject}
-              </code>
+              <>
+                <code className="todou-auth-page-subject block w-full break-all">
+                  {refused.subject}
+                </code>
+                <p className="todou-auth-page-text todou-auth-page-text--size-ui-sm">
+                  Send this to your administrator. They need it to link you to
+                  an account.
+                </p>
+              </>
             )}
           </div>
           <Button onClick={onRetry} disabled={retrying}>
