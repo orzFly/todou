@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { keepToParagraph } from "@/lib/quote-selection.ts";
 
 /** What a rendered body hands the floating Quote reply. */
 export type QuoteRegion = {
@@ -99,17 +98,11 @@ export function useQuoteTarget(
   const region = useQuoteRegion(body, bodyRef);
   return useCallback(
     (el: HTMLElement | null) => {
-      bodyRef.current?.removeEventListener("click", onThreeClicks);
-      el?.addEventListener("click", onThreeClicks);
       bodyRef.current = el;
       region(el);
     },
     [bodyRef, region],
   );
-}
-
-function onThreeClicks({ detail, currentTarget }: MouseEvent) {
-  if (detail === 3) keepToParagraph(currentTarget as HTMLElement);
 }
 
 /**

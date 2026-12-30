@@ -53,7 +53,6 @@ import {
   REF_REPEAT_ATTR,
   remarkRefOccurrences,
 } from "@/lib/remark-ref-occurrences.ts";
-import { takeWholeParagraph } from "@/lib/whole-paragraph.ts";
 
 /**
  * A fence rendered as a diff of two versions (T-343). It keeps `.spec-changed`
@@ -296,16 +295,6 @@ function useDownloadBesideOpen(): (file: FileSource) => ReactNode {
 
 const EXTERNAL_LINKS = externalLinks();
 
-/** A ref, at module scope as every prop of `Markdown` is to be stable. */
-function takingWholeParagraphs(root: HTMLDivElement | null) {
-  if (root === null) return;
-  const onClick = ({ detail }: MouseEvent) => {
-    if (detail >= 3) takeWholeParagraph(root);
-  };
-  root.addEventListener("click", onClick);
-  return () => root.removeEventListener("click", onClick);
-}
-
 /**
  * todou's markdown: orz's `Markdown` with the project's references, the
  * card's attachments and the reader's link preference plugged in.
@@ -382,7 +371,6 @@ export const MarkdownView = memo(function MarkdownView({
       <ImageTextProvider text={source}>
         <InlineTextContext.Provider value={inline}>
           <Markdown
-            ref={takingWholeParagraphs}
             plugins={plugins}
             breaks={!document}
             collapseLongFences={collapseLongFences}

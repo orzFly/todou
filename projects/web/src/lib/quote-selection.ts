@@ -80,7 +80,7 @@ function composedRange(
  * range is no guide where a code block is about, whose lines are in a shadow
  * root: Chrome tells of one collapsed beside it, and WebKit of none.
  */
-export function selectionEnds(container: Element): SelectionEnds | null {
+function selectionEnds(container: Element): SelectionEnds | null {
   const selection = window.getSelection();
   if (selection === null) return null;
   const range =
@@ -114,7 +114,7 @@ function sideOf(
 }
 
 /** Whether a reader cannot select it, though a selection may run over it. */
-export function isUnselectable(leaf: Leaf, container: Element): boolean {
+function isUnselectable(leaf: Leaf, container: Element): boolean {
   for (let at = parentOf(leaf.node); at !== null; at = parentOf(at)) {
     if (!(at instanceof Element)) continue;
     const { userSelect, webkitUserSelect } = getComputedStyle(at);
@@ -126,10 +126,7 @@ export function isUnselectable(leaf: Leaf, container: Element): boolean {
 }
 
 /** What of `container` is between the ends and is not blank, in order. */
-export function leavesIn(
-  container: Element,
-  { start, end }: SelectionEnds,
-): Leaf[] {
+function leavesIn(container: Element, { start, end }: SelectionEnds): Leaf[] {
   let inside = false;
   if (!holds(container, start.node)) {
     if (sideOf(container, start) === "after") return [];
@@ -524,38 +521,6 @@ export function spanBetween(
     from: Math.min(start.from, end.from),
     to: Math.max(start.to, end.to),
   };
-}
-
-/**
- * Puts the end of three clicks on a paragraph back where the paragraph ends.
- * WebKit goes from there to the next one it knows of, and the lines of a code
- * block, in a shadow root, are none to it: the block after the paragraph is
- * selected as well, and shown to be.
- */
-export function keepToParagraph(container: Element): void {
-  const ends = selectionEnds(container);
-  if (ends === null || ends.end.node.getRootNode() instanceof ShadowRoot) {
-    return;
-  }
-  const leaves = leavesIn(container, ends).filter(
-    (leaf) => !isUnselectable(leaf, container),
-  );
-  const isInCode = ({ node }: Leaf) => node.getRootNode() instanceof ShadowRoot;
-  const code = leaves.findIndex(isInCode);
-  const last = leaves[code - 1];
-  // With words after the block as well it was dragged over, and is meant.
-  if (last === undefined || !leaves.slice(code).every(isInCode)) return;
-  const end = document.createRange();
-  if (last.node instanceof Text) end.setEnd(last.node, last.to);
-  else end.setEndAfter(last.node);
-  window
-    .getSelection()
-    ?.setBaseAndExtent(
-      ends.start.node,
-      ends.start.offset,
-      end.endContainer,
-      end.endOffset,
-    );
 }
 
 /** `spanBetween` for what is selected on the page now. */

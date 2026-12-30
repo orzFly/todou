@@ -379,11 +379,6 @@ const CASES = [
         from: "useKeepClear(actions);",
         to: "",
       },
-      "a-box-nobody-tells-of": {
-        module: REVIEW,
-        from: "useKeepClear(written);",
-        to: "",
-      },
     },
   })),
   ...[

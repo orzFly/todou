@@ -11,7 +11,8 @@
  * very words that were selected.
  *
  * Every case runs once as the page is, and once more for each fault, an edit of
- * the app's own code that takes away what keeps it and has to turn it red.
+ * the app's own code or a script in the page that takes away what keeps it and
+ * has to turn it red.
  *
  * Usage: node scripts/quote-selection-smoke.mjs [--only <regex>] [--keep] [--help]
  * Requires the same installed dependencies, Node 24+, flock and CHROMIUM
@@ -206,6 +207,16 @@ function middleOf(selector, words, shows = false) {
   const { x, y, width, height } = found.getBoundingClientRect();
   return { x: x + width / 2, y: y + height / 2 };
 }
+
+/** Keeps the third click's selection from being set by a script, as orz does. */
+const LEFT_AS_IT_IS = `{
+  const { setBaseAndExtent } = Selection.prototype;
+  let isUp = false;
+  addEventListener("mouseup", ({ detail }) => { isUp = detail > 2; }, true);
+  Selection.prototype.setBaseAndExtent = function (...ends) {
+    if (!isUp) setBaseAndExtent.apply(this, ends);
+  };
+}`;
 
 /** Selects the paragraph before the code, to the first letter of `what`. */
 function selectTo(what) {
@@ -502,6 +513,7 @@ const CASES = [
   {
     // Chromium ends three clicks at a title nobody can select, at a file's
     // download and at a person's initials, on either side of them (T-1302).
+    // orz takes the paragraph whole once the button is up (UI-786).
     name: "picked-whole-past-what-is-not-words",
     run: picks(
       [
@@ -513,16 +525,7 @@ const CASES = [
       ].map(([first, wanted]) => ({ first, clicks: 3, wanted })),
     ),
     faults: {
-      "as-the-browser-ends-it": {
-        module: "src/components/shared/markdown-view.tsx",
-        from: "detail >= 3",
-        to: "false",
-      },
-      "any-box-ends-it": {
-        module: "src/lib/whole-paragraph.ts",
-        from: "if (isApart) return NodeFilter.FILTER_REJECT;",
-        to: "",
-      },
+      "as-the-browser-ends-it": { script: LEFT_AS_IT_IS },
     },
   },
   {
@@ -623,16 +626,17 @@ const CASES = [
   },
   {
     // What WebKit selects by them: up to the next words that are in no shadow
-    // root. It is put there, as this is not WebKit; the click is told of alone.
+    // root. It is put there, as this is not WebKit, while the button is down;
+    // orz sets it back as it comes up (UI-783).
     name: "three-clicks-as-in-webkit",
     run: async (page) => {
       await linesAreDrawn(page);
+      const [at] = await placesOf(page, "the code.", "the code.");
+      await click(page, at, 2);
+      await mouse(page, "mousePressed", at, 3);
       await evaluate(page, selectTo, "table");
-      await evaluate(page, () => {
-        getSelection().anchorNode.parentElement.dispatchEvent(
-          new MouseEvent("click", { detail: 3, bubbles: true }),
-        );
-      });
+      await mouse(page, "mouseReleased", at, 3);
+      await barOf(page);
       const words = await evaluate(page, () => {
         const { focusNode, focusOffset } = getSelection();
         return focusNode.data?.slice(0, focusOffset);
@@ -644,11 +648,7 @@ const CASES = [
       };
     },
     faults: {
-      "left-as-it-is": {
-        module: "src/components/timeline/quote-reply.tsx",
-        from: "detail === 3",
-        to: "false",
-      },
+      "left-as-it-is": { script: LEFT_AS_IT_IS },
     },
   },
   {
@@ -1210,9 +1210,10 @@ async function once(browser, stack, { cookie, cardOf }, test, fault) {
         value: cookie.slice(cookie.indexOf("=") + 1),
         url: stack.webUrl,
       },
+      scripts: fault?.script ? [fault.script] : [],
     });
-    const rewrites = fault === undefined ? [] : [{ ...fault }];
-    if (fault !== undefined) await rewriteModules(page, rewrites);
+    const rewrites = fault?.module ? [{ ...fault }] : [];
+    if (rewrites.length > 0) await rewriteModules(page, rewrites);
     await page.navigate(`${stack.webUrl}/projects/${SLUG}/issues/${at.card}`);
     for (const end = Date.now() + 30_000; ; await sleep(60)) {
       const isDrawn = await evaluate(page, () => {

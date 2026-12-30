@@ -268,11 +268,7 @@ export function ReviewSubmitDialog({
 
   const summaryBox = refused.box("body");
   // The buttons are in no `DialogFooter`, which the toasts know of by itself.
-  // The box is kept clear with them: on a phone with its keyboard up, a toast
-  // over the buttons is on the line being written.
-  const [written, setWritten] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  useKeepClear(written);
   useKeepClear(actions);
 
   return (
@@ -346,24 +342,22 @@ export function ReviewSubmitDialog({
                 : `${plural(drafts.length, "draft comment")} will be posted with this review; ${outdatedCount} no longer ${outdatedCount === 1 ? "matches" : "match"} v${currentVersion} and will be posted as outdated.`}
           </p>
 
-          <div ref={setWritten}>
-            <div ref={summaryBox}>
-              <MarkdownEditor
-                ref={editor}
-                ariaLabel="Review summary"
-                className="todou-review-submit-input max-h-48"
-                initialValue={summary}
-                ownerManagedDirty={controlledSummary !== undefined}
-                onChange={(value) => {
-                  setLocalSummary(value);
-                  onSummaryChange?.(value);
-                  refused.edited("body");
-                }}
-                placeholder="Summary (markdown, optional)"
-                extensions={refCompletion}
-              />
-              {refused.errorLine("body", "mt-1.5")}
-            </div>
+          <div ref={summaryBox}>
+            <MarkdownEditor
+              ref={editor}
+              ariaLabel="Review summary"
+              className="todou-review-submit-input max-h-48"
+              initialValue={summary}
+              ownerManagedDirty={controlledSummary !== undefined}
+              onChange={(value) => {
+                setLocalSummary(value);
+                onSummaryChange?.(value);
+                refused.edited("body");
+              }}
+              placeholder="Summary (markdown, optional)"
+              extensions={refCompletion}
+            />
+            {refused.errorLine("body", "mt-1.5")}
           </div>
         </DialogBody>
         {refused.failures}
