@@ -16,7 +16,12 @@ import {
 import { registerErrorHandler } from "../src/error-handler.ts";
 import { insightsRoutes } from "../src/routes/insights.ts";
 import { settleCards } from "../src/services/insights-store/settle.ts";
-import { makeTestApp, settleInsights, type TestApp } from "./helpers.ts";
+import {
+  expectMalformedEvents,
+  makeTestApp,
+  settleInsights,
+  type TestApp,
+} from "./helpers.ts";
 
 const PG_URL = process.env.TODOU_TEST_POSTGRES_URL;
 const json = (response: Response): Promise<unknown> => response.json();
@@ -262,6 +267,10 @@ describe.skipIf(!PG_URL)("insights on PostgreSQL", () => {
   ] as const)(
     "carries %s from stored events through replay and aggregation to HTTP coverage",
     async (reason) => {
+      expectMalformedEvents(
+        t,
+        "changes of status that do not say from what to what",
+      );
       const f = await fixture();
       await f.db.insert(issueEvents).values({
         projectId: f.project.id,

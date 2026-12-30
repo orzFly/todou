@@ -217,11 +217,17 @@ export type TestApp = {
    * compared with its history (T-1226): a write that forgot them fails here,
    * in whichever file first makes it. A test that writes those tables itself
    * calls `settleInsights` after, or says in `skipInsightsCheck` why not.
+   *
+   * It also fails on an event whose payload `evidence.ts` takes for one no
+   * writer of ours produces (T-1303): the writers and that rule are in
+   * different files, and one can be widened without the other. A test that
+   * stores such a payload itself says so in `expectMalformedEvents`.
    */
   cleanup: () => Promise<void>;
 };
 
 const unchecked = new WeakSet<AppContext>();
+const malformedOnPurpose = new WeakSet<AppContext>();
 /**
  * The projects an app has written to. Real PostgreSQL holds other files' too,
  * which are theirs to look after.
@@ -233,6 +239,11 @@ export function skipInsightsCheck(t: TestApp, _reason: string): void {
   unchecked.add(t.ctx);
 }
 
+/** Let `cleanup` pass over payloads the test broke itself. */
+export function expectMalformedEvents(t: TestApp, _reason: string): void {
+  malformedOnPurpose.add(t.ctx);
+}
+
 /**
  * Bring what the insights are counted from in line with rows a test wrote,
  * changed or deleted itself. Returns the cards that were not.
@@ -241,7 +252,15 @@ export async function settleInsights(
   ctx: AppContext,
   options: { reportOnly?: boolean } = {},
 ): Promise<string[]> {
+  return (await settleWritten(ctx, options)).wrong;
+}
+
+async function settleWritten(
+  ctx: AppContext,
+  options: { reportOnly?: boolean },
+): Promise<{ wrong: string[]; malformed: string[] }> {
   const wrong: string[] = [];
+  const malformed: string[] = [];
   const all = await ctx.router
     .system()
     .select()
@@ -254,25 +273,33 @@ export async function settleInsights(
       .from(issues)
       .where(eq(issues.projectId, project.id));
     if (rows.length === 0) continue;
-    const { corrected, busy } = await settleCards(
+    const settled = await settleCards(
       ctx,
       db,
       project.id,
       rows.map((row) => row.id),
       options,
     );
-    for (const id of [...corrected, ...busy]) {
+    for (const id of [...settled.corrected, ...settled.busy]) {
       wrong.push(`${project.slug}: issue id ${id}`);
     }
+    for (const [type, count] of settled.malformed) {
+      malformed.push(`${project.slug}: ${count} ${type}`);
+    }
   }
-  return wrong;
+  return { wrong, malformed };
 }
 
 async function checkInsights(ctx: AppContext): Promise<void> {
-  const wrong = await settleInsights(ctx, { reportOnly: true });
+  const { wrong, malformed } = await settleWritten(ctx, { reportOnly: true });
   if (wrong.length > 0) {
     throw new Error(
       `the insights' rows of ${wrong.length} card(s) do not match their history, so some write went past insights-store/write.ts: ${wrong.slice(0, 5).join(", ")}`,
+    );
+  }
+  if (malformed.length > 0 && !malformedOnPurpose.has(ctx)) {
+    throw new Error(
+      `events were written whose payload activity-calendar/evidence.ts does not recognise, so they never count as activity: ${malformed.join(", ")}`,
     );
   }
 }
