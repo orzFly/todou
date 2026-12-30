@@ -1,5 +1,8 @@
 @layer components {
   @layer default {
+    .todou-passage-finder-form {
+      /* one line where the window is low: see below */
+    }
     .todou-passage-finder-foot {
       @apply gap-2 pt-2;
     }
@@ -11,7 +14,22 @@
 
   @layer context {
     .todou-passage-finder {
-      @apply p-2;
+      @apply w-80 p-2;
+    }
+    /* A phone held sideways has 90 to 106px over its keyboard, and this hangs
+       over the toolbar it is opened from, in the 43px above that. One line fits,
+       so the button is beside the field: under it, it was cut off, and a tap for
+       it reached the toolbar behind (T-1301). */
+    @media (max-height: 26rem) {
+      .todou-passage-finder {
+        @apply w-120 py-1;
+      }
+      .todou-passage-finder-form {
+        @apply grid grid-cols-[minmax(8rem,1fr)_auto] items-center gap-2;
+      }
+      .todou-passage-finder-foot {
+        @apply pt-0;
+      }
     }
   }
 }

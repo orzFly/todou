@@ -10,7 +10,7 @@
  * typed next is in its field, the ⋯ has the focus once that is given up, and
  * for a finger the field has it before the tap is over, without which an iPhone
  * leaves its keyboard down; and the field words are looked for in stays in the
- * window as the page goes to what is found.
+ * window as the page goes to what is found, its button beside it (T-1301).
  *
  * Every case runs once as the page is, and once more for each fault, which
  * takes away what keeps it and has to turn it red.
@@ -298,7 +298,7 @@ const SIDEWAYS = { ...PHONE, width: 750, height: 338 };
 const SIDEWAYS_LEFT = 106;
 
 /** "Comment on…" from the ⋯ of a page scrolled down, by a finger, sideways. */
-async function findSideways(page) {
+async function findSideways(page, left = SIDEWAYS_LEFT) {
   await evaluate(page, () => {
     dispatchEvent(new WheelEvent("wheel"));
     scrollTo(0, 1500);
@@ -319,7 +319,7 @@ async function findSideways(page) {
       Object.defineProperty(visualViewport, "height", { get: () => left });
       visualViewport.dispatchEvent(new Event("resize"));
     },
-    SIDEWAYS_LEFT,
+    left,
   );
   await sleep(400);
 }
@@ -363,6 +363,60 @@ const CASES = [
       },
     },
   },
+  // The finder hangs over the toolbar, in the 43px above it. Its button was cut
+  // off there, and a finger on it reached that toolbar (T-1301).
+  ...["default", "luna-desk"].flatMap((theme) =>
+    [SIDEWAYS_LEFT, 90].map((left) => ({
+      name: `the-finder's-button-in-${theme}-with-${left}px-left`,
+      // Not of a version that has a newer one: the notice of that lies over all
+      // there is to see of so low a window.
+      search: "?file=design.md",
+      ready: DOCUMENT,
+      viewport: SIDEWAYS,
+      touch: true,
+      script: `localStorage.setItem("todou-theme", ${JSON.stringify(JSON.stringify({ ui: { theme, mode: "light" } }))});`,
+      run: async (page) => {
+        await findSideways(page, left);
+        await page.send("Input.insertText", { text: "3" });
+        await sleep(700);
+        const saw = await evaluate(page, () => {
+          const field = document.querySelector("[aria-label='Lines or words']");
+          const button = field.form.querySelector("[type=submit]");
+          const box = (el) => {
+            const { left, top, right, bottom } = el.getBoundingClientRect();
+            const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+            return {
+              at: [left, top, right, bottom].map(Math.round),
+              isHit: el.contains(document.elementFromPoint(x, y)),
+              isWhole:
+                bottom <=
+                el.closest("[role=dialog]").getBoundingClientRect().bottom,
+              x,
+              y,
+            };
+          };
+          return { field: box(field), button: box(button) };
+        });
+        await touch(page, saw.button);
+        await sleep(600);
+        const has = await evaluate(
+          page,
+          () => document.activeElement.ariaLabel,
+        );
+        const isIn = ({ at, isHit, isWhole }) =>
+          isHit && isWhole && at[1] >= 0 && at[3] <= left;
+        return {
+          ok: isIn(saw.field) && isIn(saw.button) && has === "Spec comment",
+          saw: { field: saw.field.at, button: saw.button.at, has },
+        };
+      },
+      faults: {
+        "under-the-field": {
+          css: ".todou-passage-finder-form{display:block!important}.todou-passage-finder-foot{padding-top:8px!important}",
+        },
+      },
+    })),
+  ),
   {
     // What opened it is not to be pressed there, so it is to the next thing.
     name: "a-line-given-up-keeps-the-focus",

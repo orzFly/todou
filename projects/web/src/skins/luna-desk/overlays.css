@@ -925,6 +925,13 @@
   .orz-popover-content:not(.orz-filter-menu-content) {
     padding: 6px;
   }
+  /* Its toolbar stands 9px higher in this skin, and a window that is low has as
+     much less over that: the field and its button, no room round them (T-1301). */
+  @media (max-height: 26rem) {
+    .orz-popover-content.todou-passage-finder {
+      padding-block: 0;
+    }
+  }
   .orz-info-popover-trigger {
     color: var(--b);
   }

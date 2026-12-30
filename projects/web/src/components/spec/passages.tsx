@@ -219,7 +219,7 @@ export function PassageFinder({
       <PopoverContent
         align="end"
         aria-label="Comment on a passage"
-        className="todou-passage-finder w-80"
+        className="todou-passage-finder"
         onOpenAutoFocus={() => {
           staged.current = false;
         }}
@@ -267,6 +267,7 @@ function FinderForm({
 
   return (
     <form
+      className="todou-passage-finder-form"
       onSubmit={(event) => {
         event.preventDefault();
         if (match === undefined) return;
