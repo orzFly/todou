@@ -25,6 +25,7 @@ type Card = {
   asked: number[];
   noted: number[];
   spec: number;
+  plan: string;
   edges: number[];
   trashed: boolean;
 };
@@ -83,6 +84,7 @@ export async function randomHistory(input: {
       asked: [],
       noted: [],
       spec: 0,
+      plan: "",
       edges: [],
       trashed: false,
     });
@@ -95,9 +97,10 @@ export async function randomHistory(input: {
 
   const create = async (who: TodouClient) => {
     const slug = pick(input.slugs);
+    const untitled = next() < 0.3;
     const issue = await who.createIssue(slug, {
-      title: `card ${int(1, 999)}`,
-      body: pick(["", "a body", "another body"]),
+      title: untitled ? "" : `card ${int(1, 999)}`,
+      body: untitled ? "a body" : pick(["", "a body", "another body"]),
       ...(next() < 0.4 ? { status_id: pick(statuses.get(slug) ?? []) } : {}),
       label_ids: next() < 0.3 ? [pick(labels.get(slug) ?? [])] : [],
       assignee_ids: next() < 0.3 ? [pick(ids)] : [],
@@ -128,10 +131,18 @@ export async function randomHistory(input: {
       weight: 5,
       run: (who, card) =>
         who.updateIssue(...at(card), {
-          title: `title ${int(1, 4)}`,
+          // Refused on a card that has no body either.
+          title: next() < 0.2 ? "" : `title ${int(1, 4)}`,
           status_id: statusOf(card),
           label_ids: next() < 0.5 ? [labelOf(card)] : [],
           assignee_ids: next() < 0.5 ? [pick(ids)] : [],
+        }),
+    },
+    title: {
+      weight: 4,
+      run: (who, card) =>
+        who.updateIssue(...at(card), {
+          title: next() < 0.4 ? "" : `title ${int(1, 4)}`,
         }),
     },
     body: {
@@ -246,8 +257,9 @@ export async function randomHistory(input: {
     push: {
       weight: 4,
       run: async (who, card) => {
+        card.plan = `plan ${int(1, 5)}\nline two\n`;
         const pushed = await who.pushSpec(...at(card), {
-          files: [{ path: "plan.md", body: `plan ${int(1, 5)}\nline two\n` }],
+          files: [{ path: "plan.md", body: card.plan }],
         });
         card.spec = pushed.version;
       },
@@ -284,11 +296,17 @@ export async function randomHistory(input: {
           : who.resolveSpecComments(...at(card), [pick(card.noted)]),
     },
     withdraw: {
-      weight: 1,
-      run: (who, card) =>
-        card.spec === 0
-          ? create(who)
-          : who.withdrawSpec(...at(card), { version: card.spec }),
+      weight: 2,
+      run: async (who, card) => {
+        if (card.spec === 0) return create(who);
+        await who.withdrawSpec(...at(card), { version: card.spec });
+        if (next() < 0.3) return;
+        // As it was: a new version in which no file differs.
+        const pushed = await who.pushSpec(...at(card), {
+          files: [{ path: "plan.md", body: card.plan }],
+        });
+        card.spec = pushed.version;
+      },
     },
     attach: {
       weight: 3,

@@ -4,4 +4,4 @@
  * (`project_meta.insights_version`), and one that is behind is filled in again
  * at the next start, or at the first read if that comes sooner (T-1226).
  */
-export const INSIGHTS_VERSION = 1;
+export const INSIGHTS_VERSION = 2;

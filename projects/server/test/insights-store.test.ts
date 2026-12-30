@@ -403,6 +403,36 @@ describe("what the insights are counted from (T-1226)", () => {
       expect(await versionOf(home)).toBe(INSIGHTS_VERSION);
     });
 
+    it("gains what version 1 left out: a first title, one taken away, a withdrawn spec pushed again (T-1303)", async () => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const { id, number } = await alice.client.createIssue("home", {
+        title: "",
+        body: "a body",
+        assignee_ids: [],
+        label_ids: [],
+      });
+      const files = [{ path: "plan.md", body: "a plan" }];
+      await alice.client.pushSpec("home", number, { files });
+      await alice.client.withdrawSpec("home", number, { version: 1 });
+      await bob.client.updateIssue("home", number, { title: "a title" });
+      await bob.client.updateIssue("home", number, { title: "" });
+      await bob.client.pushSpec("home", number, { files });
+      const written = await evidenceOf(home.db, id);
+      // Alice's are the card and the first push, and not her withdrawal.
+      const [a, b] = [alice.id, bob.id];
+      expect(written.map((row) => row.actor)).toEqual([a, a, b, b, b]);
+      await home.db
+        .delete(activityEvidence)
+        .where(eq(activityEvidence.actorId, bob.id));
+      await home.db
+        .update(projectMeta)
+        .set({ insightsVersion: 1 })
+        .where(eq(projectMeta.projectId, home.row.id));
+      await ensureFilled(t.ctx, home.row);
+      expect(await evidenceOf(home.db, id)).toEqual(written);
+      expect(await versionOf(home)).toBe(INSIGHTS_VERSION);
+    });
+
     it("is taken up where a fill was cut short", async () => {
       vi.spyOn(console, "log").mockImplementation(() => {});
       await busy(30);

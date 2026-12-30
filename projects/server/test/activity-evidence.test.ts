@@ -60,6 +60,8 @@ const cases: [string, string, unknown, boolean][] = [
     true,
   ],
   ["title", "title_changed", { from: "Before", to: "After" }, true],
+  ["first title", "title_changed", { from: "", to: "After" }, true],
+  ["title taken away", "title_changed", { from: "Before", to: "" }, true],
   [
     "label",
     "label_added",
@@ -215,7 +217,8 @@ const cases: [string, string, unknown, boolean][] = [
   ["metadata", "metadata_changed", {}, false],
   ["unchanged title", "title_changed", { from: "same", to: "same" }, false],
   ["missing title source", "title_changed", { to: "After" }, false],
-  ["empty title", "title_changed", { from: "Before", to: "" }, false],
+  ["null title source", "title_changed", { from: null, to: "After" }, false],
+  ["no title either side", "title_changed", { from: "", to: "" }, false],
   [
     "same status id despite name change",
     "closed",
@@ -238,9 +241,17 @@ const cases: [string, string, unknown, boolean][] = [
     false,
   ],
   [
-    "empty spec push",
+    "withdrawn spec pushed again as it was",
     "spec_pushed",
-    { version: 1, message: null, added: [], changed: [], removed: [] },
+    { version: 2, message: null, added: [], changed: [], removed: [] },
+    true,
+  ],
+  ["question withdrawn", "question_withdrawn", { comment_id: 99 }, false],
+  ["spec withdrawn", "spec_withdrawn", { version: 1, reason: null }, false],
+  [
+    "attachment deleted",
+    "attachment_deleted",
+    { attachment: { id: 2, filename: "a", size: 1 } },
     false,
   ],
   [
@@ -371,6 +382,9 @@ describe("what counts as activity", () => {
       false,
     ],
     ["same title", "title_changed", { from: "same", to: "same" }, false],
+    ["first title", "title_changed", { from: "", to: "After" }, false],
+    ["title taken away", "title_changed", { from: "Before", to: "" }, false],
+    ["null title source", "title_changed", { from: null, to: "a" }, true],
     ["same status", "status_changed", { from, to: from }, false],
     [
       "empty spec diff",

@@ -95,16 +95,16 @@ function questionAnswered(p: Payload): Verdict {
   return judged(p.via === "answer" || p.via === "hide", p.via === "answer");
 }
 
-function specPushed(p: Payload): Verdict {
-  const files = [p.added, p.changed, p.removed];
-  return judged(
+// All three lists are empty when a withdrawn version is pushed again as it was.
+// That counts: it is up for review once more. Any other push without a change
+// writes no event.
+const specPushed = (p: Payload) =>
+  judged(
     onlyKeys(p, ["version", "message", "added", "changed", "removed"]) &&
       isId(p.version) &&
       (p.message === null || isString(p.message)) &&
-      files.every((list) => listOf(list, isString)),
-    files.some((list) => Array.isArray(list) && list.length > 0),
+      [p.added, p.changed, p.removed].every((list) => listOf(list, isString)),
   );
-}
 
 const VERDICTS: readonly unknown[] = ["approve", "request_changes", "comment"];
 
@@ -135,8 +135,9 @@ const opened = (p: Payload) =>
         listOf(p.assignees, isUser)),
   );
 
+// Empty on a card without a title (T-785), so on either side.
 const titleChanged = (p: Payload) =>
-  judged(isText(p.from) && isText(p.to), p.from !== p.to);
+  judged(isString(p.from) && isString(p.to), p.from !== p.to);
 
 const attachmentAdded = ({ attachment }: Payload) =>
   judged(
