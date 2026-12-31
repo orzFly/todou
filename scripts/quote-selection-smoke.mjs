@@ -98,7 +98,8 @@ function placeOf(words, edge, shows = false, scope = null) {
   const texts = [];
   const visit = (node) => {
     if (node.nodeType === Node.TEXT_NODE) texts.push(node);
-    for (const kid of (node.shadowRoot ?? node).childNodes) visit(kid);
+    const kids = node.assignedNodes?.({ flatten: true });
+    for (const kid of kids ?? (node.shadowRoot ?? node).childNodes) visit(kid);
   };
   visit(
     document.querySelector(
@@ -354,6 +355,97 @@ async function linesSaid(page, wanted) {
   return saw;
 }
 
+const chord = async (page, letter, modifiers = 0) => {
+  for (const type of ["keyDown", "keyUp"])
+    await page.send("Input.dispatchKeyEvent", {
+      type,
+      key: letter,
+      code: `Key${letter.toUpperCase()}`,
+      windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0),
+      modifiers,
+    });
+};
+
+/** One browser has one clipboard: what copies waits for one another. */
+let clipboard = Promise.resolve();
+
+/**
+ * What is copied once `pick` has picked it, which is what the reader sees
+ * picked. `toString` goes by the document's order, and tells of a comment
+ * between two lines of a file what is drawn over it.
+ */
+function copiedOf(page, pick) {
+  const CONTROL = 2;
+  const inField = (text) =>
+    evaluate(
+      page,
+      (text) => {
+        const field = document.createElement("textarea");
+        field.id = "copied";
+        field.style = "position: fixed; top: 0; left: 0; width: 40px";
+        field.value = text;
+        document.body.append(field);
+        field.select();
+      },
+      text,
+    );
+  const taken = () =>
+    evaluate(page, () => {
+      const field = document.querySelector("#copied");
+      field.remove();
+      return field.value.replace(/\s+/g, " ").trim();
+    });
+  const mine = clipboard.then(async () => {
+    // Or what was copied before is taken for this, had nothing been picked.
+    await inField("nothing");
+    await chord(page, "c", CONTROL);
+    await sleep(60);
+    await taken();
+    await pick();
+    await chord(page, "c", CONTROL);
+    await sleep(60);
+    await inField("");
+    await chord(page, "v", CONTROL);
+    await sleep(60);
+    return taken();
+  });
+  clipboard = mine.catch(() => {});
+  return mine;
+}
+
+/**
+ * The source of a spec with comments on it, in the page. `Early` is under line
+ * 29 of the first version; of the second, held against that one, `Later` is
+ * under line 29 and `Lower` under 31.
+ */
+const IN_THE_SOURCE = {
+  before: async (at) => {
+    await at.pushSpec(documentOf(true));
+    await at.noteSpec(1, { 29: at.say("Early") });
+  },
+  first: async (page, at, stack) => {
+    const spec = `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec`;
+    await page.navigate(spec);
+    const way = ["button, [role=radio], [role=tab], a", "Source"];
+    await until(page, "the new page", middleOf, ...way);
+    await pageAtRest(page);
+    await click(page, await evaluate(page, middleOf, ...way));
+    await IN_THE_SOURCE.isDrawn(page, "earlyend");
+  },
+  second: async (page, at, stack) => {
+    await at.pushSpec(documentOf(false));
+    await at.noteSpec(2, { 29: at.say("Later"), 31: at.say("Lower") });
+    const spec = `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec`;
+    await page.navigate(`${spec}?v=2&compare=1&view=source`);
+    await IN_THE_SOURCE.isDrawn(page, "lowerend");
+  },
+  isDrawn: async (page, word) => {
+    const there = [placeOf, word, "start", true, "diffs-container"];
+    await until(page, "the new page", ...there);
+    await pageAtRest(page);
+  },
+};
+
 /** What a comment on a spec is begun on, by the head and the quote of its box. */
 const begun = (page) =>
   atRest(page, "the box for the comment", () =>
@@ -364,6 +456,18 @@ const begun = (page) =>
       return lines && { lines, quote: quote?.innerText };
     }),
   );
+
+/** What `c` begins one on, which is then given up. */
+async function begunByKey(page) {
+  await chord(page, "c");
+  const got = await begun(page).catch(({ message }) => message);
+  await evaluate(page, () =>
+    document.querySelector("[aria-label='cancel comment']")?.click(),
+  );
+  await letGo(page);
+  return got;
+}
+
 /** What the comment box has once `markdown` is quoted in it. */
 const quoteOf = (markdown) =>
   `${markdown
@@ -908,6 +1012,36 @@ const CASES = [
     },
   },
   {
+    // What three clicks take is put right in the next frame, and on a busy
+    // machine the fourth comes before that: it took what the browser had left
+    // for its own, and no bar came (T-1316).
+    name: "four-clicks-before-the-page-is-drawn",
+    before: async (at) => {
+      await at.describe("Its own text.");
+      await at.pushSpec("# Design\n");
+    },
+    script: `{
+      const { requestAnimationFrame } = window;
+      window.requestAnimationFrame = (draw) =>
+        window.isBusy
+          ? setTimeout(() => requestAnimationFrame(draw), 200)
+          : requestAnimationFrame(draw);
+    }`,
+    run: async (page) => {
+      const [place] = await placesOf(page, "own text", "own text", "body");
+      await evaluate(page, () => {
+        window.isBusy = true;
+      });
+      await click(page, { ...place, x: place.x + 6 }, 4);
+      await evaluate(page, () => {
+        window.isBusy = false;
+      });
+      const got = await byBar(page).catch(({ message }) => message);
+      return { ok: got === quoteOf("Its own text."), saw: got };
+    },
+    faults: { "as-the-browser-ends-it": { script: LEFT_AS_IT_IS } },
+  },
+  {
     // orz takes a paragraph whole only in a region that a bar may come up
     // over, and there is none for any of these (T-1313).
     name: "three-clicks-in-a-question",
@@ -1106,19 +1240,8 @@ const CASES = [
       ]) {
         const [place] = await placesOf(page, word, word, file);
         await click(page, { ...place, x: place.x + 6 }, 3);
-        for (const type of ["keyDown", "keyUp"])
-          await page.send("Input.dispatchKeyEvent", {
-            type,
-            key: "c",
-            code: "KeyC",
-            windowsVirtualKeyCode: 67,
-          });
-        const got = await begun(page).catch(({ message }) => message);
+        const got = await begunByKey(page);
         if (JSON.stringify(got) !== JSON.stringify(wanted)) saw[word] = got;
-        await evaluate(page, () =>
-          document.querySelector("[aria-label='cancel comment']")?.click(),
-        );
-        await letGo(page);
       }
       return { ok: Object.keys(saw).length === 0, saw };
     },
@@ -1127,6 +1250,88 @@ const CASES = [
         module: "src/lib/source-passages.ts",
         from: "pickedIn(document.body, ends, root) ?? ends",
         to: "ends",
+      },
+    },
+  },
+  {
+    // A comment stands in a slot between the lines, and the lines are in the
+    // shadow root: where three clicks end was told the wrong way round (T-1316).
+    name: "three-clicks-in-a-comment-between-the-lines",
+    before: IN_THE_SOURCE.before,
+    run: async (page, at, stack) => {
+      const saw = {};
+      const look = async (word) => {
+        const last = `${word.toLowerCase()}end`;
+        for (const words of [`${word} one`, `then ${last}`, last]) {
+          const [place] = await placesOf(page, words, words, "diffs-container");
+          const text = await copiedOf(page, async () => {
+            await click(page, { ...place, x: place.x + 6 }, 3);
+            await drawn(page);
+          });
+          const isWhole =
+            text.startsWith(`${word} one`) && text.endsWith(`${last}.`);
+          if (!isWhole) saw[words] = text;
+          await evaluate(page, () => getSelection().removeAllRanges());
+        }
+      };
+      await IN_THE_SOURCE.first(page, at, stack);
+      await look("Early");
+      await IN_THE_SOURCE.second(page, at, stack);
+      await look("Later");
+      await look("Lower");
+      return { ok: Object.keys(saw).length === 0, saw };
+    },
+    faults: { "left-as-it-is": { script: LEFT_AS_IT_IS } },
+  },
+  {
+    name: "a-drag-between-a-comment-and-the-lines",
+    before: IN_THE_SOURCE.before,
+    run: async (page, at, stack) => {
+      const saw = {};
+      const look = async (first, last, wanted) => {
+        for (const backwards of [false, true]) {
+          const [from, to] = await placesOf(
+            page,
+            first,
+            last,
+            "diffs-container",
+          );
+          await (backwards ? drag(page, to, from) : drag(page, from, to));
+          await drawn(page);
+          const got = await begunByKey(page);
+          if (JSON.stringify(got) !== JSON.stringify(wanted))
+            saw[`${first}, ${backwards ? "up" : "down"}`] = got;
+        }
+      };
+      const left = { lines: "L29", quote: "Left one leftend." };
+      await IN_THE_SOURCE.first(page, at, stack);
+      await look("Left one", "earlyend", left);
+      await look("Early one", "aboveend", {
+        lines: "L31–33",
+        quote: "Gone one goneend.\n\nAbove one aboveend.",
+      });
+      await IN_THE_SOURCE.second(page, at, stack);
+      await look("Left one", "laterend", left);
+      const above = { lines: "L31", quote: "Above one aboveend." };
+      await look("then laterend", "aboveend", above);
+      await look("Later one", "Lower one", above);
+      return { ok: Object.keys(saw).length === 0, saw };
+    },
+    faults: {
+      "in-the-order-of-the-document": {
+        module: "src/lib/source-passages.ts",
+        from: "from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_PRECEDING",
+        to: "false",
+      },
+      "from-a-line-alone": {
+        module: "src/lib/source-passages.ts",
+        from: "over.collapsed) return null;",
+        to: "over.collapsed || !shadow.contains(over.startContainer)) return null;",
+      },
+      "with-the-comments": {
+        module: "src/lib/source-passages.ts",
+        from: "pickedIn(document.body, ends, root)",
+        to: "pickedIn(document.body, ends)",
       },
     },
   },
@@ -1816,15 +2021,25 @@ async function seed(stack) {
       send("POST", `${issues}/${card.number}/spec/push`, {
         files: [{ path: "design.md", body }],
       });
+    /** What is said of a version, by the line it is said of. */
+    const noteSpec = (version, said) =>
+      send("POST", `${issues}/${card.number}/spec/reviews`, {
+        version,
+        verdict: "comment",
+        comments: Object.entries(said).map(([line, body]) => ({
+          anchor: {
+            path: "design.md",
+            version,
+            line_start: Number(line),
+            line_end: Number(line),
+          },
+          body,
+        })),
+      });
     /** A document of one paragraph, and what is said of it. */
     const reviewSpec = async (paragraph, said) => {
       await pushSpec(`# Design\n\n${paragraph}\n\nThe end.\n`);
-      const anchor = { path: "design.md", version: 1, line_start: 3 };
-      await send("POST", `${issues}/${card.number}/spec/reviews`, {
-        version: 1,
-        verdict: "comment",
-        comments: [{ anchor: { ...anchor, line_end: 3 }, body: said }],
-      });
+      await noteSpec(1, { 3: said });
     };
     const { id, body } = await post(
       BODY.replace("{card}", `#${other.number}`)
@@ -1848,6 +2063,7 @@ async function seed(stack) {
       say,
       ask,
       pushSpec,
+      noteSpec,
       reviewSpec,
       body,
       ref,

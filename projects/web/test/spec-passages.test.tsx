@@ -561,6 +561,60 @@ describe("the place in the source", () => {
     root.remove();
   });
 
+  // The rows are in the shadow root, and so ahead of every comment between
+  // them in the order a browser tells the ends of a selection in (T-1316).
+  it("takes the lines between two ends, either of them in a comment", () => {
+    const { surface, root } = diff();
+    const rows = surface
+      .stops()
+      .flatMap(({ el, lines }) => (lines ? [el] : []));
+    const host = root.querySelector("diffs-container");
+    // Not in the order they are drawn in: they are as they were written.
+    const [low, high] = [2, 0].map((row) => {
+      const note = document.createElement("div");
+      note.setAttribute("slot", `after-${row}`);
+      note.textContent = "A comment.";
+      host?.append(note);
+      const under = document.createElement("div");
+      under.innerHTML = `<slot name="after-${row}"></slot>`;
+      // happy-dom draws a slot's own and has no way back from them to it.
+      Object.defineProperty(note, "assignedSlot", { value: under.firstChild });
+      rows[row]?.after(under);
+      return note.firstChild as Text;
+    });
+    const label = (
+      from: Node | null | undefined,
+      to: Node | null | undefined,
+    ) => {
+      vi.spyOn(window, "getSelection").mockReturnValue({
+        getComposedRanges: () => [
+          {
+            startContainer: from,
+            startOffset: 2,
+            endContainer: to,
+            endOffset: 4,
+            collapsed: false,
+          },
+        ],
+      } as unknown as Selection);
+      return surface.selected?.()?.target.label;
+    };
+    const [five, , sixth, seven] = rows.map((el) => el.firstChild);
+    expect(label(five, high)).toBe("L5");
+    // From the comment under 5 down, and from the one under 6.
+    expect(label(sixth, high)).toBe("L6");
+    expect(label(seven, high)).toBe("L6–7");
+    expect(label(seven, low)).toBe("L7");
+    expect(label(five, low)).toBe("L5–6");
+    // From the one to the other, whichever was written first.
+    expect(label(low, high)).toBe("L6");
+    expect(label(high, low)).toBe("L6");
+    // In a comment alone there is no line.
+    expect(label(high, high)).toBeUndefined();
+    vi.restoreAllMocks();
+    root.remove();
+  });
+
   it("opens folded lines on the bar that is seen", () => {
     const { surface, drawn, root } = diff();
     const [fold] = surface.stops();

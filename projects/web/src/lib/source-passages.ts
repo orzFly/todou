@@ -1,5 +1,5 @@
 import { formatAnchorRange } from "@todou/shared";
-import { pickedIn } from "./quote-selection.ts";
+import { pickedIn, type SelectionEnds } from "./quote-selection.ts";
 import type {
   PassageMatch,
   PassageStop,
@@ -42,6 +42,27 @@ export const PASSAGE_ROWS_CSS = `
 `;
 
 const MOST_MATCHES = 500;
+
+/**
+ * The ends with the one first that is drawn first. A browser tells them in the
+ * document's order, and there every row, in the shadow root, is ahead of all
+ * the comments between the rows (T-1316).
+ */
+function asDrawn(
+  shadow: ShadowRoot | null | undefined,
+  { start, end }: SelectionEnds,
+): SelectionEnds {
+  const [from, to] = [start, end].map(({ node }) => {
+    const own = node instanceof Element ? node : node.parentElement;
+    return own?.closest("[slot]")?.assignedSlot ?? node;
+  }) as [Node, Node];
+  // Of a place outside the file the two orders are the same.
+  return shadow?.contains(from) &&
+    shadow.contains(to) &&
+    from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_PRECEDING
+    ? { start: end, end: start }
+    : { start, end };
+}
 
 /** Frames to wait for a line pierre has still to draw. */
 const PATIENCE = 30;
@@ -202,14 +223,14 @@ export function sourcePassages({
           ? selection.getComposedRanges({ shadowRoots: [shadow] })
           : [];
       if (over === undefined || over.collapsed) return null;
-      if (!shadow?.contains(over.startContainer)) return null;
-      const ends = {
+      const ends = asDrawn(shadow, {
         start: { node: over.startContainer, offset: over.startOffset },
         end: { node: over.endContainer, offset: over.endOffset },
-      };
+      });
       // All of the page, for a drag that goes on past the file is on no one.
-      // Of the file's own only its rows, which are in the shadow root: WebKit
-      // goes on over the comments under a line, that are beside it.
+      // Of the file's own only its rows, which are in the shadow root, and not
+      // the comments between them, where a drag may start or end as well, and
+      // over which WebKit goes on from the line above.
       const { start, end } = pickedIn(document.body, ends, root) ?? ends;
       const all = stops();
       const from = all.findIndex(({ el }) => el.contains(start.node));
