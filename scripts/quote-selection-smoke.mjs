@@ -892,6 +892,9 @@ const CASES = [
         const got = await byBar(page).catch(({ message }) => message);
         saw[words] = got === quoteOf(wanted) ? "quoted" : { got, wanted };
         await letGo(page);
+        // The box folds as it is left, and moves the page under the clicks.
+        await evaluate(page, () => document.activeElement?.blur());
+        await pageAtRest(page);
       }
       return { ok: Object.values(saw).every((is) => is === "quoted"), saw };
     },
