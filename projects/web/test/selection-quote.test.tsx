@@ -31,7 +31,7 @@ function Entry({ id, body }: { id: string; body: string }) {
   );
 }
 
-/** An action's row: the author's name, then the sentence inline after it. */
+/** An action's row: the author's name, the sentence inline after it, its time. */
 function ActionRow({ id, body }: { id: string; body: string }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const quoteRow = useQuoteRow(body, bodyRef);
@@ -42,7 +42,9 @@ function ActionRow({ id, body }: { id: string; body: string }) {
         <MarkdownView source={null} slug="p" issueNumber={1} host={QUOTE_HOST}>
           {body}
         </MarkdownView>
-      </div>
+      </div>{" "}
+      <button type="button">(edited)</button>
+      <a href="#1">12:00</a>
     </div>
   );
 }
@@ -204,6 +206,22 @@ describe("floating Quote reply (T-723)", () => {
     select(sentence, 0, sentence, 6);
     fireEvent.click(await view.findByRole("button", { name: "Quote reply" }));
     expect(onQuote).toHaveBeenCalledWith("thinks");
+  });
+
+  it("quotes an action that three clicks took, which end at its time (T-1314)", async () => {
+    const { view, onQuote } = mount();
+    const row = await rendered(view, "action");
+    select(textOf(row, "p[data-loc]"), 0, textOf(row, "a"), 0);
+    fireEvent.click(await view.findByRole("button", { name: "Quote reply" }));
+    expect(onQuote).toHaveBeenCalledWith("thinks it ends mid-row");
+  });
+
+  it("stays away when the selection reaches an action's time", async () => {
+    const { view } = mount();
+    const row = await rendered(view, "action");
+    select(textOf(row, "p[data-loc]"), 0, textOf(row, "a"), 2);
+    await settle();
+    expect(view.queryByRole("button", { name: "Quote reply" })).toBeNull();
   });
 
   it("stays away when the selection reaches an action's author", async () => {

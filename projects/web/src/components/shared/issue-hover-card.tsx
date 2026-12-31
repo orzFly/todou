@@ -24,6 +24,7 @@ import {
 import { IssueTitle, untitledLine } from "@/components/shared/issue-title.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { WholeParagraphsBlock } from "@/components/shared/whole-paragraphs.tsx";
 import { useIssueImages } from "@/lib/external-content.ts";
 
 /**
@@ -154,10 +155,10 @@ function IssueBody({ slug, number }: { slug: string; number: number }) {
     // No `issueNumber`: rich attachment references would fetch the issue's
     // attachment list, a second request behind the one the reader asked for.
     // Images keep rendering — a download URL serves the bytes either way.
-    <div className="max-h-56 overflow-y-auto overscroll-contain">
+    <WholeParagraphsBlock className="max-h-56 overflow-y-auto overscroll-contain">
       <MarkdownView source={images} slug={slug}>
         {issue.data.body}
       </MarkdownView>
-    </div>
+    </WholeParagraphsBlock>
   );
 }

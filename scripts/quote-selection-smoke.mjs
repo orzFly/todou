@@ -90,14 +90,21 @@ graph TD; Start-->Stop
 
 The last words of it.`;
 
-/** Where `words` is drawn, shadow roots included; `shows` scrolls to it. */
-function placeOf(words, edge, shows = false) {
+/**
+ * Where `words` is drawn, shadow roots included; `shows` scrolls to it. Of the
+ * comment that is quoted, or of all in the first that `scope` finds.
+ */
+function placeOf(words, edge, shows = false, scope = null) {
   const texts = [];
   const visit = (node) => {
     if (node.nodeType === Node.TEXT_NODE) texts.push(node);
     for (const kid of (node.shadowRoot ?? node).childNodes) visit(kid);
   };
-  visit(document.querySelector("#quoted-body, .todou-comment .orz-markdown"));
+  visit(
+    document.querySelector(
+      scope ?? "#quoted-body, .todou-comment .orz-markdown",
+    ),
+  );
   for (const text of texts) {
     const at = text.data.indexOf(words);
     if (at === -1 || !text.parentElement.checkVisibility()) continue;
@@ -165,11 +172,11 @@ const pageAtRest = (page) =>
   );
 
 /** Where the two are, once the page has scrolled to them and stands still. */
-async function placesOf(page, first, last) {
-  await evaluate(page, placeOf, last, "end", true);
+async function placesOf(page, first, last, scope = null) {
+  await evaluate(page, placeOf, last, "end", true, scope);
   return atRest(page, `"${last}"`, async () => [
-    await evaluate(page, placeOf, first, "start"),
-    await evaluate(page, placeOf, last, "end"),
+    await evaluate(page, placeOf, first, "start", false, scope),
+    await evaluate(page, placeOf, last, "end", false, scope),
   ]);
 }
 
@@ -368,6 +375,11 @@ const SPANS = {
   to: "rehypePlugins: [rehypeSourceLines]",
 };
 const SELECTION = "src/lib/quote-selection.ts";
+const NO_REGION = {
+  module: "src/components/shared/whole-paragraphs.tsx",
+  from: "return useSelectionRegion(null);",
+  to: "return () => {};",
+};
 const TIMELINE = "src/components/timeline/timeline.tsx";
 const IN_HAND = "src/lib/in-hand.ts";
 const GOES_DOWN = {
@@ -381,6 +393,36 @@ async function toEnd(page) {
     window.scrollTo(0, document.documentElement.scrollHeight),
   );
   await pageAtRest(page);
+}
+
+/**
+ * What three clicks at the first word of a paragraph that `at.say` wrote, and
+ * at its last, come to where there is nothing to do with it: all of it, and no
+ * bar. Chromium itself stops at the file or the person between the two.
+ */
+async function takenWhole(page, words, scope = "body") {
+  const saw = {};
+  for (const word of words)
+    for (const place of [`${word} one`, `${word.toLowerCase()}end`]) {
+      const [at] = await placesOf(page, place, place, scope);
+      await click(page, { ...at, x: at.x + 6 }, 3);
+      const { text, hasBar } = await atRest(page, "the selection", () =>
+        evaluate(
+          page,
+          (bar) => ({
+            text: String(getSelection()).replace(/\s+/g, " ").trim(),
+            hasBar: document.querySelector(bar) !== null,
+          }),
+          BAR,
+        ),
+      );
+      const isWhole =
+        text.startsWith(`${word} one`) &&
+        text.endsWith(`${word.toLowerCase()}end.`);
+      saw[place] = isWhole && !hasBar ? "whole" : { text, hasBar };
+      await evaluate(page, () => getSelection().removeAllRanges());
+    }
+  return { ok: Object.values(saw).every((is) => is === "whole"), saw };
 }
 
 /** The last comment's own menu, in sight. */
@@ -750,6 +792,137 @@ const CASES = [
     },
     faults: {
       "left-as-it-is": { script: LEFT_AS_IT_IS },
+    },
+  },
+  {
+    // Chromium ends three clicks on the last paragraph past the icon that the
+    // next thing opens with, and those on an action at its time (T-1314).
+    name: "three-clicks-with-an-icon-or-a-time-next",
+    before: async (at) => {
+      await at.describe("Its own text.");
+      await at.pushSpec("# Design\n");
+      at.acted = (await at.post(at.say("Acts"), { kind: "action" })).body;
+    },
+    run: async (page, at) => {
+      const saw = {};
+      for (const [words, wanted] of [
+        ["own text", "Its own text."],
+        ["actsend", at.acted],
+      ]) {
+        const [place] = await placesOf(page, words, words, "body");
+        await click(page, { ...place, x: place.x + 6 }, 3);
+        const got = await byBar(page).catch(({ message }) => message);
+        saw[words] = got === quoteOf(wanted) ? "quoted" : { got, wanted };
+        await letGo(page);
+      }
+      return { ok: Object.values(saw).every((is) => is === "quoted"), saw };
+    },
+    faults: {
+      "as-the-browser-ends-it": { script: LEFT_AS_IT_IS },
+      "by-where-the-end-is": {
+        module: SELECTION,
+        from: "return leavesIn(scope, ends).every(",
+        to: "return false && leavesIn(scope, ends).every(",
+      },
+    },
+  },
+  {
+    // orz takes a paragraph whole only in a region that a bar may come up
+    // over, and there is none for any of these (T-1313).
+    name: "three-clicks-in-a-question",
+    before: (at) => at.ask(at.say("Asks"), at.say("Tells")),
+    run: (page) => takenWhole(page, ["Asks", "Tells"]),
+    faults: { "in-no-region": NO_REGION },
+  },
+  {
+    name: "three-clicks-in-a-hover-card",
+    before: async (at) => {
+      const near = await at.post(at.say("Near"));
+      await at.post(`See #${at.card}#comment-${near.id} there.`);
+    },
+    run: async (page) => {
+      const link = await atRest(page, "the link", () =>
+        evaluate(
+          page,
+          middleOf,
+          ".todou-comment .orz-markdown a[href*='#comment-']",
+          null,
+          true,
+        ),
+      );
+      await page.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        ...link,
+      });
+      const card = "[data-radix-popper-content-wrapper]";
+      await until(page, "the card", placeOf, "nearend", "start", false, card);
+      return takenWhole(page, ["Near"], card);
+    },
+    faults: { "in-no-region": NO_REGION },
+  },
+  {
+    name: "three-clicks-on-a-spec",
+    before: (at) => at.reviewSpec(at.say("Spec"), at.say("Noted")),
+    run: async (page, at, stack) => {
+      await page.navigate(
+        `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec`,
+      );
+      const badge = ".todou-block-comment-trigger";
+      await until(page, "the new page", middleOf, badge, null, true);
+      await click(
+        page,
+        await atRest(page, "the note", () =>
+          evaluate(page, middleOf, badge, null),
+        ),
+      );
+      const list = ".todou-block-comment-list";
+      await until(page, "the notes", placeOf, "notedend", "start", false, list);
+      return takenWhole(page, ["Noted"], list);
+    },
+    faults: { "in-no-region": NO_REGION },
+  },
+  {
+    // One who may not comment has no bar, and the same three clicks.
+    name: "three-clicks-for-a-reader",
+    as: "reader",
+    before: async (at) => {
+      await at.describe(at.say("Described"));
+      await at.post(at.say("Commented"));
+    },
+    run: (page) => takenWhole(page, ["Described", "Commented"]),
+    faults: {
+      "nothing-without-a-comment-box": {
+        module: "src/components/timeline/selection-quote.tsx",
+        from: "const { available, quote } = useQuoteReply();",
+        to: "const { available, quote } = useQuoteReply(); if (!available) return null;",
+      },
+    },
+  },
+  {
+    name: "three-clicks-on-a-spec-for-a-reader",
+    as: "reader",
+    before: (at) => at.reviewSpec(at.say("Spec"), at.say("Noted")),
+    run: async (page, at, stack) => {
+      await page.navigate(
+        `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec`,
+      );
+      await until(
+        page,
+        "the new page",
+        placeOf,
+        "specend",
+        "start",
+        false,
+        "body",
+      );
+      return takenWhole(page, ["Spec"]);
+    },
+    faults: {
+      "nothing-for-who-may-not-comment": {
+        module: "src/components/spec/annotated-markdown.tsx",
+        from: "jsxDEV(SelectionAction,",
+        to: "jsxDEV(onStage === undefined ? () => null : SelectionAction,",
+      },
     },
   },
   {
@@ -1379,6 +1552,17 @@ async function seed(stack) {
   const me = await send("GET", "/me");
   await send("POST", "/projects", { slug: SLUG, name: "Q", description: "" });
   const issues = `/projects/${SLUG}/issues`;
+  const { id: reader } = await send("POST", "/agents", {
+    login: "newcomer",
+    display_name: "newcomer",
+  });
+  await send("POST", `/projects/${SLUG}/members`, {
+    login: "newcomer",
+    role: "reader",
+  });
+  const { token } = await send("POST", `/agents/${reader}/tokens`, {
+    name: "smoke",
+  });
   const other = await send("POST", issues, {
     title: "A card of another name",
     body: "",
@@ -1403,9 +1587,40 @@ async function seed(stack) {
       '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30"/>',
     );
     const comments = `${issues}/${card.number}/comments`;
-    const post = (body) => send("POST", comments, { body });
+    const post = (body, more) => send("POST", comments, { body, ...more });
     const edit = (id, body) => send("PATCH", `${comments}/${id}`, { body });
     const remove = (id) => send("DELETE", `${comments}/${id}`);
+    const describe = (text) =>
+      send("PATCH", `${issues}/${card.number}`, { body: text });
+    /** A paragraph with a file and a person between its first word and its last. */
+    const say = (word) =>
+      `${word} one [notes.txt](${note}) and @${me.login} then ${word.toLowerCase()}end.`;
+    const ask = (question, description) =>
+      post("To settle.", {
+        component: {
+          type: "questions",
+          questions: [
+            {
+              question,
+              options: [{ label: "This way", description }, { label: "That" }],
+            },
+          ],
+        },
+      });
+    const pushSpec = (body) =>
+      send("POST", `${issues}/${card.number}/spec/push`, {
+        files: [{ path: "design.md", body }],
+      });
+    /** A document of one paragraph, and what is said of it. */
+    const reviewSpec = async (paragraph, said) => {
+      await pushSpec(`# Design\n\n${paragraph}\n\nThe end.\n`);
+      const anchor = { path: "design.md", version: 1, line_start: 3 };
+      await send("POST", `${issues}/${card.number}/spec/reviews`, {
+        version: 1,
+        verdict: "comment",
+        comments: [{ anchor: { ...anchor, line_end: 3 }, body: said }],
+      });
+    };
     const { id, body } = await post(
       BODY.replace("{card}", `#${other.number}`)
         .replace("{me}", me.login)
@@ -1424,6 +1639,11 @@ async function seed(stack) {
       post,
       edit,
       remove,
+      describe,
+      say,
+      ask,
+      pushSpec,
+      reviewSpec,
       body,
       ref,
       file,
@@ -1431,48 +1651,68 @@ async function seed(stack) {
       mention,
     };
   };
-  return { cookie, cardOf };
+  return { cookie, token, cardOf };
 }
 
-async function once(browser, stack, { cookie, cardOf }, test, fault) {
+async function once(browser, stack, { cookie, token, cardOf }, test, fault) {
   const at = await cardOf();
+  await test.before?.(at);
+  const isReader = test.as === "reader";
   const context = await browser.newContext();
   try {
     const page = await context.newPage({
       viewport: { deviceScaleFactor: 1, ...(test.place ?? DESK) },
-      cookie: {
-        name: cookie.split("=")[0],
-        value: cookie.slice(cookie.indexOf("=") + 1),
-        url: stack.webUrl,
-      },
+      cookie: isReader
+        ? undefined
+        : {
+            name: cookie.split("=")[0],
+            value: cookie.slice(cookie.indexOf("=") + 1),
+            url: stack.webUrl,
+          },
       scripts: [test.script, fault?.script].filter(Boolean),
     });
+    if (isReader) {
+      await page.send("Network.enable");
+      await page.send("Network.setExtraHTTPHeaders", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+    }
     const rewrites = [test.rewrite, fault?.module && fault]
       .filter(Boolean)
       .map((rewrite) => ({ ...rewrite }));
     if (rewrites.length > 0) await rewriteModules(page, rewrites);
     await page.navigate(`${stack.webUrl}/projects/${SLUG}/issues/${at.card}`);
     for (const end = Date.now() + 30_000; ; await sleep(60)) {
-      const isDrawn = await evaluate(page, () => {
-        const body = document.querySelector(".todou-comment .orz-markdown");
-        return (
-          document.fonts.status === "loaded" &&
-          document.querySelectorAll(".todou-comment").length >= 2 &&
-          body.querySelector("[data-ref-chip]") !== null &&
-          body.querySelector("diffs-container") !== null &&
-          body.querySelector("[data-slot=content-loading]") === null &&
-          document.querySelector(".todou-composer .cm-content") !== null
-        );
-      }).catch(() => false);
+      const isDrawn = await evaluate(
+        page,
+        (isReader) => {
+          const body = document.querySelector(".todou-comment .orz-markdown");
+          return (
+            document.fonts.status === "loaded" &&
+            document.querySelectorAll(".todou-comment").length >= 2 &&
+            body.querySelector("[data-ref-chip]") !== null &&
+            body.querySelector("diffs-container") !== null &&
+            body.querySelector("[data-slot=content-loading]") === null &&
+            (isReader ||
+              document.querySelector(".todou-composer .cm-content") !== null)
+          );
+        },
+        isReader,
+      ).catch(() => false);
       if (isDrawn) break;
       if (Date.now() > end) throw new Error("the card was never drawn");
     }
     await pageAtRest(page);
-    if (rewrites.some(({ applied }) => !applied))
-      throw new Error(
-        `not in ${rewrites.find(({ applied }) => !applied).module} any more`,
-      );
-    return await test.run(page, at, stack);
+    const unmade = (isUnmade) => {
+      const { module } =
+        rewrites.find(({ applied }) => isUnmade(applied)) ?? {};
+      if (module) throw new Error(`not in ${module} any more`);
+    };
+    unmade((applied) => applied === false);
+    const result = await test.run(page, at, stack);
+    // By now the page of the spec as well, which a case goes on to.
+    unmade((applied) => !applied);
+    return result;
   } finally {
     await context.close();
   }

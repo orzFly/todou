@@ -194,6 +194,26 @@ function leavesIn(container: Element, { start, end }: SelectionEnds): Leaf[] {
 }
 
 /**
+ * Whether all the words of `scope` between the ends are of `container`, though
+ * an end may be past it: three clicks end at the start of whatever is next, the
+ * time of an action's row say (T-1314). What a button says is no words.
+ */
+export function isAllIn(
+  container: Element,
+  scope: Element,
+  ends: SelectionEnds,
+): boolean {
+  if (holds(container, ends.start.node) && holds(container, ends.end.node))
+    return true;
+  return leavesIn(scope, ends).every(
+    (leaf) =>
+      holds(container, leaf.node) ||
+      leaf.node.parentElement?.closest("button") != null ||
+      isUnselectable(leaf, scope),
+  );
+}
+
+/**
  * Whether the reader has something of the page selected. What is typed in a
  * field is not of the page, and a mere caret in one is told as a range with
  * ends on either side of it.

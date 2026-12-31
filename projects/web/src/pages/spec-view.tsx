@@ -99,6 +99,7 @@ import {
   SpecReturnLink,
 } from "@/components/shared/return-link.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { WholeParagraphs } from "@/components/shared/whole-paragraphs.tsx";
 import {
   type AnchorRange,
   AnnotatedMarkdown,
@@ -1533,25 +1534,27 @@ function SpecViewBody({
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="todou-spec-thread-list">
-                    {fileLevel.map((item) => (
-                      <UnplacedComment
-                        key={item.comment_id}
-                        slug={slug}
-                        issueNumber={issueNumber}
-                        item={item}
-                        onResolve={canResolve ? resolveComment : undefined}
-                        resolving={resolve.isPending}
-                      />
-                    ))}
-                    {fileLevelDrafts.map((draft) => (
-                      <DraftThread
-                        key={draft.id}
-                        slug={slug}
-                        issueNumber={issueNumber}
-                        draft={draft}
-                        place="file comment"
-                      />
-                    ))}
+                    <WholeParagraphs>
+                      {fileLevel.map((item) => (
+                        <UnplacedComment
+                          key={item.comment_id}
+                          slug={slug}
+                          issueNumber={issueNumber}
+                          item={item}
+                          onResolve={canResolve ? resolveComment : undefined}
+                          resolving={resolve.isPending}
+                        />
+                      ))}
+                      {fileLevelDrafts.map((draft) => (
+                        <DraftThread
+                          key={draft.id}
+                          slug={slug}
+                          issueNumber={issueNumber}
+                          draft={draft}
+                          place="file comment"
+                        />
+                      ))}
+                    </WholeParagraphs>
                   </CardContent>
                 </Card>
               )}
@@ -1642,31 +1645,33 @@ function SpecViewBody({
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="todou-spec-thread-list">
-                    {unplaced.map((item) => (
-                      <UnplacedComment
-                        key={item.comment_id}
-                        slug={slug}
-                        issueNumber={issueNumber}
-                        item={item}
-                        onResolve={canResolve ? resolveComment : undefined}
-                        resolving={resolve.isPending}
-                      />
-                    ))}
-                    {unplacedDrafts.map((draft) => (
-                      <DraftThread
-                        key={draft.id}
-                        slug={slug}
-                        issueNumber={issueNumber}
-                        draft={draft}
-                        place={
-                          <>
-                            <span>{placeOf(draft)}</span>
-                            <span className="todou-spec-tag">outdated</span>
-                          </>
-                        }
-                        quoted
-                      />
-                    ))}
+                    <WholeParagraphs>
+                      {unplaced.map((item) => (
+                        <UnplacedComment
+                          key={item.comment_id}
+                          slug={slug}
+                          issueNumber={issueNumber}
+                          item={item}
+                          onResolve={canResolve ? resolveComment : undefined}
+                          resolving={resolve.isPending}
+                        />
+                      ))}
+                      {unplacedDrafts.map((draft) => (
+                        <DraftThread
+                          key={draft.id}
+                          slug={slug}
+                          issueNumber={issueNumber}
+                          draft={draft}
+                          place={
+                            <>
+                              <span>{placeOf(draft)}</span>
+                              <span className="todou-spec-tag">outdated</span>
+                            </>
+                          }
+                          quoted
+                        />
+                      ))}
+                    </WholeParagraphs>
                   </CardContent>
                 </Card>
               )}

@@ -26,6 +26,7 @@ import {
 } from "@/components/shared/hover-preview.ts";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { WholeParagraphsBlock } from "@/components/shared/whole-paragraphs.tsx";
 import { useCommentImages } from "@/lib/external-content.ts";
 
 /**
@@ -95,11 +96,11 @@ export function SpecAnnotationHoverCard({
             // No `issueNumber`, as CommentHoverCard does: rich attachment
             // references would fetch the issue's attachment list, and a
             // preview a pointer sets off in passing must spend no request.
-            <div className="max-h-64 overflow-y-auto overscroll-contain">
+            <WholeParagraphsBlock className="max-h-64 overflow-y-auto overscroll-contain">
               <MarkdownView source={images} slug={slug}>
                 {annotation.body}
               </MarkdownView>
-            </div>
+            </WholeParagraphsBlock>
           )}
         </HoverDepth.Provider>
       </HoverCardContent>

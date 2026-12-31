@@ -2,12 +2,14 @@ import { referencesAsTyped, type SpecCommentItem } from "@todou/shared";
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
+import { useWholeParagraphs } from "@/components/shared/whole-paragraphs.tsx";
 import { useCommentImages } from "@/lib/external-content.ts";
 
 /**
@@ -123,9 +125,17 @@ function Body({
   useLayoutEffect(() => {
     if (inPage && box.current !== null) return watchTheEnd(box.current);
   }, [inPage, box]);
+  const region = useWholeParagraphs();
+  const setBox = useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el;
+      region(el);
+    },
+    [box, region],
+  );
   return (
     <div
-      ref={box}
+      ref={setBox}
       className={
         inPage
           ? "todou-spec-thread-body todou-spec-thread-body--place-page max-h-96 overflow-y-auto"

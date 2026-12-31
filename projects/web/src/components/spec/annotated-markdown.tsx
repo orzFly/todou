@@ -58,6 +58,7 @@ import {
   useRefRemarkPlugins,
 } from "@/components/shared/markdown-view.tsx";
 import { displayNameOf, UserChip } from "@/components/shared/user-chip.tsx";
+import { WholeParagraphs } from "@/components/shared/whole-paragraphs.tsx";
 import {
   AnnotationBody,
   DraftBody,
@@ -978,33 +979,34 @@ function AnnotatedDocument({
       ))}
       {room}
 
-      {onStage !== undefined && (
-        <SelectionAction<null>>
-          {(selection) => {
-            const own = passages?.ownTarget(selection) ?? null;
-            if (own !== null) {
-              return <PassageButton label={own.label} onClick={own.stage} />;
-            }
-            const anchor = anchorOf(selection);
-            if (anchor === null) return null;
-            return (
-              <OfferedPassage
-                label={formatAnchorRange({
-                  line_start: anchor.lineStart,
-                  line_end: anchor.lineEnd,
-                  col_start: anchor.colStart,
-                  col_end: anchor.colEnd,
-                })}
-                at={selection.start.node}
-                onClick={() => {
-                  onStage(anchor);
-                  selection.dismiss();
-                }}
-              />
-            );
-          }}
-        </SelectionAction>
-      )}
+      {/* For a reader who may not comment as well: it is what has three clicks
+          take a paragraph whole (T-1313). */}
+      <SelectionAction<null>>
+        {(selection) => {
+          if (onStage === undefined) return null;
+          const own = passages?.ownTarget(selection) ?? null;
+          if (own !== null) {
+            return <PassageButton label={own.label} onClick={own.stage} />;
+          }
+          const anchor = anchorOf(selection);
+          if (anchor === null) return null;
+          return (
+            <OfferedPassage
+              label={formatAnchorRange({
+                line_start: anchor.lineStart,
+                line_end: anchor.lineEnd,
+                col_start: anchor.colStart,
+                col_end: anchor.colEnd,
+              })}
+              at={selection.start.node}
+              onClick={() => {
+                onStage(anchor);
+                selection.dismiss();
+              }}
+            />
+          );
+        }}
+      </SelectionAction>
     </div>
   );
 }
@@ -1178,7 +1180,7 @@ const AnnotationChip = memo(function AnnotationChip({
         }}
         foot={foot}
       >
-        {comments}
+        <WholeParagraphs>{comments}</WholeParagraphs>
       </CommentsSheet>
     );
   }
@@ -1192,7 +1194,7 @@ const AnnotationChip = memo(function AnnotationChip({
         align="start"
         className="todou-spec-thread-list todou-block-comment-list max-h-96 w-102 overflow-y-auto"
       >
-        {comments}
+        <WholeParagraphs>{comments}</WholeParagraphs>
       </PopoverContent>
     </Popover>
   );

@@ -65,6 +65,7 @@ import { MarkdownEditor } from "@/components/shared/markdown-editor.tsx";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { useSayDone } from "@/components/shared/next-waiting.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { WholeParagraphsBlock } from "@/components/shared/whole-paragraphs.tsx";
 import type { Target } from "@/components/timeline/comment-item.tsx";
 import { useOpenQuestions } from "@/components/timeline/open-questions.tsx";
 import { useTimelineSettlement } from "@/components/timeline/timeline-answers.tsx";
@@ -343,7 +344,7 @@ export function QuestionsCard({
           </DelayedSkeleton>
         )}
       </QuestionsLid>
-      <div className="todou-questions-card-body">
+      <WholeParagraphsBlock className="todou-questions-card-body">
         {component.questions.map((q) => (
           <AnsweredQuestion
             key={q.key}
@@ -362,7 +363,7 @@ export function QuestionsCard({
             size="xs"
           />
         )}
-      </div>
+      </WholeParagraphsBlock>
     </Frame>
   );
 }
@@ -445,7 +446,7 @@ function SettledCard({
           <SettledAt at={created_at} />
         </ToolbarItemText>
       </QuestionsLid>
-      <div className="todou-questions-card-body">
+      <WholeParagraphsBlock className="todou-questions-card-body">
         {component.questions.map((q) => (
           <AnsweredQuestion
             key={q.key}
@@ -461,7 +462,7 @@ function SettledCard({
         {reason !== null && (
           <p className="todou-questions-card-note wrap-anywhere">— {reason}</p>
         )}
-      </div>
+      </WholeParagraphsBlock>
     </Frame>
   );
 }
@@ -522,7 +523,7 @@ function ReadOnlyQuestions({
       <QuestionsLid>
         <OpenTitle component={component}>Awaiting an answer</OpenTitle>
       </QuestionsLid>
-      <div className="todou-questions-card-body todou-questions-card-body--kind-form">
+      <WholeParagraphsBlock className="todou-questions-card-body todou-questions-card-body--kind-form">
         {component.questions.map((q) => (
           <QuestionForm
             key={q.key}
@@ -532,7 +533,7 @@ function ReadOnlyQuestions({
             draft={BLANK}
           />
         ))}
-      </div>
+      </WholeParagraphsBlock>
     </Frame>
   );
 }
@@ -712,7 +713,7 @@ function AnswerForm({
           Awaiting your answer
         </OpenTitle>
       </QuestionsLid>
-      <div className="todou-questions-card-body todou-questions-card-body--kind-form">
+      <WholeParagraphsBlock className="todou-questions-card-body todou-questions-card-body--kind-form">
         {component.questions.map((q) => (
           <QuestionForm
             key={q.key}
@@ -735,7 +736,7 @@ function AnswerForm({
           />
         ))}
         {refused.failures}
-      </div>
+      </WholeParagraphsBlock>
       <FrameBar side="bottom" aria-label="Answer">
         {!complete && !submit.isPending && (
           <ToolbarButton

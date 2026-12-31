@@ -9,7 +9,7 @@ import {
   useQuoteReply,
 } from "@/components/timeline/quote-reply.tsx";
 import { quotedMarkdown, type SourceSpan } from "@/lib/quote-cut.ts";
-import { holds, spanBetween } from "@/lib/quote-selection.ts";
+import { isAllIn, spanBetween } from "@/lib/quote-selection.ts";
 
 /** By the start of each selection, which is the same object while it stands. */
 const spans = new WeakMap<object, SourceSpan | null>();
@@ -19,14 +19,14 @@ const spans = new WeakMap<object, SourceSpan | null>();
  * code block may be drawn anew before the press, and an end that was in it is
  * nowhere then; and a selection is drawn again at every frame of a scroll.
  */
-function spanOf({ start, end, value }: TextSelection<QuoteRegion>) {
+function spanOf({ start, end, value, region }: TextSelection<QuoteRegion>) {
   let span = spans.get(start);
   if (span === undefined) {
     const body = value.element();
     // An action's region is its whole row, so a selection that reaches the
     // name beside the sentence is turned away here.
     span =
-      body !== null && holds(body, start.node) && holds(body, end.node)
+      body !== null && isAllIn(body, region, { start, end })
         ? spanBetween(body, value.body, { start, end })
         : null;
     spans.set(start, span);
@@ -41,10 +41,12 @@ function spanOf({ start, end, value }: TextSelection<QuoteRegion>) {
  */
 export function SelectionQuote() {
   const { available, quote } = useQuoteReply();
-  if (!available) return null;
   return (
     <SelectionAction<QuoteRegion>>
       {(selection) => {
+        // There all the same: it is what has three clicks take a paragraph
+        // whole (T-1313).
+        if (!available) return null;
         const { value, dismiss } = selection;
         const span = spanOf(selection);
         if (span === null) return null;

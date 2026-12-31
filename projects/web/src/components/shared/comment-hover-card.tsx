@@ -20,6 +20,7 @@ import {
 } from "@/components/shared/hover-preview.ts";
 import { MarkdownView } from "@/components/shared/markdown-view.tsx";
 import { UserChip } from "@/components/shared/user-chip.tsx";
+import { WholeParagraphsBlock } from "@/components/shared/whole-paragraphs.tsx";
 import { useCommentImages } from "@/lib/external-content.ts";
 
 export function CommentHoverCard({
@@ -63,11 +64,11 @@ export function CommentHoverCard({
             // one a reader can set off by sweeping the pointer across a
             // paragraph. Images keep rendering — a download URL serves the
             // bytes either way.
-            <div className="max-h-64 overflow-y-auto overscroll-contain">
+            <WholeParagraphsBlock className="max-h-64 overflow-y-auto overscroll-contain">
               <MarkdownView source={images} slug={slug}>
                 {comment.body}
               </MarkdownView>
-            </div>
+            </WholeParagraphsBlock>
           )}
         </HoverDepth.Provider>
       </HoverCardContent>
