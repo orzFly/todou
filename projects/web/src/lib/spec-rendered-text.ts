@@ -37,8 +37,11 @@ export function sourceTextWalker(
   );
 }
 
-export function renderedTextOf(block: Element): string {
-  const walker = sourceTextWalker(block);
+export function renderedTextOf(
+  block: Element,
+  { own = false }: { own?: boolean } = {},
+): string {
+  const walker = sourceTextWalker(block, { own });
   let text = "";
   for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
     text += n.nodeValue ?? "";

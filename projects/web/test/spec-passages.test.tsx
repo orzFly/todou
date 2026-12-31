@@ -517,6 +517,50 @@ describe("the place in the source", () => {
     root.remove();
   });
 
+  // Three clicks on a line end at the start of the next, a drag may, and after
+  // the last before a fold that is on no line at all (T-1315).
+  it("takes the lines something of is selected", () => {
+    const { surface, root } = diff();
+    const label = (from: string, to: string | Text, letters = 0) => {
+      const row = (words: string) =>
+        surface.stops().find(({ el }) => el.textContent === words)?.el;
+      const end = to instanceof Text ? to : row(to)?.firstChild;
+      const over = {
+        startContainer: row(from)?.firstChild,
+        startOffset: 0,
+        endContainer: end,
+        endOffset: letters,
+        collapsed: false,
+      };
+      vi.spyOn(window, "getSelection").mockReturnValue({
+        getComposedRanges: () => [over],
+      } as unknown as Selection);
+      return surface.selected?.()?.target.label;
+    };
+    const after = document.createTextNode("After it");
+    root.after(after);
+    expect(label("five", "six")).toBe("L5");
+    expect(label("sixth", "seven")).toBe("L6");
+    expect(label("sixth", "seven", 1)).toBe("L6–7");
+    expect(label("five", "seven")).toBe("L5–6");
+    expect(label("seven", "\n", 1)).toBe("L7");
+    expect(label("seven", after)).toBe("L7");
+    // WebKit goes on over a comment under the line, which is in no row.
+    const note = document.createElement("div");
+    note.slot = "note";
+    note.textContent = "A comment.";
+    const under = document.createElement("div");
+    under.innerHTML = '<slot name="note"></slot>';
+    surface.stops()[1]?.el.after(under);
+    root.querySelector("diffs-container")?.append(note);
+    expect(label("five", "six")).toBe("L5");
+    // On past the file, it is on no one.
+    expect(label("seven", after, 5)).toBeUndefined();
+    vi.restoreAllMocks();
+    after.remove();
+    root.remove();
+  });
+
   it("opens folded lines on the bar that is seen", () => {
     const { surface, drawn, root } = diff();
     const [fold] = surface.stops();

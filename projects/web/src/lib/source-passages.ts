@@ -1,4 +1,5 @@
 import { formatAnchorRange } from "@todou/shared";
+import { pickedIn } from "./quote-selection.ts";
 import type {
   PassageMatch,
   PassageStop,
@@ -201,12 +202,21 @@ export function sourcePassages({
           ? selection.getComposedRanges({ shadowRoots: [shadow] })
           : [];
       if (over === undefined || over.collapsed) return null;
+      if (!shadow?.contains(over.startContainer)) return null;
+      const ends = {
+        start: { node: over.startContainer, offset: over.startOffset },
+        end: { node: over.endContainer, offset: over.endOffset },
+      };
+      // All of the page, for a drag that goes on past the file is on no one.
+      // Of the file's own only its rows, which are in the shadow root: WebKit
+      // goes on over the comments under a line, that are beside it.
+      const { start, end } = pickedIn(document.body, ends, root) ?? ends;
       const all = stops();
-      const from = all.findIndex(({ el }) => el.contains(over.startContainer));
-      const to = all.findIndex(({ el }) => el.contains(over.endContainer));
+      const from = all.findIndex(({ el }) => el.contains(start.node));
+      const to = all.findIndex(({ el }) => el.contains(end.node));
       if (from < 0 || to < 0) return null;
       const found = target(all.slice(from, to + 1));
-      return found === null ? null : { target: found, at: over.startContainer };
+      return found === null ? null : { target: found, at: start.node };
     },
     find: (query) => {
       if (query.kind === "lines") {

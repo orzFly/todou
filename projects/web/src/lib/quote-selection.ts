@@ -125,6 +125,22 @@ function isUnselectable(leaf: Leaf, container: Element): boolean {
   return false;
 }
 
+/** `node`, and all that it is drawn in, slots included. */
+function boxesOf(node: Node): Set<Node> {
+  const boxes = new Set<Node>();
+  const add = (from: Node) => {
+    for (let at: Node | null = from; at !== null; at = parentOf(at)) {
+      if (boxes.has(at)) return;
+      boxes.add(at);
+      if ("assignedSlot" in at && at.assignedSlot instanceof Element) {
+        add(at.assignedSlot);
+      }
+    }
+  };
+  add(node);
+  return boxes;
+}
+
 /** What of `container` is between the ends and is not blank, in order. */
 function leavesIn(container: Element, { start, end }: SelectionEnds): Leaf[] {
   let inside = false;
@@ -136,8 +152,15 @@ function leavesIn(container: Element, { start, end }: SelectionEnds): Leaf[] {
     return [];
   }
   const leaves: Leaf[] = [];
+  const startBoxes = boxesOf(start.node);
+  const endBoxes = boxesOf(end.node);
   let done = false;
   const visit = (node: Node) => {
+    // A long document is not gone through for what is far down in it.
+    if (!inside && !startBoxes.has(node)) {
+      done = endBoxes.has(node);
+      return;
+    }
     if (node instanceof Text) {
       if (node === start.node) inside = true;
       const from = node === start.node ? start.offset : 0;
@@ -193,10 +216,49 @@ function leavesIn(container: Element, { start, end }: SelectionEnds): Leaf[] {
   return leaves;
 }
 
+/** Whether it is there to be read and picked. What a button says is no words. */
+const isWords = (leaf: Leaf, scope: Element) =>
+  leaf.node.parentElement?.closest("button") == null &&
+  !isUnselectable(leaf, scope);
+
+/** Whether the page draws it: a selection runs on over what is folded away. */
+function isDrawn({ node }: Leaf): boolean {
+  let box = node instanceof Element ? node : node.parentElement;
+  // Of one with no box of its own the browser says that it is not seen.
+  while (box !== null && getComputedStyle(box).display === "contents") {
+    box = box.parentElement;
+  }
+  return box?.checkVisibility?.() ?? true;
+}
+
+/**
+ * The ends drawn in to the first and the last thing that is picked between
+ * them in `scope`, null where nothing is, whatever is in `aside` left out.
+ * Three clicks end at the start of whatever is next, and a drag may, with no
+ * letter of it picked (T-1315).
+ */
+export function pickedIn(
+  scope: Element,
+  ends: SelectionEnds,
+  aside: Element | null = null,
+): SelectionEnds | null {
+  const leaves = leavesIn(scope, ends);
+  const isPicked = (leaf: Leaf) =>
+    !aside?.contains(leaf.node) && isWords(leaf, scope) && isDrawn(leaf);
+  const first = leaves.find(isPicked);
+  const last = leaves.findLast(isPicked);
+  return first === undefined || last === undefined
+    ? null
+    : {
+        start: { node: first.node, offset: first.from },
+        end: { node: last.node, offset: last.to },
+      };
+}
+
 /**
  * Whether all the words of `scope` between the ends are of `container`, though
  * an end may be past it: three clicks end at the start of whatever is next, the
- * time of an action's row say (T-1314). What a button says is no words.
+ * time of an action's row say (T-1314).
  */
 export function isAllIn(
   container: Element,
@@ -206,10 +268,7 @@ export function isAllIn(
   if (holds(container, ends.start.node) && holds(container, ends.end.node))
     return true;
   return leavesIn(scope, ends).every(
-    (leaf) =>
-      holds(container, leaf.node) ||
-      leaf.node.parentElement?.closest("button") != null ||
-      isUnselectable(leaf, scope),
+    (leaf) => holds(container, leaf.node) || !isWords(leaf, scope),
   );
 }
 

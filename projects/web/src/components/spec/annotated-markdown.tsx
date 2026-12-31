@@ -86,6 +86,7 @@ import { useDocumentChanges } from "@/components/spec/use-document-changes.ts";
 import { MD_UP } from "@/lib/breakpoints.ts";
 import type { ImageText } from "@/lib/external-content.ts";
 import { plural } from "@/lib/plural.ts";
+import { pickedIn } from "@/lib/quote-selection.ts";
 import {
   hasDecorations,
   INS_BLOCK_CLASS,
@@ -109,6 +110,7 @@ import type { SpecReviewDraft } from "@/lib/spec-drafts.ts";
 import { renderedTextOf, sourceTextWalker } from "@/lib/spec-rendered-text.ts";
 import {
   lineColAt,
+  offsetAt,
   type SegmentIndex,
   segmentsInLines,
   sourceOffsetOfRendered,
@@ -192,20 +194,41 @@ function elementNear(node: Node): Element | null {
   return node instanceof Element ? node : node.parentElement;
 }
 
+const OLD_ENDPOINT = ".spec-del-structure, .spec-del-img, .spec-list-number";
+
 /** Restored old structure and explicit old list numbers have no current source. */
 function isOldEndpoint(node: Node): boolean {
   let el = elementNear(node);
   while (el !== null) {
-    if (
-      el.closest(".spec-del-structure, .spec-del-img, .spec-list-number") !==
-      null
-    ) {
-      return true;
-    }
+    if (el.closest(OLD_ENDPOINT) !== null) return true;
     const root = el.getRootNode();
     el = root instanceof ShadowRoot ? root.host : null;
   }
   return false;
+}
+
+/** A block of the document, where its lines are, and which hold `node`. */
+type Block = { el: Element; loc: LineRange; own: LineRange };
+
+/**
+ * The lines of a block that `node`, straight in it, is on: a list item's own
+ * words, say, are on none of the items under it (T-1315).
+ */
+function ownLinesOf(el: Element, loc: LineRange, node: Node): LineRange {
+  if (node === el) return loc;
+  let { start, end } = loc;
+  for (const inner of el.querySelectorAll(`[${SOURCE_LINE_ATTR}]`)) {
+    const lines = parseSourceLoc(inner.getAttribute(SOURCE_LINE_ATTR));
+    if (lines === null || inner.closest(OLD_ENDPOINT) !== null) continue;
+    if (
+      node.compareDocumentPosition(inner) & Node.DOCUMENT_POSITION_FOLLOWING
+    ) {
+      end = Math.min(end, lines.start - 1);
+      break;
+    }
+    start = Math.max(start, lines.end + 1);
+  }
+  return start <= end ? { start, end } : loc;
 }
 
 /**
@@ -214,23 +237,20 @@ function isOldEndpoint(node: Node): boolean {
  * DOM through pierre's own renderer (T-31/T-52), so DOM offsets there say
  * nothing about the markdown source and the anchor stays line-level.
  */
-function columnBlockOf(
-  node: Node,
-): { el: Element; loc: { start: number; end: number } } | null {
-  const stamped = elementNear(node)?.closest(`[${SOURCE_LINE_ATTR}]`) ?? null;
-  if (stamped === null) return null;
-  if (stamped.hasAttribute(CODE_CONTENT_START_ATTR)) return null;
-  const loc = parseSourceLoc(stamped.getAttribute(SOURCE_LINE_ATTR));
-  return loc === null ? null : { el: stamped, loc };
+function columnBlockOf(node: Node): Block | null {
+  const el = elementNear(node)?.closest(`[${SOURCE_LINE_ATTR}]`) ?? null;
+  if (el === null || el.hasAttribute(CODE_CONTENT_START_ATTR)) return null;
+  const loc = parseSourceLoc(el.getAttribute(SOURCE_LINE_ATTR));
+  return loc === null ? null : { el, loc, own: ownLinesOf(el, loc, node) };
 }
 
-/** Offset of a text-node position within the block's rendered text. */
+/** Offset of a text-node position within the block's own rendered text. */
 function renderedOffsetIn(
   block: Element,
   node: Node,
   offset: number,
 ): number | null {
-  const walker = sourceTextWalker(block);
+  const walker = sourceTextWalker(block, { own: true });
   let seen = 0;
   for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
     if (n === node) return seen + offset;
@@ -249,14 +269,21 @@ function sourceOffsetOfEndpoint(
   if (isOldEndpoint(node) || node.nodeType !== Node.TEXT_NODE) return null;
   const block = columnBlockOf(node);
   if (block === null) return null;
-  const segments = segmentsInLines(index, block.loc);
+  const segments = segmentsInLines(index, block.own);
   if (segments.length === 0) return null;
   // The mapping assumes the block renders its source prose and nothing
   // else. An attachment card or any other injected text breaks that, and
-  // a wrong column is worse than none — bail out to the line anchor.
-  if (renderedTextOf(block.el) !== segments.map((s) => s.text).join("")) {
+  // a wrong column is worse than none — bail out to the line anchor. Between
+  // its own words and a block in it there is a line break.
+  const drawn = renderedTextOf(block.el, { own: true }).trimEnd();
+  if (
+    drawn !==
+    segments
+      .map((s) => s.text)
+      .join("")
+      .trimEnd()
+  )
     return null;
-  }
   const rendered = renderedOffsetIn(block.el, node, offset);
   if (rendered === null) return null;
   return sourceOffsetOfRendered(segments, rendered, edge);
@@ -365,9 +392,9 @@ export function anchorRangeForNode(
   offset = 0,
 ): { start: number; end: number } | null {
   if (isOldEndpoint(node)) return null;
-  let el = elementNear(node);
+  let at = node;
   let row: Element | null = null;
-  while (el !== null) {
+  for (let el = elementNear(at); el !== null; el = elementNear(at)) {
     row ??= el.closest("[data-line]");
     const stamped = el.closest(`[${SOURCE_LINE_ATTR}]`);
     if (stamped !== null) {
@@ -376,7 +403,9 @@ export function anchorRangeForNode(
       // No contents of its own means the row belongs to a file the block
       // embeds. It numbers that file, of which the document has nothing but
       // the line that embeds it (T-1036).
-      if (!stamped.hasAttribute(CODE_CONTENT_START_ATTR)) return loc;
+      if (!stamped.hasAttribute(CODE_CONTENT_START_ATTR)) {
+        return ownLinesOf(stamped, loc, at);
+      }
       if (row !== null && drawnAsPatch(stamped)) return loc;
       // A deletion row numbers itself on the OLD side, so the current
       // source has no line for it and `contentStart + rowLine - 1` names
@@ -406,7 +435,8 @@ export function anchorRangeForNode(
       return loc;
     }
     const root = el.getRootNode();
-    el = root instanceof ShadowRoot ? root.host : null;
+    if (!(root instanceof ShadowRoot)) return null;
+    at = root.host;
   }
   return null;
 }
@@ -421,9 +451,6 @@ export type SelectionEnds = {
   end: { node: Node; offset: number };
   clamped?: { start: boolean; end: boolean };
 };
-
-/** Where an endpoint falls relative to the rendered file. */
-type Side = "inside" | "before" | "after";
 
 /**
  * The endpoints as a forward range, or null when they cannot make one.
@@ -444,17 +471,25 @@ function orderedRange(ends: SelectionEnds): Range | null {
   return backward.collapsed ? null : backward;
 }
 
-/** The block one endpoint anchors to, clamped to the container's edges. */
-function blockOfEndpoint(
-  { node, offset }: { node: Node; offset: number },
-  side: Side,
-  blocks: Element[],
-): { start: number; end: number } | null {
-  if (side === "inside") return anchorRangeForNode(node, offset);
-  const edge = side === "before" ? blocks[0] : blocks[blocks.length - 1];
-  return edge === undefined
-    ? null
-    : parseSourceLoc(edge.getAttribute(SOURCE_LINE_ATTR));
+/** Whether columns leave out no words of the blocks they start and end in. */
+function takesBlocksWhole(
+  index: SegmentIndex,
+  columns: AnchorRange,
+  range: Range,
+): boolean {
+  const first = columnBlockOf(range.startContainer)?.loc.start;
+  const last = columnBlockOf(range.endContainer)?.loc.end;
+  if (first === undefined || last === undefined) return false;
+  const from = offsetAt(index, columns.lineStart, columns.colStart ?? 1);
+  const to = offsetAt(index, columns.lineEnd, columns.colEnd ?? 1);
+  if (from === null || to === null) return false;
+  // From the first letter of each to its last: the marks round a code span are
+  // of its segment, and no selection ends past one.
+  return segmentsInLines(index, { start: first, end: last }).every(
+    ({ start, end, lead, exact, text }) =>
+      start + lead >= from &&
+      (exact ? start + lead + text.length : end) <= to + 1,
+  );
 }
 
 /**
@@ -472,30 +507,53 @@ export function anchorForSelection(
   index: SegmentIndex,
   ends: SelectionEnds,
 ): AnchorRange | null {
+  const { start: overStart = false, end: overEnd = false } = ends.clamped ?? {};
+  // All of the file, folded blocks at its edges included.
+  const picked = overStart && overEnd ? null : pickedIn(container, ends);
+  const linesAt = ({ node, offset }: SelectionEnds["start"]) =>
+    anchorRangeForNode(node, offset);
+  const blocks = container.querySelectorAll(`[${SOURCE_LINE_ATTR}]`);
+  const edgeLines = (edge: Element | undefined) =>
+    parseSourceLoc(edge?.getAttribute(SOURCE_LINE_ATTR) ?? null);
   // Old semantic blocks and explicit old list numbers have no line in the
   // current source; a line fallback would silently attach to nearby prose.
-  if (isOldEndpoint(ends.start.node) || isOldEndpoint(ends.end.node))
-    return null;
-  const startSide: Side = ends.clamped?.start ? "before" : "inside";
-  const endSide: Side = ends.clamped?.end ? "after" : "inside";
-  const blocks = [...container.querySelectorAll(`[${SOURCE_LINE_ATTR}]`)];
-  const from = blockOfEndpoint(ends.start, startSide, blocks);
-  const to = blockOfEndpoint(ends.end, endSide, blocks);
+  const from =
+    linesAt(picked?.start ?? ends.start) ??
+    (overStart ? edgeLines(blocks[0]) : null);
+  const to =
+    linesAt(picked?.end ?? ends.end) ??
+    (overEnd ? edgeLines(blocks[blocks.length - 1]) : null);
   if (from === null || to === null) return null;
+  // Direction doesn't matter to the lines; the min/max absorbs it.
+  const lines: AnchorRange = {
+    lineStart: Math.min(from.start, to.start),
+    lineEnd: Math.max(from.end, to.end),
+    colStart: null,
+    colEnd: null,
+  };
   // A clamped endpoint names a block, not a character in it, so columns are
   // only ever narrowed while both ends are in the rendered file.
-  const range =
-    startSide === "inside" && endSide === "inside" ? orderedRange(ends) : null;
+  if (overStart || overEnd) return lines;
+  /** The end as it was picked by the letter, where it is on those lines. */
+  const letterAt = (edge: "start" | "end", on: LineRange) => {
+    const own = ends[edge].node instanceof Text ? linesAt(ends[edge]) : null;
+    return own?.start === on.start && own.end === on.end
+      ? ends[edge]
+      : (picked?.[edge] ?? ends[edge]);
+  };
+  const range = orderedRange({
+    start: letterAt("start", from),
+    end: letterAt("end", to),
+  });
   const columns = range === null ? null : columnsOfSelection(index, range);
-  // Direction doesn't matter to the lines; the min/max absorbs it.
-  return (
-    columns ?? {
-      lineStart: Math.min(from.start, to.start),
-      lineEnd: Math.max(from.end, to.end),
-      colStart: null,
-      colEnd: null,
-    }
-  );
+  if (range === null || columns === null) return lines;
+  // An end that is in no letter is how a browser picks by the paragraph, and
+  // a paragraph is its lines; a cell of a table is a part of one.
+  const isByLetter =
+    ends.start.node instanceof Text && ends.end.node instanceof Text;
+  return !isByLetter && takesBlocksWhole(index, columns, range)
+    ? lines
+    : columns;
 }
 
 /**

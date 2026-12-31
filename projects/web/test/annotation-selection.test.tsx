@@ -8,12 +8,13 @@ import {
   render,
   waitFor,
 } from "@testing-library/react";
-import type { IssueListItem } from "@todou/shared";
+import { formatAnchorRange, type IssueListItem } from "@todou/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueRefQuery } from "../src/api/issue-refs.ts";
 import { projectsQuery } from "../src/api/queries.ts";
 import { MarkdownView } from "../src/components/shared/markdown-view.tsx";
 import {
+  type AnchorRange,
   AnnotatedMarkdown,
   anchorForSelection,
   anchorRangeForNode,
@@ -863,6 +864,168 @@ describe("AnnotatedMarkdown shadow fallback (T-384)", () => {
     } finally {
       container.remove();
     }
+  });
+});
+
+// Chromium and WebKit end three clicks at the start of whatever is next, and a
+// drag that comes to it does the same: with no letter of it picked, it is not
+// what the comment is on. Firefox ends them in the paragraph's own element.
+describe("a selection is where its words are (T-1315)", () => {
+  const BODY = `Plain **one** end.
+
+## Headed end
+
+- Itema end
+- Itemb end
+  - Itemc end
+- Itemd end
+
+Coded end.
+
+\`\`\`ts
+const a = 1;
+\`\`\`
+
+| Cella | Cellb |
+|---|---|
+| Cellc | Celld |
+
+Ruled end.
+
+---
+
+Last end.
+`;
+
+  async function draw(body = BODY) {
+    const view = renderWithProviders(
+      <AnnotatedMarkdown
+        source={null}
+        slug="p"
+        issueNumber={1}
+        body={body}
+        annotations={[]}
+        onEditDraft={() => {}}
+        onRemoveDraft={() => {}}
+      />,
+    );
+    const container = await waitFor(() => {
+      const el = view.getByTestId("annotated-markdown");
+      if (!el.querySelector("[data-loc]")) throw new Error("not rendered");
+      return el;
+    });
+    const text = (words: string, isAfter = false) => {
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node as Text).data.indexOf(words);
+        if (at !== -1)
+          return { node, offset: at + (isAfter ? words.length : 0) };
+      }
+      throw new Error(`nothing says "${words}"`);
+    };
+    /** The block, or the cell, that has `words`. */
+    const block = (words: string) => {
+      const el = text(words).node.parentElement?.closest("[data-loc], td, th");
+      if (!el) throw new Error(`"${words}" is in no block`);
+      return el;
+    };
+    const anchor = (start: Point, end: Point) => {
+      const got = anchorForSelection(container, buildSegmentIndex(body), {
+        start,
+        end,
+      });
+      return got && formatAnchorRange(toStored(got));
+    };
+    return { container, text, block, anchor };
+  }
+  type Point = { node: Node; offset: number };
+  const toStored = (range: AnchorRange) => ({
+    line_start: range.lineStart,
+    line_end: range.lineEnd,
+    col_start: range.colStart,
+    col_end: range.colEnd,
+  });
+
+  it.each([
+    ["a paragraph", "Plain", "Headed", "L1"],
+    ["a heading", "Headed", "Itema", "L3"],
+    ["an item", "Itema", "Itemb", "L5"],
+    // The mark on the block would take in the items under it.
+    ["an item with others under it", "Itemb", "Itemc", "L6:3–11"],
+    ["an item under another", "Itemc", "Itemd", "L7"],
+    ["the last item", "Itemd", "Coded", "L8"],
+    ["a cell", "Cellc", "Celld", "L18:3–7"],
+    ["the last cell of a row", "Cellb", "Cellc", "L16:11–15"],
+    ["the last cell", "Celld", "Ruled", "L18:11–15"],
+  ])("ended at the start of the next, of %s", async (_, own, next, wanted) => {
+    const { text, block, anchor } = await draw();
+    const end = { node: block(next), offset: 0 };
+    expect(anchor(text(own), end)).toBe(wanted);
+  });
+
+  it.each([
+    ["a paragraph", "Coded", "L10"],
+    ["an item with others under it", "Itemb", "L6:3–11"],
+    ["a cell", "Celld", "L18:11–15"],
+  ])("ended in its own element, of %s", async (_, own, wanted) => {
+    const { text, block, anchor } = await draw();
+    const node = block(own);
+    const last = own === "Itemb" ? 1 : node.childNodes.length;
+    expect(text(own).node.parentElement).toBe(node);
+    expect(anchor({ node, offset: 0 }, { node, offset: last })).toBe(wanted);
+  });
+
+  it("of a code span that is all there is", async () => {
+    const { text, block, anchor } = await draw("`code`\n\nNext.\n");
+    const end = { node: block("Next"), offset: 0 };
+    expect(anchor(text("code"), end)).toBe("L1");
+  });
+
+  it("ended before a rule, which has no words and no line of them", async () => {
+    const { container, text, anchor } = await draw();
+    const node = container.querySelector("hr")?.parentNode as Node;
+    const offset = [...node.childNodes].findIndex(
+      (kid) => kid.nodeName === "HR",
+    );
+    expect(anchor(text("Ruled"), { node, offset })).toBe("L20");
+  });
+
+  it("of several, with the first of the next or not", async () => {
+    const { text, block, anchor } = await draw();
+    const from = text("one");
+    expect(anchor(from, text("Headed", true))).toBe("L1:9–L3:9");
+    expect(anchor(from, text("Headed"))).toBe("L1:9–18");
+    expect(anchor(from, { node: block("Headed"), offset: 0 })).toBe("L1:9–18");
+    expect(anchor(text("Plain"), { node: block("Itemb"), offset: 0 })).toBe(
+      "L1–5",
+    );
+    // From the end of one, nothing of which is picked, on.
+    expect(anchor(text("Itema end", true), text("Itemb", true))).toBe("L6:3–7");
+  });
+
+  it("before one that is gone since, or that is folded away", async () => {
+    const { container, text, block, anchor } = await draw();
+    const gone = document.createElement("p");
+    gone.className = "spec-del-structure";
+    gone.textContent = "It is gone.";
+    block("Headed").before(gone);
+    expect(anchor(text("Plain"), { node: gone, offset: 0 })).toBe("L1");
+    expect(
+      anchor(text("Plain"), { node: gone.firstChild as Node, offset: 5 }),
+    ).toBeNull();
+    const folded = container.querySelectorAll<HTMLElement>("ul, h2");
+    for (const el of folded) el.style.display = "none";
+    gone.remove();
+    expect(anchor(text("Plain"), { node: block("Coded"), offset: 0 })).toBe(
+      "L1",
+    );
+  });
+
+  it("with nothing picked stays where its ends are", async () => {
+    const { container, anchor } = await draw();
+    const rule = container.querySelector("hr") as Element;
+    const at = { node: rule, offset: 0 };
+    expect(anchor(at, at)).toBe("L22");
   });
 });
 

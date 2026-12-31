@@ -288,6 +288,82 @@ async function linesAreDrawn(page) {
 }
 
 const lines = (...all) => all.join("\n");
+
+/**
+ * A document in two versions: after its line 29 a paragraph is gone, and of
+ * those after line 33, which are as they were, some are folded in a comparison.
+ */
+const documentOf = (isOld) =>
+  lines(
+    "# Design",
+    "",
+    "Plain **one** and plainend.",
+    "",
+    "## Headed one headedend",
+    "",
+    "- Itema one itemaend",
+    "- Itemb one itembend",
+    "  - Itemc one itemcend",
+    "- Itemd one itemdend",
+    "",
+    "Coded one codedend.",
+    "",
+    "```ts",
+    'const one = "lineaend";',
+    'const two = "linebend";',
+    "```",
+    "",
+    "| Cella | cellaend |",
+    "|---|---|",
+    "| Cellb | cellbend |",
+    "",
+    "Ruled one ruledend.",
+    "",
+    "---",
+    "",
+    `Changed one, ${isOld ? "then" : "now"} changedend.`,
+    "",
+    "Left one leftend.",
+    "",
+    ...(isOld ? ["Gone one goneend.", ""] : []),
+    ...["Above", "Folda", "Foldb", "Foldc", "Under"].flatMap((word) => [
+      `${word} one ${word.toLowerCase()}end.`,
+      "",
+    ]),
+    `Last one, ${isOld ? "then" : "now"} lastend.`,
+    "",
+  );
+
+/** What the bar offers three clicks on each of `wanted`, by its last word. */
+async function linesSaid(page, wanted) {
+  const saw = {};
+  for (const [word, lines] of Object.entries(wanted)) {
+    const [place] = await placesOf(page, word, word, DOCUMENT);
+    await click(page, { ...place, x: place.x + 6 }, 3);
+    // At rest, for two of the clicks bring one up as well.
+    const said = await atRest(page, "the bar", () =>
+      evaluate(
+        page,
+        (bar) => document.querySelector(bar)?.innerText.trim(),
+        BAR,
+      ),
+    ).catch(() => "nothing");
+    if (said !== `Comment ${lines}`) saw[word] = { said, lines };
+    await letGo(page);
+  }
+  return saw;
+}
+
+/** What a comment on a spec is begun on, by the head and the quote of its box. */
+const begun = (page) =>
+  atRest(page, "the box for the comment", () =>
+    evaluate(page, () => {
+      const box = document.querySelector("[data-testid=spec-composer]");
+      const quote = box?.querySelector(".todou-spec-composer-quote");
+      const [, lines] = /(L[^ ]+) · v/.exec(box?.innerText) ?? [];
+      return lines && { lines, quote: quote?.innerText };
+    }),
+  );
 /** What the comment box has once `markdown` is quoted in it. */
 const quoteOf = (markdown) =>
   `${markdown
@@ -296,6 +372,8 @@ const quoteOf = (markdown) =>
     .join("\n")}\n\n`;
 
 const BAR = "[data-selection-action] button";
+/** The document of a spec, as it is drawn. */
+const DOCUMENT = "[data-testid=annotated-markdown]";
 /** Where the bar's button is, once it is in sight and stands still. */
 const barOf = (page) =>
   atRest(page, "the bar", () => evaluate(page, middleOf, BAR, "Quote reply"));
@@ -922,6 +1000,130 @@ const CASES = [
         module: "src/components/spec/annotated-markdown.tsx",
         from: "jsxDEV(SelectionAction,",
         to: "jsxDEV(onStage === undefined ? () => null : SelectionAction,",
+      },
+    },
+  },
+  {
+    // Chromium and WebKit end three clicks at the start of whatever is next,
+    // which is on other lines, on none, or gone since (T-1315).
+    name: "three-clicks-are-on-their-own-lines",
+    before: (at) => at.pushSpec(documentOf(true)),
+    run: async (page, at, stack) => {
+      const open = async (search, word) => {
+        await page.navigate(
+          `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec${search}`,
+        );
+        const isThere = [placeOf, word, "start", false, DOCUMENT];
+        await until(page, "the new page", ...isThere);
+        await pageAtRest(page);
+      };
+      await open("", "plainend");
+      const saw = await linesSaid(page, {
+        plainend: "L3",
+        headedend: "L5",
+        itemaend: "L7",
+        // Of what is under it nothing is picked, nor is it to be marked.
+        itembend: "L8:3–20",
+        itemcend: "L9",
+        itemdend: "L10",
+        codedend: "L12",
+        lineaend: "L15",
+        linebend: "L16",
+        cellbend: "L21:11–18",
+        ruledend: "L23",
+      });
+      const [place] = await placesOf(page, "plainend", "plainend", DOCUMENT);
+      await click(page, { ...place, x: place.x + 6 }, 3);
+      await click(
+        page,
+        await atRest(page, "the bar", () =>
+          evaluate(page, middleOf, BAR, null),
+        ),
+      );
+      const { lines, quote } = await begun(page);
+      if (lines !== "L3" || quote !== "Plain **one** and plainend.")
+        saw.begun = { lines, quote };
+      await at.pushSpec(documentOf(false));
+      await open("?v=2&compare=1&view=rendered", "leftend");
+      Object.assign(
+        saw,
+        await linesSaid(page, { leftend: "L29", aboveend: "L31" }),
+      );
+      return { ok: Object.keys(saw).length === 0, saw };
+    },
+    faults: {
+      "by-where-the-end-is": {
+        module: "src/components/spec/annotated-markdown.tsx",
+        from: "pickedIn(container, ends)",
+        to: "null",
+      },
+      "with-the-items-under-it": {
+        module: "src/components/spec/annotated-markdown.tsx",
+        from: "if (node === el) return loc;",
+        to: "return loc;",
+      },
+      "with-what-is-folded": {
+        module: SELECTION,
+        from: "&& isDrawn(leaf)",
+        to: "",
+      },
+    },
+  },
+  {
+    // No bar comes to a mouse in the source, but `c` takes what is selected.
+    name: "three-clicks-in-the-source-are-on-their-own-line",
+    before: async (at) => {
+      await at.pushSpec(documentOf(true));
+      await at.pushSpec(documentOf(false));
+    },
+    run: async (page, at, stack) => {
+      await page.navigate(
+        `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec?v=2&compare=1&view=source`,
+      );
+      const file = "diffs-container";
+      await until(
+        page,
+        "the new page",
+        placeOf,
+        "leftend",
+        "start",
+        false,
+        file,
+      );
+      await pageAtRest(page);
+      const saw = {};
+      // The first is a line that is gone, over the one that took its place.
+      for (const [word, wanted] of [
+        [
+          "changedend",
+          { lines: "L27", quote: "Changed one, then changedend." },
+        ],
+        ["leftend", { lines: "L29", quote: "Left one leftend." }],
+        ["aboveend", { lines: "L31", quote: "Above one aboveend." }],
+      ]) {
+        const [place] = await placesOf(page, word, word, file);
+        await click(page, { ...place, x: place.x + 6 }, 3);
+        for (const type of ["keyDown", "keyUp"])
+          await page.send("Input.dispatchKeyEvent", {
+            type,
+            key: "c",
+            code: "KeyC",
+            windowsVirtualKeyCode: 67,
+          });
+        const got = await begun(page).catch(({ message }) => message);
+        if (JSON.stringify(got) !== JSON.stringify(wanted)) saw[word] = got;
+        await evaluate(page, () =>
+          document.querySelector("[aria-label='cancel comment']")?.click(),
+        );
+        await letGo(page);
+      }
+      return { ok: Object.keys(saw).length === 0, saw };
+    },
+    faults: {
+      "by-where-the-end-is": {
+        module: "src/lib/source-passages.ts",
+        from: "pickedIn(document.body, ends, root) ?? ends",
+        to: "ends",
       },
     },
   },
