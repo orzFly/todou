@@ -2007,8 +2007,8 @@ const CASES = [
           from,
           to,
         );
-      const fingerDown = () =>
-        evaluate(page, () => {
+      const fingerDown = async () => {
+        await evaluate(page, () => {
           const at = getSelection().focusNode;
           (at instanceof Element ? at : at.parentElement).dispatchEvent(
             new PointerEvent("pointerdown", {
@@ -2019,6 +2019,10 @@ const CASES = [
             }),
           );
         });
+        // What is selected is read a moment after the finger comes down, moved
+        // or not, and a drag goes on for longer than that.
+        await sleep(600);
+      };
       const said = (what) =>
         atRest(page, what, () =>
           evaluate(
