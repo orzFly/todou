@@ -1012,6 +1012,47 @@ const CASES = [
     },
   },
   {
+    // A person is a link that cannot be selected, and in it the name that can:
+    // at either end of a paragraph three clicks left it out (T-1317).
+    name: "three-clicks-with-a-person-at-an-end",
+    before: async (at) => {
+      at.opens = `${at.mention} Opens one opensend.`;
+      at.closes = `Closes one closesend ${at.mention}`;
+      await at.post(lines(at.opens, "", at.closes, "", "The end."));
+    },
+    run: async (page, at) => {
+      const saw = {};
+      for (const [word, wanted] of [
+        ["opensend", at.opens],
+        ["Closes one", at.closes],
+      ]) {
+        const pick = async () => {
+          const [place] = await placesOf(page, word, word, "body");
+          await click(page, { ...place, x: place.x + 6 }, 3);
+          await barOf(page);
+        };
+        // The name, and not the letters its picture is drawn with.
+        const says = wanted.replace(at.mention, `@${at.login}`);
+        const copied = await copiedOf(page, pick).catch(
+          ({ message }) => message,
+        );
+        await pick();
+        const selected = await evaluate(page, () =>
+          String(getSelection()).trim(),
+        );
+        const quoted = await byBar(page).catch(({ message }) => message);
+        if (selected !== says || copied !== says || quoted !== quoteOf(wanted))
+          saw[word] = { selected, copied, quoted };
+        await letGo(page);
+        // The box folds as it is left, and moves the page under the clicks.
+        await evaluate(page, () => document.activeElement?.blur());
+        await pageAtRest(page);
+      }
+      return { ok: Object.keys(saw).length === 0, saw };
+    },
+    faults: { "as-the-browser-ends-it": { script: LEFT_AS_IT_IS } },
+  },
+  {
     // What three clicks take is put right in the next frame, and on a busy
     // machine the fourth comes before that: it took what the browser had left
     // for its own, and no bar came (T-1316).
@@ -1937,6 +1978,102 @@ const CASES = [
     },
     faults: { "not-told-where-it-is-from": SPANS },
   },
+  {
+    // iOS 27.3 tells of a selection's handle with a finger that goes down, and
+    // never of its going up (T-1318). The handle is the platform's own, so what
+    // it does is done here: the finger, and then the selection.
+    name: "a-handle-that-is-not-told-to-be-let-go",
+    place: PHONE,
+    before: (at) => at.pushSpec(documentOf(true)),
+    run: async (page, at, stack) => {
+      const select = (scope, from, to) =>
+        evaluate(
+          page,
+          (scope, from, to) => {
+            const texts = document.createTreeWalker(
+              document.querySelector(scope),
+              NodeFilter.SHOW_TEXT,
+            );
+            const ends = [];
+            for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+              if (ends.length === 0 && text.data.includes(from))
+                ends.push(text, text.data.indexOf(from));
+              if (ends.length === 2 && text.data.includes(to))
+                ends.push(text, text.data.indexOf(to) + to.length);
+            }
+            getSelection().setBaseAndExtent(...ends);
+          },
+          scope,
+          from,
+          to,
+        );
+      const fingerDown = () =>
+        evaluate(page, () => {
+          const at = getSelection().focusNode;
+          (at instanceof Element ? at : at.parentElement).dispatchEvent(
+            new PointerEvent("pointerdown", {
+              bubbles: true,
+              composed: true,
+              isPrimary: true,
+              pointerType: "touch",
+            }),
+          );
+        });
+      const said = (what) =>
+        atRest(page, what, () =>
+          evaluate(
+            page,
+            (bar) => document.querySelector(bar)?.innerText.trim(),
+            BAR,
+          ),
+        ).catch(({ message }) => message);
+      const saw = {};
+      // Over the end of the comment there is nothing to quote.
+      await select(".todou-timeline", "The last words", "The next comment");
+      await fingerDown();
+      await select(".todou-timeline", "The last words", "of it");
+      saw.comment = await said("the bar over the comment");
+      await page.navigate(
+        `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec`,
+      );
+      const isThere = [placeOf, "codedend", "start", true, DOCUMENT];
+      await until(page, "the new page", ...isThere);
+      await pageAtRest(page);
+      await select(DOCUMENT, "Coded", "one");
+      saw.before = await said("the bar over the document");
+      await fingerDown();
+      await select(DOCUMENT, "Coded", "codedend");
+      saw.after = await until(
+        page,
+        "the lines of what is selected now",
+        (bar, was) => {
+          const is = document.querySelector(bar)?.innerText.trim();
+          return is !== was && is;
+        },
+        BAR,
+        saw.before,
+      ).catch(({ message }) => message);
+      const wanted = {
+        comment: "Quote reply",
+        before: "Comment L12:1–9",
+        after: "Comment L12:1–18",
+      };
+      return { ok: JSON.stringify(saw) === JSON.stringify(wanted), saw };
+    },
+    faults: {
+      // As the bar was before: what is selected under a finger was not looked at.
+      "waits-for-the-finger": {
+        script: `{
+          let isDown = false;
+          addEventListener("pointerdown", () => { isDown = true; }, true);
+          addEventListener("pointerup", () => { isDown = false; }, true);
+          addEventListener("selectionchange", (event) => {
+            if (isDown) event.stopImmediatePropagation();
+          }, true);
+        }`,
+      },
+    },
+  },
 ];
 
 async function seed(stack) {
@@ -2056,6 +2193,7 @@ async function seed(stack) {
     return {
       card: card.number,
       comment: id,
+      login: me.login,
       post,
       edit,
       remove,
