@@ -193,6 +193,14 @@ async function click(page, at, times = 1) {
       await mouse(page, type, at, n);
 }
 
+async function tap(page, at) {
+  for (const [type, touchPoints] of [
+    ["touchStart", [at]],
+    ["touchEnd", []],
+  ])
+    await page.send("Input.dispatchTouchEvent", { type, touchPoints });
+}
+
 async function until(page, what, fn, ...rest) {
   // A page of its own is a while in coming from the dev server.
   const patience = what.startsWith("the new page") ? 25_000 : 4_000;
@@ -775,6 +783,90 @@ const foot = (page) =>
         pill.bottom > box.top,
     };
   });
+
+/** As a handle leaves it: to the end of `to`, or to before its first letter. */
+const select = (page, scope, from, to, isBefore = false) =>
+  evaluate(
+    page,
+    (scope, from, to, isBefore) => {
+      const texts = document.createTreeWalker(
+        document.querySelector(scope),
+        NodeFilter.SHOW_TEXT,
+      );
+      const ends = [];
+      for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+        if (ends.length === 0 && text.data.includes(from))
+          ends.push(text, text.data.indexOf(from));
+        if (ends.length === 2 && text.data.includes(to))
+          ends.push(text, text.data.indexOf(to) + (isBefore ? 0 : to.length));
+      }
+      getSelection().setBaseAndExtent(...ends);
+    },
+    scope,
+    from,
+    to,
+    isBefore,
+  );
+
+/** A finger comes down on the handle at the selection's end. */
+async function fingerDown(page) {
+  await evaluate(page, () => {
+    const at = getSelection().focusNode;
+    (at instanceof Element ? at : at.parentElement).dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        composed: true,
+        isPrimary: true,
+        pointerType: "touch",
+      }),
+    );
+  });
+  // What is selected is read a moment after the finger comes down, moved or
+  // not, and a drag goes on for longer than that.
+  await sleep(600);
+}
+
+/**
+ * What `user-select` comes to, told as Safari on iOS 27.3 tells it: a property
+ * of its own beside the prefixed one and handed down to nothing, where Chrome
+ * has the two names for one. It counts as written where the prefixed one is not
+ * what is round it.
+ */
+const AS_ON_IOS_27 = `{
+  const real = window.getComputedStyle;
+  const elements = new WeakMap();
+  const around = (el) => {
+    let at = el.assignedSlot ?? el.parentNode;
+    while (at && !(at instanceof Element)) at = at.host ?? at.parentNode;
+    return at ?? null;
+  };
+  const prefixedOf = (el) => {
+    const rule = el && real.call(window, el).getPropertyValue("user-select");
+    return !rule || rule === "auto" ? "text" : rule;
+  };
+  window.getComputedStyle = (el, pseudo) => {
+    const style = real.call(window, el, pseudo);
+    elements.set(style, el);
+    return style;
+  };
+  const answer = (name, computed, own) =>
+    Object.defineProperty(CSSStyleDeclaration.prototype, name, {
+      configurable: true,
+      get() {
+        const el = elements.get(this);
+        return el ? computed(el) : own(this);
+      },
+      set(value) {
+        this.setProperty("user-select", value);
+      },
+    });
+  answer("webkitUserSelect", prefixedOf, (style) =>
+    style.getPropertyValue("user-select"));
+  answer("userSelect", (el) => {
+    const rule = prefixedOf(el);
+    return rule === prefixedOf(around(el)) ? "auto" : rule;
+  }, () => "");
+}`;
 
 const CASES = [
   {
@@ -1950,28 +2042,19 @@ const CASES = [
             4,
           );
         });
-      const tap = async (at) => {
-        await page.send("Input.dispatchTouchEvent", {
-          type: "touchStart",
-          touchPoints: [at],
-        });
-        await page.send("Input.dispatchTouchEvent", {
-          type: "touchEnd",
-          touchPoints: [],
-        });
-      };
       await pick();
-      await tap(await barOf(page));
+      await tap(page, await barOf(page));
       const bar = await taken(page);
       await evaluate(page, () => document.activeElement?.blur());
       await pick();
       await barOf(page);
       await tap(
+        page,
         await atRest(page, "the comment's time", () =>
           evaluate(page, middleOf, ".todou-comment .todou-entry-time", null),
         ),
       );
-      await tap(await itemOf(page));
+      await tap(page, await itemOf(page));
       const menu = await taken(page);
       const wanted = quoteOf("**words here** and");
       return { ok: bar === wanted && menu === wanted, saw: { bar, menu } };
@@ -1986,43 +2069,6 @@ const CASES = [
     place: PHONE,
     before: (at) => at.pushSpec(documentOf(true)),
     run: async (page, at, stack) => {
-      const select = (scope, from, to) =>
-        evaluate(
-          page,
-          (scope, from, to) => {
-            const texts = document.createTreeWalker(
-              document.querySelector(scope),
-              NodeFilter.SHOW_TEXT,
-            );
-            const ends = [];
-            for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-              if (ends.length === 0 && text.data.includes(from))
-                ends.push(text, text.data.indexOf(from));
-              if (ends.length === 2 && text.data.includes(to))
-                ends.push(text, text.data.indexOf(to) + to.length);
-            }
-            getSelection().setBaseAndExtent(...ends);
-          },
-          scope,
-          from,
-          to,
-        );
-      const fingerDown = async () => {
-        await evaluate(page, () => {
-          const at = getSelection().focusNode;
-          (at instanceof Element ? at : at.parentElement).dispatchEvent(
-            new PointerEvent("pointerdown", {
-              bubbles: true,
-              composed: true,
-              isPrimary: true,
-              pointerType: "touch",
-            }),
-          );
-        });
-        // What is selected is read a moment after the finger comes down, moved
-        // or not, and a drag goes on for longer than that.
-        await sleep(600);
-      };
       const said = (what) =>
         atRest(page, what, () =>
           evaluate(
@@ -2033,9 +2079,14 @@ const CASES = [
         ).catch(({ message }) => message);
       const saw = {};
       // Over the end of the comment there is nothing to quote.
-      await select(".todou-timeline", "The last words", "The next comment");
-      await fingerDown();
-      await select(".todou-timeline", "The last words", "of it");
+      await select(
+        page,
+        ".todou-timeline",
+        "The last words",
+        "The next comment",
+      );
+      await fingerDown(page);
+      await select(page, ".todou-timeline", "The last words", "of it");
       saw.comment = await said("the bar over the comment");
       await page.navigate(
         `${stack.webUrl}/projects/${SLUG}/issues/${at.card}/spec`,
@@ -2043,10 +2094,10 @@ const CASES = [
       const isThere = [placeOf, "codedend", "start", true, DOCUMENT];
       await until(page, "the new page", ...isThere);
       await pageAtRest(page);
-      await select(DOCUMENT, "Coded", "one");
+      await select(page, DOCUMENT, "Coded", "one");
       saw.before = await said("the bar over the document");
-      await fingerDown();
-      await select(DOCUMENT, "Coded", "codedend");
+      await fingerDown(page);
+      await select(page, DOCUMENT, "Coded", "codedend");
       saw.after = await until(
         page,
         "the lines of what is selected now",
@@ -2075,6 +2126,47 @@ const CASES = [
             if (isDown) event.stopImmediatePropagation();
           }, true);
         }`,
+      },
+    },
+  },
+  {
+    // Let go a little under the last line of a comment, a handle leaves the end
+    // before the first word of the next one. On iOS 27.3 what stands between
+    // the two said `auto`, and was taken for something picked there (T-1319).
+    name: "a-handle-let-go-under-the-last-line",
+    place: PHONE,
+    script: AS_ON_IOS_27,
+    run: async (page) => {
+      await select(page, ".todou-timeline", "The last words", "words");
+      await fingerDown(page);
+      await select(page, ".todou-timeline", "The last words", "The next", true);
+      // Until it has been read, the bar is that of the words before.
+      await sleep(600);
+      const under = await barOf(page)
+        .then(async (at) => {
+          await tap(page, at);
+          return taken(page);
+        })
+        .catch(({ message }) => message);
+      // A word of the next comment as well is more than there is to quote.
+      await evaluate(page, () => document.activeElement?.blur());
+      await select(page, ".todou-timeline", "The last words", "The next");
+      await sleep(600);
+      const past = await evaluate(
+        page,
+        (bar) => document.querySelector(bar) !== null,
+        BAR,
+      );
+      return {
+        ok: under === quoteOf("The last words of it.") && !past,
+        saw: { under, past },
+      };
+    },
+    faults: {
+      "what-says-auto-is-taken-for-picked": {
+        module: "@orz_ui_components_selection-action.js",
+        from: 'rule === "auto" && isAutoWritten(el)',
+        to: 'rule === "auto"',
       },
     },
   },
